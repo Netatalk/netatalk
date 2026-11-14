@@ -212,6 +212,46 @@ void unbecome_root(void)
 }
 
 /*!
+ * @brief Quote a string as one word of a POSIX shell command
+ *
+ * The word is the string between single quotes, with each single quote in it
+ * written as '\\''.
+ *
+ * @param[in] s  string to quote
+ * @returns the word, which the caller frees, or NULL when out of memory
+ */
+char *shell_quote(const char *s)
+{
+    size_t len = 3;
+    char *word;
+    char *d;
+
+    for (const char *p = s; *p; p++) {
+        len += *p == '\'' ? 4 : 1;
+    }
+
+    if ((word = malloc(len)) == NULL) {
+        return NULL;
+    }
+
+    d = word;
+    *d++ = '\'';
+
+    for (; *s; s++) {
+        if (*s == '\'') {
+            memcpy(d, "'\\''", 4);
+            d += 4;
+        } else {
+            *d++ = *s;
+        }
+    }
+
+    *d++ = '\'';
+    *d = '\0';
+    return word;
+}
+
+/*!
  * @brief get cwd in static buffer
  *
  * @returns pointer to path or pointer to error messages on error
