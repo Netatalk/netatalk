@@ -13,6 +13,28 @@ test(
     protocol: 'tap',
 )
 
+shell_quote_test = executable(
+    'shell_quote_test',
+    'test_shell_quote.c',
+    include_directories: root_includes,
+    dependencies: [bstring, iniparser],
+    link_with: libatalk,
+    install: false,
+)
+
+test('libatalk shell quoting', shell_quote_test, protocol: 'tap')
+
+shell_hooks_test = executable(
+    'shell_hooks_test',
+    'test_shell_hooks.c',
+    include_directories: root_includes,
+    dependencies: [bstring, iniparser],
+    link_with: libatalk,
+    install: false,
+)
+
+test('libatalk shell hook interpolation', shell_hooks_test, protocol: 'tap')
+
 byteorder_test = executable(
     'byteorder_test',
     'test_byteorder.c',
