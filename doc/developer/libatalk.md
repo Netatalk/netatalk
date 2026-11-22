@@ -41,7 +41,54 @@ where shared headers expose related structures. They are not standalone
 libatalk services. Similarly, the built-in VFS and CNID operation tables
 should not be treated as a dynamically loaded plugin interface like UAMs.
 
-## Example: Copying File Metadata and Resource Forks
+## ABI compatibility
+
+ABI compatibility must be maintained for the shared library. The compatibility
+is indicated by the library soversion, which is the major version of the
+library's API. The dynamic linker uses the soversion to determine whether a
+program built against an older version of the library can run with a newer
+version of the library.
+
+From Netatalk 4.7.0, the libatalk soversion is derived from the Netatalk version
+number and a bump counter. The soversion is calculated as follows:
+
+```c
+libatalk_soversion = (netatalk_major * 1000) + (netatalk_minor * 100) + libatalk_soversion_bump
+```
+
+For example, Netatalk 4.6.1 with a bump of 2 becomes 4602.
+
+When making an ABI-breaking change in a patch release, increment the
+`libatalk_soversion_bump` counter. When making a major or minor version change,
+reset the `libatalk_soversion_bump` counter to 0.
+
+Below is a historical record of the library soversion to Netatalk release
+version mapping.
+
+| Netatalk release | libatalk soversion |
+| --- | --- |
+| 3.0.0-beta1 | `0` |
+| 3.0.0-beta2 | `1` |
+| 3.0.1 | `2` |
+| 3.0.2 | `3` |
+| 3.0.3 | `4` |
+| 3.0.4 | `5` |
+| 3.0.5 | `6` |
+| 3.0.6 | `7` |
+| 3.1.0 | `12` |
+| 3.1.1 | `13` |
+| 3.1.2 | `14` |
+| 3.1.3 | `15` |
+| 3.1.4 | `16` |
+| 3.1.8 | `17` |
+| 3.1.10 | `18` |
+| 4.0.0 | `19` |
+| 4.5.0 | `20` |
+| 4.5.2 | `21` |
+| 4.6.0 | `22` |
+| 4.7.0 and later | Derived from the Netatalk version number and a bump counter. |
+
+## Library implementation example
 
 This example links a small program with the libatalk shared library.
 Assuming Netatalk has been installed to /usr/local/netatalk, compiling backup_demo.c is done like this:
