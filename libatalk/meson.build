@@ -1,3 +1,16 @@
+# bump this counter for ABI-breaking changes in patch releases;
+# reset it back to 0 after bumping the major or minor version number
+libatalk_soversion_bump = 0
+
+# construct the libatalk soversion from the netatalk version number
+# and the bump counter, e.g. 4.6.1 with a bump of 2 becomes 4602
+netatalk_version_parts = netatalk_version.split('.')
+libatalk_soversion = (
+    netatalk_version_parts[0].to_int() * 1000
+    + netatalk_version_parts[1].to_int() * 100
+    + libatalk_soversion_bump
+)
+
 subdir('acl')
 subdir('adouble')
 subdir('cnid')
@@ -59,8 +72,8 @@ libatalk = library(
     include_directories: root_includes,
     dependencies: [libatalk_deps, libcnid_deps],
     link_whole: libatalk_libs,
-    version: '23.0.0',
-    soversion: '23',
+    version: '@0@.@1@.@2@'.format(libatalk_soversion, 0, 0),
+    soversion: libatalk_soversion,
     install: true,
     build_rpath: rpath_libdir,
     install_rpath: rpath_libdir,
