@@ -1,8 +1,9 @@
 /*
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
- * Copyright (c) 2010      Frank Lahm
- * Copyright (c) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved.
+ *
+ * Copyright (C) 2010 Frank Lahm
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * Permission to use, copy, modify, and distribute this software and
  * its documentation for any purpose and without fee is hereby granted,

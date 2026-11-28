@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010 Mark Williams
+ * Copyright (C) 2010 Mark Williams
  *
  * File change event API for netatalk
  *

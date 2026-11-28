@@ -1,6 +1,8 @@
 /*
- * Copyright (c) 1990,1993 Regents of The University of Michigan.
- * Copyright (c) 1999-2000 Adrian Sun.
+ * Copyright (C) 1990,1993 Regents of The University of Michigan.
+ * All Rights Reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 1999-2000 Adrian Sun.
  * All Rights Reserved. See COPYRIGHT.
  */
 

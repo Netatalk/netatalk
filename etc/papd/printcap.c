@@ -1,8 +1,8 @@
 /*
- * Copyright (c) 1990,1994 Regents of The University of Michigan.
+ * Copyright (C) 1990,1994 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
  *
- * Copyright (c) 1983 Regents of the University of California.
+ * Copyright (C) 1983 Regents of the University of California.
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without

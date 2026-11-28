@@ -1,6 +1,6 @@
 /*
- * Copyright (c) 2003 the Netatalk Team
- * Copyright (c) 2003 Rafal Lewczuk <rlewczuk@pronet.pl>
+ * Copyright (C) 2003 the Netatalk Team
+ * Copyright (C) 2003 Rafal Lewczuk <rlewczuk@pronet.pl>
  *
  * This program is free software; you can redistribute and/or modify
  * it under the terms of the GNU General Public License as published

@@ -140,25 +140,33 @@ for more details on how to use the Meson build system.
 
 ## Copyright and license
 
-The Netatalk project as a whole is distributed under the GNU GPL v2.
-Code covered by other, compatible, FLOSS licenses are also included in the package.
+The Netatalk project as a whole is distributed under the GNU General Public License v2.
+Code redistributed under older BSD-style and MIT-style licenses is also included in the project.
+However, we expect that all new code contributed to the project is licensed under the GNU GPL v2 license.
 
-It is strongly recommended that new code contributed to this project is also licensed under the GNU GPL v2 license.
-This is an example copyright header that you can put in the top of new source files, formatted as a C code comment.
+For new C code contributions, please use the following copyright and license header template:
 
 ```c
 /*
- * Copyright (C) Firstname Lastname 20XX
- * All Rights Reserved.  See COPYING.
+ * Copyright (C) 20XX Firstname Lastname <email@example.com>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 ```
 
-For other languages, use the appropriate code comment syntax.
+For other languages, use the same text but using the appropriate comment syntax
+for that language.
 
 ## C Coding Standards
 

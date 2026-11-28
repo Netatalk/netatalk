@@ -1,9 +1,10 @@
 /*
- * Copyright (c) 1997 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 2007 Jeremy Allison
- * Copyright (c) 2013 Ralph Boehme <sloowfranklin@gmail.com>
- * Copyright (c) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 1997 Adrian Sun (asun@zoology.washington.edu)
  * All rights reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 2007 Jeremy Allison
+ * Copyright (C) 2013 Ralph Boehme <sloowfranklin@gmail.com>
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * dsi_write_file() derives from Samba's sys_recvfile()
  * (source3/lib/recvfile.c) by Jeremy Allison, who has granted permission
@@ -13,14 +14,14 @@
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
  *
  * 7 Oct 1997 added checks for 0 data.
  */

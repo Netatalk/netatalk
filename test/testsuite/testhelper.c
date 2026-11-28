@@ -1,12 +1,12 @@
 /*
- * Copyright (c) 2003-2005,2009 Didier Gautheron <dgautheron@magic.fr>
- * Copyright (c) 2010-2012 Frank Lahm (franklahm)
- * Copyright (c) 2013 Ralph Boehme (slowfranklin)
- * Copyright (c) 2017 CHANG-NING TSAI (crazyguitar)
- * Copyright (c) 2024-2026 Daniel Markstedt <daniel@mindani.net>
- * Copyright (c) 2026 Josh Nutzman (nutzman)
- * Copyright (c) 2026 Andy Lemin (andylemin)
- * All Rights Reserved.  See COPYRIGHT.
+ * Copyright (C) 2003-2005,2009 Didier Gautheron <dgautheron@magic.fr>
+ * Copyright (C) 2010-2012 Frank Lahm (franklahm)
+ * Copyright (C) 2013 Ralph Boehme (slowfranklin)
+ * Copyright (C) 2017 CHANG-NING TSAI (crazyguitar)
+ * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2026 Josh Nutzman (nutzman)
+ * Copyright (C) 2026 Andy Lemin (andylemin)
+ * See COPYRIGHT.
  */
 
 #include <errno.h>

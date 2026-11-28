@@ -3,11 +3,11 @@
  *
  * based on timelord 1.6 so below copyrights still apply
  *
- * Copyright (c) 1990,1992 Regents of The University of Michigan.
+ * Copyright (C) 1990,1992 Regents of The University of Michigan.
  * All Rights Reserved. See COPYRIGHT.
  *
  * The "timelord protocol" was reverse engineered from Timelord,
- * distributed with CAP, Copyright (c) 1990, The University of
+ * distributed with CAP, Copyright (C) 1990, The University of
  * Melbourne.  The following copyright, supplied by The University
  * of Melbourne, may apply to this code:
  *
@@ -15,7 +15,7 @@
  *	by the University of Melbourne as part of the CAP package.
  *
  *	The tardis/Timelord package for Macintosh/CAP is
- *	Copyright (c) 1990, The University of Melbourne.
+ *	Copyright (C) 1990, The University of Melbourne.
  */
 
 /*!
@@ -139,9 +139,9 @@ int main(int ac, char **av)
         case 'v' :
             fprintf(stdout,
                     "a2boot %s - Apple2 Netboot Daemon\n"
-                    "Copyright (c) 1990,1992 Regents of The University of Michigan.\n"
+                    "Copyright (C) 1990,1992 Regents of The University of Michigan.\n"
                     "\tAll Rights Reserved.\n"
-                    "Copyright (c) 1990, The University of Melbourne.\n",
+                    "Copyright (C) 1990, The University of Melbourne.\n",
                     version);
             exit(0);
 

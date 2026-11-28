@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1996 Regents of The University of Michigan.
+ * Copyright (C) 1996 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
  */
 

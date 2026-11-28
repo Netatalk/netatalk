@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
- * Copyright (c) 2025 Andy Lemin (andylemin)
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved.
+ *
+ * Copyright (C) 2025 Andy Lemin (andylemin)
  *
  * Permission to use, copy, modify, and distribute this software and
  * its documentation for any purpose and without fee is hereby granted,
@@ -21,7 +22,8 @@
  *	+1-313-763-0525
  *	netatalk@itd.umich.edu
  *
- * You may also use it under the terms of the General Public License (GPL). See COPYING.
+ * You may also use it under the terms of the General Public License (GPL).
+ * See COPYING.
  */
 
 /*!

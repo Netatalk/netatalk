@@ -1,9 +1,10 @@
 /*
- * Copyright (c) 1999 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 1990,1993 Regents of The University of Michigan.
- * Copyright (c) 2026 Andy Lemin (andylemin)
- * Copyright (c) 2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 1999 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
+ *
+ * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * modified from main.c. this handles afp over tcp.
  */

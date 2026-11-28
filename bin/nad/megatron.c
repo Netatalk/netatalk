@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
- * Copyright (c) 2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
+ *
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * Macintosh file format transformer based on megatron by Charles Clark.
  */

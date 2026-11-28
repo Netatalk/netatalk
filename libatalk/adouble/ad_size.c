@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1997 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1997 Adrian Sun (asun@zoology.washington.edu)
  * All rights reserved. See COPYRIGHT.
  *
  * if we could depend upon inline functions, this would be one.
