@@ -2155,13 +2155,14 @@ static const struct {
     /*{ 0x0001D1C0, 0x0001D1BC, 0x0001D16F },*/   /* MUSICAL SYMBOL FUSA BLACK */
 };
 
+/* comb_sp holds a packed surrogate pair or one BMP UTF-16 unit. */
 static const struct {
     unsigned int replacement_sp;
     unsigned int base_sp;
     unsigned int comb_sp;
 } precompositions_sp[] = {
-    { 0xD801DDC9, 0xD801DDD2, 0xD7C0DF07 },     /* TODHRI LETTER EI */
-    { 0xD801DDE4, 0xD801DDDA, 0xD7C0DF07 },     /* TODHRI LETTER U */
+    { 0xD801DDC9, 0xD801DDD2, 0x00000307 },     /* TODHRI LETTER EI */
+    { 0xD801DDE4, 0xD801DDDA, 0x00000307 },     /* TODHRI LETTER U */
     { 0xD804DC9A, 0xD804DC99, 0xD804DCBA },     /* KAITHI LETTER DDDHA */
     { 0xD804DC9C, 0xD804DC9B, 0xD804DCBA },     /* KAITHI LETTER RHA */
     { 0xD804DCAB, 0xD804DCA5, 0xD804DCBA },     /* KAITHI LETTER VA */
@@ -2213,8 +2214,8 @@ static const struct {
     unsigned int base_sp;
     unsigned int comb_sp;
 } decompositions_sp[] = {
-    { 0xD801DDC9, 0xD801DDD2, 0xD7C0DF07 },     /* TODHRI LETTER EI */
-    { 0xD801DDE4, 0xD801DDDA, 0xD7C0DF07 },     /* TODHRI LETTER U */
+    { 0xD801DDC9, 0xD801DDD2, 0x00000307 },     /* TODHRI LETTER EI */
+    { 0xD801DDE4, 0xD801DDDA, 0x00000307 },     /* TODHRI LETTER U */
     { 0xD804DC9A, 0xD804DC99, 0xD804DCBA },     /* KAITHI LETTER DDDHA */
     { 0xD804DC9C, 0xD804DC9B, 0xD804DCBA },     /* KAITHI LETTER RHA */
     { 0xD804DCAB, 0xD804DCA5, 0xD804DCBA },     /* KAITHI LETTER VA */

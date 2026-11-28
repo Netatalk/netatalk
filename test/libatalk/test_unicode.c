@@ -314,6 +314,12 @@ static void test_string_apis(void)
         "UTF8-MAC", "UTF8", "e\xcc\x81", "\xc3\xa9", 0, 0),
         SUCCESS("Mac UTF8 decomposition",
         "UTF8", "UTF8-MAC", "\xc3\xa9", "e\xcc\x81", 0, 0),
+        SUCCESS("Todhri supplementary base with BMP combining mark composes",
+        "UTF8-MAC", "UTF8", "\xf0\x90\x97\x92\xcc\x87",
+        "\xf0\x90\x97\x89", 0, 0),
+        SUCCESS("Todhri character decomposes to valid UTF8",
+        "UTF8", "UTF8-MAC", "\xf0\x90\x97\x89",
+        "\xf0\x90\x97\x92\xcc\x87", 0, 0),
         SUCCESS("string APIs leave filename punctuation literal",
         "UTF8-MAC", "UTF8", "a/b:c", "a/b:c", 0, 0),
         SUCCESS("embedded NUL with explicit byte length",
@@ -535,13 +541,107 @@ static void test_composition_bounds(void)
 {
     ucs2_t input[] = {0x0065, 0x0301};
     ucs2_t output[4];
-    size_t outlen = sizeof(input);
+    ucs2_t pair_input[] = {0xd804, 0xdc99, 0xd804, 0xdcba};
+    ucs2_t pair_output[5];
+    size_t outlen = 3;
     size_t result;
     memset(output, SENTINEL, sizeof(output));
+    errno = 0;
+    result = precompose_w(input, sizeof(input), output + 1, &outlen);
+    report(result == (size_t) -1 && errno == E2BIG && outlen == 3
+           && output[0] == 0xa5a5 && output[1] == 0xa5a5
+           && output[2] == 0xa5a5 && output[3] == 0xa5a5,
+           "BMP composition rejects three-byte output without writing");
+    outlen = sizeof(input);
     result = precompose_w(input, sizeof(input), output + 1, &outlen);
     report(result == 2 && outlen == 2 && output[0] == 0xa5a5
            && output[1] == 0x00e9 && output[2] == 0 && output[3] == 0xa5a5,
            "precompose_w combines e acute and reserves terminator");
+    memset(pair_output, SENTINEL, sizeof(pair_output));
+    outlen = 5;
+    errno = 0;
+    result = precompose_w(pair_input, sizeof(pair_input), pair_output + 1,
+                          &outlen);
+    report(result == (size_t) -1 && errno == E2BIG && outlen == 3
+           && pair_output[0] == 0xa5a5 && pair_output[1] == 0xd804
+           && pair_output[2] == 0xa5a5 && pair_output[3] == 0xa5a5
+           && pair_output[4] == 0xa5a5,
+           "supplementary composition rejects five-byte output after high unit");
+    memset(pair_output, SENTINEL, sizeof(pair_output));
+    outlen = 3 * sizeof(ucs2_t);
+    result = precompose_w(pair_input, sizeof(pair_input), pair_output + 1,
+                          &outlen);
+    report(result == 2 * sizeof(ucs2_t) && outlen == sizeof(ucs2_t)
+           && pair_output[0] == 0xa5a5 && pair_output[1] == 0xd804
+           && pair_output[2] == 0xdc9a && pair_output[3] == 0
+           && pair_output[4] == 0xa5a5,
+           "supplementary composition fits a smaller output buffer");
+}
+
+static void test_utf16_string_bounds(void)
+{
+    ucs2_t unterminated[] = {'a', 'b'};
+    ucs2_t upper[] = {0xd801, 0xdc00, 'x', 0};
+    ucs2_t lower[] = {0xd801, 0xdc28, 'y', 0};
+    ucs2_t upper_pair[] = {0xd801, 0xdc00, 0};
+    ucs2_t lower_pair[] = {0xd801, 0xdc28, 0};
+    report(strnlen_w(NULL, 0) == 0,
+           "zero bounded UTF16 length does not read its input");
+    report(strnlen_w(unterminated, ARRAY_SIZE(unterminated)) == 2,
+           "bounded UTF16 length does not require a terminator");
+    report(strncasecmp_w(upper, lower, 1) == 0
+           && strncasecmp_w(upper, lower, 2) == 0
+           && strncasecmp_w(upper, lower, 3) != 0,
+           "bounded case comparison handles a split surrogate pair");
+    report(strcasecmp_w(upper_pair, lower_pair) == 0
+           && strcasestr_w(upper, lower_pair) == upper,
+           "case comparison and substring search fold supplementary letters");
+}
+
+static void test_mixed_surrogate_normalization(void)
+{
+    struct {
+        ucs2_t composed[2];
+        ucs2_t base[2];
+        const char *name;
+    } cases[] = {
+        {{0xd801, 0xddc9}, {0xd801, 0xddd2}, "Todhri EI"},
+        {{0xd801, 0xdde4}, {0xd801, 0xddda}, "Todhri U"},
+    };
+
+    for (size_t i = 0; i < ARRAY_SIZE(cases); i++) {
+        ucs2_t decomposed[5];
+        ucs2_t recomposed[4];
+        size_t room = 3 * sizeof(ucs2_t);
+        size_t bytes;
+        memset(decomposed, SENTINEL, sizeof(decomposed));
+        errno = 0;
+        bytes = decompose_w(cases[i].composed, sizeof(cases[i].composed),
+                            decomposed, &room);
+        report(bytes == (size_t) -1 && errno == E2BIG
+               && filled_with((const unsigned char *)decomposed,
+                              sizeof(decomposed), SENTINEL),
+               i == 0 ? "Todhri EI decomposition reserves terminator"
+               : "Todhri U decomposition reserves terminator");
+        room = 4 * sizeof(ucs2_t);
+        bytes = decompose_w(cases[i].composed,
+                            sizeof(cases[i].composed), decomposed, &room);
+        report(bytes == 3 * sizeof(ucs2_t) && room == sizeof(ucs2_t)
+               && decomposed[0] == cases[i].base[0]
+               && decomposed[1] == cases[i].base[1]
+               && decomposed[2] == 0x0307 && decomposed[3] == 0
+               && decomposed[4] == 0xa5a5,
+               cases[i].name);
+        memset(recomposed, SENTINEL, sizeof(recomposed));
+        room = 3 * sizeof(ucs2_t);
+        bytes = precompose_w(decomposed, 3 * sizeof(ucs2_t), recomposed,
+                             &room);
+        report(bytes == 2 * sizeof(ucs2_t) && room == sizeof(ucs2_t)
+               && recomposed[0] == cases[i].composed[0]
+               && recomposed[1] == cases[i].composed[1]
+               && recomposed[2] == 0 && recomposed[3] == 0xa5a5,
+               i == 0 ? "Todhri EI recomposes" : "Todhri U recomposes");
+    }
 }
 
 static void test_path_length_boundaries(void)
@@ -601,6 +701,8 @@ int main(void)
     test_wide_filename_cases();
     test_decomposition_bounds();
     test_composition_bounds();
+    test_utf16_string_bounds();
+    test_mixed_surrogate_normalization();
     test_path_length_boundaries();
     printf("1..%d\n", tests_run);
     free_charset_names();

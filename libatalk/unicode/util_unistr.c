@@ -19,16 +19,6 @@
  * with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
-/*
-  NOTE:
-  The early netatalk 2.x was based on UCS-2.
-  UCS-2 don't support chars above U+10000.
-  Recent netatalk is based on UTF-16.
-  UTF-16 can support chars above U+10000, using Surrogate Pair.
-  However, Surrogate Pair is complex, dirty, filthy and disagreeable.
-  There might still be latent bugs...
- */
-
 /*!
  * @file
  * @brief UTF-16 string functions, with Unicode precomposition and decomposition
@@ -152,8 +142,8 @@ size_t strlen_w(const ucs2_t *src)
 /*!
  * @brief Count the UTF-16 units of a string up to a limit, as strnlen does
  *
- * A surrogate pair counts as two units. Without an earlier NUL the call
- * reads the unit at index @p max before it stops.
+ * A surrogate pair counts as two units. At most @p max units are read, so a
+ * zero limit does not access @p src.
  *
  * @param[in] src  UTF-16 string
  * @param[in] max  limit
@@ -163,7 +153,7 @@ size_t strnlen_w(const ucs2_t *src, size_t max)
 {
     size_t len;
 
-    for (len = 0; *src++ && (len < max); len++);
+    for (len = 0; len < max && src[len]; len++);
 
     return len;
 }
@@ -424,23 +414,29 @@ int strncasecmp_w(const ucs2_t *a, const ucs2_t *b, size_t len)
     int ret;
 
     while ((n < len) && *a && *b) {
-        if ((0xD800 <= *a) && (*a < 0xDC00)) {
-            if ((ret = tolower_sp((uint32_t) * a << 16 | (uint32_t)a[1]) - tolower_sp((
-                    uint32_t) * b << 16 | (uint32_t)b[1]))) {
+        if ((0xD800 <= *a) && (*a < 0xDC00)
+                && (0xDC00 <= a[1]) && (a[1] < 0xE000)
+                && (0xD800 <= *b) && (*b < 0xDC00)
+                && (0xDC00 <= b[1]) && (b[1] < 0xE000)) {
+            ret = tolower_sp((uint32_t) * a << 16 | (uint32_t)a[1]) -
+                  tolower_sp((uint32_t) * b << 16 | (uint32_t)b[1]);
+
+            if (ret) {
                 return ret;
             }
 
-            a++;
-            b++;
-            n++;
+            if (len - n <= 2) {
+                return 0;
+            }
 
-            if (!((n < len) && *a && *b)) {
-                return (tolower_w(*a) - tolower_w(*b));
-            }
-        } else {
-            if ((ret = tolower_w(*a) - tolower_w(*b))) {
-                return ret;
-            }
+            a += 2;
+            b += 2;
+            n += 2;
+            continue;
+        }
+
+        if ((ret = tolower_w(*a) - tolower_w(*b))) {
+            return ret;
         }
 
         a++;
@@ -530,13 +526,13 @@ static ucs2_t do_precomposition(unsigned int base, unsigned int comb)
 
 /*!
  * @brief Look up the precomposed surrogate pair for a base pair and a combining
- * pair
+ * character
  *
- * Each pair sits in one 32-bit value, with the high surrogate in bits 31 to
- * 16.
+ * A surrogate pair sits in one 32-bit value, with the high surrogate in bits
+ * 31 to 16. A BMP combining character occupies only the low 16 bits.
  *
  * @param[in] base_sp  base pair
- * @param[in] comb_sp  combining pair
+ * @param[in] comb_sp  combining pair or BMP unit
  * @returns the precomposed pair, or 0 for no entry
  */
 static uint32_t do_precomposition_sp(unsigned int base_sp, unsigned int comb_sp)
@@ -601,13 +597,13 @@ static uint32_t do_decomposition(ucs2_t base)
 }
 
 /*!
- * @brief Look up the base pair and the combining pair of a precomposed
+ * @brief Look up the base pair and combining character of a precomposed
  * surrogate pair
  *
  * @param[in] base_sp  precomposed pair, with the high surrogate in bits 31 to
  *                     16
- * @returns the base pair in bits 63 to 32 and the combining pair in bits 31 to
- *          0, or 0 for no entry
+ * @returns the base pair in bits 63 to 32 and the combining pair or BMP unit in
+ *          bits 31 to 0, or 0 for no entry
  */
 static uint64_t do_decomposition_sp(unsigned int base_sp)
 {
@@ -654,8 +650,8 @@ static uint64_t do_decomposition_sp(unsigned int base_sp)
  * @param[in]     inplen  input length in bytes, an even number above 0
  * @param[out]    comp    output buffer
  * @param[in,out] outlen  output space in bytes, which receives the space left
- * @returns the output length in bytes, or `(size_t)-1` for an odd, empty, or
- *          oversized input or with E2BIG
+ * @returns the output length in bytes, or `(size_t)-1` for an odd or empty
+ *          input or with E2BIG
  */
 size_t precompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
 {
@@ -668,7 +664,7 @@ size_t precompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
     uint32_t result_sp;
     size_t o_len = *outlen;
 
-    if (!inplen || (inplen & 1) || inplen > o_len) {
+    if (!inplen || (inplen & 1)) {
         return (size_t) -1;
     }
 
@@ -681,6 +677,11 @@ size_t precompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
         i += 2;
 
         if (i == inplen) {
+            if (*outlen < 2 * sizeof(ucs2_t)) {
+                errno = E2BIG;
+                return (size_t) -1;
+            }
+
             *out = base;
             out++;
             *out = 0;
@@ -714,24 +715,33 @@ size_t precompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
         }
         /* Binary Search for Surrogate Pair */
         else if ((0xD800 <= base) && (base < 0xDC00)) {
-            if ((0xDC00 <= comb) && (comb < 0xE000) && (i + 6 <= inplen)) {
+            if ((0xDC00 <= comb) && (comb < 0xE000) && (inplen - i >= 4)) {
                 base_sp = ((uint32_t)base << 16) | (uint32_t)comb;
 
                 do {
-                    comb_sp = ((uint32_t)in[1] << 16) | (uint32_t)in[2];
+                    size_t comb_units = 1;
+                    /* A supplementary base may combine with a BMP mark. */
+                    comb_sp = in[1];
+
+                    if ((0xD800 <= in[1]) && (in[1] < 0xDC00)
+                            && (inplen - i >= 6)
+                            && (0xDC00 <= in[2]) && (in[2] < 0xE000)) {
+                        comb_sp = ((uint32_t)in[1] << 16) | (uint32_t)in[2];
+                        comb_units = 2;
+                    }
 
                     if ((result_sp = do_precomposition_sp(base_sp, comb_sp))) {
                         base_sp = result_sp;
-                        i += 4;
-                        in += 2;
+                        i += comb_units << 1;
+                        in += comb_units;
                     }
-                } while ((i + 6 <= inplen) && result_sp);
+                } while ((inplen - i >= 4) && result_sp);
 
                 *out = base_sp >> 16;
                 out++;
                 *outlen -= 2;
 
-                if (*outlen <= 2) {
+                if (*outlen < 4) {
                     errno = E2BIG;
                     return (size_t) -1;
                 }
@@ -781,7 +791,8 @@ size_t precompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
  * @param[out]    comp    output buffer
  * @param[in,out] outlen  output space in bytes, which receives the space left
  * @returns the output length in bytes, or `(size_t)-1` for an odd or empty
- *          input or with E2BIG
+ *          input, with E2BIG, or with EOVERFLOW if the decomposition exceeds
+ *          the internal combining buffer
  */
 size_t decompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
 {
@@ -832,14 +843,28 @@ size_t decompose_w(ucs2_t *name, size_t inplen, ucs2_t *comp, size_t *outlen)
                 base_sp = ((uint32_t)base << 16) | (uint32_t)in[1];
 
                 do {
+                    size_t comb_units;
+
                     if (!(result_sp = do_decomposition_sp(base_sp))) {
                         break;
                     }
 
-                    comblen += 2;
                     base_sp = result_sp >> 32;
-                    comb[COMBBUFLEN - comblen] = (result_sp >> 16) & 0xFFFF; /* hi */
-                    comb[COMBBUFLEN - comblen + 1] = result_sp & 0xFFFF;    /* lo */
+                    comb_units = (result_sp & 0xFFFFFFFF) <= 0xFFFF ? 1 : 2;
+
+                    if (comblen > COMBBUFLEN - comb_units) {
+                        errno = EOVERFLOW;
+                        return (size_t) -1;
+                    }
+
+                    comblen += comb_units;
+
+                    if (comb_units == 1) {
+                        comb[COMBBUFLEN - comblen] = result_sp & 0xFFFF;
+                    } else {
+                        comb[COMBBUFLEN - comblen] = (result_sp >> 16) & 0xFFFF; /* hi */
+                        comb[COMBBUFLEN - comblen + 1] = result_sp & 0xFFFF;    /* lo */
+                    }
                 } while (comblen < MAXCOMBSPLEN);
 
                 /* Reserve space for the lower code unit and terminator below. */

@@ -115,8 +115,15 @@ while (<UNICODEDATA>) {
             my $base_sp_hi = 0xD800 - (0x10000 >> 10) + (hex($base) >> 10);
             my $base_sp_lo = 0xDC00 + (hex($base) & 0x3FF);
 
-            my $comb_sp_hi = 0xD800 - (0x10000 >> 10) + (hex($comb) >> 10);
-            my $comb_sp_lo = 0xDC00 + (hex($comb) & 0x3FF);
+            # A BMP combining mark occupies one UTF-16 unit. Store it in
+            # the low half of comb_sp, leaving the high half zero.
+            my $comb_sp_hi = 0;
+            my $comb_sp_lo = hex($comb);
+
+            if (hex($comb) > 0xFFFF) {
+                $comb_sp_hi = 0xD800 - (0x10000 >> 10) + (hex($comb) >> 10);
+                $comb_sp_lo = 0xDC00 + (hex($comb) & 0x3FF);
+            }
 
             printf(COMPOSE_SP_TEMP "%s0x%04X%04X, 0x%04X%04X, 0x%04X%04X%s\/\* %s \*\/\n",
                    $leftbracket,  $code0_sp_hi, $code0_sp_lo, $base_sp_hi, $base_sp_lo, $comb_sp_hi, $comb_sp_lo,
@@ -190,22 +197,23 @@ while (<COMPOSE_SP_TEMP>) {
     }
     $comp_sp_table[$comp_sp_count][0] = substr($_, 6,  12);
     $comp_sp_table[$comp_sp_count][1] = substr($_, 18, 12);
+    $comp_sp_table[$comp_sp_count][2] = substr($_, 30, 10);
     $comp_sp_count++;
 }
 
-# one char have 2 codepoints, like a D8xx DCxx.
+# Count combining UTF-16 units, including chains of decompositions.
 my $maxcombsplen = 2;
 
 for (my $i = 0 ; $i < $comp_sp_count ; $i++) {
     my $base_sp = $comp_sp_table[$i][1];
-    my $comblen = 2;
+    my $comblen = (hex($comp_sp_table[$i][2]) > 0xFFFF) ? 2 : 1;
     my $j       = 0;
     while ($j < $comp_sp_count) {
         if ($base_sp ne $comp_sp_table[$j][0]) {
             $j++;
             next;
         } else {
-            $comblen += 2;
+            $comblen += (hex($comp_sp_table[$j][2]) > 0xFFFF) ? 2 : 1;
             $base_sp = $comp_sp_table[$j][1];
             $j       = 0;
         }
@@ -285,6 +293,7 @@ close($fh);
 print(CHEADER "\}\;\n");
 print(CHEADER "\n");
 
+print(CHEADER "\/\* comb_sp holds a packed surrogate pair or one BMP UTF-16 unit. \*\/\n");
 print(CHEADER "static const struct \{\n");
 print(CHEADER "    unsigned int replacement_sp\;\n");
 print(CHEADER "    unsigned int base_sp\;\n");
