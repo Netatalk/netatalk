@@ -5,7 +5,7 @@ description: "UTF-16 string functions, with Unicode precomposition and decomposi
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/util_unistr.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
 ---
 
 Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -117,7 +117,7 @@ Parameters:
 
 Returns: the first match, or NULL
 
-Called by: [strstr_w](util_unistr.c.md#strstr_w)
+Called by: [convert_charset](charcnv.c.md#convert_charset), [strstr_w](util_unistr.c.md#strstr_w)
 
 ### strcasechr_w
 

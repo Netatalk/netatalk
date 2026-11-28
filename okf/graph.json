@@ -1,5 +1,5 @@
 {
-"commit": "ce77944b797535598694168344b407c915632c2e",
+"commit": "61c38598403f1dc3bbec403cace64a40064b1817",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -19863,6 +19863,11 @@
 "from": "libatalk/unicode/charcnv.c#convert_charset",
 "kind": "call",
 "to": "libatalk/unicode/charcnv.c#push_charset_flags"
+},
+{
+"from": "libatalk/unicode/charcnv.c#convert_charset",
+"kind": "call",
+"to": "libatalk/unicode/util_unistr.c#strchr_w"
 },
 {
 "from": "libatalk/unicode/charcnv.c#convert_charset",
@@ -49320,7 +49325,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_closedir",
 "kind": "function",
-"line": 4707,
+"line": 4716,
 "static": false
 },
 {
@@ -49376,7 +49381,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_createdir",
 "kind": "function",
-"line": 4088,
+"line": 4097,
 "static": false
 },
 {
@@ -49744,7 +49749,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_mapid",
 "kind": "function",
-"line": 4425,
+"line": 4434,
 "static": false
 },
 {
@@ -49752,7 +49757,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_mapname",
 "kind": "function",
-"line": 4585,
+"line": 4594,
 "static": false
 },
 {
@@ -49784,7 +49789,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_opendir",
 "kind": "function",
-"line": 4740,
+"line": 4749,
 "static": false
 },
 {
@@ -49920,7 +49925,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_setdirparams",
 "kind": "function",
-"line": 3429,
+"line": 3438,
 "static": false
 },
 {
@@ -49976,7 +49981,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_syncdir",
 "kind": "function",
-"line": 3968,
+"line": 3977,
 "static": false
 },
 {
@@ -51504,7 +51509,7 @@
 "file": "libatalk/unicode/charsets/mac_roman.c",
 "id": "libatalk/unicode/charsets/mac_roman.c#char_mac_roman_to_ucs2",
 "kind": "function",
-"line": 132,
+"line": 134,
 "static": true
 },
 {
@@ -51616,7 +51621,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#check_access",
 "kind": "function",
-"line": 2901,
+"line": 2910,
 "static": false
 },
 {
@@ -52000,7 +52005,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cname",
 "kind": "function",
-"line": 2382,
+"line": 2391,
 "static": false
 },
 {
@@ -53232,7 +53237,7 @@
 "file": "libatalk/unicode/charcnv.c",
 "id": "libatalk/unicode/charcnv.c#convert_charset",
 "kind": "function",
-"line": 1355,
+"line": 1356,
 "static": false
 },
 {
@@ -53776,7 +53781,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cwd_back_to_root",
 "kind": "function",
-"line": 2249,
+"line": 2258,
 "static": true
 },
 {
@@ -53784,7 +53789,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cwd_on_volume",
 "kind": "function",
-"line": 2227,
+"line": 2236,
 "static": true
 },
 {
@@ -53792,7 +53797,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cwd_step",
 "kind": "function",
-"line": 2284,
+"line": 2293,
 "static": true
 },
 {
@@ -54096,7 +54101,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#deletecurdir",
 "kind": "function",
-"line": 4331,
+"line": 4340,
 "static": false
 },
 {
@@ -54144,7 +54149,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#demangle",
 "kind": "function",
-"line": 304,
+"line": 308,
 "static": false
 },
 {
@@ -54160,7 +54165,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#demangle_osx",
 "kind": "function",
-"line": 321,
+"line": 326,
 "static": false
 },
 {
@@ -54296,7 +54301,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_add",
 "kind": "function",
-"line": 2017,
+"line": 2026,
 "static": false
 },
 {
@@ -54304,7 +54309,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_add_fill",
 "kind": "function",
-"line": 1881,
+"line": 1890,
 "static": false
 },
 {
@@ -54312,7 +54317,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_event_path",
 "kind": "function",
-"line": 4295,
+"line": 4304,
 "static": false
 },
 {
@@ -54320,7 +54325,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_free",
 "kind": "function",
-"line": 1298,
+"line": 1307,
 "static": false
 },
 {
@@ -54328,7 +54333,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_free_invalid_q",
 "kind": "function",
-"line": 2028,
+"line": 2037,
 "static": false
 },
 {
@@ -54344,7 +54349,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_modify",
 "kind": "function",
-"line": 1486,
+"line": 1495,
 "static": false
 },
 {
@@ -54352,7 +54357,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_new",
 "kind": "function",
-"line": 1195,
+"line": 1204,
 "static": false
 },
 {
@@ -54368,7 +54373,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_path_follows",
 "kind": "function",
-"line": 1337,
+"line": 1346,
 "static": false
 },
 {
@@ -54376,7 +54381,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_remove",
 "kind": "function",
-"line": 2092,
+"line": 2101,
 "static": false
 },
 {
@@ -54384,7 +54389,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_remove_and_free",
 "kind": "function",
-"line": 2052,
+"line": 2061,
 "static": false
 },
 {
@@ -54392,7 +54397,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_remove_tree",
 "kind": "function",
-"line": 2208,
+"line": 2217,
 "static": false
 },
 {
@@ -54416,7 +54421,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_stat_refresh",
 "kind": "function",
-"line": 2988,
+"line": 2997,
 "static": false
 },
 {
@@ -54424,7 +54429,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_stat_usable",
 "kind": "function",
-"line": 1364,
+"line": 1373,
 "static": true
 },
 {
@@ -54432,7 +54437,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_takes_stat",
 "kind": "function",
-"line": 648,
+"line": 657,
 "static": false
 },
 {
@@ -54648,7 +54653,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup",
 "kind": "function",
-"line": 1104,
+"line": 1113,
 "static": false
 },
 {
@@ -54664,7 +54669,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup_internal",
 "kind": "function",
-"line": 880,
+"line": 889,
 "static": true
 },
 {
@@ -54672,7 +54677,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup_internal_retry",
 "kind": "function",
-"line": 817,
+"line": 826,
 "static": true
 },
 {
@@ -54680,7 +54685,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup_strict",
 "kind": "function",
-"line": 1126,
+"line": 1135,
 "static": false
 },
 {
@@ -54696,7 +54701,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirreenumerate",
 "kind": "function",
-"line": 3073,
+"line": 3082,
 "static": false
 },
 {
@@ -55720,7 +55725,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#file_access",
 "kind": "function",
-"line": 2931,
+"line": 2940,
 "static": false
 },
 {
@@ -56008,7 +56013,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#fullpath_join",
 "kind": "function",
-"line": 1288,
+"line": 1297,
 "static": false
 },
 {
@@ -56016,7 +56021,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#fullpath_join_blk",
 "kind": "function",
-"line": 1264,
+"line": 1273,
 "static": false
 },
 {
@@ -56072,7 +56077,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#get_afp_errno",
 "kind": "function",
-"line": 612,
+"line": 621,
 "static": false
 },
 {
@@ -56256,7 +56261,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#getdirparams",
 "kind": "function",
-"line": 3103,
+"line": 3112,
 "static": false
 },
 {
@@ -58080,7 +58085,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#lookup_inconclusive",
 "kind": "function",
-"line": 630,
+"line": 639,
 "static": false
 },
 {
@@ -58456,7 +58461,7 @@
 "file": "libatalk/unicode/charsets/mac_roman.c",
 "id": "libatalk/unicode/charsets/mac_roman.c#mac_roman_pull",
 "kind": "function",
-"line": 156,
+"line": 158,
 "static": true
 },
 {
@@ -58464,7 +58469,7 @@
 "file": "libatalk/unicode/charsets/mac_roman.c",
 "id": "libatalk/unicode/charsets/mac_roman.c#mac_roman_push",
 "kind": "function",
-"line": 116,
+"line": 118,
 "static": true
 },
 {
@@ -58760,7 +58765,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#mangle",
 "kind": "function",
-"line": 353,
+"line": 359,
 "static": false
 },
 {
@@ -59032,7 +59037,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#movecwd",
 "kind": "function",
-"line": 2748,
+"line": 2757,
 "static": false
 },
 {
@@ -59584,7 +59589,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#object_cnid",
 "kind": "function",
-"line": 1399,
+"line": 1408,
 "static": true
 },
 {
@@ -59616,7 +59621,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#ochdir_vol",
 "kind": "function",
-"line": 2721,
+"line": 2730,
 "static": true
 },
 {
@@ -59968,7 +59973,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#offcnt_log_stats",
 "kind": "function",
-"line": 2960,
+"line": 2969,
 "static": false
 },
 {
@@ -59976,7 +59981,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#offcnt_serve",
 "kind": "function",
-"line": 3028,
+"line": 3037,
 "static": true
 },
 {
@@ -59984,7 +59989,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#offcnt_stats_get",
 "kind": "function",
-"line": 2950,
+"line": 2959,
 "static": false
 },
 {
@@ -60048,7 +60053,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#openacc_rights",
 "kind": "function",
-"line": 2881,
+"line": 2890,
 "static": true
 },
 {
@@ -60448,7 +60453,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#path_error",
 "kind": "function",
-"line": 3395,
+"line": 3404,
 "static": false
 },
 {
@@ -60456,7 +60461,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#path_from_dir",
 "kind": "function",
-"line": 529,
+"line": 538,
 "static": true
 },
 {
@@ -60960,7 +60965,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#private_demangle",
 "kind": "function",
-"line": 232,
+"line": 234,
 "static": true
 },
 {
@@ -61528,7 +61533,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#renamedir",
 "kind": "function",
-"line": 4221,
+"line": 4230,
 "static": false
 },
 {
@@ -61616,7 +61621,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#retire_row",
 "kind": "function",
-"line": 748,
+"line": 757,
 "static": true
 },
 {
@@ -61760,7 +61765,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#row_holds_link",
 "kind": "function",
-"line": 711,
+"line": 720,
 "static": true
 },
 {
@@ -62424,7 +62429,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#setdiroffcnt",
 "kind": "function",
-"line": 3012,
+"line": 3021,
 "static": false
 },
 {
@@ -62440,7 +62445,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#setdirparams",
 "kind": "function",
-"line": 3501,
+"line": 3510,
 "static": false
 },
 {
@@ -64440,7 +64445,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#stat_answer",
 "kind": "function",
-"line": 495,
+"line": 504,
 "static": false
 },
 {
@@ -64624,7 +64629,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#strict_refresh",
 "kind": "function",
-"line": 681,
+"line": 690,
 "static": true
 },
 {

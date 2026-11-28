@@ -5,7 +5,7 @@ description: "Character-set conversion routines based on samba iconv wrappers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charcnv.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
 ---
 
 Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -654,11 +654,11 @@ Uses file-scope variables: `conv_handles`
 size_t convert_charset(charset_t from_set, charset_t to_set, charset_t cap_charset, const char *src, size_t src_len, char *dest, size_t dest_len, uint16_t *flags)
 ```
 
-Defined at lines 1355 to 1440.
+Defined at lines 1356 to 1448.
 
 Convert a string between character sets, with case, composition, and escaping chosen by flags.
 
-convert_charset pulls the source into UCS-2 and precomposes or decomposes it as the flags and the target charset require. It then folds case for CONV_TOUPPER or CONV_TOLOWER and pushes the result into the target charset.
+convert_charset pulls the source into UCS-2 and precomposes or decomposes it as the flags and the target charset require. It then folds case for CONV_TOUPPER or CONV_TOLOWER and pushes the result into the target charset. CONV_MANGLE_LOSSY sets CONV_REQMANGLE for the Mac Roman currency-sign alias.
 
 Bug: Buffer sizing is fragile and wants malloc/free logic.
 
@@ -676,7 +676,7 @@ Parameters:
 
 Returns: the length of dest in bytes, or (size_t)-1 with errno set
 
-Calls: [charset_name](charcnv.c.md#charset_name), [decompose_w](util_unistr.c.md#decompose_w), [lazy_initialize_conv](charcnv.c.md#lazy_initialize_conv), [precompose_w](util_unistr.c.md#precompose_w), [pull_charset_flags](charcnv.c.md#pull_charset_flags), [push_charset_flags](charcnv.c.md#push_charset_flags), [strlower_w](util_unistr.c.md#strlower_w), [strupper_w](util_unistr.c.md#strupper_w)
+Calls: [charset_name](charcnv.c.md#charset_name), [decompose_w](util_unistr.c.md#decompose_w), [lazy_initialize_conv](charcnv.c.md#lazy_initialize_conv), [precompose_w](util_unistr.c.md#precompose_w), [pull_charset_flags](charcnv.c.md#pull_charset_flags), [push_charset_flags](charcnv.c.md#push_charset_flags), [strchr_w](util_unistr.c.md#strchr_w), [strlower_w](util_unistr.c.md#strlower_w), [strupper_w](util_unistr.c.md#strupper_w)
 
 Called by: [catsearch_afp](../../etc/afpd/catsearch.c.md#catsearch_afp), [convert_dots_encoding](../../bin/nad/nad_util.c.md#convert_dots_encoding), [convert_utf8_to_mac](../util/pathconv.c.md#convert_utf8_to_mac), [creatvol](../util/netatalk_conf.c.md#creatvol), [crit_check](../../etc/afpd/catsearch.c.md#crit_check), [demangle_checks](../../etc/afpd/mangle.c.md#demangle_checks), [main](../../bin/netacnv/netacnv.c.md#main), [mangle](../../etc/afpd/mangle.c.md#mangle), [mangle_extension](../../etc/afpd/mangle.c.md#mangle_extension), [mtoupath](../../etc/afpd/desktop.c.md#mtoupath), [mtoupath](../vfs/ea_ad.c.md#mtoupath), [sl_query_to_volume](../../etc/afpd/spotlight.c.md#sl_query_to_volume), [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery), [utompath](../../etc/afpd/desktop.c.md#utompath)
 

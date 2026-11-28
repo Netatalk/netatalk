@@ -5,7 +5,7 @@ description: "Manage the AppleDesktop folder and its contents."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/desktop.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-30T10:57:24+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -412,7 +412,7 @@ Defined at lines 1131 to 1169. Declared in [bin/nad/nad.h](../../bin/nad/nad.h.m
 
 Convert a name on disk into the AFP name a client sees.
 
-The name converts from the volume charset to UTF8-MAC or the Mac charset. A name too long for the client, or with characters it cannot map, goes through mangle, which needs the CNID. A failed conversion mangles "???" instead. A reply packs both names of one object, so each encoding has a static buffer of its own.
+The name converts from the volume charset to UTF8-MAC or the Mac charset. A name too long for the client, or with characters that cannot round-trip, goes through mangle, which needs the CNID. A failed conversion mangles "???" instead. A reply packs both names of one object, so each encoding has a static buffer of its own.
 
 Parameters:
 * `vol`: volume of the name
