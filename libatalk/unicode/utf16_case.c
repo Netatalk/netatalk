@@ -133,8 +133,12 @@ uint32_t toupper_sp(uint32_t val)
         return upper_table_sp_9[val - 0xD81BDE40];
     }
 
+    if (val >= 0xD837DF40 && val <= 0xD837DF7F) {
+        return upper_table_sp_10[val - 0xD837DF40];
+    }
+
     if (val >= 0xD83ADD00 && val <= 0xD83ADD7F) {
-        return upper_table_sp_10[val - 0xD83ADD00];
+        return upper_table_sp_11[val - 0xD83ADD00];
     }
 
     return val;
@@ -198,8 +202,12 @@ ucs2_t tolower_w(ucs2_t val)
         return lower_table_12[val - 0xA700];
     }
 
+    if (val >= 0xAB40 && val <= 0xAB7F) {
+        return lower_table_13[val - 0xAB40];
+    }
+
     if (val >= 0xFF00 && val <= 0xFF3F) {
-        return lower_table_13[val - 0xFF00];
+        return lower_table_14[val - 0xFF00];
     }
 
     return val;
@@ -252,8 +260,12 @@ uint32_t tolower_sp(uint32_t val)
         return lower_table_sp_9[val - 0xD81BDE40];
     }
 
+    if (val >= 0xD837DF40 && val <= 0xD837DF7F) {
+        return lower_table_sp_10[val - 0xD837DF40];
+    }
+
     if (val >= 0xD83ADD00 && val <= 0xD83ADD3F) {
-        return lower_table_sp_10[val - 0xD83ADD00];
+        return lower_table_sp_11[val - 0xD83ADD00];
     }
 
     return val;
