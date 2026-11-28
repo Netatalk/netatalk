@@ -645,12 +645,12 @@ static const uint16_t upper_table_1[704] = {
     0x0274, /*U+0274*/ /**/
     0x019F, /*U+0275*/ /*LATIN SMALL LETTER BARRED O*/
     0x0276, /*U+0276*/ /**/
-    0x0277, /*U+0277*/ /**/
+    0xA7DD, /*U+0277*/ /*LATIN SMALL LETTER CLOSED OMEGA*/
     0x0278, /*U+0278*/ /**/
     0x0279, /*U+0279*/ /**/
     0x027A, /*U+027A*/ /**/
     0x027B, /*U+027B*/ /**/
-    0x027C, /*U+027C*/ /**/
+    0xA7E2, /*U+027C*/ /*LATIN SMALL LETTER R WITH LONG LEG*/
     0x2C64, /*U+027D*/ /*LATIN SMALL LETTER R WITH TAIL*/
     0x027E, /*U+027E*/ /**/
     0x027F, /*U+027F*/ /**/
@@ -3133,8 +3133,8 @@ static const uint16_t upper_table_13[128] = {
     0xAB48, /*U+AB48*/ /**/
     0xAB49, /*U+AB49*/ /**/
     0xAB4A, /*U+AB4A*/ /**/
-    0xAB4B, /*U+AB4B*/ /**/
-    0xAB4C, /*U+AB4C*/ /**/
+    0xAB6C, /*U+AB4B*/ /*LATIN SMALL LETTER SCRIPT R*/
+    0xAB6D, /*U+AB4C*/ /*LATIN SMALL LETTER SCRIPT R WITH RING*/
     0xAB4D, /*U+AB4D*/ /**/
     0xAB4E, /*U+AB4E*/ /**/
     0xAB4F, /*U+AB4F*/ /**/
@@ -4178,7 +4178,74 @@ static const uint32_t upper_table_sp_9[192] = {
     0xD81BDEFF, /*0xD81BDEFF*/ /*U+016EFF*/ /*U+016EFF*/ /**/
 };
 
-static const uint32_t upper_table_sp_10[128] = {
+static const uint32_t upper_table_sp_10[64] = {
+    0xD837DF40, /*0xD837DF40*/ /*U+01DF40*/ /*U+01DF40*/ /**/
+    0xD837DF40, /*0xD837DF41*/ /*U+01DF40*/ /*U+01DF41*/ /*LATIN SMALL LETTER BARRED A*/
+    0xD837DF42, /*0xD837DF42*/ /*U+01DF42*/ /*U+01DF42*/ /**/
+    0xD837DF43, /*0xD837DF43*/ /*U+01DF43*/ /*U+01DF43*/ /**/
+    0xD837DF44, /*0xD837DF44*/ /*U+01DF44*/ /*U+01DF44*/ /**/
+    0xD837DF45, /*0xD837DF45*/ /*U+01DF45*/ /*U+01DF45*/ /**/
+    0xD837DF46, /*0xD837DF46*/ /*U+01DF46*/ /*U+01DF46*/ /**/
+    0xD837DF47, /*0xD837DF47*/ /*U+01DF47*/ /*U+01DF47*/ /**/
+    0xD837DF48, /*0xD837DF48*/ /*U+01DF48*/ /*U+01DF48*/ /**/
+    0xD837DF48, /*0xD837DF49*/ /*U+01DF48*/ /*U+01DF49*/ /*LATIN SMALL LETTER BARRED K*/
+    0xD837DF4A, /*0xD837DF4A*/ /*U+01DF4A*/ /*U+01DF4A*/ /**/
+    0xD837DF4A, /*0xD837DF4B*/ /*U+01DF4A*/ /*U+01DF4B*/ /*LATIN SMALL LETTER BARRED M*/
+    0xD837DF4C, /*0xD837DF4C*/ /*U+01DF4C*/ /*U+01DF4C*/ /**/
+    0xD837DF4D, /*0xD837DF4D*/ /*U+01DF4D*/ /*U+01DF4D*/ /**/
+    0xD837DF4D, /*0xD837DF4E*/ /*U+01DF4D*/ /*U+01DF4E*/ /*LATIN SMALL LETTER BARRED N*/
+    0xD837DF4F, /*0xD837DF4F*/ /*U+01DF4F*/ /*U+01DF4F*/ /**/
+    0xD837DF50, /*0xD837DF50*/ /*U+01DF50*/ /*U+01DF50*/ /**/
+    0xD837DF51, /*0xD837DF51*/ /*U+01DF51*/ /*U+01DF51*/ /**/
+    0xD837DF51, /*0xD837DF52*/ /*U+01DF51*/ /*U+01DF52*/ /*LATIN SMALL LETTER BARRED V*/
+    0xD837DF53, /*0xD837DF53*/ /*U+01DF53*/ /*U+01DF53*/ /**/
+    0xD837DF54, /*0xD837DF54*/ /*U+01DF54*/ /*U+01DF54*/ /**/
+    0xD837DF55, /*0xD837DF55*/ /*U+01DF55*/ /*U+01DF55*/ /**/
+    0xD837DF56, /*0xD837DF56*/ /*U+01DF56*/ /*U+01DF56*/ /**/
+    0xD837DF57, /*0xD837DF57*/ /*U+01DF57*/ /*U+01DF57*/ /**/
+    0xD837DF58, /*0xD837DF58*/ /*U+01DF58*/ /*U+01DF58*/ /**/
+    0xD837DF59, /*0xD837DF59*/ /*U+01DF59*/ /*U+01DF59*/ /**/
+    0xD837DF5A, /*0xD837DF5A*/ /*U+01DF5A*/ /*U+01DF5A*/ /**/
+    0xD837DF5B, /*0xD837DF5B*/ /*U+01DF5B*/ /*U+01DF5B*/ /**/
+    0xD837DF5C, /*0xD837DF5C*/ /*U+01DF5C*/ /*U+01DF5C*/ /**/
+    0xD837DF5D, /*0xD837DF5D*/ /*U+01DF5D*/ /*U+01DF5D*/ /**/
+    0xD837DF5E, /*0xD837DF5E*/ /*U+01DF5E*/ /*U+01DF5E*/ /**/
+    0xD837DF5F, /*0xD837DF5F*/ /*U+01DF5F*/ /*U+01DF5F*/ /**/
+    0xD837DF60, /*0xD837DF60*/ /*U+01DF60*/ /*U+01DF60*/ /**/
+    0xD837DF61, /*0xD837DF61*/ /*U+01DF61*/ /*U+01DF61*/ /**/
+    0xD837DF62, /*0xD837DF62*/ /*U+01DF62*/ /*U+01DF62*/ /**/
+    0xD837DF63, /*0xD837DF63*/ /*U+01DF63*/ /*U+01DF63*/ /**/
+    0xD837DF64, /*0xD837DF64*/ /*U+01DF64*/ /*U+01DF64*/ /**/
+    0xD837DF65, /*0xD837DF65*/ /*U+01DF65*/ /*U+01DF65*/ /**/
+    0xD837DF66, /*0xD837DF66*/ /*U+01DF66*/ /*U+01DF66*/ /**/
+    0xD837DF67, /*0xD837DF67*/ /*U+01DF67*/ /*U+01DF67*/ /**/
+    0xD837DF68, /*0xD837DF68*/ /*U+01DF68*/ /*U+01DF68*/ /**/
+    0xD837DF68, /*0xD837DF69*/ /*U+01DF68*/ /*U+01DF69*/ /*LATIN SMALL LETTER PHONOTYPIC A WITH SWASH*/
+    0xD837DF6A, /*0xD837DF6A*/ /*U+01DF6A*/ /*U+01DF6A*/ /**/
+    0xD837DF6A, /*0xD837DF6B*/ /*U+01DF6A*/ /*U+01DF6B*/ /*LATIN SMALL LETTER PHONOTYPIC ROUNDTOP A*/
+    0xD837DF6C, /*0xD837DF6C*/ /*U+01DF6C*/ /*U+01DF6C*/ /**/
+    0xD837DF6C, /*0xD837DF6D*/ /*U+01DF6C*/ /*U+01DF6D*/ /*LATIN SMALL LETTER REVERSED SCRUPLE*/
+    0xD837DF6E, /*0xD837DF6E*/ /*U+01DF6E*/ /*U+01DF6E*/ /**/
+    0xD837DF6E, /*0xD837DF6F*/ /*U+01DF6E*/ /*U+01DF6F*/ /*LATIN SMALL LETTER PHONOTYPIC DIPHTHONG AI*/
+    0xD837DF70, /*0xD837DF70*/ /*U+01DF70*/ /*U+01DF70*/ /**/
+    0xD837DF71, /*0xD837DF71*/ /*U+01DF71*/ /*U+01DF71*/ /**/
+    0xD837DF72, /*0xD837DF72*/ /*U+01DF72*/ /*U+01DF72*/ /**/
+    0xD837DF72, /*0xD837DF73*/ /*U+01DF72*/ /*U+01DF73*/ /*LATIN SMALL LETTER O WITH CURL*/
+    0xD837DF74, /*0xD837DF74*/ /*U+01DF74*/ /*U+01DF74*/ /**/
+    0xD837DF74, /*0xD837DF75*/ /*U+01DF74*/ /*U+01DF75*/ /*LATIN SMALL LETTER CLOSED OMEGA WITH LONG STEM*/
+    0xD837DF76, /*0xD837DF76*/ /*U+01DF76*/ /*U+01DF76*/ /**/
+    0xD837DF76, /*0xD837DF77*/ /*U+01DF76*/ /*U+01DF77*/ /*LATIN SMALL LETTER TURNED CLOSED OMEGA*/
+    0xD837DF78, /*0xD837DF78*/ /*U+01DF78*/ /*U+01DF78*/ /**/
+    0xD837DF78, /*0xD837DF79*/ /*U+01DF78*/ /*U+01DF79*/ /*LATIN SMALL LETTER PHONOTYPIC TH*/
+    0xD837DF7A, /*0xD837DF7A*/ /*U+01DF7A*/ /*U+01DF7A*/ /**/
+    0xD837DF7A, /*0xD837DF7B*/ /*U+01DF7A*/ /*U+01DF7B*/ /*LATIN SMALL LETTER U WITH HOOK TAIL*/
+    0xD837DF7C, /*0xD837DF7C*/ /*U+01DF7C*/ /*U+01DF7C*/ /**/
+    0xD837DF7C, /*0xD837DF7D*/ /*U+01DF7C*/ /*U+01DF7D*/ /*LATIN SMALL LETTER U WITH NOTCH AT BOTTOM*/
+    0xD837DF7E, /*0xD837DF7E*/ /*U+01DF7E*/ /*U+01DF7E*/ /**/
+    0xD837DF7E, /*0xD837DF7F*/ /*U+01DF7E*/ /*U+01DF7F*/ /*LATIN SMALL LETTER REVERSED U*/
+};
+
+static const uint32_t upper_table_sp_11[128] = {
     0xD83ADD00, /*0xD83ADD00*/ /*U+01E900*/ /*U+01E900*/ /**/
     0xD83ADD01, /*0xD83ADD01*/ /*U+01E901*/ /*U+01E901*/ /**/
     0xD83ADD02, /*0xD83ADD02*/ /*U+01E902*/ /*U+01E902*/ /**/
@@ -7252,12 +7319,12 @@ static const uint16_t lower_table_12[256] = {
     0xA7DB, /*U+A7DA*/ /*LATIN CAPITAL LETTER LAMBDA*/
     0xA7DB, /*U+A7DB*/ /**/
     0x019B, /*U+A7DC*/ /*LATIN CAPITAL LETTER LAMBDA WITH STROKE*/
-    0xA7DD, /*U+A7DD*/ /**/
+    0x0277, /*U+A7DD*/ /*LATIN CAPITAL LETTER CLOSED OMEGA*/
     0xA7DE, /*U+A7DE*/ /**/
     0xA7DF, /*U+A7DF*/ /**/
     0xA7E0, /*U+A7E0*/ /**/
     0xA7E1, /*U+A7E1*/ /**/
-    0xA7E2, /*U+A7E2*/ /**/
+    0x027C, /*U+A7E2*/ /*LATIN CAPITAL LETTER R WITH LONG LEG*/
     0xA7E3, /*U+A7E3*/ /**/
     0xA7E4, /*U+A7E4*/ /**/
     0xA7E5, /*U+A7E5*/ /**/
@@ -7290,6 +7357,73 @@ static const uint16_t lower_table_12[256] = {
 };
 
 static const uint16_t lower_table_13[64] = {
+    0xAB40, /*U+AB40*/ /**/
+    0xAB41, /*U+AB41*/ /**/
+    0xAB42, /*U+AB42*/ /**/
+    0xAB43, /*U+AB43*/ /**/
+    0xAB44, /*U+AB44*/ /**/
+    0xAB45, /*U+AB45*/ /**/
+    0xAB46, /*U+AB46*/ /**/
+    0xAB47, /*U+AB47*/ /**/
+    0xAB48, /*U+AB48*/ /**/
+    0xAB49, /*U+AB49*/ /**/
+    0xAB4A, /*U+AB4A*/ /**/
+    0xAB4B, /*U+AB4B*/ /**/
+    0xAB4C, /*U+AB4C*/ /**/
+    0xAB4D, /*U+AB4D*/ /**/
+    0xAB4E, /*U+AB4E*/ /**/
+    0xAB4F, /*U+AB4F*/ /**/
+    0xAB50, /*U+AB50*/ /**/
+    0xAB51, /*U+AB51*/ /**/
+    0xAB52, /*U+AB52*/ /**/
+    0xAB53, /*U+AB53*/ /**/
+    0xAB54, /*U+AB54*/ /**/
+    0xAB55, /*U+AB55*/ /**/
+    0xAB56, /*U+AB56*/ /**/
+    0xAB57, /*U+AB57*/ /**/
+    0xAB58, /*U+AB58*/ /**/
+    0xAB59, /*U+AB59*/ /**/
+    0xAB5A, /*U+AB5A*/ /**/
+    0xAB5B, /*U+AB5B*/ /**/
+    0xAB5C, /*U+AB5C*/ /**/
+    0xAB5D, /*U+AB5D*/ /**/
+    0xAB5E, /*U+AB5E*/ /**/
+    0xAB5F, /*U+AB5F*/ /**/
+    0xAB60, /*U+AB60*/ /**/
+    0xAB61, /*U+AB61*/ /**/
+    0xAB62, /*U+AB62*/ /**/
+    0xAB63, /*U+AB63*/ /**/
+    0xAB64, /*U+AB64*/ /**/
+    0xAB65, /*U+AB65*/ /**/
+    0xAB66, /*U+AB66*/ /**/
+    0xAB67, /*U+AB67*/ /**/
+    0xAB68, /*U+AB68*/ /**/
+    0xAB69, /*U+AB69*/ /**/
+    0xAB6A, /*U+AB6A*/ /**/
+    0xAB6B, /*U+AB6B*/ /**/
+    0xAB4B, /*U+AB6C*/ /*LATIN CAPITAL LETTER SCRIPT R*/
+    0xAB4C, /*U+AB6D*/ /*LATIN CAPITAL LETTER SCRIPT R WITH RING*/
+    0xAB6E, /*U+AB6E*/ /**/
+    0xAB6F, /*U+AB6F*/ /**/
+    0xAB70, /*U+AB70*/ /**/
+    0xAB71, /*U+AB71*/ /**/
+    0xAB72, /*U+AB72*/ /**/
+    0xAB73, /*U+AB73*/ /**/
+    0xAB74, /*U+AB74*/ /**/
+    0xAB75, /*U+AB75*/ /**/
+    0xAB76, /*U+AB76*/ /**/
+    0xAB77, /*U+AB77*/ /**/
+    0xAB78, /*U+AB78*/ /**/
+    0xAB79, /*U+AB79*/ /**/
+    0xAB7A, /*U+AB7A*/ /**/
+    0xAB7B, /*U+AB7B*/ /**/
+    0xAB7C, /*U+AB7C*/ /**/
+    0xAB7D, /*U+AB7D*/ /**/
+    0xAB7E, /*U+AB7E*/ /**/
+    0xAB7F, /*U+AB7F*/ /**/
+};
+
+static const uint16_t lower_table_14[64] = {
     0xFF00, /*U+FF00*/ /**/
     0xFF01, /*U+FF01*/ /**/
     0xFF02, /*U+FF02*/ /**/
@@ -8152,6 +8286,73 @@ static const uint32_t lower_table_sp_9[128] = {
 };
 
 static const uint32_t lower_table_sp_10[64] = {
+    0xD837DF41, /*0xD837DF40*/ /*U+01DF41*/ /*U+01DF40*/ /*LATIN CAPITAL LETTER BARRED A*/
+    0xD837DF41, /*0xD837DF41*/ /*U+01DF41*/ /*U+01DF41*/ /**/
+    0xD837DF42, /*0xD837DF42*/ /*U+01DF42*/ /*U+01DF42*/ /**/
+    0xD837DF43, /*0xD837DF43*/ /*U+01DF43*/ /*U+01DF43*/ /**/
+    0xD837DF44, /*0xD837DF44*/ /*U+01DF44*/ /*U+01DF44*/ /**/
+    0xD837DF45, /*0xD837DF45*/ /*U+01DF45*/ /*U+01DF45*/ /**/
+    0xD837DF46, /*0xD837DF46*/ /*U+01DF46*/ /*U+01DF46*/ /**/
+    0xD837DF47, /*0xD837DF47*/ /*U+01DF47*/ /*U+01DF47*/ /**/
+    0xD837DF49, /*0xD837DF48*/ /*U+01DF49*/ /*U+01DF48*/ /*LATIN CAPITAL LETTER BARRED K*/
+    0xD837DF49, /*0xD837DF49*/ /*U+01DF49*/ /*U+01DF49*/ /**/
+    0xD837DF4B, /*0xD837DF4A*/ /*U+01DF4B*/ /*U+01DF4A*/ /*LATIN CAPITAL LETTER BARRED M*/
+    0xD837DF4B, /*0xD837DF4B*/ /*U+01DF4B*/ /*U+01DF4B*/ /**/
+    0xD837DF4C, /*0xD837DF4C*/ /*U+01DF4C*/ /*U+01DF4C*/ /**/
+    0xD837DF4E, /*0xD837DF4D*/ /*U+01DF4E*/ /*U+01DF4D*/ /*LATIN CAPITAL LETTER BARRED N*/
+    0xD837DF4E, /*0xD837DF4E*/ /*U+01DF4E*/ /*U+01DF4E*/ /**/
+    0xD837DF4F, /*0xD837DF4F*/ /*U+01DF4F*/ /*U+01DF4F*/ /**/
+    0xD837DF50, /*0xD837DF50*/ /*U+01DF50*/ /*U+01DF50*/ /**/
+    0xD837DF52, /*0xD837DF51*/ /*U+01DF52*/ /*U+01DF51*/ /*LATIN CAPITAL LETTER BARRED V*/
+    0xD837DF52, /*0xD837DF52*/ /*U+01DF52*/ /*U+01DF52*/ /**/
+    0xD837DF53, /*0xD837DF53*/ /*U+01DF53*/ /*U+01DF53*/ /**/
+    0xD837DF54, /*0xD837DF54*/ /*U+01DF54*/ /*U+01DF54*/ /**/
+    0xD837DF55, /*0xD837DF55*/ /*U+01DF55*/ /*U+01DF55*/ /**/
+    0xD837DF56, /*0xD837DF56*/ /*U+01DF56*/ /*U+01DF56*/ /**/
+    0xD837DF57, /*0xD837DF57*/ /*U+01DF57*/ /*U+01DF57*/ /**/
+    0xD837DF58, /*0xD837DF58*/ /*U+01DF58*/ /*U+01DF58*/ /**/
+    0xD837DF59, /*0xD837DF59*/ /*U+01DF59*/ /*U+01DF59*/ /**/
+    0xD837DF5A, /*0xD837DF5A*/ /*U+01DF5A*/ /*U+01DF5A*/ /**/
+    0xD837DF5B, /*0xD837DF5B*/ /*U+01DF5B*/ /*U+01DF5B*/ /**/
+    0xD837DF5C, /*0xD837DF5C*/ /*U+01DF5C*/ /*U+01DF5C*/ /**/
+    0xD837DF5D, /*0xD837DF5D*/ /*U+01DF5D*/ /*U+01DF5D*/ /**/
+    0xD837DF5E, /*0xD837DF5E*/ /*U+01DF5E*/ /*U+01DF5E*/ /**/
+    0xD837DF5F, /*0xD837DF5F*/ /*U+01DF5F*/ /*U+01DF5F*/ /**/
+    0xD837DF60, /*0xD837DF60*/ /*U+01DF60*/ /*U+01DF60*/ /**/
+    0xD837DF61, /*0xD837DF61*/ /*U+01DF61*/ /*U+01DF61*/ /**/
+    0xD837DF62, /*0xD837DF62*/ /*U+01DF62*/ /*U+01DF62*/ /**/
+    0xD837DF63, /*0xD837DF63*/ /*U+01DF63*/ /*U+01DF63*/ /**/
+    0xD837DF64, /*0xD837DF64*/ /*U+01DF64*/ /*U+01DF64*/ /**/
+    0xD837DF65, /*0xD837DF65*/ /*U+01DF65*/ /*U+01DF65*/ /**/
+    0xD837DF66, /*0xD837DF66*/ /*U+01DF66*/ /*U+01DF66*/ /**/
+    0xD837DF67, /*0xD837DF67*/ /*U+01DF67*/ /*U+01DF67*/ /**/
+    0xD837DF69, /*0xD837DF68*/ /*U+01DF69*/ /*U+01DF68*/ /*LATIN CAPITAL LETTER PHONOTYPIC A WITH SWASH*/
+    0xD837DF69, /*0xD837DF69*/ /*U+01DF69*/ /*U+01DF69*/ /**/
+    0xD837DF6B, /*0xD837DF6A*/ /*U+01DF6B*/ /*U+01DF6A*/ /*LATIN CAPITAL LETTER PHONOTYPIC ROUNDTOP A*/
+    0xD837DF6B, /*0xD837DF6B*/ /*U+01DF6B*/ /*U+01DF6B*/ /**/
+    0xD837DF6D, /*0xD837DF6C*/ /*U+01DF6D*/ /*U+01DF6C*/ /*LATIN CAPITAL LETTER REVERSED SCRUPLE*/
+    0xD837DF6D, /*0xD837DF6D*/ /*U+01DF6D*/ /*U+01DF6D*/ /**/
+    0xD837DF6F, /*0xD837DF6E*/ /*U+01DF6F*/ /*U+01DF6E*/ /*LATIN CAPITAL LETTER PHONOTYPIC DIPHTHONG AI*/
+    0xD837DF6F, /*0xD837DF6F*/ /*U+01DF6F*/ /*U+01DF6F*/ /**/
+    0xD837DF70, /*0xD837DF70*/ /*U+01DF70*/ /*U+01DF70*/ /**/
+    0xD837DF71, /*0xD837DF71*/ /*U+01DF71*/ /*U+01DF71*/ /**/
+    0xD837DF73, /*0xD837DF72*/ /*U+01DF73*/ /*U+01DF72*/ /*LATIN CAPITAL LETTER O WITH CURL*/
+    0xD837DF73, /*0xD837DF73*/ /*U+01DF73*/ /*U+01DF73*/ /**/
+    0xD837DF75, /*0xD837DF74*/ /*U+01DF75*/ /*U+01DF74*/ /*LATIN CAPITAL LETTER CLOSED OMEGA WITH LONG STEM*/
+    0xD837DF75, /*0xD837DF75*/ /*U+01DF75*/ /*U+01DF75*/ /**/
+    0xD837DF77, /*0xD837DF76*/ /*U+01DF77*/ /*U+01DF76*/ /*LATIN CAPITAL LETTER TURNED CLOSED OMEGA*/
+    0xD837DF77, /*0xD837DF77*/ /*U+01DF77*/ /*U+01DF77*/ /**/
+    0xD837DF79, /*0xD837DF78*/ /*U+01DF79*/ /*U+01DF78*/ /*LATIN CAPITAL LETTER PHONOTYPIC TH*/
+    0xD837DF79, /*0xD837DF79*/ /*U+01DF79*/ /*U+01DF79*/ /**/
+    0xD837DF7B, /*0xD837DF7A*/ /*U+01DF7B*/ /*U+01DF7A*/ /*LATIN CAPITAL LETTER U WITH HOOK TAIL*/
+    0xD837DF7B, /*0xD837DF7B*/ /*U+01DF7B*/ /*U+01DF7B*/ /**/
+    0xD837DF7D, /*0xD837DF7C*/ /*U+01DF7D*/ /*U+01DF7C*/ /*LATIN CAPITAL LETTER U WITH NOTCH AT BOTTOM*/
+    0xD837DF7D, /*0xD837DF7D*/ /*U+01DF7D*/ /*U+01DF7D*/ /**/
+    0xD837DF7F, /*0xD837DF7E*/ /*U+01DF7F*/ /*U+01DF7E*/ /*LATIN CAPITAL LETTER REVERSED U*/
+    0xD837DF7F, /*0xD837DF7F*/ /*U+01DF7F*/ /*U+01DF7F*/ /**/
+};
+
+static const uint32_t lower_table_sp_11[64] = {
     0xD83ADD22, /*0xD83ADD00*/ /*U+01E922*/ /*U+01E900*/ /*ADLAM CAPITAL LETTER ALIF*/
     0xD83ADD23, /*0xD83ADD01*/ /*U+01E923*/ /*U+01E901*/ /*ADLAM CAPITAL LETTER DAALI*/
     0xD83ADD24, /*0xD83ADD02*/ /*U+01E924*/ /*U+01E902*/ /*ADLAM CAPITAL LETTER LAAM*/
