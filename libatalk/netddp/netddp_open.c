@@ -1,6 +1,6 @@
 /*
- * Copyright (c) 1999 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
+ * Copyright (C) 1999 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved. See COPYRIGHT.
  *
  * open a ddp socket and return the port and address assigned. return

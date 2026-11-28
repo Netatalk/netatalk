@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1999 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1999 Adrian Sun (asun@zoology.washington.edu)
  * All Rights Reserved.  See COPYRIGHT.
  */
 

@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 1990,1991 Regents of The University of Michigan.
+* Copyright (C) 1990,1991 Regents of The University of Michigan.
 * All Rights Reserved.
 *
 * Permission to use, copy, modify, and distribute this software and

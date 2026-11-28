@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved.
  */
 
@@ -17,7 +17,7 @@
 #endif /* !__svr4__ */
 
 /*
- * Copyright (c) 1988 Regents of the University of California.
+ * Copyright (C) 1988 Regents of the University of California.
  * All rights reserved.
  *
  *      @(#)if_llc.h	7.2 (Berkeley) 6/28/90

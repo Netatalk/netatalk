@@ -1,17 +1,24 @@
 /*
- * Copyright (c) 2003 the Netatalk Team
- * Copyright (c) 2003 Rafal Lewczuk <rlewczuk@pronet.pl>
- * Copyright (c) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2003 the Netatalk Team
+ * Copyright (C) 2003 Rafal Lewczuk <rlewczuk@pronet.pl>
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute and/or modify
  * it under the terms of the GNU General Public License as published
  * by the Free Software Foundation version 2 of the License or later
  * version if explicitly stated by any of above copyright holders.
  *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
  * 2024/07/05: Rafal Lewczuk gave permission to change the license
  * to a later verion of the GNU GPL in
  * https://github.com/Netatalk/netatalk/issues/1193
- *
  */
 
 /*!

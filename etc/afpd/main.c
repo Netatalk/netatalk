@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 1990,1993 Regents of The University of Michigan.
- * Copyright (c) 2025-2026 Andy Lemin (andylemin)
+ * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
+ *
+ * Copyright (C) 2025-2026 Andy Lemin (andylemin)
  */
 
 /*!

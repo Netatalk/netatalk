@@ -1,11 +1,11 @@
 /*
  * Copyright (C) 1990, 1993 Regents of The University of Michigan
- * Copyright (c) 2002 Rafal Lewczuk <rlewczuk@pronet.pl>
- * Copyright (C) 2010 Frank Lahm
- * Copyright (c) 2026 Andy Lemin (andylemin)
  * All Rights Reserved. See COPYRIGHT
+ *
+ * Copyright (C) 2002 Rafal Lewczuk <rlewczuk@pronet.pl>
+ * Copyright (C) 2010 Frank Lahm
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  */
-
 
 /*!
  * @file

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011 Frank Lahm
+ * Copyright (C) 2011 Frank Lahm
  * All Rights Reserved.  See COPYRIGHT.
  */
 

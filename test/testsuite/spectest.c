@@ -1,12 +1,12 @@
 /*
- * Copyright (c) 2003 Rafal Lewczuk (rlewczuk)
- * Copyright (c) 2003,2005,2009 Didier Gautheron <dgautheron@magic.fr>
- * Copyright (c) 2012 Frank Lahm (franklahm)
- * Copyright (c) 2012 Ralph Boehme (slowfranklin)
- * Copyright (c) 2017 CHANG-NING TSAI (crazyguitar)
- * Copyright (c) 2024-2026 Daniel Markstedt <daniel@mindani.net>
- * Copyright (c) 2025-2026 Andy Lemin (andylemin)
- * All Rights Reserved.  See COPYRIGHT.
+ * Copyright (C) 2003 Rafal Lewczuk (rlewczuk)
+ * Copyright (C) 2003,2005,2009 Didier Gautheron <dgautheron@magic.fr>
+ * Copyright (C) 2012 Frank Lahm (franklahm)
+ * Copyright (C) 2012 Ralph Boehme (slowfranklin)
+ * Copyright (C) 2017 CHANG-NING TSAI (crazyguitar)
+ * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2025-2026 Andy Lemin (andylemin)
+ * See COPYRIGHT.
  */
 
 #include <errno.h>

@@ -1,8 +1,11 @@
 /*
- * Copyright (c) 1998 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
- * Copyright (c) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 1998 Adrian Sun (asun@zoology.washington.edu)
  * All rights reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
+ * All rights reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  */
 
 /*!

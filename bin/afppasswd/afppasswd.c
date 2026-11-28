@@ -1,8 +1,9 @@
 /*
- * Copyright 1999 (c) Adrian Sun (asun@u.washington.edu)
- * Copyright 2026 (c) Daniel Markstedt <daniel@mindani.net>
- * Copyright 2026 (c) Andy Lemin (andylemin)
+ * Copyright (C) 1999 Adrian Sun (asun@u.washington.edu)
  * All Rights Reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  */
 
 /*!

@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 1997 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 2012, Frank Lahm <franklahm@googlemail.com>
+ * Copyright (C) 1997 Adrian Sun (asun@zoology.washington.edu)
  * All rights reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 2012 Frank Lahm <franklahm@googlemail.com>
  */
 
 /*!

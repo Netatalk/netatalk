@@ -1,11 +1,11 @@
 /*
- * Copyright (c) 2003-2005,2009 Didier Gautheron <dgautheron@magic.fr>
- * Copyright (c) 2012 Frank Lahm (franklahm)
- * Copyright (c) 2013 Ralph Boehme (slowfranklin)
- * Copyright (c) 2024-2026 Daniel Markstedt <daniel@mindani.net>
- * Copyright (c) 2025-2026 Andy Lemin (andylemin)
- * Copyright (c) 2026 NJRoadfan
- * All Rights Reserved.  See COPYRIGHT.
+ * Copyright (C) 2003-2005,2009 Didier Gautheron <dgautheron@magic.fr>
+ * Copyright (C) 2012 Frank Lahm (franklahm)
+ * Copyright (C) 2013 Ralph Boehme (slowfranklin)
+ * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2025-2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 NJRoadfan
+ * See COPYRIGHT.
  */
 
 #include "afpcmd.h"

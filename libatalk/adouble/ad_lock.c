@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1998,1999 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1998,1999 Adrian Sun (asun@zoology.washington.edu)
  * All Rights Reserved. See COPYRIGHT for more information.
  *
  * Because fcntl locks are process-oriented, we need to keep around a list of

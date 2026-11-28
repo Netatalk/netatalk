@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1990,1991 Regents of The University of Michigan.
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved.
  *
  * This structure is used for both phase 1 and 2. Under phase 1

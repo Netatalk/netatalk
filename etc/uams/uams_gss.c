@@ -1,9 +1,12 @@
 /*
- * Copyright (c) 1990,1993 Regents of The University of Michigan.
- * Copyright (c) 1999 Adrian Sun (asun@u.washington.edu)
- * Copyright (c) 2003 The Reed Institute
- * Copyright (c) 2004 Bjoern Fernhomberg
+ * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
+ *
+ * Copyright (C) 1999 Adrian Sun (asun@u.washington.edu)
+ * All Rights Reserved.  See COPYRIGHT.
+ *
+ * Copyright (C) 2003 The Reed Institute
+ * Copyright (C) 2004 Bjoern Fernhomberg
  */
 
 /*!

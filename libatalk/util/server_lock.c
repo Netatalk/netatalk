@@ -1,8 +1,8 @@
 /*
- * Copyright (c) 1997 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1997 Adrian Sun (asun@zoology.washington.edu)
  * All rights reserved. See COPYRIGHT.
  *
- * Copyright (c) 1990,1993 Regents of The University of Michigan.
+ * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
  */
 

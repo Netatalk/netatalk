@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2002 Joe Marcus Clarke (jclarke@marcuscom.com)
- * Copyright (c) 1999 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 1990,1993 Regents of The University of Michigan.
+ * Copyright (C) 2002 Joe Marcus Clarke (jclarke@marcuscom.com)
+ * Copyright (C) 1999 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
  */
 

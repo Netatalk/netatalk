@@ -1,12 +1,12 @@
-/* =========================================================================
-
-logger.c was written by Simon Bazley (sibaz@sibaz.com)
-
-I believe libatalk is released under the L/GPL licence.
-Just incase, it is, thats the licence I'm applying to this file.
-Netatalk 2001 (c)
-Copyright (c) 2026 Andy Lemin (andylemin)
-
+/*
+ * Logger.c is intended as an alternative to syslog for logging
+ *
+ * Copyright (C) 2001 Simon Bazley (sibaz@sibaz.com)
+ * Copyright (C) 2023, 2025, 2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2026 Andy Lemin (andylemin)
+ *
+ * I believe libatalk is released under the L/GPL licence.
+ * Just incase, it is, thats the licence I'm applying to this file.
  */
 
 /*!

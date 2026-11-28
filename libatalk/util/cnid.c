@@ -1,8 +1,9 @@
 /*
- * Copyright (c) 2025 Daniel Markstedt <daniel@markstedt.net>
- * Copyright (c) 2009 Frank Lahm <franklahm@gmail.com>
- * Copyright (c) 1991, 1993, 1994
+ * Copyright (C) 2009 Frank Lahm <franklahm@gmail.com>
+ * Copyright (C) 1991, 1993, 1994
  * The Regents of the University of California.  All rights reserved.
+ *
+ * Copyright (C) 2025 Daniel Markstedt <daniel@markstedt.net>
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions

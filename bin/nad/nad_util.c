@@ -1,6 +1,6 @@
 /*
- * Copyright (c) 2009 Frank Lahm <franklahm@gmail.com>
- * Copyright (c) 1991, 1993, 1994
+ * Copyright (C) 2009 Frank Lahm <franklahm@gmail.com>
+ * Copyright (C) 1991, 1993, 1994
  * The Regents of the University of California.  All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without

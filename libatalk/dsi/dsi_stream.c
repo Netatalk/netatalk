@@ -1,8 +1,9 @@
 /*
- * Copyright (c) 1998 Adrian Sun (asun@zoology.washington.edu)
- * Copyright (c) 2010,2011,2012 Frank Lahm <franklahm@googlemail.com>
- * Copyright (c) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 1998 Adrian Sun (asun@zoology.washington.edu)
  * All rights reserved. See COPYRIGHT.
+ *
+ * Copyright (C) 2010,2011,2012 Frank Lahm <franklahm@googlemail.com>
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * this file provides the following functions:
  * dsi_stream_write:    just write a bunch of bytes.

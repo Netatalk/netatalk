@@ -1,6 +1,6 @@
 /*
- * Copyright (c) 2010, Frank Lahm <franklahm@googlemail.com>
- * Copyright (c) 1988, 1993, 1994
+ * Copyright (C) 2010 Frank Lahm <franklahm@googlemail.com>
+ * Copyright (C) 1988, 1993, 1994
  * The Regents of the University of California.  All rights reserved.
  *
  * This code is derived from software contributed to Berkeley by

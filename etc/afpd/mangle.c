@@ -1,7 +1,8 @@
 /*
- * Copyright (c) 2002 Joe Marcus Clarke (jclarke@marcuscom.com)
- * Copyright (c) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2002 Joe Marcus Clarke (jclarke@marcuscom.com)
  * All Rights Reserved.  See COPYRIGHT.
+ *
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  */
 
 /*!

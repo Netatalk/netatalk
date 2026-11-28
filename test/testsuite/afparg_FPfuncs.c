@@ -1,10 +1,10 @@
 /*
- * Copyright (c) 2009,2011-2012 Frank Lahm (franklahm)
- * Copyright (c) 2010 Didier Gautheron <dgautheron@magic.fr>
- * Copyright (c) 2024-2026 Daniel Markstedt <daniel@mindani.net>
- * Copyright (c) 2025-2026 Andy Lemin (andylemin)
- * Copyright (c) 2026 NJRoadfan
- * All Rights Reserved.  See COPYRIGHT.
+ * Copyright (C) 2009,2011-2012 Frank Lahm (franklahm)
+ * Copyright (C) 2010 Didier Gautheron <dgautheron@magic.fr>
+ * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2025-2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 NJRoadfan
+ * See COPYRIGHT.
  */
 
 #include <errno.h>

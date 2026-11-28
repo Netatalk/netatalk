@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1980, 1990, 1993
+ * Copyright (C) 1980, 1990, 1993
  *      The Regents of the University of California.  All rights reserved.
  *
  * This code is derived from software contributed to Berkeley by

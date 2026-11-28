@@ -1,3 +1,8 @@
+/*
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
+ * All Rights Reserved.  See COPYRIGHT.
+ */
+
 /*!
  * @file
  * @brief The getzones command: list AppleTalk zones through ZIP
