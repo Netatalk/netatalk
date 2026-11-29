@@ -5,7 +5,7 @@ description: "Netatalk utility functions: socket."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/socket.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -25,7 +25,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 int setnonblock(int fd, int cmd)
 ```
 
-Defined at lines 54 to 75.
+Defined at lines 57 to 78.
 
 set or unset non-blocking IO on a fd
 
@@ -43,7 +43,7 @@ Called by: [atalk_sigpipe_init](sigpipe.c.md#atalk_sigpipe_init), [dsi_getsessio
 static int socket_wait(int socket, short events, int timeout, enum loglevels level)
 ```
 
-Defined at lines 92 to 119.
+Defined at lines 95 to 122.
 
 Wait up to timeout seconds for socket to be ready for events.
 
@@ -67,7 +67,7 @@ Called by: [readt](socket.c.md#readt), [recv_fd](socket.c.md#recv_fd), [writet](
 ssize_t readt(int socket, void *data, const size_t length, int setnonblocking, int timeout)
 ```
 
-Defined at lines 136 to 197.
+Defined at lines 139 to 200.
 
 Read length bytes from a socket, waiting for data with poll().
 
@@ -90,7 +90,7 @@ Called by: [handle_transfer_session](../../etc/afpd/afp_dsi.c.md#handle_transfer
 ssize_t writet(int socket, void *data, const size_t length, int setnonblocking, int timeout)
 ```
 
-Defined at lines 214 to 275.
+Defined at lines 217 to 278.
 
 Write length bytes to a socket, waiting for room with poll().
 
@@ -113,7 +113,7 @@ Called by: [afp_disconnect](../../etc/afpd/auth.c.md#afp_disconnect), [ipc_child
 const char * getip_string(const struct sockaddr *sa)
 ```
 
-Defined at lines 286 to 323.
+Defined at lines 289 to 326.
 
 Convert an IPv4 or IPv6 address to a static string with inet_ntop.
 
@@ -134,7 +134,7 @@ Uses file-scope variables: `ipv4mapprefix`
 unsigned int getip_port(const struct sockaddr *sa)
 ```
 
-Defined at lines 332 to 343.
+Defined at lines 335 to 346.
 
 return port number from struct sockaddr
 
@@ -151,7 +151,7 @@ Called by: [configinit](../../etc/afpd/afp_config.c.md#configinit), [dsi_tcp_ope
 void apply_ip_mask(struct sockaddr *sa, int mask)
 ```
 
-Defined at lines 356 to 406.
+Defined at lines 359 to 409.
 
 apply netmask to IP (v4 or v6)
 
@@ -171,7 +171,7 @@ Uses file-scope variables: `ipv4mapprefix`
 int compare_ip(const struct sockaddr *sa1, const struct sockaddr *sa2)
 ```
 
-Defined at lines 419 to 429.
+Defined at lines 422 to 432.
 
 compare IP addresses for equality
 
@@ -193,7 +193,7 @@ Called by: [hostaccessvol](netatalk_conf.c.md#hostaccessvol)
 int tokenize_ip_port(const char *ipurl, char **address, char **port)
 ```
 
-Defined at lines 451 to 518.
+Defined at lines 454 to 521.
 
 Tokenize IP(4/6) addresses with an optional port into address and port.
 
@@ -218,7 +218,7 @@ Called by: [dsi_tcp_init](../dsi/dsi_tcp.c.md#dsi_tcp_init)
 struct asev * asev_init(int max)
 ```
 
-Defined at lines 526 to 546.
+Defined at lines 529 to 549.
 
 Allocate an empty poll set with room for max descriptors.
 
@@ -237,7 +237,7 @@ Called by: [asev_renew](socket.c.md#asev_renew)
 void asev_free(struct asev *sev)
 ```
 
-Defined at lines 553 to 560.
+Defined at lines 556 to 563.
 
 Free a poll set.
 
@@ -252,7 +252,7 @@ Called by: [asev_init](socket.c.md#asev_init), [asev_renew](socket.c.md#asev_ren
 struct asev * asev_renew(struct asev *sev, int max)
 ```
 
-Defined at lines 570 to 584.
+Defined at lines 573 to 587.
 
 Replace a poll set by one with room for max descriptors beyond the entries it keeps, in their order.
 
@@ -272,7 +272,7 @@ Called by: [init_listening_sockets](../../etc/afpd/main.c.md#init_listening_sock
 bool asev_add_fd(struct asev *asev, int fd, enum asev_fdtype fdtype, void *private, int protocol)
 ```
 
-Defined at lines 600 to 621.
+Defined at lines 603 to 624.
 
 Append a descriptor to a poll set, watched for POLLIN.
 
@@ -295,7 +295,7 @@ Called by: [init_listening_sockets](../../etc/afpd/main.c.md#init_listening_sock
 bool asev_del_fd(struct asev *asev, int fd)
 ```
 
-Defined at lines 632 to 679.
+Defined at lines 635 to 682.
 
 Remove a descriptor from a poll set, keeping the order of the others.
 
@@ -315,7 +315,7 @@ Called by: [child_handler](../../etc/afpd/main.c.md#child_handler), [main](../..
 int recv_fd(int fd, int nonblocking)
 ```
 
-Defined at lines 694 to 745.
+Defined at lines 697 to 748.
 
 Receive a descriptor on a PF_UNIX socket.
 
@@ -335,7 +335,7 @@ Called by: [handle_transfer_session](../../etc/afpd/afp_dsi.c.md#handle_transfer
 int send_fd(int socket, int fd)
 ```
 
-Defined at lines 757 to 803.
+Defined at lines 760 to 806.
 
 Pass a descriptor over a Unix socket with SCM_RIGHTS.
 

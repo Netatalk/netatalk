@@ -5,7 +5,7 @@ description: "MacBinary encoding and decoding for the nad archive commands."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/macbin.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-16T10:59:23+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -29,7 +29,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 static uint16_t macbin_u16_from_bytes(unsigned char high, unsigned char low)
 ```
 
-Defined at lines 73 to 77.
+Defined at lines 74 to 78.
 
 Combine two bytes into a 16-bit value in host byte order.
 
@@ -47,7 +47,7 @@ Called by: [macbin_fdflags_from_header](macbin.c.md#macbin_fdflags_from_header)
 static uint32_t macbin_u32_from_header(const unsigned char *header, size_t offset)
 ```
 
-Defined at lines 87 to 94.
+Defined at lines 88 to 95.
 
 Read a big-endian 32-bit field of the MacBinary header in host byte order.
 
@@ -65,7 +65,7 @@ Called by: [test_header](macbin.c.md#test_header)
 static uint16_t macbin_fdflags_from_header(const unsigned char *header, int revision)
 ```
 
-Defined at lines 107 to 122.
+Defined at lines 108 to 123.
 
 Read the Finder flags of a MacBinary header in network byte order.
 
@@ -89,7 +89,7 @@ Called by: [bin_header_read](macbin.c.md#bin_header_read)
 static void macbin_fdflags_to_header(unsigned char *header, uint16_t fdflags)
 ```
 
-Defined at lines 132 to 139.
+Defined at lines 133 to 140.
 
 Store Finder flags in a MacBinary header.
 
@@ -107,7 +107,7 @@ Called by: [bin_header_write](macbin.c.md#bin_header_write)
 static int macbin_ad_date_from_header(uint32_t mac_date, uint32_t *ad_date)
 ```
 
-Defined at lines 151 to 155.
+Defined at lines 152 to 156.
 
 Turn a MacBinary date into an AppleDouble date.
 
@@ -129,7 +129,7 @@ Called by: [bin_header_read](macbin.c.md#bin_header_read)
 static int macbin_ad_date_to_header(uint32_t ad_date, uint32_t *mac_date)
 ```
 
-Defined at lines 167 to 175.
+Defined at lines 168 to 176.
 
 Turn an AppleDouble date into a MacBinary date.
 
@@ -151,7 +151,7 @@ Called by: [bin_header_write](macbin.c.md#bin_header_write)
 static int macbin_discard_bytes(size_t length)
 ```
 
-Defined at lines 186 to 210.
+Defined at lines 187 to 211.
 
 Read and drop bytes from the MacBinary input.
 
@@ -172,7 +172,7 @@ Uses file-scope variables: `bin`
 static int macbin_write_repeat(unsigned char value, size_t length)
 ```
 
-Defined at lines 222 to 246.
+Defined at lines 223 to 247.
 
 Write one byte value `length` times to the MacBinary output.
 
@@ -194,7 +194,7 @@ Uses file-scope variables: `bin`
 static int macbin_skip_padding(void)
 ```
 
-Defined at lines 257 to 301.
+Defined at lines 258 to 302.
 
 Skip the input padding after the data fork up to the next 128-byte boundary.
 
@@ -214,7 +214,7 @@ Uses file-scope variables: `bin`
 static int macbin_write_padding(void)
 ```
 
-Defined at lines 312 to 345.
+Defined at lines 313 to 346.
 
 Fill the MacBinary output with 0x7f bytes up to the next 128-byte boundary.
 
@@ -234,7 +234,7 @@ Uses file-scope variables: `bin`
 int bin_open(char *binfile, int flags, struct FHeader *fh, int options)
 ```
 
-Defined at lines 361 to 440.
+Defined at lines 362 to 441.
 
 Open a MacBinary file for reading or writing.
 
@@ -262,7 +262,7 @@ Mentioned in the documentation of: [bin_close](macbin.c.md#bin_close), [bin_head
 int bin_close(int keepflag)
 ```
 
-Defined at lines 453 to 486.
+Defined at lines 454 to 487.
 
 Close the active MacBinary file.
 
@@ -283,7 +283,7 @@ Uses file-scope variables: `bin`
 const char * bin_path(void)
 ```
 
-Defined at lines 496 to 499.
+Defined at lines 497 to 500.
 
 Return the path of the MacBinary output that bin_open created.
 
@@ -301,7 +301,7 @@ Uses file-scope variables: `bin`
 ssize_t bin_read(int fork, char *buffer, size_t length)
 ```
 
-Defined at lines 516 to 573.
+Defined at lines 517 to 574.
 
 Read data from a MacBinary fork.
 
@@ -328,7 +328,7 @@ Uses file-scope variables: `bin`, `forkname` in [bin/nad/megatron.c](megatron.c.
 ssize_t bin_write(int fork, char *buffer, size_t length)
 ```
 
-Defined at lines 588 to 652.
+Defined at lines 589 to 653.
 
 Write data to a MacBinary fork.
 
@@ -353,7 +353,7 @@ Uses file-scope variables: `bin`, `forkname` in [bin/nad/megatron.c](megatron.c.
 int bin_header_read(struct FHeader *fh, int revision)
 ```
 
-Defined at lines 666 to 746.
+Defined at lines 667 to 747.
 
 Read a MacBinary header into a file header.
 
@@ -377,7 +377,7 @@ Uses file-scope variables: `bin`, `head_buf`
 int bin_header_write(struct FHeader *fh)
 ```
 
-Defined at lines 759 to 853.
+Defined at lines 760 to 854.
 
 Write a file header as a MacBinary header.
 
@@ -400,7 +400,7 @@ Uses file-scope variables: `bin`, `head_buf`
 int test_header(void)
 ```
 
-Defined at lines 867 to 955.
+Defined at lines 868 to 956.
 
 Test the input header for a supported MacBinary revision.
 
@@ -422,7 +422,7 @@ Mentioned in the documentation of: [bin_header_read](macbin.c.md#bin_header_read
 
 ### struct bin_file_data
 
-Defined at line 54.
+Defined at line 55.
 * `uint32_t forklen`
 * `char path`
 * `int filed`

@@ -5,7 +5,7 @@ description: "AppleDouble metadata and resource fork caching in the directory ca
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/ad_cache.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-02T11:32:44+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -36,7 +36,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 void ad_store_to_cache(struct adouble *adp, struct dir *cached)
 ```
 
-Defined at lines 67 to 98.
+Defined at lines 75 to 106.
 
 Store the AppleDouble metadata of an object in its dircache entry.
 
@@ -56,7 +56,7 @@ Called by: [ad_getcomment](desktop.c.md#ad_getcomment), [ad_metadata_cached](ad_
 void ad_rebuild_from_cache(struct adouble *adp, const struct dir *cached)
 ```
 
-Defined at lines 111 to 143.
+Defined at lines 119 to 151.
 
 Fill an AppleDouble from the metadata cached in a dircache entry.
 
@@ -74,7 +74,7 @@ Called by: [ad_metadata_cached](ad_cache.c.md#ad_metadata_cached)
 int ad_metadata_cached(const char *name, int flags, struct adouble *adp, const struct vol *vol, struct dir *dir, bool strict, struct stat *recent_st)
 ```
 
-Defined at lines 166 to 249.
+Defined at lines 174 to 257.
 
 Read the AppleDouble metadata of an object through the dircache.
 
@@ -103,7 +103,7 @@ Uses file-scope variables: `ad_cache_hits`, `ad_cache_misses`, `ad_cache_no_ad`,
 void rfork_cache_free(struct dir *entry)
 ```
 
-Defined at lines 269 to 324.
+Defined at lines 277 to 332.
 
 Free the cached resource fork data of a dircache entry.
 
@@ -122,7 +122,7 @@ Uses file-scope variables: `rfork_cache_used` in [etc/afpd/dircache.c](dircache.
 void rfork_cache_evict_to_budget(size_t needed)
 ```
 
-Defined at lines 336 to 350.
+Defined at lines 344 to 358.
 
 Free cached resource forks from the oldest end of the LRU list until needed bytes fit.
 
@@ -143,7 +143,7 @@ Uses file-scope variables: `rfork_cache_budget` in [etc/afpd/dircache.c](dircach
 int rfork_cache_store_from_fd(struct dir *entry, struct adouble *adp, int eid)
 ```
 
-Defined at lines 371 to 483.
+Defined at lines 379 to 491.
 
 Cache the entire resource fork of a file by reading it from the open fork.
 
@@ -168,7 +168,7 @@ Uses file-scope variables: `rfork_cache_budget` in [etc/afpd/dircache.c](dircach
 struct dir * ea_cache_entry(struct vol *vol, struct path *path, int oflag, const char *name)
 ```
 
-Defined at lines 528 to 568.
+Defined at lines 536 to 576.
 
 The entry whose EA cache applies to this request, its stat brought up to the request's fresh stat, or NULL.
 
@@ -194,7 +194,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 const char * ea_cache_names(struct dir *entry, size_t *len)
 ```
 
-Defined at lines 577 to 587.
+Defined at lines 585 to 595.
 
 The cached names, or NULL when the entry has none cached.
 
@@ -216,7 +216,7 @@ Mentioned in the documentation of: [ea_cache_store_names](ad_cache.c.md#ea_cache
 void ea_cache_store_names(struct dir *entry, const char *names, size_t len)
 ```
 
-Defined at lines 599 to 618.
+Defined at lines 607 to 626.
 
 Cache the object's EA names, after [ea_cache_names()](ad_cache.c.md#ea_cache_names) found none.
 
@@ -237,7 +237,7 @@ Uses file-scope variables: `ea_cache_stat`
 void ea_cache_free(struct dir *entry)
 ```
 
-Defined at lines 625 to 637.
+Defined at lines 633 to 645.
 
 Drop the entry's EA cache.
 
@@ -254,7 +254,7 @@ Uses file-scope variables: `ea_cache_stat`
 const char * ea_cache_value(struct dir *entry, const char *name, size_t *len)
 ```
 
-Defined at lines 647 to 677.
+Defined at lines 655 to 685.
 
 The cached value of name, or NULL when it is not cached.
 
@@ -275,7 +275,7 @@ Uses file-scope variables: `ea_cache_stat`
 void ea_cache_store_value(struct dir *entry, const char *name, const char *value, size_t len)
 ```
 
-Defined at lines 688 to 718.
+Defined at lines 696 to 726.
 
 Cache one value the object was read for.
 
@@ -295,7 +295,7 @@ Uses file-scope variables: `ea_cache_stat`
 bool ea_cache_absent(const struct dir *entry, const char *name)
 ```
 
-Defined at lines 732 to 762.
+Defined at lines 740 to 770.
 
 Does the entry's cached list prove an attribute missing?
 

@@ -5,7 +5,7 @@ description: "Character-set conversion routines based on samba iconv wrappers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charcnv.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,7 +27,7 @@ Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit r
 static const char * charset_name(charset_t ch)
 ```
 
-Defined at lines 75 to 90.
+Defined at lines 74 to 89.
 
 Return the iconv name of a charset.
 
@@ -48,7 +48,7 @@ Uses file-scope variables: `charset_names`
 int set_charset_name(charset_t ch, const char *name)
 ```
 
-Defined at lines 101 to 110.
+Defined at lines 100 to 109.
 
 Set the name of a fixed charset slot in the name table.
 
@@ -70,7 +70,7 @@ Uses file-scope variables: `charset_names`, `source_unit_sizes`
 void free_charset_names(void)
 ```
 
-Defined at lines 115 to 125.
+Defined at lines 114 to 124.
 
 Free every name in the charset name table.
 
@@ -84,7 +84,7 @@ Uses file-scope variables: `charset_names`, `source_unit_sizes`
 static struct charset_functions * get_charset_functions(charset_t ch)
 ```
 
-Defined at lines 134 to 142.
+Defined at lines 133 to 141.
 
 Return the built-in conversion functions of a charset, which the call looks up once by name.
 
@@ -105,7 +105,7 @@ Uses file-scope variables: `charsets`
 static void lazy_initialize_conv(void)
 ```
 
-Defined at lines 148 to 156.
+Defined at lines 147 to 155.
 
 Run init_iconv once, on the first conversion or charset lookup.
 
@@ -119,7 +119,7 @@ Called by: [add_charset](charcnv.c.md#add_charset), [convert_charset](charcnv.c.
 charset_t add_charset(const char *name)
 ```
 
-Defined at lines 168 to 218.
+Defined at lines 167 to 217.
 
 Find a charset by name, or register it and open its iconv descriptors to and from UCS2.
 
@@ -142,7 +142,7 @@ Uses file-scope variables: `charset_names`, `charsets`, `conv_handles`
 void init_iconv(void)
 ```
 
-Defined at lines 227 to 255.
+Defined at lines 226 to 254.
 
 Initialize iconv conversion descriptors.
 
@@ -160,7 +160,7 @@ Uses file-scope variables: `charsets`, `conv_handles`
 static size_t add_null(charset_t to, char *buf, size_t bytesleft, size_t len)
 ```
 
-Defined at lines 266 to 280.
+Defined at lines 265 to 279.
 
 Terminate a converted string with one NUL byte, or two for UCS2.
 
@@ -180,7 +180,7 @@ Called by: [convert_string_internal](charcnv.c.md#convert_string_internal)
 static size_t convert_string_internal(charset_t from, charset_t to, void const *src, size_t srclen, void *dest, size_t destlen)
 ```
 
-Defined at lines 295 to 349.
+Defined at lines 294 to 348.
 
 Convert string from one encoding to another, making error checking etc.
 
@@ -206,7 +206,7 @@ Uses file-scope variables: `conv_handles`
 static size_t convert_string_log(charset_t from, charset_t to, void const *src, size_t srclen, void *dest, size_t destlen, bool log)
 ```
 
-Defined at lines 366 to 415.
+Defined at lines 365 to 414.
 
 Convert a string as [convert_string()](charcnv.c.md#convert_string) does, logging on `log`.
 
@@ -233,7 +233,7 @@ Uses file-scope variables: `charsets`
 size_t convert_string(charset_t from, charset_t to, void const *src, size_t srclen, void *dest, size_t destlen)
 ```
 
-Defined at lines 436 to 441.
+Defined at lines 435 to 440.
 
 Convert a string between two charsets through UCS2, with Unicode composition.
 
@@ -261,7 +261,7 @@ Mentioned in the documentation of: [convert_string_log](charcnv.c.md#convert_str
 size_t convert_string_quiet(charset_t from, charset_t to, void const *src, size_t srclen, void *dest, size_t destlen)
 ```
 
-Defined at lines 458 to 463.
+Defined at lines 457 to 462.
 
 Convert a string as [convert_string()](charcnv.c.md#convert_string) does, without the error log.
 
@@ -287,7 +287,7 @@ Called by: [sl_name_fold_in](../util/sl_names.c.md#sl_name_fold_in), [sl_name_qu
 static size_t convert_string_allocate_internal(charset_t from, charset_t to, void const *src, size_t srclen, char **dest)
 ```
 
-Defined at lines 481 to 573.
+Defined at lines 480 to 572.
 
 Convert between character sets, allocating a new buffer for the result.
 
@@ -314,7 +314,7 @@ Uses file-scope variables: `conv_handles`
 size_t convert_string_allocate(charset_t from, charset_t to, void const *src, size_t srclen, char **dest)
 ```
 
-Defined at lines 591 to 634.
+Defined at lines 590 to 633.
 
 Convert a string between two charsets through UCS2 into a buffer from malloc.
 
@@ -341,7 +341,7 @@ Uses file-scope variables: `charsets`
 size_t charset_strupper(charset_t ch, const char *src, size_t srclen, char *dest, size_t destlen)
 ```
 
-Defined at lines 649 to 670.
+Defined at lines 648 to 669.
 
 Uppercase a string through UCS2 and keep its charset.
 
@@ -364,7 +364,7 @@ Calls: [convert_string_allocate_internal](charcnv.c.md#convert_string_allocate_i
 size_t charset_strlower(charset_t ch, const char *src, size_t srclen, char *dest, size_t destlen)
 ```
 
-Defined at lines 685 to 706.
+Defined at lines 684 to 705.
 
 Lowercase a string through UCS2 and keep its charset.
 
@@ -387,7 +387,7 @@ Calls: [convert_string_allocate_internal](charcnv.c.md#convert_string_allocate_i
 size_t ucs2_to_charset(charset_t ch, const ucs2_t *src, char *dest, size_t destlen)
 ```
 
-Defined at lines 719 to 724.
+Defined at lines 718 to 723.
 
 Copy a string from a UCS2 src to a unix char * destination, allocating a buffer.
 
@@ -409,7 +409,7 @@ Called by: [afp_getsrvrparms](../../etc/afpd/volume.c.md#afp_getsrvrparms), [cna
 size_t ucs2_to_charset_allocate(charset_t ch, char **dest, const ucs2_t *src)
 ```
 
-Defined at lines 735 to 740.
+Defined at lines 734 to 739.
 
 Convert a NUL-terminated UCS2 string to a charset, into a buffer from malloc.
 
@@ -428,7 +428,7 @@ Calls: [convert_string_allocate](charcnv.c.md#convert_string_allocate), [strlen_
 size_t charset_precompose(charset_t ch, char *src, size_t inlen, char *dst, size_t outlen)
 ```
 
-Defined at lines 752 to 780.
+Defined at lines 751 to 779.
 
 Precompose a string through UCS2 and keep its charset.
 
@@ -449,7 +449,7 @@ Calls: [convert_string_allocate_internal](charcnv.c.md#convert_string_allocate_i
 size_t charset_decompose(charset_t ch, const char *src, size_t inlen, char *dst, size_t outlen)
 ```
 
-Defined at lines 792 to 820.
+Defined at lines 791 to 819.
 
 Decompose a string through UCS2 and keep its charset.
 
@@ -472,7 +472,7 @@ Called by: [add_filemeta](../../etc/afpd/spotlight.c.md#add_filemeta)
 static int filename_hex_value(ucs2_t c)
 ```
 
-Defined at lines 828 to 843.
+Defined at lines 827 to 842.
 
 Return an ASCII hex digit's value, or -1 for another Unicode character.
 
@@ -489,7 +489,7 @@ Called by: [emit_filename_chars](charcnv.c.md#emit_filename_chars)
 static size_t source_code_unit_size(charset_t from_set)
 ```
 
-Defined at lines 858 to 893.
+Defined at lines 857 to 892.
 
 Find the source code-unit size for replacement after a decoding error.
 
@@ -512,7 +512,7 @@ Uses file-scope variables: `source_unit_sizes`
 static int restore_source_bom(atalk_iconv_t descriptor, charset_t from_set, const char *src, size_t srclen, size_t unit)
 ```
 
-Defined at lines 908 to 937.
+Defined at lines 907 to 936.
 
 Restore a BOM-selected byte order after the iconv error reset.
 
@@ -537,7 +537,7 @@ Called by: [decode_source_ucs2](charcnv.c.md#decode_source_ucs2)
 static size_t decode_source_ucs2(charset_t from_set, const char *src, size_t srclen, ucs2_t *decoded, size_t decoded_len, size_t *remaining_input, uint16_t *flags)
 ```
 
-Defined at lines 955 to 1062.
+Defined at lines 954 to 1061.
 
 Decode source bytes to UCS2 with the source-error recovery flags.
 
@@ -566,7 +566,7 @@ Uses file-scope variables: `conv_handles`
 static size_t emit_filename_chars(charset_t from_set, charset_t to_set, charset_t cap_set, const ucs2_t *decoded, size_t count, size_t input_left, char *dest, size_t destlen, uint16_t *flags)
 ```
 
-Defined at lines 1078 to 1169.
+Defined at lines 1077 to 1168.
 
 Emit decoded UCS2 characters with filename punctuation and escapes.
 
@@ -595,7 +595,7 @@ Uses file-scope variables: `conv_handles`
 static size_t pull_charset_flags(charset_t from_set, charset_t to_set, charset_t cap_set, const char *src, size_t srclen, char *dest, size_t destlen, uint16_t *flags)
 ```
 
-Defined at lines 1196 to 1219.
+Defined at lines 1195 to 1218.
 
 Decode a source string to UCS2, then apply filename punctuation flags.
 
@@ -625,7 +625,7 @@ Called by: [convert_charset](charcnv.c.md#convert_charset)
 static size_t push_charset_flags(charset_t to_set, charset_t cap_set, char *src, size_t srclen, char *dest, size_t destlen, uint16_t *flags)
 ```
 
-Defined at lines 1241 to 1330.
+Defined at lines 1240 to 1329.
 
 Convert a UCS2 string to a multibyte charset and escape what does not convert, by the flags.
 
@@ -654,7 +654,7 @@ Uses file-scope variables: `conv_handles`
 size_t convert_charset(charset_t from_set, charset_t to_set, charset_t cap_charset, const char *src, size_t src_len, char *dest, size_t dest_len, uint16_t *flags)
 ```
 
-Defined at lines 1356 to 1448.
+Defined at lines 1355 to 1447.
 
 Convert a string between character sets, with case, composition, and escaping chosen by flags.
 

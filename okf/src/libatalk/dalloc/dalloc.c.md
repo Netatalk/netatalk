@@ -5,7 +5,7 @@ description: "Typesafe, dynamic object store based on talloc."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dalloc/dalloc.c"
 tags: ["libatalk/dalloc"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/dalloc](../dalloc.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/dalloc](../dalloc.md) subsystem. Built from the commit rec
 int dalloc_add_talloc_chunk(DALLOC_CTX *dd, void *talloc_chunk, void *obj, size_t size)
 ```
 
-Defined at lines 181 to 203.
+Defined at lines 184 to 206.
 
 Append an element to a dalloc array, the worker of dalloc_add and dalloc_add_copy.
 
@@ -46,7 +46,7 @@ Returns: 0
 void * dalloc_get(const DALLOC_CTX *d,...)
 ```
 
-Defined at lines 218 to 262.
+Defined at lines 221 to 265.
 
 Return an element of a dalloc tree by a path of indexes and a type name.
 
@@ -66,7 +66,7 @@ Called by: [afp_spotlight_rpc](../../etc/afpd/spotlight.c.md#afp_spotlight_rpc),
 void * dalloc_value_for_key(const DALLOC_CTX *d,...)
 ```
 
-Defined at lines 278 to 326.
+Defined at lines 281 to 329.
 
 Return the value for a name in a dalloc dictionary, reached by a path of indexes.
 
@@ -86,7 +86,7 @@ Called by: [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery), [
 char * dalloc_strdup(const void *ctx, const char *string)
 ```
 
-Defined at lines 337 to 354.
+Defined at lines 340 to 357.
 
 Duplicate a string in talloc memory under the "char *" type name.
 
@@ -106,7 +106,7 @@ Called by: [add_filemeta](../../etc/afpd/spotlight.c.md#add_filemeta), [sl_rpc_f
 char * dalloc_strndup(const void *ctx, const char *string, size_t n)
 ```
 
-Defined at lines 367 to 384.
+Defined at lines 370 to 387.
 
 Duplicate up to n bytes of a string in talloc memory under the "char *" type name.
 

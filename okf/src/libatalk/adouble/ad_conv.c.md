@@ -5,7 +5,7 @@ description: "Converting AppleDouble metadata and resource forks to the EA layou
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_conv.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-26T14:42:48+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,7 +31,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 static int ad_conv_v22ea_hf(const char *path, const struct stat *sp, const struct vol *vol)
 ```
 
-Defined at lines 70 to 162.
+Defined at lines 73 to 165.
 
 Convert the metadata of a version 2 AppleDouble file to the EA form.
 
@@ -58,7 +58,7 @@ Uses file-scope variables: `emptydirad`, `emptyfilad`
 static int ad_conv_v22ea_rf(const char *path, const struct stat *sp, const struct vol *vol)
 ```
 
-Defined at lines 177 to 232.
+Defined at lines 180 to 235.
 
 Convert the resource fork of a version 2 AppleDouble file to the EA form.
 
@@ -81,7 +81,7 @@ Called by: [ad_conv_v22ea](ad_conv.c.md#ad_conv_v22ea)
 static int ad_conv_v22ea(const char *path, const struct stat *sp, const struct vol *vol)
 ```
 
-Defined at lines 246 to 276.
+Defined at lines 249 to 279.
 
 Convert a file's version 2 AppleDouble data to the EA form and delete the version 2 file.
 
@@ -104,7 +104,7 @@ Called by: [ad_convert](ad_conv.c.md#ad_convert)
 static int ad_conv_dehex(const char *path, const struct stat *sp, const struct vol *vol, const char **newpathp)
 ```
 
-Defined at lines 292 to 356.
+Defined at lines 295 to 359.
 
 Rename a path whose name carries CAP hex escapes for dot and slash to the decoded name.
 
@@ -130,7 +130,7 @@ Calls through [`vol::ad_path`](../../include/atalk/volume.h.md#struct-vol): no t
 int ad_convert(const char *path, const struct stat *sp, const struct vol *vol, const char **newpath)
 ```
 
-Defined at lines 369 to 401.
+Defined at lines 372 to 404.
 
 AppleDouble and encoding conversion on the fly.
 

@@ -5,7 +5,7 @@ description: "Idle worker thread that runs deferred directory cache work between
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/idle_worker.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-21T17:04:55+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static int iw_work_pending(void)
 ```
 
-Defined at lines 153 to 158.
+Defined at lines 156 to 161.
 
 Tell whether work for the idle worker is still in its queues.
 
@@ -48,7 +48,7 @@ Uses file-scope variables: `invalid_dircache_entries` in [etc/afpd/directory.c](
 static void * iw_main(void *arg)
 ```
 
-Defined at lines 180 to 257.
+Defined at lines 183 to 260.
 
 Run the idle worker thread.
 
@@ -75,7 +75,7 @@ Uses file-scope variables: `chains_processed`, `cycles_aborted`, `cycles_complet
 static void iw_wait_release(void)
 ```
 
-Defined at lines 274 to 296.
+Defined at lines 277 to 299.
 
 Wait until the worker has released the shared-data window.
 
@@ -93,7 +93,7 @@ Mentioned in the documentation of: [iw_revoke](idle_worker.c.md#iw_revoke)
 int iw_init(void)
 ```
 
-Defined at lines 307 to 318.
+Defined at lines 310 to 321.
 
 Start the idle worker thread of a session.
 
@@ -113,7 +113,7 @@ Uses file-scope variables: `iw_started`, `iw_tid`
 void iw_note_work(void)
 ```
 
-Defined at lines 328 to 336.
+Defined at lines 331 to 339.
 
 Producer hook: note that idle work was enqueued.
 
@@ -129,7 +129,7 @@ Uses file-scope variables: `iw_has_work`, `iw_started`, `work_noted`
 void iw_grant(void)
 ```
 
-Defined at lines 347 to 360.
+Defined at lines 350 to 363.
 
 Conditionally grant the worker the shared-data window.
 
@@ -145,7 +145,7 @@ Uses file-scope variables: `grants`, `iw_can_work`, `iw_granted`, `iw_has_work`,
 void iw_revoke(void)
 ```
 
-Defined at lines 373 to 385.
+Defined at lines 376 to 388.
 
 Revoke the grant and reclaim exclusive access after poll() returns.
 
@@ -167,7 +167,7 @@ Mentioned in the documentation of: [iw_grant](idle_worker.c.md#iw_grant)
 void iw_revoke_signal_safe(void)
 ```
 
-Defined at lines 397 to 404.
+Defined at lines 400 to 407.
 
 Signal-safe revoke for exit paths.
 
@@ -185,7 +185,7 @@ Mentioned in the documentation of: [iw_revoke](idle_worker.c.md#iw_revoke)
 void iw_shutdown(void)
 ```
 
-Defined at lines 421 to 434.
+Defined at lines 424 to 437.
 
 Shut down the idle worker thread, ABANDONING all queued work.
 
@@ -209,7 +209,7 @@ Mentioned in the documentation of: [iw_log_stats](idle_worker.c.md#iw_log_stats)
 int iw_grant_active(void)
 ```
 
-Defined at lines 443 to 446.
+Defined at lines 446 to 449.
 
 Tell worker-side code outside this file whether the grant still holds.
 
@@ -227,7 +227,7 @@ Uses file-scope variables: `iw_can_work`
 int iw_is_active(void)
 ```
 
-Defined at lines 455 to 458.
+Defined at lines 458 to 461.
 
 Tell whether the idle worker thread runs.
 
@@ -245,7 +245,7 @@ Uses file-scope variables: `iw_started`
 void iw_log_stats(void)
 ```
 
-Defined at lines 467 to 484.
+Defined at lines 470 to 487.
 
 Log idle worker statistics.
 

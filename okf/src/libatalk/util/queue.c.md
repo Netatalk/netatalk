@@ -5,7 +5,7 @@ description: "Netatalk utility functions: queue."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/queue.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-11T16:42:54+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static qnode_t * alloc_init_node(void *data)
 ```
 
-Defined at lines 34 to 44.
+Defined at lines 37 to 47.
 
 Allocate a queue node that holds an element, with its links unset.
 
@@ -40,7 +40,7 @@ Called by: [enqueue](queue.c.md#enqueue), [prequeue](queue.c.md#prequeue), [queu
 q_t * queue_init(void)
 ```
 
-Defined at lines 55 to 65.
+Defined at lines 58 to 68.
 
 Create an empty queue, a sentinel node that links to itself.
 
@@ -56,7 +56,7 @@ Called by: [arc_init](../../etc/afpd/dircache.c.md#arc_init), [dircache_init](..
 qnode_t * enqueue(q_t *q, void *data)
 ```
 
-Defined at lines 74 to 88.
+Defined at lines 77 to 91.
 
 Append an element at the tail of a queue.
 
@@ -76,7 +76,7 @@ Called by: [arc_case_iv_insert](../../etc/afpd/dircache.c.md#arc_case_iv_insert)
 qnode_t * queue_move_to_tail_of(q_t *from_q, q_t *to_q, qnode_t *node)
 ```
 
-Defined at lines 103 to 123.
+Defined at lines 106 to 126.
 
 Move node from one queue to another without memory reallocation.
 
@@ -99,7 +99,7 @@ Mentioned in the documentation of: [arc_case_ii_adapt_and_replace](../../etc/afp
 qnode_t * queue_move_to_tail(q_t *q, qnode_t *node)
 ```
 
-Defined at lines 140 to 160.
+Defined at lines 143 to 163.
 
 Move existing node to tail (MRU) without reallocation.
 
@@ -125,7 +125,7 @@ Called by: [arc_case_i](../../etc/afpd/dircache.c.md#arc_case_i), [dircache_prom
 qnode_t * prequeue(q_t *q, void *data)
 ```
 
-Defined at lines 169 to 183.
+Defined at lines 172 to 186.
 
 Insert an element at the head of a queue.
 
@@ -143,7 +143,7 @@ Calls: [alloc_init_node](queue.c.md#alloc_init_node)
 void * queue_remove(qnode_t *node)
 ```
 
-Defined at lines 191 to 204.
+Defined at lines 194 to 207.
 
 Unlink a node from the queue that holds it and free the node.
 
@@ -160,7 +160,7 @@ Called by: [arc_case_iv_make_room](../../etc/afpd/dircache.c.md#arc_case_iv_make
 void * dequeue(q_t *q)
 ```
 
-Defined at lines 214 to 230.
+Defined at lines 217 to 233.
 
 Remove the element at the head of a queue.
 
@@ -179,7 +179,7 @@ Called by: [arc_case_iv_make_room](../../etc/afpd/dircache.c.md#arc_case_iv_make
 void queue_destroy(q_t *q, void(*callback)(void *))
 ```
 
-Defined at lines 240 to 252.
+Defined at lines 243 to 255.
 
 Free a queue and its nodes, passing each element to a callback.
 

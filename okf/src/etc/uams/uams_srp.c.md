@@ -5,7 +5,7 @@ description: "SRP (Secure Remote Password) User Authentication Method for AFP."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_srp.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-11T16:42:54+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_srp
 
-Initialized at line 1072 as `struct uam_export`. Assigns:
+Initialized at line 1075 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_srp.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_srp.c.md#uam_setup)
@@ -37,7 +37,7 @@ Initialized at line 1072 as `struct uam_export`. Assigns:
 static const unsigned char * strip_leading_zeros(const unsigned char *buf, size_t len, size_t *out_len)
 ```
 
-Defined at lines 84 to 94.
+Defined at lines 87 to 97.
 
 Skip the leading zero bytes of a big-endian integer.
 
@@ -58,7 +58,7 @@ Called by: [srp_logincont](uams_srp.c.md#srp_logincont)
 static int mgf1_sha1(const unsigned char *seed, size_t seed_len, unsigned char *out, size_t out_len)
 ```
 
-Defined at lines 104 to 139.
+Defined at lines 107 to 142.
 
 MGF1 mask generation function (PKCS#1 v2.1) with SHA-1.
 
@@ -78,7 +78,7 @@ Called by: [srp_logincont](uams_srp.c.md#srp_logincont)
 static int sha1_multi(unsigned char *out,...)
 ```
 
-Defined at lines 151 to 178.
+Defined at lines 154 to 181.
 
 Compute SHA-1 incrementally from multiple buffers.
 
@@ -97,7 +97,7 @@ Called by: [srp_logincont](uams_srp.c.md#srp_logincont), [srp_setup](uams_srp.c.
 static void mpi_to_padded_buf(unsigned char *buf, size_t nbytes, gcry_mpi_t m)
 ```
 
-Defined at lines 187 to 197.
+Defined at lines 190 to 200.
 
 Write an MPI to a buffer as a big-endian integer, zero-padded.
 
@@ -114,7 +114,7 @@ Called by: [srp_logincont](uams_srp.c.md#srp_logincont), [srp_setup](uams_srp.c.
 static void write_uint16_be(unsigned char **p, uint16_t val)
 ```
 
-Defined at lines 205 to 210.
+Defined at lines 208 to 213.
 
 Write a 2-byte big-endian unsigned integer and advance the pointer.
 
@@ -130,7 +130,7 @@ Called by: [srp_logincont](uams_srp.c.md#srp_logincont), [srp_setup](uams_srp.c.
 static uint16_t read_uint16_be(unsigned char **p)
 ```
 
-Defined at lines 218 to 223.
+Defined at lines 221 to 226.
 
 Read a 2-byte big-endian unsigned integer and advance the pointer.
 
@@ -147,7 +147,7 @@ Called by: [srp_logincont](uams_srp.c.md#srp_logincont)
 static enum srp_verifier_status srp_lookup_verifier(const char *path, const char *username, uid_t uid, unsigned char *salt_out, gcry_mpi_t *v_out)
 ```
 
-Defined at lines 256 to 442.
+Defined at lines 259 to 445.
 
 Look up a user's salt and verifier from their SRP verifier file.
 
@@ -172,7 +172,7 @@ Called by: [srp_setup](uams_srp.c.md#srp_setup)
 static void srp_session_free(void)
 ```
 
-Defined at lines 447 to 463.
+Defined at lines 450 to 466.
 
 Release all per-session SRP state and zero sensitive buffers.
 
@@ -188,7 +188,7 @@ Uses file-scope variables: `session_B`, `session_B_buf`, `session_N`, `session_b
 static int srp_setup(void *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 483 to 640.
+Defined at lines 486 to 643.
 
 Answer round 1 of an SRP login with the group, the salt, and the public ephemeral B of the server.
 
@@ -215,7 +215,7 @@ Uses file-scope variables: `session_B`, `session_B_buf`, `session_N`, `session_b
 static int srp_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 657 to 703.
+Defined at lines 660 to 706.
 
 Read the user name of an FPLogin request and start an SRP login.
 
@@ -243,7 +243,7 @@ Uses file-scope variables: `session_username`, `srppwd`
 static int srp_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 721 to 764.
+Defined at lines 724 to 767.
 
 Read the user name of an FPLoginExt request and start an SRP login.
 
@@ -272,7 +272,7 @@ Uses file-scope variables: `session_username`, `srppwd`
 static int srp_logincont(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 785 to 1036.
+Defined at lines 788 to 1039.
 
 Check the proof of round 2 of an SRP login and answer with the proof of the server.
 
@@ -300,7 +300,7 @@ Uses file-scope variables: `session_B_buf`, `session_N`, `session_b`, `session_s
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 1047 to 1062.
+Defined at lines 1050 to 1065.
 
 Initialize libgcrypt and register the SRP login.
 
@@ -322,7 +322,7 @@ Dispatched via: [uams_srp](uams_srp.c.md#uams_srp)
 static void uam_cleanup(void)
 ```
 
-Defined at lines 1067 to 1070.
+Defined at lines 1070 to 1073.
 
 Unregister the SRP login.
 

@@ -5,7 +5,7 @@ description: "AFP user password utility."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/afppasswd/afppasswd.c"
 tags: ["bin/afppasswd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-11T16:44:05+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/afppasswd](../afppasswd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,7 +27,7 @@ Part of the [bin/afppasswd](../afppasswd.md) subsystem. Built from the commit re
 static int unhex(unsigned char x)
 ```
 
-Defined at lines 87 to 90.
+Defined at lines 88 to 91.
 
 Return the value of a hex digit, without checking that it is one.
 
@@ -44,7 +44,7 @@ Called by: [convert_passwd](afppasswd.c.md#convert_passwd), [randnum_read_keyfd]
 static int initialize_libgcrypt(void)
 ```
 
-Defined at lines 105 to 116.
+Defined at lines 106 to 117.
 
 Initialize libgcrypt with the system random number generator and check its version.
 
@@ -60,7 +60,7 @@ Called by: [main](afppasswd.c.md#main)
 static int parse_minimum_uid(const char *value, uid_t *uid)
 ```
 
-Defined at lines 128 to 148.
+Defined at lines 129 to 149.
 
 Parse the decimal minimum UID of the -u option.
 
@@ -80,7 +80,7 @@ Called by: [main](afppasswd.c.md#main)
 static int validate_opened_file(int fd, const char *path)
 ```
 
-Defined at lines 160 to 195.
+Defined at lines 161 to 196.
 
 Check that an open credential file is private to the administrator.
 
@@ -100,7 +100,7 @@ Called by: [open_credential_file](afppasswd.c.md#open_credential_file), [open_cr
 static int open_credential_file(const char *path, int access_mode)
 ```
 
-Defined at lines 205 to 222.
+Defined at lines 206 to 223.
 
 Open an existing credential file without following a symbolic link and check it with validate_opened_file.
 
@@ -120,7 +120,7 @@ Called by: [randnum_open_keyfile](afppasswd.c.md#randnum_open_keyfile), [update_
 static int find_append_position(FILE *fp, const char *path, off_t *pos)
 ```
 
-Defined at lines 236 to 265.
+Defined at lines 237 to 266.
 
 Find the offset where a new record can go at the end of a credential file.
 
@@ -141,7 +141,7 @@ Called by: [update_passwd](afppasswd.c.md#update_passwd)
 static int open_credential_for_replacement(const char *path)
 ```
 
-Defined at lines 277 to 300.
+Defined at lines 278 to 301.
 
 Open or create a credential file for new content, and leave it empty with mode 0600.
 
@@ -162,7 +162,7 @@ Called by: [create_file](afppasswd.c.md#create_file), [randnum_write_keyfile](af
 static int randnum_make_keypath(const char *path, char *keypath, size_t keypath_size)
 ```
 
-Defined at lines 310 to 324.
+Defined at lines 311 to 325.
 
 Build the path of the `.key` file next to a RandNum password file.
 
@@ -183,7 +183,7 @@ Called by: [randnum_ensure_keyfile](afppasswd.c.md#randnum_ensure_keyfile), [ran
 static int randnum_read_keyfd(int keyfd, uint8_t key[DES_KEY_SZ], const char *keypath)
 ```
 
-Defined at lines 337 to 384.
+Defined at lines 338 to 385.
 
 Read the DES secret of a RandNum `.key` file from its start.
 
@@ -206,7 +206,7 @@ Called by: [convert_passwd](afppasswd.c.md#convert_passwd), [randnum_ensure_keyf
 static int randnum_open_keyfile(const char *path, int *keyfd_out)
 ```
 
-Defined at lines 395 to 421.
+Defined at lines 396 to 422.
 
 Open the `.key` file of a RandNum password file and check that it holds a valid DES secret.
 
@@ -226,7 +226,7 @@ Called by: [update_passwd](afppasswd.c.md#update_passwd)
 static int randnum_write_keyfile(const char *keypath)
 ```
 
-Defined at lines 432 to 466.
+Defined at lines 433 to 467.
 
 Write a new random DES secret to a RandNum `.key` file.
 
@@ -249,7 +249,7 @@ Uses file-scope variables: `hextable`
 static int randnum_ensure_keyfile(const char *path, int flags)
 ```
 
-Defined at lines 478 to 522.
+Defined at lines 479 to 523.
 
 Make sure that a RandNum password file has a valid `.key` file.
 
@@ -271,7 +271,7 @@ Called by: [main](afppasswd.c.md#main)
 static int convert_passwd(char *passwd_buf, char *newpwd, const int keyfd)
 ```
 
-Defined at lines 538 to 605.
+Defined at lines 539 to 606.
 
 Encrypt a new RandNum password into hex, or decrypt a stored hex password, with the DES secret.
 
@@ -296,7 +296,7 @@ Uses file-scope variables: `hextable`
 static int srp_compute_verifier(const char *username, const char *password, const unsigned char *salt, unsigned char *v_out)
 ```
 
-Defined at lines 622 to 687.
+Defined at lines 623 to 688.
 
 Compute the SRP verifier of a user name and password with a salt.
 
@@ -322,7 +322,7 @@ Uses file-scope variables: `srp_N_bytes` in [include/atalk/srp.h](../../include/
 static void srp_encode_hex(char *out_hex, const unsigned char *salt, const unsigned char *verifier)
 ```
 
-Defined at lines 700 to 716.
+Defined at lines 701 to 717.
 
 Write the salt and the verifier as upper-case hex, separated by a colon.
 
@@ -345,7 +345,7 @@ Mentioned in the documentation of: [srp_write_record](afppasswd.c.md#srp_write_r
 static int open_srp_verifier_directory(const char *path)
 ```
 
-Defined at lines 729 to 769.
+Defined at lines 730 to 770.
 
 Open the SRP verifier directory and check its owner and mode.
 
@@ -364,7 +364,7 @@ Called by: [create_private_srp_verifier](afppasswd.c.md#create_private_srp_verif
 static int srp_uid_filename(uid_t uid, char *name, size_t size)
 ```
 
-Defined at lines 779 to 783.
+Defined at lines 780 to 784.
 
 Write the decimal UID that names the verifier file of a user.
 
@@ -383,7 +383,7 @@ Called by: [create_private_srp_verifier](afppasswd.c.md#create_private_srp_verif
 static int validate_srp_verifier_file(int fd, uid_t uid, const char *path, int administrative)
 ```
 
-Defined at lines 799 to 816.
+Defined at lines 800 to 817.
 
 Check the type, owner, link count, and mode of an open verifier file.
 
@@ -407,7 +407,7 @@ Called by: [create_private_srp_verifier](afppasswd.c.md#create_private_srp_verif
 static int open_srp_verifier(int dirfd, const char *path, uid_t uid, int create)
 ```
 
-Defined at lines 833 to 884.
+Defined at lines 834 to 885.
 
 Open the verifier file of a user in the verifier directory, or create it for an administrative caller.
 
@@ -431,7 +431,7 @@ Called by: [create_srp_directory](afppasswd.c.md#create_srp_directory), [disable
 static int collect_new_password(char *password, size_t password_size, const char *pass, int flags)
 ```
 
-Defined at lines 899 to 969.
+Defined at lines 900 to 970.
 
 Read and validate a new SRP password before anything is written.
 
@@ -455,7 +455,7 @@ Called by: [create_private_srp_verifier](afppasswd.c.md#create_private_srp_verif
 static int srp_write_record(int fd, const char *path, const char *name, const char *hex_buf, uid_t owner)
 ```
 
-Defined at lines 987 to 1040.
+Defined at lines 988 to 1041.
 
 Write one verifier record as the whole content of a store file.
 
@@ -480,7 +480,7 @@ Called by: [create_private_srp_verifier](afppasswd.c.md#create_private_srp_verif
 static int update_srp_passwd(const char *path, const char *name, uid_t uid, int flags, const char *pass)
 ```
 
-Defined at lines 1061 to 1261.
+Defined at lines 1062 to 1262.
 
 Set the SRP password of a user, through root's -a or through the user.
 
@@ -507,7 +507,7 @@ Called by: [main](afppasswd.c.md#main)
 static int disable_srp_verifier(const char *path, const char *name, uid_t uid)
 ```
 
-Defined at lines 1276 to 1357.
+Defined at lines 1277 to 1358.
 
 Disable the SRP account of a user with a root-owned placeholder record.
 
@@ -530,7 +530,7 @@ Called by: [main](afppasswd.c.md#main)
 static int create_srp_directory(const char *path, uid_t minuid)
 ```
 
-Defined at lines 1371 to 1449.
+Defined at lines 1372 to 1450.
 
 Create the SRP verifier directory with a disabled placeholder record for each account.
 
@@ -554,7 +554,7 @@ Uses file-scope variables: `buf`
 static int private_store_is_callers(const struct stat *st, uid_t uid)
 ```
 
-Defined at lines 1459 to 1463.
+Defined at lines 1460 to 1464.
 
 Tell whether a stat result is a directory of the caller without group or other permissions.
 
@@ -572,7 +572,7 @@ Called by: [create_private_srp_verifier](afppasswd.c.md#create_private_srp_verif
 static int create_private_srp_verifier(const char *path, uid_t uid, int flags, const char *pass)
 ```
 
-Defined at lines 1480 to 1656.
+Defined at lines 1481 to 1657.
 
 Bootstrap a single-user server's private SRP verifier directory.
 
@@ -596,7 +596,7 @@ Called by: [main](afppasswd.c.md#main)
 static int valid_hex_or_disabled(const char *field, size_t len)
 ```
 
-Defined at lines 1667 to 1686.
+Defined at lines 1668 to 1687.
 
 Check that a RandNum record field holds only hex digits or only `*`.
 
@@ -614,7 +614,7 @@ Called by: [valid_randnum_record](afppasswd.c.md#valid_randnum_record)
 static int valid_randnum_record(const char *fields)
 ```
 
-Defined at lines 1697 to 1706.
+Defined at lines 1698 to 1707.
 
 Check the fields of a RandNum record after the user name.
 
@@ -635,7 +635,7 @@ Called by: [update_passwd](afppasswd.c.md#update_passwd)
 static int update_passwd(const char *path, const char *name, int flags, const char *pass)
 ```
 
-Defined at lines 1727 to 1956.
+Defined at lines 1728 to 1957.
 
 Set the RandNum password of a user in the RandNum password file, for root.
 
@@ -663,7 +663,7 @@ Uses file-scope variables: `buf`
 static int create_file(const char *path, uid_t minuid)
 ```
 
-Defined at lines 1970 to 2009.
+Defined at lines 1971 to 2010.
 
 Create the RandNum password file with a disabled record for each account.
 
@@ -687,7 +687,7 @@ Uses file-scope variables: `buf`
 static void print_usage(void)
 ```
 
-Defined at lines 2015 to 2043.
+Defined at lines 2016 to 2044.
 
 Print the usage of afppasswd for root and for users to stderr.
 
@@ -699,7 +699,7 @@ Called by: [main](afppasswd.c.md#main)
 int main(int argc, char **argv)
 ```
 
-Defined at lines 2059 to 2315.
+Defined at lines 2060 to 2316.
 
 Manage the SRP verifiers and RandNum passwords of afpd.
 

@@ -5,7 +5,7 @@ description: "Reducing ACLs to the entries that mirror the mode bits, in the VFS
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/vfs/acl.c"
 tags: ["libatalk/vfs"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,7 +27,7 @@ Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded 
 int remove_nfsv4_acl_vfs(const char *name)
 ```
 
-Defined at lines 52 to 108.
+Defined at lines 55 to 111.
 
 Keep only the owner@, group@, and everyone@ entries in the NFSv4 ACL of name.
 
@@ -46,7 +46,7 @@ Called by: [RF_solaris_remove_acl](vfs.c.md#rf_solaris_remove_acl), [remove_acl]
 static int limit_posix_acl_entry(acl_entry_t entry, mode_t bits)
 ```
 
-Defined at lines 123 to 135.
+Defined at lines 126 to 138.
 
 Clear permissions from a POSIX ACL entry according to mode bits.
 
@@ -66,7 +66,7 @@ Called by: [limit_posix_acl](acl.c.md#limit_posix_acl)
 static int limit_posix_acl(acl_t acl, mode_t mode)
 ```
 
-Defined at lines 147 to 195.
+Defined at lines 150 to 198.
 
 Limit the ACL's effective permissions to the destination mode.
 
@@ -88,7 +88,7 @@ Called by: [copy_posix_acl](acl.c.md#copy_posix_acl)
 static int apply_basic_posix_acl_mode(int fd, acl_t acl, mode_t mode)
 ```
 
-Defined at lines 208 to 260.
+Defined at lines 211 to 263.
 
 Apply a basic POSIX access ACL as file mode bits.
 
@@ -109,7 +109,7 @@ Called by: [copy_posix_acl](acl.c.md#copy_posix_acl)
 int copy_posix_acl(int srcfd, int dstfd)
 ```
 
-Defined at lines 274 to 301.
+Defined at lines 277 to 304.
 
 Copy a file's native POSIX access ACL to a newly created file.
 
@@ -131,7 +131,7 @@ Called by: [copyfile](../../etc/afpd/file.c.md#copyfile)
 int remove_posix_acl_vfs(const char *name)
 ```
 
-Defined at lines 311 to 355.
+Defined at lines 314 to 358.
 
 Remove any ACL_USER, ACL_GROUP, ACL_MASK or ACL_TYPE_DEFAULT ACEs from an object.
 

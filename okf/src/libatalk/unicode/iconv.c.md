@@ -5,7 +5,7 @@ description: "wrapper/stub for iconv character set conversion."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/iconv.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-13T22:34:30+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -22,7 +22,7 @@ Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit r
 
 ### builtin_functions
 
-Initialized at line 101. Dispatches to: [ascii_pull](iconv.c.md#ascii_pull), [ascii_push](iconv.c.md#ascii_push), [iconv_copy](iconv.c.md#iconv_copy)
+Initialized at line 100. Dispatches to: [ascii_pull](iconv.c.md#ascii_pull), [ascii_push](iconv.c.md#ascii_push), [iconv_copy](iconv.c.md#iconv_copy)
 
 # Functions
 
@@ -32,7 +32,7 @@ Initialized at line 101. Dispatches to: [ascii_pull](iconv.c.md#ascii_pull), [as
 struct charset_functions * find_charset_functions(const char *name)
 ```
 
-Defined at lines 130 to 143.
+Defined at lines 129 to 142.
 
 Find the registered conversion functions of a charset by name, ignoring case.
 
@@ -49,7 +49,7 @@ Called by: [atalk_iconv_open](iconv.c.md#atalk_iconv_open), [atalk_register_char
 int atalk_register_charset(struct charset_functions *funcs)
 ```
 
-Defined at lines 151 to 167.
+Defined at lines 150 to 166.
 
 Add a charset to the list of registered conversion functions.
 
@@ -68,7 +68,7 @@ Called by: [lazy_initialize_iconv](iconv.c.md#lazy_initialize_iconv)
 static void lazy_initialize_iconv(void)
 ```
 
-Defined at lines 175 to 203.
+Defined at lines 174 to 202.
 
 Register the built-in charsets once: UCS-2, ASCII, UTF8, UTF8-MAC, and the Mac charsets.
 
@@ -86,7 +86,7 @@ Uses file-scope variables: `builtin_functions`, `charset_mac_centraleurope` in [
 static size_t sys_iconv(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 220 to 238.
+Defined at lines 219 to 237.
 
 Convert through the system iconv and reset the shift state after an error.
 
@@ -109,7 +109,7 @@ Called by: [atalk_iconv_open](iconv.c.md#atalk_iconv_open)
 size_t atalk_iconv(atalk_iconv_t cd, const char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 255 to 290.
+Defined at lines 254 to 289.
 
 Convert through an atalk_iconv descriptor, with the iconv calling convention.
 
@@ -138,7 +138,7 @@ Calls through [`atalk_iconv_t::push`](../../include/atalk/unicode.h.md#struct-at
 atalk_iconv_t atalk_iconv_open(const char *tocode, const char *fromcode)
 ```
 
-Defined at lines 305 to 400.
+Defined at lines 304 to 399.
 
 Open a conversion between two charsets through UCS2.
 
@@ -160,7 +160,7 @@ Called by: [add_charset](charcnv.c.md#add_charset), [decode_source_ucs2](charcnv
 int atalk_iconv_close(atalk_iconv_t cd)
 ```
 
-Defined at lines 409 to 431.
+Defined at lines 408 to 430.
 
 Close an atalk_iconv descriptor together with its system iconv descriptors.
 
@@ -177,7 +177,7 @@ Called by: [decode_source_ucs2](charcnv.c.md#decode_source_ucs2), [restore_sourc
 static size_t ascii_pull(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 448 to 474.
+Defined at lines 447 to 473.
 
 Convert ASCII to UCS2, where any byte from 0x80 fails with EILSEQ.
 
@@ -198,7 +198,7 @@ Dispatched via: [builtin_functions](iconv.c.md#builtin_functions)
 static size_t ascii_push(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 489 to 522.
+Defined at lines 488 to 521.
 
 Convert UCS2 to ASCII, where any character from U+0080 fails with EILSEQ.
 
@@ -221,7 +221,7 @@ Dispatched via: [builtin_functions](iconv.c.md#builtin_functions)
 static size_t iconv_copy(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 538 to 555.
+Defined at lines 537 to 554.
 
 Pass bytes through unchanged, for a conversion between equal charsets.
 

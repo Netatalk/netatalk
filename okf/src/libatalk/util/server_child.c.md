@@ -5,7 +5,7 @@ description: "functions to handle child processes"
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/server_child.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-11T16:44:05+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static void hash_child(afp_child_t **htable, afp_child_t *child)
 ```
 
-Defined at lines 67 to 78.
+Defined at lines 68 to 79.
 
 Link a child at the head of its hash chain, keyed by pid.
 
@@ -44,7 +44,7 @@ Called by: [server_child_add](server_child.c.md#server_child_add)
 static void unhash_child(afp_child_t *child)
 ```
 
-Defined at lines 85 to 94.
+Defined at lines 86 to 95.
 
 Unlink a child from its hash chain, when it is in one.
 
@@ -59,7 +59,7 @@ Called by: [server_child_remove](server_child.c.md#server_child_remove)
 afp_child_t * server_child_resolve(server_child_t *childs, id_t pid)
 ```
 
-Defined at lines 103 to 115.
+Defined at lines 104 to 116.
 
 Find the child entry of a session process by pid.
 
@@ -77,7 +77,7 @@ Called by: [ipc_set_state](server_ipc.c.md#ipc_set_state), [ipc_set_volumes](ser
 server_child_t * server_child_alloc(int connections)
 ```
 
-Defined at lines 123 to 133.
+Defined at lines 124 to 134.
 
 Allocate an empty child table with a session limit.
 
@@ -94,7 +94,7 @@ Called by: [main](../../etc/afpd/main.c.md#main)
 afp_child_t * server_child_add(server_child_t *children, pid_t pid, int ipc_fd, int hint_fd)
 ```
 
-Defined at lines 149 to 187.
+Defined at lines 150 to 188.
 
 Add a session process to the child table.
 
@@ -118,7 +118,7 @@ Called by: [dsi_getsession](../dsi/dsi_getsess.c.md#dsi_getsession)
 int server_child_remove(server_child_t *children, pid_t pid)
 ```
 
-Defined at lines 199 to 241.
+Defined at lines 200 to 242.
 
 Remove a session process from the child table and free its entry.
 
@@ -140,7 +140,7 @@ Called by: [child_handler](../../etc/afpd/main.c.md#child_handler)
 void server_child_free(server_child_t *children)
 ```
 
-Defined at lines 250 to 290.
+Defined at lines 251 to 291.
 
 Free the child table with its entries, and close their descriptors.
 
@@ -159,7 +159,7 @@ Called by: [dsi_getsession](../dsi/dsi_getsess.c.md#dsi_getsession)
 void server_child_kill(server_child_t *children, int sig)
 ```
 
-Defined at lines 298 to 312.
+Defined at lines 299 to 313.
 
 Send a signal to every session process in the child table.
 
@@ -175,7 +175,7 @@ Called by: [afp_end_sessions](../../etc/afpd/main.c.md#afp_end_sessions), [afp_g
 static int kill_child(afp_child_t *child)
 ```
 
-Defined at lines 321 to 335.
+Defined at lines 322 to 336.
 
 Send SIGTERM to a session process, or SIGKILL when an earlier call sent SIGTERM.
 
@@ -192,7 +192,7 @@ Called by: [server_child_kill_one_by_id](server_child.c.md#server_child_kill_one
 int server_child_set_session_token(server_child_t *children, pid_t pid, uid_t uid, const void *token, size_t token_len)
 ```
 
-Defined at lines 351 to 398.
+Defined at lines 352 to 399.
 
 Store the reconnect token of a session in a new buffer.
 
@@ -217,7 +217,7 @@ Called by: [ipc_set_session_token](server_ipc.c.md#ipc_set_session_token)
 int server_child_transfer_session(server_child_t *children, uid_t uid, const void *token, size_t token_len, int afp_socket, uint16_t DSI_requestID)
 ```
 
-Defined at lines 417 to 474.
+Defined at lines 418 to 475.
 
 Pass the socket of a reconnecting client to the session that holds its token.
 
@@ -243,7 +243,7 @@ Called by: [ipc_kill_token](server_ipc.c.md#ipc_kill_token)
 void server_child_kill_one_by_id(server_child_t *children, pid_t pid, uid_t uid, uint32_t idlen, char *id, uint32_t boottime)
 ```
 
-Defined at lines 493 to 543.
+Defined at lines 494 to 544.
 
 Record the client ID of a session, and end the sessions of the same client from before a reboot.
 
@@ -267,7 +267,7 @@ Called by: [ipc_get_session](server_ipc.c.md#ipc_get_session)
 void server_child_login_done(server_child_t *children, pid_t pid, uid_t uid, const char *client_address)
 ```
 
-Defined at lines 554 to 584.
+Defined at lines 555 to 585.
 
 Mark the entry of a session as logged in, with its user and client address.
 
@@ -285,7 +285,7 @@ Called by: [ipc_login_done](server_ipc.c.md#ipc_login_done)
 void server_reset_signal(void)
 ```
 
-Defined at lines 589 to 609.
+Defined at lines 590 to 610.
 
 reset children signals
 

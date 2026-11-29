@@ -5,7 +5,7 @@ description: "AppleTalk socket addresses, network ranges and protocol constants.
 resource: "https://github.com/Netatalk/netatalk/blob/main/sys/netatalk/at.h"
 tags: ["sys/netatalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [sys/netatalk](../netatalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -78,20 +78,20 @@ Part of the [sys/netatalk](../netatalk.md) subsystem. Built from the commit reco
 
 ### struct at_addr
 
-Defined at line 73.
+Defined at line 72.
 * `unsigned short s_net`
 * `unsigned char s_node`
 
 ### struct netrange
 
-Defined at line 123.
+Defined at line 122.
 * `unsigned char nr_phase`
 * `unsigned short nr_firstnet`
 * `unsigned short nr_lastnet`
 
 ### struct sockaddr_at
 
-Defined at line 93.
+Defined at line 92.
 * `short sat_family`
 * `unsigned char sat_port`
 * `struct at_addr sat_addr`

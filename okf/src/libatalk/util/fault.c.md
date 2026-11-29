@@ -5,7 +5,7 @@ description: "Fault signal handlers with backtraces, from Samba."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/fault.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static void log_backtrace(void *uctx)
 ```
 
-Defined at lines 106 to 171.
+Defined at lines 105 to 170.
 
 Log a backtrace of the calling thread, up to BACKTRACE_STACK_SIZE frames.
 
@@ -41,7 +41,7 @@ Called by: [panic_report](fault.c.md#panic_report)
 static void panic_report(const char *why, void *uctx)
 ```
 
-Defined at lines 179 to 183.
+Defined at lines 178 to 182.
 
 Log a panic reason and a backtrace.
 
@@ -59,7 +59,7 @@ Called by: [fault_report](fault.c.md#fault_report), [netatalk_panic](fault.c.md#
 void netatalk_panic(const char *why)
 ```
 
-Defined at lines 192 to 195.
+Defined at lines 191 to 194.
 
 Log a panic reason and a backtrace of the caller.
 
@@ -76,7 +76,7 @@ Calls: [panic_report](fault.c.md#panic_report)
 static void fault_report(int sig, siginfo_t *info, void *uctx)
 ```
 
-Defined at lines 211 to 248.
+Defined at lines 210 to 247.
 
 Log a fault signal with its address and a backtrace, then end the process.
 
@@ -99,7 +99,7 @@ Uses file-scope variables: `CatchSignal`, `cont_fn`
 static void sig_fault(int sig, siginfo_t *info, void *ctx)
 ```
 
-Defined at lines 258 to 261.
+Defined at lines 257 to 260.
 
 Pass a fault signal to fault_report, as the SA_SIGINFO handler that catch_fault_signal installs.
 
@@ -118,7 +118,7 @@ Called by: [catch_fault_signal](fault.c.md#catch_fault_signal)
 static void catch_fault_signal(int signum)
 ```
 
-Defined at lines 272 to 281.
+Defined at lines 271 to 280.
 
 Install sig_fault for a fault signal, on the alternate stack.
 
@@ -137,7 +137,7 @@ Called by: [fault_setup](fault.c.md#fault_setup)
 static void install_altstack(char *base, size_t size)
 ```
 
-Defined at lines 292 to 302.
+Defined at lines 291 to 301.
 
 Make a buffer the alternate signal stack of the calling thread.
 
@@ -155,7 +155,7 @@ Called by: [fault_setup](fault.c.md#fault_setup), [fault_setup_thread](fault.c.m
 void fault_setup_thread(void)
 ```
 
-Defined at lines 311 to 317.
+Defined at lines 310 to 316.
 
 Give the calling thread its own alternate signal stack.
 
@@ -171,7 +171,7 @@ Called by: [iw_main](../../etc/afpd/idle_worker.c.md#iw_main)
 void fault_setup(void(*fn)(void *))
 ```
 
-Defined at lines 328 to 341.
+Defined at lines 327 to 340.
 
 Install the SIGSEGV and SIGBUS handlers with an alternate signal stack.
 

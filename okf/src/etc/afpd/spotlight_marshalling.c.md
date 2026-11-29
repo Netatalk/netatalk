@@ -5,7 +5,7 @@ description: "Packing and unpacking of Spotlight RPC requests and replies."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/spotlight_marshalling.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,7 +31,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static void sl_put_le32(char *buf, off_t off, uint32_t val)
 ```
 
-Defined at lines 106 to 113.
+Defined at lines 109 to 116.
 
 Write a 32-bit value in little-endian order at an offset.
 
@@ -50,7 +50,7 @@ Called by: [sivalc](spotlight_marshalling.c.md#sivalc), [sl_put_le64](spotlight_
 static void sl_put_le64(char *buf, off_t off, uint64_t val)
 ```
 
-Defined at lines 124 to 128.
+Defined at lines 127 to 131.
 
 Write a 64-bit value in little-endian order at an offset.
 
@@ -71,7 +71,7 @@ Called by: [slvalc](spotlight_marshalling.c.md#slvalc)
 static uint64_t sl_get_le64(const char *buf, int offset)
 ```
 
-Defined at lines 137 to 148.
+Defined at lines 140 to 151.
 
 Read a little-endian 64-bit value at an offset.
 
@@ -89,7 +89,7 @@ Called by: [sl_unpack_uint64](spotlight_marshalling.c.md#sl_unpack_uint64)
 static uint64_t sl_get_be64(const char *buf, int offset)
 ```
 
-Defined at lines 157 to 168.
+Defined at lines 160 to 171.
 
 Read a big-endian 64-bit value at an offset.
 
@@ -107,7 +107,7 @@ Called by: [sl_unpack_uint64](spotlight_marshalling.c.md#sl_unpack_uint64)
 static int sivalc(char *buf, off_t off, off_t maxoff, uint32_t val)
 ```
 
-Defined at lines 182 to 197.
+Defined at lines 185 to 200.
 
 Write a 32-bit value in little-endian order after a bounds check.
 
@@ -131,7 +131,7 @@ Called by: [sl_pack_len](spotlight_marshalling.c.md#sl_pack_len)
 static int slvalc(char *buf, off_t off, off_t maxoff, uint64_t val)
 ```
 
-Defined at lines 208 to 217.
+Defined at lines 211 to 220.
 
 Write a 64-bit value in little-endian order after a bounds check.
 
@@ -153,7 +153,7 @@ Called by: [sl_pack_CNID](spotlight_marshalling.c.md#sl_pack_cnid), [sl_pack_arr
 static uint spotlight_get_utf16_string_encoding(const char *buf, int offset, int query_length, uint encoding)
 ```
 
-Defined at lines 232 to 251.
+Defined at lines 235 to 254.
 
 Read the UTF-16 encoding of a string from its byte order mark.
 
@@ -175,7 +175,7 @@ Called by: [sl_unpack_cpx](spotlight_marshalling.c.md#sl_unpack_cpx)
 static uint64_t sl_pack_tag(uint16_t type, uint16_t size_or_count, uint32_t val)
 ```
 
-Defined at lines 268 to 272.
+Defined at lines 271 to 275.
 
 Build the 8-byte tag of a packed element.
 
@@ -194,7 +194,7 @@ Called by: [sl_pack_CNID](spotlight_marshalling.c.md#sl_pack_cnid), [sl_pack_arr
 static int sl_pack_float(double d, char *buf, int offset, off_t maxoff)
 ```
 
-Defined at lines 283 to 300.
+Defined at lines 286 to 303.
 
 Pack a double as a float element, a tag and the IEEE 754 bits.
 
@@ -216,7 +216,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_uint64(uint64_t u, char *buf, int offset, off_t maxoff)
 ```
 
-Defined at lines 311 to 323.
+Defined at lines 314 to 326.
 
 Pack a 64-bit integer element, a tag and the value.
 
@@ -238,7 +238,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_bool(sl_bool_t bl, char *buf, int offset, off_t maxoff)
 ```
 
-Defined at lines 334 to 346.
+Defined at lines 337 to 349.
 
 Pack a boolean element, whose value sits in its tag.
 
@@ -260,7 +260,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_nil(char *buf, int offset, off_t maxoff)
 ```
 
-Defined at lines 356 to 367.
+Defined at lines 359 to 370.
 
 Pack a nil element, a lone tag.
 
@@ -281,7 +281,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_date(sl_time_t t, char *buf, int offset, off_t maxoff)
 ```
 
-Defined at lines 379 to 399.
+Defined at lines 382 to 402.
 
 Pack a time as a date element, a double of seconds since 2001-01-01 UTC.
 
@@ -303,7 +303,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_uuid(sl_uuid_t *uuid, char *buf, int offset, off_t maxoff)
 ```
 
-Defined at lines 410 to 427.
+Defined at lines 413 to 430.
 
 Pack a UUID element, a tag and the 16 bytes.
 
@@ -325,7 +325,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_CNID(sl_cnids_t *cnids, char *buf, int offset, off_t maxoff, char *toc_buf, int *toc_idx)
 ```
 
-Defined at lines 443 to 485.
+Defined at lines 446 to 488.
 
 Pack a CNID list as a complex element with its table of contents entry.
 
@@ -351,7 +351,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_array(sl_array_t *array, char *buf, int offset, off_t maxoff, char *toc_buf, int *toc_idx)
 ```
 
-Defined at lines 498 to 518.
+Defined at lines 501 to 521.
 
 Pack an array as an SQ_TYPE_COMPLEX element, then pack its members.
 
@@ -375,7 +375,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_dict(sl_array_t *dict, char *buf, int offset, off_t maxoff, char *toc_buf, int *toc_idx)
 ```
 
-Defined at lines 534 to 556.
+Defined at lines 537 to 559.
 
 Pack a dictionary as an SQ_TYPE_COMPLEX element, then pack its keys and values.
 
@@ -401,7 +401,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_filemeta(sl_filemeta_t *fm, char *buf, int offset, off_t maxoff, char *toc_buf, int *toc_idx)
 ```
 
-Defined at lines 574 to 611.
+Defined at lines 577 to 614.
 
 Pack file metadata as an SQ_TYPE_COMPLEX element that holds a nested packed payload.
 
@@ -427,7 +427,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_string(char *s, char *buf, int offset, char *toc_buf, int *toc_idx, off_t maxoff)
 ```
 
-Defined at lines 628 to 667.
+Defined at lines 631 to 670.
 
 Pack a string as a complex element padded to 8-byte units.
 
@@ -453,7 +453,7 @@ Called by: [sl_pack_loop](spotlight_marshalling.c.md#sl_pack_loop)
 static int sl_pack_loop(DALLOC_CTX *query, char *buf, int offset, off_t maxoff, char *toc_buf, int *toc_idx)
 ```
 
-Defined at lines 682 to 736.
+Defined at lines 685 to 739.
 
 Pack every element of a dalloc array by its talloc type name.
 
@@ -479,7 +479,7 @@ Called by: [sl_pack_array](spotlight_marshalling.c.md#sl_pack_array), [sl_pack_d
 static bool sl_unpack_range_valid(size_t buf_len, int offset, size_t length)
 ```
 
-Defined at lines 751 to 756.
+Defined at lines 754 to 759.
 
 Tell whether a range lies inside a buffer, without overflow.
 
@@ -498,7 +498,7 @@ Called by: [sl_unpack_CNID](spotlight_marshalling.c.md#sl_unpack_cnid), [sl_unpa
 static uint64_t sl_unpack_uint64(const char *buf, int offset, uint encoding)
 ```
 
-Defined at lines 766 to 773.
+Defined at lines 769 to 776.
 
 Read a 64-bit value in the byte order of the request.
 
@@ -519,7 +519,7 @@ Called by: [sl_unpack_loop](spotlight_marshalling.c.md#sl_unpack_loop), [sl_unpa
 static int sl_unpack_uint64_checked(const char *buf, size_t buf_len, int offset, uint encoding, uint64_t *value)
 ```
 
-Defined at lines 786 to 795.
+Defined at lines 789 to 798.
 
 Read a 64-bit value in the byte order of the request after a bounds check.
 
@@ -542,7 +542,7 @@ Called by: [sl_unpack_CNID](spotlight_marshalling.c.md#sl_unpack_cnid), [sl_unpa
 static int sl_unpack_count(uint64_t query_data64, int query_length, size_t element_size, int *count)
 ```
 
-Defined at lines 808 to 831.
+Defined at lines 811 to 834.
 
 Take the value count of an element from the upper 32 bits of its tag.
 
@@ -564,7 +564,7 @@ Called by: [sl_unpack_date](spotlight_marshalling.c.md#sl_unpack_date), [sl_unpa
 static int sl_unpack_ints(DALLOC_CTX *query, const char *buf, int offset, int query_length, size_t buf_len, uint encoding)
 ```
 
-Defined at lines 844 to 871.
+Defined at lines 847 to 874.
 
 Unpack the 64-bit integers of an int64 element into a dalloc array.
 
@@ -588,7 +588,7 @@ Called by: [sl_unpack_loop](spotlight_marshalling.c.md#sl_unpack_loop)
 static int sl_unpack_date(DALLOC_CTX *query, const char *buf, int offset, int query_length, size_t buf_len, uint encoding)
 ```
 
-Defined at lines 886 to 925.
+Defined at lines 889 to 928.
 
 Unpack the dates of a date element into sl_time_t values.
 
@@ -614,7 +614,7 @@ Called by: [sl_unpack_loop](spotlight_marshalling.c.md#sl_unpack_loop)
 static int sl_unpack_uuid(DALLOC_CTX *query, const char *buf, int offset, int query_length, size_t buf_len, uint encoding)
 ```
 
-Defined at lines 938 to 966.
+Defined at lines 941 to 969.
 
 Unpack the 16-byte UUIDs of a UUID element into a dalloc array.
 
@@ -638,7 +638,7 @@ Called by: [sl_unpack_loop](spotlight_marshalling.c.md#sl_unpack_loop)
 static int sl_unpack_floats(DALLOC_CTX *query, const char *buf, int offset, int query_length, size_t buf_len, uint encoding)
 ```
 
-Defined at lines 979 to 1010.
+Defined at lines 982 to 1013.
 
 Unpack the doubles of a float element into a dalloc array.
 
@@ -662,7 +662,7 @@ Called by: [sl_unpack_loop](spotlight_marshalling.c.md#sl_unpack_loop)
 static int sl_unpack_CNID(DALLOC_CTX *query, const char *buf, int offset, int length, size_t buf_len, uint encoding)
 ```
 
-Defined at lines 1027 to 1074.
+Defined at lines 1030 to 1077.
 
 Unpack a CNIDs element into an [sl_cnids_t](../../include/atalk/spotlight.h.md#struct-sl_cnids_t).
 
@@ -688,7 +688,7 @@ Called by: [sl_unpack_cpx](spotlight_marshalling.c.md#sl_unpack_cpx)
 static const char * spotlight_get_qtype_string(uint64_t query_type)
 ```
 
-Defined at lines 1082 to 1109.
+Defined at lines 1085 to 1112.
 
 Name a packed element type for the log.
 
@@ -703,7 +703,7 @@ Returns: the name, or "unknown"
 static const char * spotlight_get_cpx_qtype_string(uint64_t cpx_query_type)
 ```
 
-Defined at lines 1117 to 1141.
+Defined at lines 1120 to 1144.
 
 Name an SQ_TYPE_COMPLEX element subtype for the log.
 
@@ -718,7 +718,7 @@ Returns: the name, or "unknown"
 static int sl_unpack_cpx(DALLOC_CTX *query, const char *buf, const int offset, uint cpx_query_type, uint cpx_query_count, size_t buf_len, const uint toc_offset, uint toc_count, const uint encoding, int depth)
 ```
 
-Defined at lines 1164 to 1310.
+Defined at lines 1167 to 1313.
 
 Unpack an SQ_TYPE_COMPLEX element, its subtype taken from the table of contents.
 
@@ -748,7 +748,7 @@ Called by: [sl_unpack_loop](spotlight_marshalling.c.md#sl_unpack_loop)
 static int sl_unpack_loop(DALLOC_CTX *query, const char *buf, int offset, uint count, size_t buf_len, const uint toc_offset, uint toc_count, const uint encoding, int depth)
 ```
 
-Defined at lines 1331 to 1498.
+Defined at lines 1334 to 1501.
 
 Unpack count elements into a dalloc array.
 
@@ -777,7 +777,7 @@ Called by: [sl_unpack_cpx](spotlight_marshalling.c.md#sl_unpack_cpx), [sl_unpack
 static int sl_pack_len(DALLOC_CTX *query, char *buf, off_t maxoff)
 ```
 
-Defined at lines 1516 to 1550.
+Defined at lines 1519 to 1553.
 
 Pack a dalloc tree into the Spotlight wire format.
 
@@ -800,7 +800,7 @@ Called by: [sl_pack](spotlight_marshalling.c.md#sl_pack), [sl_pack_filemeta](spo
 int sl_pack(DALLOC_CTX *query, char *buf)
 ```
 
-Defined at lines 1559 to 1562. Declared in [include/atalk/spotlight.h](../../include/atalk/spotlight.h.md).
+Defined at lines 1562 to 1565. Declared in [include/atalk/spotlight.h](../../include/atalk/spotlight.h.md).
 
 Pack a dalloc tree into a buffer of MAX_SLQ_DAT bytes.
 
@@ -820,7 +820,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_unpack_r(DALLOC_CTX *query, const char *buf, size_t buf_len, int depth)
 ```
 
-Defined at lines 1578 to 1647.
+Defined at lines 1581 to 1650.
 
 Unpack a Spotlight payload into a dalloc tree.
 
@@ -844,7 +844,7 @@ Called by: [sl_unpack](spotlight_marshalling.c.md#sl_unpack), [sl_unpack_cpx](sp
 int sl_unpack(DALLOC_CTX *query, const char *buf)
 ```
 
-Defined at lines 1656 to 1659. Declared in [include/atalk/spotlight.h](../../include/atalk/spotlight.h.md).
+Defined at lines 1659 to 1662. Declared in [include/atalk/spotlight.h](../../include/atalk/spotlight.h.md).
 
 Unpack a Spotlight payload from a buffer of MAX_SLQ_DAT bytes.
 
@@ -862,7 +862,7 @@ Calls: [sl_unpack_r](spotlight_marshalling.c.md#sl_unpack_r)
 int sl_unpack_len(DALLOC_CTX *query, const char *buf, size_t buf_len)
 ```
 
-Defined at lines 1669 to 1672. Declared in [include/atalk/spotlight.h](../../include/atalk/spotlight.h.md).
+Defined at lines 1672 to 1675. Declared in [include/atalk/spotlight.h](../../include/atalk/spotlight.h.md).
 
 Unpack a Spotlight payload of a known length.
 

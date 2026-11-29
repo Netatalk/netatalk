@@ -5,7 +5,7 @@ description: "FPSpotlightRPC: Spotlight queries and attribute requests over the 
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/spotlight.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -34,7 +34,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static uint32_t spotlight_get_be32(const char *buf, size_t offset)
 ```
 
-Defined at lines 68 to 73.
+Defined at lines 71 to 76.
 
 Read a big-endian 32-bit value at any offset of a buffer.
 
@@ -52,7 +52,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static void spotlight_put_be32(char *buf, size_t offset, uint32_t val)
 ```
 
-Defined at lines 82 to 86.
+Defined at lines 85 to 89.
 
 Write a 32-bit value in big-endian order at any offset of a buffer.
 
@@ -69,7 +69,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static char * tab_level(TALLOC_CTX *mem_ctx, int level)
 ```
 
-Defined at lines 99 to 110.
+Defined at lines 102 to 113.
 
 Build a string of tab characters for the indentation of a dump.
 
@@ -87,7 +87,7 @@ Called by: [dd_dump](spotlight.c.md#dd_dump)
 int sl_index_event(const AFPObj *obj, const struct vol *vol, sl_index_event_t event, const char *path, const char *oldpath)
 ```
 
-Defined at lines 125 to 138.
+Defined at lines 128 to 141.
 
 Pass a file change to the Spotlight backend of a volume for its index.
 
@@ -112,7 +112,7 @@ Calls through [`sl_backend_ops::sbo_index_event`](../../include/atalk/spotlight.
 static char * dd_dump(DALLOC_CTX *dd, int nestinglevel)
 ```
 
-Defined at lines 150 to 311.
+Defined at lines 153 to 314.
 
 Render a Spotlight dalloc tree as indented text for the log.
 
@@ -134,7 +134,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int cnid_comp_fn(const void *p1, const void *p2)
 ```
 
-Defined at lines 320 to 333.
+Defined at lines 323 to 336.
 
 Compare two 64-bit CNIDs for qsort and bsearch.
 
@@ -152,7 +152,7 @@ Called by: [sl_createCNIDArray](spotlight.c.md#sl_createcnidarray)
 int sl_createCNIDArray(slq_t *slq, const DALLOC_CTX *p)
 ```
 
-Defined at lines 346 to 392.
+Defined at lines 349 to 395.
 
 Store the CNID filter of a query as a sorted array.
 
@@ -174,7 +174,7 @@ Called by: [sl_rpc_openQuery](spotlight.c.md#sl_rpc_openquery)
 static bool sl_reqinfo_contains(sl_array_t *reqinfo, const char *attr)
 ```
 
-Defined at lines 401 to 410.
+Defined at lines 404 to 413.
 
 Tell whether a list of requested attribute names holds a name.
 
@@ -192,7 +192,7 @@ Called by: [sl_sanitize_reqinfo](spotlight.c.md#sl_sanitize_reqinfo)
 static sl_array_t * sl_sanitize_reqinfo(TALLOC_CTX *mem_ctx, const sl_array_t *reqinfo)
 ```
 
-Defined at lines 422 to 462.
+Defined at lines 425 to 465.
 
 Rebuild the requested attribute list of a query without duplicates.
 
@@ -214,7 +214,7 @@ Called by: [sl_rpc_openQuery](spotlight.c.md#sl_rpc_openquery)
 bool sl_path_in_scope(const char *path, const char *scope)
 ```
 
-Defined at lines 475 to 479.
+Defined at lines 478 to 482.
 
 Tell whether a path equals a scope or lies under it.
 
@@ -236,7 +236,7 @@ Called by: [sl_cnid_fill_results](../spotlight/cnid/sl_cnid.c.md#sl_cnid_fill_re
 static bool sl_cnids_get_first(const sl_cnids_t *cnids, uint64_t *cnid)
 ```
 
-Defined at lines 491 to 500.
+Defined at lines 494 to 503.
 
 Read the first CNID of an unpacked CNIDs element.
 
@@ -256,7 +256,7 @@ Called by: [sl_rpc_fetchAttributeNamesForOIDArray](spotlight.c.md#sl_rpc_fetchat
 bool add_filemeta(sl_array_t *reqinfo, sl_array_t *fm_array, const char *path, const struct stat *sp)
 ```
 
-Defined at lines 518 to 614.
+Defined at lines 521 to 617.
 
 Add the requested metadata of one query result to a result array.
 
@@ -280,7 +280,7 @@ Called by: [sl_cnid_fill_results](../spotlight/cnid/sl_cnid.c.md#sl_cnid_fill_re
 static bool create_result_handle(slq_t *slq)
 ```
 
-Defined at lines 626 to 669.
+Defined at lines 629 to 672.
 
 Allocate the result buffers that the backend fills for a query.
 
@@ -299,7 +299,7 @@ Called by: [add_results](spotlight.c.md#add_results), [sl_rpc_openQuery](spotlig
 static bool add_results(sl_array_t *array, slq_t *slq)
 ```
 
-Defined at lines 686 to 732.
+Defined at lines 689 to 735.
 
 Move the gathered results of a query into a reply and start new result buffers.
 
@@ -323,7 +323,7 @@ Called by: [sl_rpc_fetchQueryResultsForContext](spotlight.c.md#sl_rpc_fetchquery
 static bool localsearch_backend_active(const AFPObj *obj)
 ```
 
-Defined at lines 746 to 758.
+Defined at lines 749 to 761.
 
 Tell whether a volume that the session opened uses the localsearch backend.
 
@@ -342,7 +342,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_fetchPropertiesForContext(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *v)
 ```
 
-Defined at lines 780 to 850.
+Defined at lines 783 to 853.
 
 Spotlight RPC fetchPropertiesForContext: describe the search store of a volume.
 
@@ -366,7 +366,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static bool sl_query_piece_starts(const unsigned char *s, size_t left)
 ```
 
-Defined at lines 884 to 909.
+Defined at lines 887 to 912.
 
 Tell whether a query piece can start at a character.
 
@@ -388,7 +388,7 @@ Uses file-scope variables: `sl_query_second`
 char * sl_query_to_volume(TALLOC_CTX *ctx, const struct vol *vol, const char *query)
 ```
 
-Defined at lines 925 to 982.
+Defined at lines 928 to 985.
 
 Convert a query of any length from UTF8-MAC to the volume's charset.
 
@@ -411,7 +411,7 @@ Called by: [sl_rpc_openQuery](spotlight.c.md#sl_rpc_openquery)
 static int sl_rpc_openQuery(AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, struct vol *v)
 ```
 
-Defined at lines 1005 to 1304.
+Defined at lines 1008 to 1307.
 
 Spotlight RPC openQueryWithParams:forContext: start a search on a volume.
 
@@ -441,7 +441,7 @@ Calls through [`sl_backend_ops::sbo_open_query`](../../include/atalk/spotlight.h
 static int sl_rpc_fetchQueryResultsForContext(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *v)
 ```
 
-Defined at lines 1320 to 1406.
+Defined at lines 1323 to 1409.
 
 Spotlight RPC fetchQueryResultsForContext: return the results that a query gathered.
 
@@ -467,7 +467,7 @@ Calls through [`sl_backend_ops::sbo_fetch_results`](../../include/atalk/spotligh
 static int sl_rpc_storeAttributesForOIDArray(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 ```
 
-Defined at lines 1423 to 1481.
+Defined at lines 1426 to 1484.
 
 Spotlight RPC storeAttributes:forOIDArray:context: set the dates of an object.
 
@@ -491,7 +491,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_fetchAttributeNamesForOIDArray(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 ```
 
-Defined at lines 1497 to 1541.
+Defined at lines 1500 to 1544.
 
 Spotlight RPC fetchAttributeNamesForOIDArray:context: list the attributes of an object.
 
@@ -515,7 +515,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_fetchAttributesForOIDArray(AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 ```
 
-Defined at lines 1557 to 1630.
+Defined at lines 1560 to 1633.
 
 Spotlight RPC fetchAttributes:forOIDArray:context: return the metadata of an object.
 
@@ -539,7 +539,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_closeQueryForContext(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *v)
 ```
 
-Defined at lines 1644 to 1689.
+Defined at lines 1647 to 1692.
 
 Spotlight RPC closeQueryForContext: end a query.
 
@@ -563,7 +563,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 int afp_spotlight_rpc(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1712 to 1860.
+Defined at lines 1715 to 1863.
 
 FPSpotlightRPC: answer the Spotlight commands of a client.
 

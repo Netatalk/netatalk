@@ -5,7 +5,7 @@ description: "Command line parsing and version output of afpd."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/afp_options.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T12:16:30+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,7 +31,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static void show_version(void)
 ```
 
-Defined at lines 51 to 83.
+Defined at lines 52 to 84.
 
 Show version information about afpd.
 
@@ -45,7 +45,7 @@ Called by: [afp_options_parse_cmdline](afp_options.c.md#afp_options_parse_cmdlin
 static void show_version_extended(void)
 ```
 
-Defined at lines 90 to 176.
+Defined at lines 91 to 177.
 
 Show extended version information about afpd and Netatalk.
 
@@ -59,7 +59,7 @@ Called by: [afp_options_parse_cmdline](afp_options.c.md#afp_options_parse_cmdlin
 static void show_paths(void)
 ```
 
-Defined at lines 181 to 191.
+Defined at lines 182 to 192.
 
 Display compiled-in default paths.
 
@@ -71,7 +71,7 @@ Called by: [afp_options_parse_cmdline](afp_options.c.md#afp_options_parse_cmdlin
 static void show_usage(void)
 ```
 
-Defined at lines 196 to 200.
+Defined at lines 197 to 201.
 
 Display usage information about afpd.
 
@@ -83,7 +83,7 @@ Called by: [afp_options_parse_cmdline](afp_options.c.md#afp_options_parse_cmdlin
 void afp_options_parse_cmdline(AFPObj *obj, int ac, char **av)
 ```
 
-Defined at lines 215 to 264.
+Defined at lines 216 to 265.
 
 Parse the afpd command line into the command line fields of a server object.
 

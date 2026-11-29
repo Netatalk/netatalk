@@ -5,7 +5,7 @@ description: "mangle, demangle (filename)"
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/mangle.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,7 +27,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static size_t mangle_extension(const struct vol *vol, const char *uname, char *extension, charset_t charset)
 ```
 
-Defined at lines 48 to 65.
+Defined at lines 49 to 66.
 
 Convert the extension of a name for the mangled form.
 
@@ -53,7 +53,7 @@ Mentioned in the documentation of: [mangle](mangle.c.md#mangle)
 static char * demangle_checks(const struct vol *vol, char *uname, char *mfilename, size_t prefix, char *ext)
 ```
 
-Defined at lines 86 to 175.
+Defined at lines 87 to 176.
 
 Decide whether a mangled name from the client stands for a name on disk.
 
@@ -78,7 +78,7 @@ Called by: [private_demangle](mangle.c.md#private_demangle)
 static uint32_t mangled_id(char *hash, char **ext)
 ```
 
-Defined at lines 188 to 210.
+Defined at lines 189 to 211.
 
 The CNID that a MANGLE_CHAR of a name introduces.
 
@@ -98,7 +98,7 @@ Called by: [private_demangle](mangle.c.md#private_demangle)
 static char * private_demangle(const struct vol *vol, char *mfilename, cnid_t did, const char *macname, cnid_t *osx)
 ```
 
-Defined at lines 234 to 296.
+Defined at lines 235 to 297.
 
 Find the on-disk name that a mangled name in a directory stands for.
 
@@ -123,7 +123,7 @@ Called by: [demangle](mangle.c.md#demangle), [demangle_osx](mangle.c.md#demangle
 char * demangle(const struct vol *vol, char *mfilename, cnid_t did)
 ```
 
-Defined at lines 308 to 311.
+Defined at lines 309 to 312.
 
 Resolve a mangled name in a directory, accepting only the exact form the server builds.
 
@@ -144,7 +144,7 @@ Called by: [mtoupath](desktop.c.md#mtoupath)
 char * demangle_osx(const struct vol *vol, char *mfilename, cnid_t did, const char *macname, cnid_t *fileid)
 ```
 
-Defined at lines 326 to 330.
+Defined at lines 327 to 331.
 
 Resolve a mangled name on AFP 3, including type 2 names and Mac OS X variants.
 
@@ -167,7 +167,7 @@ Called by: [cname_mtouname](directory.c.md#cname_mtouname)
 char * mangle(const struct vol *vol, char *filename, size_t filenamelen, char *uname, cnid_t id, int flags)
 ```
 
-Defined at lines 359 to 414.
+Defined at lines 360 to 415.
 
 Shorten or replace a filename the client cannot take, tagging it with the CNID.
 

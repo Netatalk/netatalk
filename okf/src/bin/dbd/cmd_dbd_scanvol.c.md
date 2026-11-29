@@ -5,7 +5,7 @@ description: "Volume scan of dbd: CNID and AppleDouble checks and repairs."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/dbd/cmd_dbd_scanvol.c"
 tags: ["bin/dbd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-26T21:19:58+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/dbd](../dbd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -33,7 +33,7 @@ Part of the [bin/dbd](../dbd.md) subsystem. Built from the commit recorded in [b
 static const char * check_netatalk_dirs(const char *name)
 ```
 
-Defined at lines 77 to 88.
+Defined at lines 80 to 91.
 
 Tell whether a name is one of the netatalk folders .AppleDB and .AppleDesktop.
 
@@ -52,7 +52,7 @@ Uses file-scope variables: `netatalk_dirs`
 static const char * check_special_dirs(const char *name)
 ```
 
-Defined at lines 97 to 108.
+Defined at lines 100 to 111.
 
 Tell whether a name is a special directory that the scan leaves out, such as .zfs.
 
@@ -71,7 +71,7 @@ Uses file-scope variables: `special_dirs`
 static int update_cnid(cnid_t did, const struct stat *sp, const char *oldname, const char *newname)
 ```
 
-Defined at lines 122 to 142.
+Defined at lines 125 to 145.
 
 Move the CNID of a renamed entry from its old name to its new name.
 
@@ -95,7 +95,7 @@ Called by: [dbd_readdir](cmd_dbd_scanvol.c.md#dbd_readdir)
 static int check_adfile(const char *fname, const struct stat *st, const char **newname)
 ```
 
-Defined at lines 161 to 250.
+Defined at lines 164 to 253.
 
 Check the AppleDouble file of an entry, or convert it to extended attributes with -c.
 
@@ -122,7 +122,7 @@ Uses file-scope variables: `cwdbuf`, `dbd_flags`
 static void remove_eafiles(const char *name, struct ea *ea)
 ```
 
-Defined at lines 262 to 314.
+Defined at lines 265 to 317.
 
 Delete the extended attribute files of an entry from the .AppleDouble directory.
 
@@ -144,7 +144,7 @@ Uses file-scope variables: `cwdbuf`
 static int check_eafiles(const char *fname)
 ```
 
-Defined at lines 327 to 384.
+Defined at lines 330 to 387.
 
 Check the extended attribute files of an entry against its EA header.
 
@@ -167,7 +167,7 @@ Uses file-scope variables: `cwdbuf`, `dbd_flags`
 static bool adouble_dir_unusable(int err)
 ```
 
-Defined at lines 396 to 399.
+Defined at lines 399 to 402.
 
 Tell whether an open error means that a non-directory holds the .AppleDouble name.
 
@@ -186,7 +186,7 @@ Called by: [check_addir](cmd_dbd_scanvol.c.md#check_addir)
 static int check_addir(int volroot)
 ```
 
-Defined at lines 415 to 574.
+Defined at lines 418 to 577.
 
 Check the .AppleDouble directory and its .Parent file in the current directory, and create them when missing.
 
@@ -211,7 +211,7 @@ Uses file-scope variables: `cwdbuf`, `dbd_flags`
 static int check_eafile_in_adouble(int parent_fd, int addir_fd, const char *name)
 ```
 
-Defined at lines 590 to 647.
+Defined at lines 593 to 650.
 
 Check whether a .AppleDouble entry is an EA file and whether its data file still exists.
 
@@ -238,7 +238,7 @@ Uses file-scope variables: `cwdbuf`, `dbd_flags`
 static int read_addir(void)
 ```
 
-Defined at lines 660 to 773.
+Defined at lines 663 to 776.
 
 Check the entries of the .AppleDouble directory of the current directory.
 
@@ -258,7 +258,7 @@ Uses file-scope variables: `cwdbuf`, `dbd_flags`
 static cnid_t check_cnid(const char *name, cnid_t did, struct stat *st, int adfile_ok)
 ```
 
-Defined at lines 792 to 887.
+Defined at lines 795 to 890.
 
 Make sure that an entry has a CNID in the database and that its AppleDouble file agrees.
 
@@ -284,7 +284,7 @@ Uses file-scope variables: `cwdbuf`, `dbd_flags`, `jmp`, `stamp`
 static int check_orphaned(const char *name)
 ```
 
-Defined at lines 897 to 915.
+Defined at lines 900 to 918.
 
 Delete a `._name` file whose `name` no longer exists.
 
@@ -307,7 +307,7 @@ Uses file-scope variables: `cwdbuf`
 static int dbd_readdir(int volroot, cnid_t did)
 ```
 
-Defined at lines 934 to 1137.
+Defined at lines 937 to 1140.
 
 Scan the current directory, check each entry, and descend into the subdirectories.
 
@@ -335,7 +335,7 @@ Uses file-scope variables: `alarmed` in [bin/dbd/cmd_dbd.c](cmd_dbd.c.md), `cwdb
 int cmd_dbd_scanvol(struct vol *vol, dbd_flags_t flags)
 ```
 
-Defined at lines 1152 to 1217. Declared in [bin/dbd/cmd_dbd.h](cmd_dbd.h.md).
+Defined at lines 1155 to 1220. Declared in [bin/dbd/cmd_dbd.h](cmd_dbd.h.md).
 
 Scan a whole volume from its root.
 

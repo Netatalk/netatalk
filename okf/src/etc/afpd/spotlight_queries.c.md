@@ -5,7 +5,7 @@ description: "Session-local Spotlight query ownership and deferred cancellation.
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/spotlight_queries.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T06:55:24+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 const char * slq_state_name(slq_state_t state)
 ```
 
-Defined at lines 47 to 56. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 50 to 59. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Return the log name of a backend execution state.
 
@@ -41,7 +41,7 @@ Called by: [add_results](spotlight.c.md#add_results), [sl_rpc_fetchQueryResultsF
 static void slq_remove(slq_t *slq)
 ```
 
-Defined at lines 66 to 101.
+Defined at lines 69 to 104.
 
 Unlink a query from its owner in constant time.
 
@@ -60,7 +60,7 @@ Uses file-scope variables: `sl_cancelled_queries`, `sl_queries`
 void slq_add(slq_t *slq)
 ```
 
-Defined at lines 110 to 122. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 113 to 125. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Publish a detached query for client lookup, newest first.
 
@@ -79,7 +79,7 @@ Uses file-scope variables: `sl_queries`
 slq_t * slq_for_ctx(uint64_t ctx1, uint64_t ctx2)
 ```
 
-Defined at lines 131 to 140. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 134 to 143. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Find the newest active query with a pair of client context IDs.
 
@@ -99,7 +99,7 @@ Uses file-scope variables: `sl_queries`
 void slq_destroy(slq_t *slq)
 ```
 
-Defined at lines 151 to 164. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 154 to 167. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Close the backend, detach, and free a query, or ignore NULL.
 
@@ -120,7 +120,7 @@ Calls through [`sl_backend_ops::sbo_close_query`](../../include/atalk/spotlight.
 void slq_cancel(slq_t *slq)
 ```
 
-Defined at lines 174 to 187. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 177 to 190. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Hide an active query while its asynchronous backend stops.
 
@@ -141,7 +141,7 @@ Uses file-scope variables: `sl_cancelled_queries`
 int slq_close(slq_t *slq)
 ```
 
-Defined at lines 199 to 225. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 202 to 228. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 End an active query, retaining it while an asynchronous callback owns it.
 
@@ -162,7 +162,7 @@ Called by: [sl_rpc_closeQueryForContext](spotlight.c.md#sl_rpc_closequeryforcont
 void slq_cancelled_cleanup(void)
 ```
 
-Defined at lines 230 to 244. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 233 to 247. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Release queries whose asynchronous callbacks acknowledged cancellation.
 
@@ -178,7 +178,7 @@ Uses file-scope variables: `sl_cancelled_queries`
 void slq_idle_cleanup(void)
 ```
 
-Defined at lines 253 to 283. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 256 to 286. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Cancel idle running queries and destroy idle terminal queries.
 
@@ -196,7 +196,7 @@ Uses file-scope variables: `sl_queries`
 void slq_dump(void)
 ```
 
-Defined at lines 288 to 297. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
+Defined at lines 291 to 300. Declared in [etc/spotlight/spotlight_private.h](../spotlight/spotlight_private.h.md).
 
 Log every active query in client lookup order.
 

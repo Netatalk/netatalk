@@ -5,7 +5,7 @@ description: "Mac Japanese charset conversion."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charsets/mac_japanese.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -20,7 +20,7 @@ Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commi
 
 ### charset_mac_japanese
 
-Initialized at line 94 as `struct charset_functions`. Assigns:
+Initialized at line 93 as `struct charset_functions`. Assigns:
 
 * `pull`: [mac_japanese_pull](mac_japanese.c.md#mac_japanese_pull)
 * `push`: [mac_japanese_push](mac_japanese.c.md#mac_japanese_push)
@@ -33,7 +33,7 @@ Initialized at line 94 as `struct charset_functions`. Assigns:
 static size_t mac_japanese_char_push(uint8_t *out, const ucs2_t *in, size_t *size)
 ```
 
-Defined at lines 67 to 115.
+Defined at lines 66 to 114.
 
 Map one UCS2 character, or an Apple sequence, to MAC_JAPANESE bytes.
 
@@ -58,7 +58,7 @@ Uses file-scope variables: `mac_japanese_compose` in [libatalk/unicode/charsets/
 static size_t mac_japanese_push(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 127 to 132.
+Defined at lines 126 to 131.
 
 Convert UCS2 to MAC_JAPANESE through cjk_generic_push.
 
@@ -81,7 +81,7 @@ Dispatched via: [charset_mac_japanese](mac_japanese.c.md#charset_mac_japanese)
 static size_t mac_japanese_char_pull(ucs2_t *out, const uint8_t *in, size_t *size)
 ```
 
-Defined at lines 148 to 185.
+Defined at lines 147 to 184.
 
 Map one MAC_JAPANESE character of one or two bytes to UCS2.
 
@@ -106,7 +106,7 @@ Uses file-scope variables: `mac_japanese_2uni_charset` in [libatalk/unicode/char
 static size_t mac_japanese_pull(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 197 to 202.
+Defined at lines 196 to 201.
 
 Convert MAC_JAPANESE to UCS2 through cjk_generic_pull.
 

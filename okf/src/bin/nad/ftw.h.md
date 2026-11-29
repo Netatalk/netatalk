@@ -5,7 +5,7 @@ description: "File tree traversal callbacks, flags and entry point for nad."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/ftw.h"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-17T10:10:08+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 
 Structure used for fourth argument to callback function for 'nftw'.
 
-Defined at line 86.
+Defined at line 85.
 * `int base`
 * `int level`
 

@@ -5,7 +5,7 @@ description: "The AFP extended attribute commands: FPListExtAttrs, FPGetExtAttr,
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/extattrs.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-21T20:46:18+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -40,7 +40,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 int afp_listextattr(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 76 to 287.
+Defined at lines 79 to 290.
 
 FPListExtAttrs: list the extended attribute names of a file or directory.
 
@@ -69,7 +69,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 static int ea_uname(const struct vol *vol, char **ibuf, const char *end, char *uname, size_t size)
 ```
 
-Defined at lines 308 to 342.
+Defined at lines 311 to 345.
 
 Read the EA name field of a request and convert the name for the volume's EA backend.
 
@@ -96,7 +96,7 @@ Mentioned in the documentation of: [afp_getextattr](extattrs.c.md#afp_getextattr
 int afp_getextattr(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 366 to 505.
+Defined at lines 369 to 508.
 
 FPGetExtAttr: return the size or the content of an extended attribute.
 
@@ -127,7 +127,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 static void ea_written(AFPObj *obj, struct vol *vol, struct path *s_path, int ret)
 ```
 
-Defined at lines 519 to 553.
+Defined at lines 522 to 556.
 
 Settle the volume and the dircache after an EA write: the entry's cached names and values go whatever the result, since ea=ad rewrites its container header on a failed write too; a successful write stamps the volume's modification time, refreshes the entry's stat and hints the siblings.
 
@@ -149,7 +149,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 int afp_setextattr(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 574 to 680.
+Defined at lines 577 to 683.
 
 FPSetExtAttr: create or replace an extended attribute.
 
@@ -178,7 +178,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int afp_remextattr(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 699 to 781.
+Defined at lines 702 to 784.
 
 FPRemoveExtAttr: remove an extended attribute.
 

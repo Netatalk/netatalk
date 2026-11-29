@@ -5,7 +5,7 @@ description: "Store Extended Attributes inside .AppleDouble folders as follows:"
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/vfs/ea_ad.c"
 tags: ["libatalk/vfs"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,7 +31,7 @@ Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded 
 static mode_t ea_header_mode(mode_t mode)
 ```
 
-Defined at lines 62 to 69.
+Defined at lines 65 to 72.
 
 Mode of the EA header file derived from the file mode.
 
@@ -50,7 +50,7 @@ Called by: [ea_chmod_dir](ea_ad.c.md#ea_chmod_dir), [ea_chmod_file_impl](ea_ad.c
 static mode_t ea_mode(mode_t mode)
 ```
 
-Defined at lines 79 to 84.
+Defined at lines 82 to 87.
 
 Mode of an EA data file derived from the file mode.
 
@@ -69,7 +69,7 @@ Called by: [ea_chmod_dir](ea_ad.c.md#ea_chmod_dir), [ea_chmod_file_impl](ea_ad.c
 static char * mtoupath(const struct vol *vol, const char *mpath)
 ```
 
-Defined at lines 97 to 128.
+Defined at lines 100 to 131.
 
 Convert a Mac name to the volume encoding with hex escapes.
 
@@ -91,7 +91,7 @@ Called by: [ea_path](ea_ad.c.md#ea_path)
 static int ea_attrname_invalid(const char *func, const char *attruname)
 ```
 
-Defined at lines 138 to 146.
+Defined at lines 141 to 149.
 
 Reject a missing EA name with a log line that names the calling function.
 
@@ -109,7 +109,7 @@ Called by: [delete_ea_file](ea_ad.c.md#delete_ea_file), [ea_addentry](ea_ad.c.md
 static int unpack_header(struct ea *ea)
 ```
 
-Defined at lines 158 to 239.
+Defined at lines 161 to 242.
 
 unpack and verify header file data buffer at ea->ea_data into struct ea
 
@@ -128,7 +128,7 @@ Called by: [ea_open](ea_ad.c.md#ea_open)
 static int pack_header(struct ea *ea)
 ```
 
-Defined at lines 250 to 323.
+Defined at lines 253 to 326.
 
 pack everything from struct ea into buffer at ea->ea_data
 
@@ -147,7 +147,7 @@ Called by: [ea_close](ea_ad.c.md#ea_close)
 static int ea_addentry(struct ea *ea, const char *attruname, size_t attrsize, int bitmap)
 ```
 
-Defined at lines 341 to 424.
+Defined at lines 344 to 427.
 
 add one EA into ea->ea_entries[]
 
@@ -171,7 +171,7 @@ Called by: [ea_copyfile](ea_ad.c.md#ea_copyfile), [ea_renamefile](ea_ad.c.md#ea_
 static int write_ea(const struct ea *ea, const char *attruname, const char *ibuf, size_t attrsize)
 ```
 
-Defined at lines 438 to 490.
+Defined at lines 441 to 493.
 
 write an EA to disk
 
@@ -195,7 +195,7 @@ Called by: [set_ea](ea_ad.c.md#set_ea)
 static int ea_delentry(struct ea *ea, const char *attruname)
 ```
 
-Defined at lines 504 to 535.
+Defined at lines 507 to 538.
 
 delete one EA from ea->ea_entries[]
 
@@ -217,7 +217,7 @@ Called by: [ea_renamefile](ea_ad.c.md#ea_renamefile), [remove_ea](ea_ad.c.md#rem
 static int delete_ea_file(const struct ea *ea, const char *eaname)
 ```
 
-Defined at lines 546 to 573.
+Defined at lines 549 to 576.
 
 delete EA file from disk
 
@@ -237,7 +237,7 @@ Called by: [ea_deletefile](ea_ad.c.md#ea_deletefile), [remove_ea](ea_ad.c.md#rem
 char * ea_path(const struct ea *ea, const char *eaname, int macname)
 ```
 
-Defined at lines 593 to 623. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 596 to 626. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 return name of ea header filename
 
@@ -264,7 +264,7 @@ Calls through [`vol::ad_path`](../../include/atalk/volume.h.md#struct-vol): no t
 int ea_open(const struct vol *vol, const char *uname, eaflags_t eaflags, struct ea *ea)
 ```
 
-Defined at lines 646 to 796. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 649 to 799. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 open EA header file, create if it doesnt exits and called with O_CREATE
 
@@ -291,7 +291,7 @@ Called by: [check_eafiles](../../bin/dbd/cmd_dbd_scanvol.c.md#check_eafiles), [e
 int ea_openat(const struct vol *vol, int dirfd, const char *uname, eaflags_t eaflags, struct ea *ea)
 ```
 
-Defined at lines 820 to 853. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 823 to 856. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 openat like wrapper for ea_open, takes a additional file descriptor
 
@@ -319,7 +319,7 @@ Called by: [ea_copyfile](ea_ad.c.md#ea_copyfile), [ea_deletefile](ea_ad.c.md#ea_
 int ea_close(struct ea *ea)
 ```
 
-Defined at lines 865 to 964. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 868 to 967. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 flushes and closes an ea handle
 
@@ -340,7 +340,7 @@ Called by: [check_eafiles](../../bin/dbd/cmd_dbd_scanvol.c.md#check_eafiles), [e
 int ea_absent(const struct vol *vol, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 981 to 986. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 984 to 989. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 The reply for an attribute the object lacks: a zero size word.
 
@@ -359,7 +359,7 @@ Called by: [afp_getextattr](../../etc/afpd/extattrs.c.md#afp_getextattr), [get_e
 int get_easize(const struct vol *vol, char *rbuf, size_t *rbuflen, const char *uname, int oflag, const char *attruname, int fd)
 ```
 
-Defined at lines 1003 to 1052. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1006 to 1055. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 get size of an EA
 
@@ -388,7 +388,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int get_eacontent(const struct vol *vol, char *rbuf, size_t *rbuflen, const char *uname, int oflag, const char *attruname, int maxreply, int fd)
 ```
 
-Defined at lines 1070 to 1178. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1073 to 1181. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 copy EA into rbuf
 
@@ -418,7 +418,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int list_eas(const struct vol *vol, char *attrnamebuf, size_t *buflen, const char *uname, int oflag, int fd)
 ```
 
-Defined at lines 1195 to 1256. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1198 to 1259. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 copy names of EAs into attrnamebuf
 
@@ -446,7 +446,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int set_ea(const struct vol *vol, const char *uname, const char *attruname, const char *ibuf, size_t attrsize, int oflag, int fd)
 ```
 
-Defined at lines 1274 to 1336. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1277 to 1339. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 set a Solaris native EA
 
@@ -475,7 +475,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int remove_ea(const struct vol *vol, const char *uname, const char *attruname, int oflag, int fd)
 ```
 
-Defined at lines 1351 to 1388. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1354 to 1391. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 remove a EA from a file
 
@@ -502,7 +502,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int ea_deletefile(const struct vol *vol, int dirfd, const char *file)
 ```
 
-Defined at lines 1409 to 1468. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1412 to 1471. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 Delete every EA of a file together with the EA header file.
 
@@ -527,7 +527,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int ea_renamefile(const struct vol *vol, int dirfd, const char *src, const char *dst)
 ```
 
-Defined at lines 1489 to 1593. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1492 to 1596. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 Move every AppleDouble EA of src to dst.
 
@@ -553,7 +553,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int ea_copyfile(const struct vol *vol, int sfd, const char *src, const char *dst)
 ```
 
-Defined at lines 1607 to 1701. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1610 to 1704. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 copy EAs
 
@@ -579,7 +579,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int ea_chown(const struct vol *vol, const char *path, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 1716 to 1779. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1719 to 1782. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 Give the EA header file and every EA file of path a new owner.
 
@@ -605,7 +605,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 static int ea_chmod_file_impl(const struct vol *vol, const char *name, mode_t mode, vfs_setfilmode_fn set_mode)
 ```
 
-Defined at lines 1796 to 1874.
+Defined at lines 1799 to 1877.
 
 Apply a new file mode to the EA header file and every EA file.
 
@@ -629,7 +629,7 @@ Called by: [ea_chmod_file](ea_ad.c.md#ea_chmod_file), [ea_chmod_file_strict](ea_
 int ea_chmod_file(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1889 to 1893. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1892 to 1896. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 Apply the EA file modes with EPERM tolerance.
 
@@ -655,7 +655,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int ea_chmod_file_strict(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1908 to 1912. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1911 to 1915. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 Apply the EA file modes and report EPERM from a mode change.
 
@@ -681,7 +681,7 @@ Dispatched via: [netatalk_ea_adouble](vfs.c.md#netatalk_ea_adouble)
 int ea_chmod_dir(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1929 to 2005. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 1932 to 2008. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 Apply a new directory mode to the EA header file and every EA file.
 

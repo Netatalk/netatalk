@@ -5,7 +5,7 @@ description: "File change event API for netatalk."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/fce_api.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-21T15:29:27+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -37,7 +37,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 void fce_init_udp(void)
 ```
 
-Defined at lines 105 to 153.
+Defined at lines 108 to 156.
 
 Initialize network structs for any listeners.
 
@@ -53,7 +53,7 @@ Uses file-scope variables: `udp_initialized`, `udp_socket_list`, `udp_sockets`
 void fce_cleanup(void)
 ```
 
-Defined at lines 161 to 176.
+Defined at lines 164 to 179.
 
 Drop every FCE listener and its socket.
 
@@ -69,7 +69,7 @@ Uses file-scope variables: `udp_initialized`, `udp_socket_list`, `udp_sockets`
 static ssize_t build_fce_packet(const AFPObj *obj, unsigned char *iobuf, fce_ev_t event, const char *path, const char *oldpath, pid_t pid, const char *user, uint32_t event_id)
 ```
 
-Defined at lines 197 to 373.
+Defined at lines 200 to 376.
 
 Build the UDP packet of one FCE event in a buffer.
 
@@ -99,7 +99,7 @@ Uses file-scope variables: `fce_ev_info`, `iobuf`
 static void send_fce_event(const AFPObj *obj, int event, const char *path, const char *oldpath)
 ```
 
-Defined at lines 391 to 557.
+Defined at lines 394 to 560.
 
 Send one FCE event to every listener and to the notify script.
 
@@ -123,7 +123,7 @@ Uses file-scope variables: `fce_ev_info`, `fce_event_names`, `iobuf`, `udp_socke
 static int add_udp_socket(const char *target_ip, const char *target_port)
 ```
 
-Defined at lines 567 to 588.
+Defined at lines 570 to 591.
 
 Add an FCE listener to the table.
 
@@ -143,7 +143,7 @@ Uses file-scope variables: `udp_socket_list`, `udp_sockets`
 static void save_close_event(const AFPObj *obj, const char *path)
 ```
 
-Defined at lines 599 to 613.
+Defined at lines 602 to 616.
 
 Hold back a file modify event for the fce fmodwait delay.
 
@@ -165,7 +165,7 @@ Uses file-scope variables: `last_close_event`
 static const char * fce_resolved(const char *path, char *buf)
 ```
 
-Defined at lines 627 to 654.
+Defined at lines 630 to 657.
 
 Resolve a path for the ignore-directory compare.
 
@@ -187,7 +187,7 @@ Called by: [fce_init_ign_paths](fce_api.c.md#fce_init_ign_paths), [fce_register]
 static void fce_init_ign_paths(const char *ignores, const char ***dest_array, bool is_directory)
 ```
 
-Defined at lines 668 to 713.
+Defined at lines 671 to 716.
 
 Split a comma-separated ignore option into a NULL-terminated array.
 
@@ -208,7 +208,7 @@ Called by: [fce_register](fce_api.c.md#fce_register)
 int fce_register(const AFPObj *obj, fce_ev_t event, const char *path, const char *oldpath)
 ```
 
-Defined at lines 732 to 816.
+Defined at lines 735 to 819.
 
 Send a file change event unless the options filter it out.
 
@@ -234,7 +234,7 @@ Uses file-scope variables: `fce_ev_enabled`, `fce_event_names`, `skip_directorie
 static void check_saved_close_events(const AFPObj *obj)
 ```
 
-Defined at lines 823 to 835.
+Defined at lines 826 to 838.
 
 Send the held file modify event once the fce fmodwait delay passed.
 
@@ -253,7 +253,7 @@ Uses file-scope variables: `last_close_event`
 void fce_pending_events(const AFPObj *obj)
 ```
 
-Defined at lines 847 to 854.
+Defined at lines 850 to 857.
 
 Send a held file modify event whose delay passed.
 
@@ -274,7 +274,7 @@ Uses file-scope variables: `udp_sockets`
 int fce_add_udp_socket(const char *target)
 ```
 
-Defined at lines 866 to 879.
+Defined at lines 869 to 882.
 
 Add an FCE listener from the fce listener option.
 
@@ -295,7 +295,7 @@ Called by: [configinit](afp_config.c.md#configinit)
 int fce_set_events(const char *events)
 ```
 
-Defined at lines 891 to 930.
+Defined at lines 894 to 933.
 
 Set the FCE event types to send from the fce events option.
 

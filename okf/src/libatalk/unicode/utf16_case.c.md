@@ -5,7 +5,7 @@ description: "UTF-16 case mapping tables generated from the Unicode data."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/utf16_case.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T11:07:59+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit r
 ucs2_t toupper_w(ucs2_t)
 ```
 
-Defined at lines 28 to 87. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 44 to 103. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Convert a UCS2 character to upper case.
 
@@ -45,7 +45,7 @@ Uses file-scope variables: `upper_table_1` in [libatalk/unicode/utf16_casetable.
 uint32_t toupper_sp(uint32_t)
 ```
 
-Defined at lines 98 to 145. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 114 to 161. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Convert a surrogate pair to upper case.
 
@@ -68,7 +68,7 @@ Uses file-scope variables: `upper_table_sp_1` in [libatalk/unicode/utf16_casetab
 ucs2_t tolower_w(ucs2_t)
 ```
 
-Defined at lines 155 to 214. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 171 to 230. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Convert a UCS2 character to lower case.
 
@@ -89,7 +89,7 @@ Uses file-scope variables: `lower_table_1` in [libatalk/unicode/utf16_casetable.
 uint32_t tolower_sp(uint32_t)
 ```
 
-Defined at lines 225 to 272. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 241 to 288. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Convert a surrogate pair to lower case.
 

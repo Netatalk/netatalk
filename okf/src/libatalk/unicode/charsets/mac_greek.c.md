@@ -5,7 +5,7 @@ description: "Mac Greek charset conversion."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charsets/mac_greek.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -21,7 +21,7 @@ Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commi
 
 ### charset_mac_greek
 
-Initialized at line 89 as `struct charset_functions`. Assigns:
+Initialized at line 88 as `struct charset_functions`. Assigns:
 
 * `pull`: [mac_greek_pull](mac_greek.c.md#mac_greek_pull)
 * `push`: [mac_greek_push](mac_greek.c.md#mac_greek_push)
@@ -34,7 +34,7 @@ Initialized at line 89 as `struct charset_functions`. Assigns:
 static int char_ucs2_to_mac_greek(unsigned char *r, ucs2_t wc)
 ```
 
-Defined at lines 67 to 94.
+Defined at lines 65 to 92.
 
 Map one UCS2 character to a MAC_GREEK byte.
 
@@ -54,7 +54,7 @@ Uses file-scope variables: `mac_greek_page00` in [libatalk/unicode/charsets/mac_
 static size_t mac_greek_push(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 107 to 113.
+Defined at lines 105 to 111.
 
 Convert UCS2 to MAC_GREEK through mb_generic_push.
 
@@ -77,7 +77,7 @@ Dispatched via: [charset_mac_greek](mac_greek.c.md#charset_mac_greek)
 static int char_mac_greek_to_ucs2(ucs2_t *pwc, const unsigned char *s)
 ```
 
-Defined at lines 125 to 142.
+Defined at lines 123 to 140.
 
 Map one MAC_GREEK byte to UCS2.
 
@@ -99,7 +99,7 @@ Uses file-scope variables: `mac_greek_2uni` in [libatalk/unicode/charsets/mac_gr
 static size_t mac_greek_pull(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 154 to 159.
+Defined at lines 152 to 157.
 
 Convert MAC_GREEK to UCS2 through mb_generic_pull.
 

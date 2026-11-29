@@ -5,7 +5,7 @@ description: "CRC-16/XMODEM for BinHex and MacBinary archives."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/crc16.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -22,7 +22,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 uint16_t crc16_xmodem_update(uint16_t crc, const void *buf, size_t len)
 ```
 
-Defined at lines 35 to 52.
+Defined at lines 43 to 60.
 
 Add bytes to a running CRC-16/XMODEM value.
 

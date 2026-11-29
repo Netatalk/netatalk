@@ -5,7 +5,7 @@ description: "explicit_bzero for systems without it"
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/compat/explicit_bzero.c"
 tags: ["libatalk/compat"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/compat](../compat.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -22,7 +22,7 @@ Part of the [libatalk/compat](../compat.md) subsystem. Built from the commit rec
 void explicit_bzero(void *s, size_t n)
 ```
 
-Defined at lines 33 to 38. Declared in [include/atalk/compat.h](../../include/atalk/compat.h.md).
+Defined at lines 41 to 46. Declared in [include/atalk/compat.h](../../include/atalk/compat.h.md).
 
 Clear memory in a way the compiler cannot drop as a dead store.
 

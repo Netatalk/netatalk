@@ -5,7 +5,7 @@ description: "The netacnv command: convert a string between two charsets."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/netacnv/netacnv.c"
 tags: ["bin/netacnv"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-13T22:34:30+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/netacnv](../netacnv.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [bin/netacnv](../netacnv.md) subsystem. Built from the commit record
 static void usage(FILE *stream)
 ```
 
-Defined at lines 62 to 79.
+Defined at lines 65 to 82.
 
 Print the usage of netacnv, its defaults, and the names of its conversion options to the chosen stream.
 
@@ -38,7 +38,7 @@ Called by: [main](netacnv.c.md#main)
 static int validate_charset(const char *name, const char *role)
 ```
 
-Defined at lines 92 to 114.
+Defined at lines 95 to 117.
 
 Validate both conversion directions before registering a charset.
 
@@ -60,7 +60,7 @@ Called by: [main](netacnv.c.md#main)
 static int decode_hex_input(const char *text, char *bytes, size_t *length)
 ```
 
-Defined at lines 124 to 175.
+Defined at lines 127 to 178.
 
 Decode hexadecimal byte pairs, optionally separated by ASCII whitespace.
 
@@ -79,7 +79,7 @@ Called by: [main](netacnv.c.md#main)
 static void print_bytes(const char *label, const char *bytes, size_t length)
 ```
 
-Defined at lines 184 to 193.
+Defined at lines 187 to 196.
 
 Print exact bytes and their length without interpreting the charset.
 
@@ -96,7 +96,7 @@ Called by: [main](netacnv.c.md#main)
 static void print_flags(uint16_t flags)
 ```
 
-Defined at lines 200 to 219.
+Defined at lines 203 to 222.
 
 Print option and result flags returned by convert_charset.
 
@@ -111,7 +111,7 @@ Called by: [main](netacnv.c.md#main)
 int main(int argc, char **argv)
 ```
 
-Defined at lines 238 to 402.
+Defined at lines 241 to 405.
 
 Convert a string between two charsets with convert_charset and print both forms.
 
@@ -129,7 +129,7 @@ Calls: [add_charset](../../libatalk/unicode/charcnv.c.md#add_charset), [convert_
 
 ### struct flag_map
 
-Defined at line 38.
+Defined at line 41.
 * `uint16_t flag`
 * `const char * flagname`
 

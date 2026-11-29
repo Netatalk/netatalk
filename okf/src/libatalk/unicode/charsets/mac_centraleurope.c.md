@@ -5,7 +5,7 @@ description: "Mac Central European charset conversion."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charsets/mac_centraleurope.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -21,7 +21,7 @@ Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commi
 
 ### charset_mac_centraleurope
 
-Initialized at line 87 as `struct charset_functions`. Assigns:
+Initialized at line 86 as `struct charset_functions`. Assigns:
 
 * `pull`: [mac_centraleurope_pull](mac_centraleurope.c.md#mac_centraleurope_pull)
 * `push`: [mac_centraleurope_push](mac_centraleurope.c.md#mac_centraleurope_push)
@@ -34,7 +34,7 @@ Initialized at line 87 as `struct charset_functions`. Assigns:
 static size_t mac_centraleurope_push(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 71 to 77.
+Defined at lines 70 to 76.
 
 Convert UCS2 to MAC_CENTRALEUROPE through mb_generic_push.
 
@@ -57,7 +57,7 @@ Dispatched via: [charset_mac_centraleurope](mac_centraleurope.c.md#charset_mac_c
 static size_t mac_centraleurope_pull(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 89 to 95.
+Defined at lines 88 to 94.
 
 Convert MAC_CENTRALEUROPE to UCS2 through mb_generic_pull.
 

@@ -5,7 +5,7 @@ description: "Guest UAM: No User Authent and the NoAuthUAM printer login."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_guest.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_guest
 
-Initialized at line 195 as `struct uam_export`. Assigns:
+Initialized at line 197 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_guest.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_guest.c.md#uam_setup)
@@ -36,7 +36,7 @@ Initialized at line 195 as `struct uam_export`. Assigns:
 static int noauth_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 45 to 74.
+Defined at lines 47 to 76.
 
 Log in as the guest account of afp.conf without a password.
 
@@ -62,7 +62,7 @@ Called by: [noauth_login_ext](uams_guest.c.md#noauth_login_ext), [uam_setup](uam
 static int noauth_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 89 to 94.
+Defined at lines 91 to 96.
 
 Log in an FPLoginExt request as the guest account, ignoring the user name.
 
@@ -87,7 +87,7 @@ Called by: [uam_setup](uams_guest.c.md#uam_setup)
 static int noauth_printer(char *start, char *stop, char *username, struct papfile *out)
 ```
 
-Defined at lines 111 to 161.
+Defined at lines 113 to 163.
 
 Accept a NoAuthUAM printer login for any existing user name, without a password.
 
@@ -111,7 +111,7 @@ Called by: [uam_setup](uams_guest.c.md#uam_setup)
 static int uam_setup(void *handle, const char *path)
 ```
 
-Defined at lines 171 to 184.
+Defined at lines 173 to 186.
 
 Register the No User Authent login and the NoAuthUAM printer login.
 
@@ -133,7 +133,7 @@ Dispatched via: [uams_guest](uams_guest.c.md#uams_guest)
 static void uam_cleanup(void)
 ```
 
-Defined at lines 189 to 193.
+Defined at lines 191 to 195.
 
 Unregister the No User Authent login and the NoAuthUAM printer login.
 

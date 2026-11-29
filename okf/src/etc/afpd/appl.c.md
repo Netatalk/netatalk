@@ -5,7 +5,7 @@ description: "The APPL desktop database: FPAddAPPL, FPRemoveAPPL, and FPGetAPPL.
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/appl.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-27T23:13:49+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -32,7 +32,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static int pathcmp(char *p, int plen, char *q, int qlen)
 ```
 
-Defined at lines 48 to 51.
+Defined at lines 47 to 50.
 
 Compare two APPL paths of explicit lengths.
 
@@ -52,7 +52,7 @@ Called by: [copyapplfile](appl.c.md#copyapplfile)
 static int applopen(struct vol *vol, uint8_t creator[4], int flags, int mode)
 ```
 
-Defined at lines 69 to 116.
+Defined at lines 68 to 115.
 
 Open the APPL file of a creator in the desktop database.
 
@@ -78,7 +78,7 @@ Uses file-scope variables: `sa`
 static int copyapplfile(int sfd, int dfd, char *mpath, u_short mplen)
 ```
 
-Defined at lines 132 to 205.
+Defined at lines 131 to 204.
 
 Write the APPL entries of one file to another, except the entries of one path.
 
@@ -102,7 +102,7 @@ Called by: [afp_addappl](appl.c.md#afp_addappl), [afp_rmvappl](appl.c.md#afp_rmv
 static char * makemacpath(const struct vol *vol, char *mpath, int mpathlen, struct dir *dir, char *path)
 ```
 
-Defined at lines 226 to 258.
+Defined at lines 225 to 257.
 
 Build the volume path of a file backwards at the end of a buffer.
 
@@ -129,7 +129,7 @@ Called by: [afp_addappl](appl.c.md#afp_addappl), [afp_rmvappl](appl.c.md#afp_rmv
 int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 276 to 415.
+Defined at lines 275 to 414.
 
 FPAddAPPL: add an application to the APPL file of its creator.
 
@@ -156,7 +156,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_rmvappl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 433 to 540.
+Defined at lines 432 to 539.
 
 FPRemoveAPPL: remove an application from the APPL file of its creator.
 
@@ -183,7 +183,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_getappl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 563 to 717.
+Defined at lines 562 to 716.
 
 FPGetAPPL: return the file parameters of an application from the APPL file of its creator.
 

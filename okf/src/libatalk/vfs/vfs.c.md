@@ -5,7 +5,7 @@ description: "VFS operation tables for the AppleDouble layouts and the EA and AC
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/vfs/vfs.c"
 tags: ["libatalk/vfs"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,7 +31,7 @@ Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded 
 
 ### netatalk_adouble_ea
 
-Initialized at line 1998 as `struct vfs_ops`. Assigns:
+Initialized at line 1996 as `struct vfs_ops`. Assigns:
 
 * `vfs_chown`: [RF_chown_ea](vfs.c.md#rf_chown_ea)
 * `vfs_copyfile`: [RF_copyfile_ea](vfs.c.md#rf_copyfile_ea)
@@ -48,7 +48,7 @@ Initialized at line 1998 as `struct vfs_ops`. Assigns:
 
 ### netatalk_adouble_v2
 
-Initialized at line 1969 as `struct vfs_ops`. Assigns:
+Initialized at line 1967 as `struct vfs_ops`. Assigns:
 
 * `vfs_chown`: [RF_chown_adouble](vfs.c.md#rf_chown_adouble)
 * `vfs_copyfile`: [RF_copyfile_adouble](vfs.c.md#rf_copyfile_adouble)
@@ -65,7 +65,7 @@ Initialized at line 1969 as `struct vfs_ops`. Assigns:
 
 ### netatalk_ea_adouble
 
-Initialized at line 2033 as `struct vfs_ops`. Assigns:
+Initialized at line 2031 as `struct vfs_ops`. Assigns:
 
 * `vfs_chown`: [ea_chown](ea_ad.c.md#ea_chown)
 * `vfs_copyfile`: [ea_copyfile](ea_ad.c.md#ea_copyfile)
@@ -82,7 +82,7 @@ Initialized at line 2033 as `struct vfs_ops`. Assigns:
 
 ### netatalk_ea_sys
 
-Initialized at line 2062 as `struct vfs_ops`. Assigns:
+Initialized at line 2060 as `struct vfs_ops`. Assigns:
 
 * `vfs_copyfile`: [sys_ea_copyfile](ea_sys.c.md#sys_ea_copyfile)
 * `vfs_ea_getcontent`: [sys_get_eacontent](ea_sys.c.md#sys_get_eacontent)
@@ -93,14 +93,14 @@ Initialized at line 2062 as `struct vfs_ops`. Assigns:
 
 ### netatalk_posix_acl_adouble
 
-Initialized at line 2118 as `struct vfs_ops`. Assigns:
+Initialized at line 2116 as `struct vfs_ops`. Assigns:
 
 * `vfs_posix_acl`: [RF_posix_acl](vfs.c.md#rf_posix_acl)
 * `vfs_remove_acl`: [RF_posix_remove_acl](vfs.c.md#rf_posix_remove_acl)
 
 ### netatalk_solaris_acl_adouble
 
-Initialized at line 2095 as `struct vfs_ops`. Assigns:
+Initialized at line 2093 as `struct vfs_ops`. Assigns:
 
 * `vfs_remove_acl`: [RF_solaris_remove_acl](vfs.c.md#rf_solaris_remove_acl)
 * `vfs_solaris_acl`: [RF_solaris_acl](vfs.c.md#rf_solaris_acl)
@@ -109,7 +109,7 @@ Initialized at line 2095 as `struct vfs_ops`. Assigns:
 
 These function pointers get called from the lib users via vol->vfs->func.
 
-Initialized at line 1936 as `struct vfs_ops`. Assigns:
+Initialized at line 1934 as `struct vfs_ops`. Assigns:
 
 * `vfs_chown`: [vfs_chown](vfs.c.md#vfs_chown)
 * `vfs_copyfile`: [vfs_copyfile](vfs.c.md#vfs_copyfile)
@@ -140,7 +140,7 @@ Initialized at line 1936 as `struct vfs_ops`. Assigns:
 static int for_each_adouble(const char *from, const char *name, rf_loop fn, const struct vol *vol, void *data, int flag)
 ```
 
-Defined at lines 79 to 120.
+Defined at lines 77 to 118.
 
 Call fn for every entry of directory name except .
 
@@ -168,7 +168,7 @@ Called by: [RF_deletecurdir_adouble](vfs.c.md#rf_deletecurdir_adouble), [RF_dele
 static int other_name(const struct vol *vol, const char *name, const char *reserved)
 ```
 
-Defined at lines 131 to 146.
+Defined at lines 129 to 144.
 
 Whether name differs from a name netatalk reserves, in either ASCII case where the volume's filesystem ignores case.
 
@@ -189,7 +189,7 @@ Called by: [netatalk_name](vfs.c.md#netatalk_name), [validupath_adouble](vfs.c.m
 static int staged_link_name(const struct vol *vol, const char *name)
 ```
 
-Defined at lines 159 to 187.
+Defined at lines 157 to 185.
 
 Whether name has the form of a symlink conversion's staged link.
 
@@ -211,7 +211,7 @@ Called by: [netatalk_name](vfs.c.md#netatalk_name)
 static int netatalk_name(const struct vol *vol, const char *name)
 ```
 
-Defined at lines 200 to 205.
+Defined at lines 198 to 203.
 
 Whether name is not a netatalk database directory or a staged link.
 
@@ -233,7 +233,7 @@ Called by: [validupath_adouble](vfs.c.md#validupath_adouble), [validupath_ea](vf
 static int validupath_adouble(const struct vol *vol, const char *name, int fd)
 ```
 
-Defined at lines 224 to 233.
+Defined at lines 222 to 231.
 
 Whether clients may see name on a version 2 AppleDouble volume.
 
@@ -258,7 +258,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_chown_adouble(const struct vol *vol, const char *path, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 246 to 261.
+Defined at lines 244 to 259.
 
 Give the version 2 metadata file of path a new owner.
 
@@ -286,7 +286,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_renamedir_adouble(const struct vol *vol, int dirfd, const char *oldpath, const char *newpath)
 ```
 
-Defined at lines 273 to 278.
+Defined at lines 271 to 276.
 
 Rename nothing, because the .AppleDouble directory moves with the directory.
 
@@ -308,7 +308,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int deletecurdir_adouble_loop(const struct vol *vol, struct dirent *de, char *name, void *data, int flag)
 ```
 
-Defined at lines 296 to 314.
+Defined at lines 294 to 312.
 
 Delete one .AppleDouble entry whose file no longer exists in the working directory.
 
@@ -333,7 +333,7 @@ Called by: [RF_deletecurdir_adouble](vfs.c.md#rf_deletecurdir_adouble)
 static int RF_deletecurdir_adouble(const struct vol *vol)
 ```
 
-Defined at lines 327 to 339.
+Defined at lines 325 to 337.
 
 Delete the .AppleDouble directory of the working directory.
 
@@ -356,7 +356,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int adouble_setfilmode(const struct vol *vol, const char *name, mode_t mode, struct stat *st, vfs_setfilmode_fn set_mode)
 ```
 
-Defined at lines 353 to 359.
+Defined at lines 351 to 357.
 
 Derive a metadata file mode with ad_hf_mode and apply it to name.
 
@@ -381,7 +381,7 @@ Called by: [RF_setfilmode_adouble](vfs.c.md#rf_setfilmode_adouble), [RF_setfilmo
 static int RF_setfilmode_adouble(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 374 to 379.
+Defined at lines 372 to 377.
 
 Apply the mode of a data file to its version 2 metadata file.
 
@@ -411,7 +411,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_setfilmode_adouble_strict(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 393 to 398.
+Defined at lines 391 to 396.
 
 Apply the sidecar mode and report EPERM for an existing sidecar.
 
@@ -439,7 +439,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea), [netatalk_a
 static int RF_setdirunixmode_adouble(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 414 to 445.
+Defined at lines 412 to 443.
 
 Apply a directory mode to its .AppleDouble directory and .Parent file.
 
@@ -467,7 +467,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int setdirmode_adouble_loop(const struct vol *vol, struct dirent *de, char *name, void *data, int flag)
 ```
 
-Defined at lines 461 to 480.
+Defined at lines 459 to 478.
 
 Apply the metadata mode in data to one .AppleDouble entry.
 
@@ -492,7 +492,7 @@ Called by: [RF_setdirmode_adouble](vfs.c.md#rf_setdirmode_adouble)
 static int RF_setdirmode_adouble(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 497 to 530.
+Defined at lines 495 to 528.
 
 Apply a directory mode to its .AppleDouble directory and the metadata files there.
 
@@ -520,7 +520,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_setdirowner_adouble(const struct vol *vol, const char *name, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 544 to 554.
+Defined at lines 542 to 552.
 
 Give the .AppleDouble directory of the working directory a new owner.
 
@@ -546,7 +546,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_deletefile_adouble(const struct vol *vol, int dirfd, const char *file)
 ```
 
-Defined at lines 568 to 572.
+Defined at lines 566 to 570.
 
 Delete the version 2 metadata file of file.
 
@@ -573,7 +573,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_renamefile_adouble(const struct vol *vol, int dirfd, const char *src, const char *dst)
 ```
 
-Defined at lines 590 to 639.
+Defined at lines 588 to 637.
 
 Rename the version 2 metadata file of src to match dst.
 
@@ -601,7 +601,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_copyfile_adouble(const struct vol *vol, int sfd, const char *src, const char *dst)
 ```
 
-Defined at lines 656 to 708.
+Defined at lines 654 to 706.
 
 Clone the version 2 metadata file of src for dst.
 
@@ -627,7 +627,7 @@ Dispatched via: [netatalk_adouble_v2](vfs.c.md#netatalk_adouble_v2)
 static int RF_solaris_acl(const struct vol *vol, const char *path, int cmd, int count, void *aces)
 ```
 
-Defined at lines 724 to 747.
+Defined at lines 722 to 745.
 
 Apply an NFSv4 ACL change to the AppleDouble file of path.
 
@@ -654,7 +654,7 @@ Dispatched via: [netatalk_solaris_acl_adouble](vfs.c.md#netatalk_solaris_acl_ado
 static int RF_solaris_remove_acl(const struct vol *vol, const char *path, int dir)
 ```
 
-Defined at lines 761 to 782.
+Defined at lines 759 to 780.
 
 Keep only the owner@, group@, and everyone@ entries in the NFSv4 ACL of an AppleDouble file.
 
@@ -681,7 +681,7 @@ Dispatched via: [netatalk_solaris_acl_adouble](vfs.c.md#netatalk_solaris_acl_ado
 static int RF_posix_acl(const struct vol *vol, const char *path, acl_type_t type, int count, acl_t acl)
 ```
 
-Defined at lines 801 to 824.
+Defined at lines 799 to 822.
 
 Apply a POSIX ACL to the AppleDouble file of path.
 
@@ -708,7 +708,7 @@ Dispatched via: [netatalk_posix_acl_adouble](vfs.c.md#netatalk_posix_acl_adouble
 static int RF_posix_remove_acl(const struct vol *vol, const char *path, int dir)
 ```
 
-Defined at lines 838 to 855.
+Defined at lines 836 to 853.
 
 Drop the ACL_USER, ACL_GROUP, ACL_MASK, and default entries from an AppleDouble file.
 
@@ -735,7 +735,7 @@ Dispatched via: [netatalk_posix_acl_adouble](vfs.c.md#netatalk_posix_acl_adouble
 static int validupath_ea(const struct vol *vol, const char *name, int fd)
 ```
 
-Defined at lines 876 to 892.
+Defined at lines 874 to 890.
 
 Whether clients may see name on an ea AppleDouble volume.
 
@@ -760,7 +760,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_chown_ea(const struct vol *vol, const char *path, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 906 to 918.
+Defined at lines 904 to 916.
 
 Give the ._ resource fork sidecar of path a new owner.
 
@@ -786,7 +786,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_renamedir_ea(const struct vol *vol, int dirfd, const char *oldpath, const char *newpath)
 ```
 
-Defined at lines 930 to 934.
+Defined at lines 928 to 932.
 
 Rename nothing, because the ._ sidecars inside the directory move with it.
 
@@ -808,7 +808,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int deletecurdir_ea_osx_chkifempty_loop(const struct vol *vol, struct dirent *de, char *name, void *data, int flag)
 ```
 
-Defined at lines 946 to 954.
+Defined at lines 944 to 952.
 
 Report a directory entry whose name has no leading dot.
 
@@ -827,7 +827,7 @@ Returns: 1 when the name lacks a leading dot, 0 for every dot name
 static int deletecurdir_ea_osx_loop(const struct vol *vol, struct dirent *de, char *name, void *data, int flag)
 ```
 
-Defined at lines 967 to 985.
+Defined at lines 965 to 983.
 
 Delete name when the path starts with ._ and names a regular file.
 
@@ -850,7 +850,7 @@ Called by: [RF_deletecurdir_ea](vfs.c.md#rf_deletecurdir_ea)
 static int RF_deletecurdir_ea(const struct vol *vol)
 ```
 
-Defined at lines 998 to 1012.
+Defined at lines 996 to 1010.
 
 Run deletecurdir_ea_osx_loop over the working directory before afpd deletes it.
 
@@ -873,7 +873,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_setdirunixmode_ea(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1024 to 1031.
+Defined at lines 1022 to 1029.
 
 Change nothing, because the ea layout keeps directory metadata in an EA of the directory.
 
@@ -895,7 +895,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_setfilmode_ea(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1046 to 1058.
+Defined at lines 1044 to 1056.
 
 Apply the mode of a data file to its ._ resource fork sidecar.
 
@@ -921,7 +921,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_setdirmode_ea(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1070 to 1076.
+Defined at lines 1068 to 1074.
 
 Change nothing, because the ea layout keeps directory metadata in an EA of the directory.
 
@@ -943,7 +943,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_setdirowner_ea(const struct vol *vol, const char *name, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 1088 to 1094.
+Defined at lines 1086 to 1092.
 
 Change nothing, because the ea layout keeps directory metadata in an EA of the directory.
 
@@ -965,7 +965,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_deletefile_ea(const struct vol *vol, int dirfd, const char *file)
 ```
 
-Defined at lines 1109 to 1119.
+Defined at lines 1107 to 1117.
 
 Delete the ._ resource fork sidecar of file.
 
@@ -992,7 +992,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_copyfile_ea(const struct vol *vol, int sfd, const char *src, const char *dst)
 ```
 
-Defined at lines 1134 to 1196.
+Defined at lines 1132 to 1194.
 
 Clone the resource fork sidecar of src for dst.
 
@@ -1018,7 +1018,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int RF_renamefile_ea(const struct vol *vol, int dirfd, const char *src, const char *dst)
 ```
 
-Defined at lines 1212 to 1241.
+Defined at lines 1210 to 1239.
 
 Rename the ._ resource fork sidecar of src to match dst.
 
@@ -1046,7 +1046,7 @@ Dispatched via: [netatalk_adouble_ea](vfs.c.md#netatalk_adouble_ea)
 static int vfs_chown(const struct vol *vol, const char *path, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 1275 to 1297.
+Defined at lines 1273 to 1295.
 
 Run the vfs_chown hook of every VFS module of vol.
 
@@ -1072,7 +1072,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_renamedir(const struct vol *vol, int dirfd, const char *oldpath, const char *newpath)
 ```
 
-Defined at lines 1311 to 1327.
+Defined at lines 1309 to 1325.
 
 Run the vfs_renamedir hook of every VFS module of vol.
 
@@ -1098,7 +1098,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_deletecurdir(const struct vol *vol)
 ```
 
-Defined at lines 1337 to 1352.
+Defined at lines 1335 to 1350.
 
 Run the vfs_deletecurdir hook of every VFS module of vol.
 
@@ -1121,7 +1121,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_setfilmode_impl(const struct vol *vol, const char *name, mode_t mode, struct stat *st, bool strict)
 ```
 
-Defined at lines 1368 to 1399.
+Defined at lines 1366 to 1397.
 
 Run the registered file mode hooks for a volume.
 
@@ -1144,7 +1144,7 @@ Called by: [vfs_setfilmode](vfs.c.md#vfs_setfilmode), [vfs_setfilmode_strict](vf
 static int vfs_setfilmode(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1413 to 1417.
+Defined at lines 1411 to 1415.
 
 Apply the regular VFS file mode hooks.
 
@@ -1170,7 +1170,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_setfilmode_strict(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1431 to 1435.
+Defined at lines 1429 to 1433.
 
 Apply the strict VFS file mode hooks.
 
@@ -1196,7 +1196,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_setdirmode(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1448 to 1464.
+Defined at lines 1446 to 1462.
 
 Run the vfs_setdirmode hook of every VFS module of vol.
 
@@ -1220,7 +1220,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_setdirunixmode(const struct vol *vol, const char *name, mode_t mode, struct stat *st)
 ```
 
-Defined at lines 1477 to 1493.
+Defined at lines 1475 to 1491.
 
 Run the vfs_setdirunixmode hook of every VFS module of vol.
 
@@ -1246,7 +1246,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_setdirowner(const struct vol *vol, const char *name, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 1506 to 1522.
+Defined at lines 1504 to 1520.
 
 Run the vfs_setdirowner hook of every VFS module of vol.
 
@@ -1272,7 +1272,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_deletefile(const struct vol *vol, int dirfd, const char *file)
 ```
 
-Defined at lines 1535 to 1550.
+Defined at lines 1533 to 1548.
 
 Run the vfs_deletefile hook of every VFS module of vol.
 
@@ -1297,7 +1297,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_renamefile(const struct vol *vol, int dirfd, const char *src, const char *dst)
 ```
 
-Defined at lines 1564 to 1580.
+Defined at lines 1562 to 1578.
 
 Run the vfs_renamefile hook of every VFS module of vol.
 
@@ -1323,7 +1323,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_copyfile(const struct vol *vol, int sfd, const char *src, const char *dst)
 ```
 
-Defined at lines 1594 to 1610.
+Defined at lines 1592 to 1608.
 
 Run the vfs_copyfile hook of every VFS module of vol.
 
@@ -1349,7 +1349,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_solaris_acl(const struct vol *vol, const char *path, int cmd, int count, void *aces)
 ```
 
-Defined at lines 1626 to 1643.
+Defined at lines 1624 to 1641.
 
 Run the vfs_solaris_acl hook of every VFS module of vol.
 
@@ -1376,7 +1376,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_posix_acl(const struct vol *vol, const char *path, acl_type_t type, int count, acl_t acl)
 ```
 
-Defined at lines 1658 to 1674.
+Defined at lines 1656 to 1672.
 
 Run the vfs_posix_acl hook of every VFS module of vol.
 
@@ -1401,7 +1401,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_remove_acl(const struct vol *vol, const char *path, int dir)
 ```
 
-Defined at lines 1687 to 1702.
+Defined at lines 1685 to 1700.
 
 Run the vfs_remove_acl hook of every VFS module of vol.
 
@@ -1426,7 +1426,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_ea_attrname_invalid(const char *func, const char *attruname)
 ```
 
-Defined at lines 1713 to 1721.
+Defined at lines 1711 to 1719.
 
 Reject a missing EA name with a log line that names the calling function.
 
@@ -1444,7 +1444,7 @@ Called by: [vfs_ea_getcontent](vfs.c.md#vfs_ea_getcontent), [vfs_ea_getsize](vfs
 static int vfs_ea_getsize(const struct vol *vol, char *rbuf, size_t *rbuflen, const char *uname, int oflag, const char *attruname, int fd)
 ```
 
-Defined at lines 1739 to 1761.
+Defined at lines 1737 to 1759.
 
 Run the vfs_ea_getsize hook of every VFS module of vol.
 
@@ -1475,7 +1475,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_ea_getcontent(const struct vol *vol, char *rbuf, size_t *rbuflen, const char *uname, int oflag, const char *attruname, int maxreply, int fd)
 ```
 
-Defined at lines 1780 to 1802.
+Defined at lines 1778 to 1800.
 
 Run the vfs_ea_getcontent hook of every VFS module of vol.
 
@@ -1507,7 +1507,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_ea_list(const struct vol *vol, char *attrnamebuf, size_t *buflen, const char *uname, int oflag, int fd)
 ```
 
-Defined at lines 1819 to 1837.
+Defined at lines 1817 to 1835.
 
 Run the vfs_ea_list hook of every VFS module of vol.
 
@@ -1535,7 +1535,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_ea_set(const struct vol *vol, const char *uname, const char *attruname, const char *ibuf, size_t attrsize, int oflag, int fd)
 ```
 
-Defined at lines 1856 to 1878.
+Defined at lines 1854 to 1876.
 
 Run the vfs_ea_set hook of every VFS module of vol.
 
@@ -1566,7 +1566,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_ea_remove(const struct vol *vol, const char *uname, const char *attruname, int oflag, int fd)
 ```
 
-Defined at lines 1894 to 1915.
+Defined at lines 1892 to 1913.
 
 Run the vfs_ea_remove hook of every VFS module of vol.
 
@@ -1595,7 +1595,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 static int vfs_validupath(const struct vol *vol, const char *name, int fd)
 ```
 
-Defined at lines 1928 to 1931.
+Defined at lines 1926 to 1929.
 
 Whether clients may see name, as the AppleDouble layout module decides.
 
@@ -1620,7 +1620,7 @@ Dispatched via: [vfs_master_funcs](vfs.c.md#vfs_master_funcs)
 void initvol_vfs(struct vol *vol)
 ```
 
-Defined at lines 2150 to 2187.
+Defined at lines 2148 to 2185.
 
 Install the VFS dispatchers and modules of a volume.
 
@@ -1639,7 +1639,7 @@ Uses file-scope variables: `netatalk_adouble_ea`, `netatalk_adouble_v2`, `netata
 
 ### struct perm
 
-Defined at line 54.
+Defined at line 52.
 * `uid_t uid`
 * `gid_t gid`
 

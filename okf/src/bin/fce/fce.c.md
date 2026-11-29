@@ -5,7 +5,7 @@ description: "The fce_listen command: receive and print FCE events from afpd."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/fce/fce.c"
 tags: ["bin/fce"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-13T22:34:30+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/fce](../fce.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [bin/fce](../fce.md) subsystem. Built from the commit recorded in [b
 static void sig_handler(int signo)
 ```
 
-Defined at lines 37 to 41.
+Defined at lines 54 to 58.
 
 Note SIGINT or SIGTERM, so the listener loop stops.
 
@@ -41,7 +41,7 @@ Uses file-scope variables: `stop_requested`
 static int unpack_fce_packet(unsigned char *buf, size_t buflen, struct fce_packet *packet)
 ```
 
-Defined at lines 69 to 217.
+Defined at lines 86 to 234.
 
 Decode an FCE datagram into a packet structure.
 
@@ -62,7 +62,7 @@ Called by: [main](fce.c.md#main)
 int main(int argc, char **argv)
 ```
 
-Defined at lines 232 to 398.
+Defined at lines 249 to 415.
 
 Listen for FCE datagrams from afpd and print each event.
 

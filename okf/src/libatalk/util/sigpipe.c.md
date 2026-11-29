@@ -5,7 +5,7 @@ description: "Self-pipe that wakes a poll loop from signal handlers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/sigpipe.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 int atalk_sigpipe_init(void)
 ```
 
-Defined at lines 54 to 83.
+Defined at lines 57 to 86.
 
 Create the self-pipe that wakes a poll loop from a signal handler.
 
@@ -43,7 +43,7 @@ Uses file-scope variables: `sigpipe_fd`
 int atalk_sigpipe_readfd(void)
 ```
 
-Defined at lines 90 to 93.
+Defined at lines 93 to 96.
 
 Return the read end of the self-pipe for the poll set.
 
@@ -59,7 +59,7 @@ Uses file-scope variables: `sigpipe_fd`
 void atalk_sigpipe_notify(void)
 ```
 
-Defined at lines 101 to 107.
+Defined at lines 104 to 110.
 
 Wake the poll loop from a signal handler with 1 byte on the self-pipe.
 
@@ -75,7 +75,7 @@ Uses file-scope variables: `sigpipe_fd`
 int atalk_sigpipe_drain(void)
 ```
 
-Defined at lines 118 to 139.
+Defined at lines 121 to 142.
 
 Read every pending byte from the self-pipe.
 

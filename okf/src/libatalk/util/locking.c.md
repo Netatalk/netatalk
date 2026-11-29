@@ -5,7 +5,7 @@ description: "Netatalk utility functions: locking."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/locking.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-08T21:56:42+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 int lock_reg(int fd, int cmd, int type, off_t offset, int whence, off_t len)
 ```
 
-Defined at lines 86 to 94.
+Defined at lines 89 to 97.
 
 lock a file with fctnl
 

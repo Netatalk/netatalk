@@ -5,7 +5,7 @@ description: "Receiving a DSIWrite payload straight into an AppleDouble fork."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_recvfile.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-14T21:05:28+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 int ad_recvfile(struct adouble *ad, int eid, DSI *dsi, off_t *off)
 ```
 
-Defined at lines 46 to 69.
+Defined at lines 45 to 68.
 
 Receive the rest of a DSIWrite payload into a fork.
 

@@ -5,7 +5,7 @@ description: "The nad set command: change the Mac metadata of an entry."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/nad_set.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -25,7 +25,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 static void usage_set(void)
 ```
 
-Defined at lines 71 to 102.
+Defined at lines 74 to 105.
 
 Print the usage of nad set and the meaning of its flag letters to stdout.
 
@@ -37,7 +37,7 @@ Called by: [nad_set](nad_set.c.md#nad_set)
 static void change_type(char *path, afpvol_t *vol, const struct stat *st, struct adouble *ad, char *p_new_type)
 ```
 
-Defined at lines 115 to 123.
+Defined at lines 118 to 126.
 
 Store a new file type in the Finder info of the metadata.
 
@@ -60,7 +60,7 @@ Called by: [nad_set](nad_set.c.md#nad_set)
 static void change_creator(char *path, afpvol_t *vol, const struct stat *st, struct adouble *ad, char *p_new_creator)
 ```
 
-Defined at lines 136 to 144.
+Defined at lines 139 to 147.
 
 Store a new creator in the Finder info of the metadata.
 
@@ -83,7 +83,7 @@ Called by: [nad_set](nad_set.c.md#nad_set)
 static void change_label(char *path, afpvol_t *vol, const struct stat *st, struct adouble *ad, char *p_new_label)
 ```
 
-Defined at lines 158 to 187.
+Defined at lines 161 to 190.
 
 Set the color label in the Finder flags of the metadata.
 
@@ -106,7 +106,7 @@ Called by: [nad_set](nad_set.c.md#nad_set)
 static void change_attributes(char *path, afpvol_t *vol, const struct stat *st, struct adouble *ad, char *p_new_attributes)
 ```
 
-Defined at lines 202 to 261.
+Defined at lines 205 to 264.
 
 Set or clear AFP attributes from a string of letters.
 
@@ -131,7 +131,7 @@ Uses file-scope variables: `new_attributes`
 static void change_flags(char *path, afpvol_t *vol, const struct stat *st, struct adouble *ad, char *p_new_flags)
 ```
 
-Defined at lines 277 to 382.
+Defined at lines 280 to 385.
 
 Set or clear Finder flags from a string of letters.
 
@@ -156,7 +156,7 @@ Uses file-scope variables: `new_flags`
 int nad_set(int argc, char **argv, AFPObj *obj)
 ```
 
-Defined at lines 397 to 484. Declared in [bin/nad/nad.h](nad.h.md).
+Defined at lines 400 to 487. Declared in [bin/nad/nad.h](nad.h.md).
 
 Run the nad set command, which changes the Mac metadata of one entry.
 

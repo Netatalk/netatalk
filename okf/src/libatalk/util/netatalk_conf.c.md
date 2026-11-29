@@ -5,7 +5,7 @@ description: "Reading afp.conf and extmap.conf: server options, volume definitio
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/netatalk_conf.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -35,7 +35,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 void conf_testutil_set_lastvid(uint16_t vid)
 ```
 
-Defined at lines 109 to 112.
+Defined at lines 112 to 115.
 
 Test seam: set the volume-id counter.
 
@@ -52,7 +52,7 @@ Uses file-scope variables: `lastvid`
 static int rewrite_vol_uuid_conf(AFPObj *obj, struct vol *Volumes)
 ```
 
-Defined at lines 127 to 195.
+Defined at lines 130 to 198.
 
 Rewrite the volume UUID file from the volume chain, which drops the deleted volumes.
 
@@ -74,7 +74,7 @@ Uses file-scope variables: `UUID_FILE_HEADER`, `Volumes`
 static char * get_vol_uuid(const AFPObj *obj, const char *volname)
 ```
 
-Defined at lines 210 to 356.
+Defined at lines 213 to 359.
 
 Return the UUID of a volume from the volume UUID file, adding one when the file has none.
 
@@ -98,7 +98,7 @@ Uses file-scope variables: `UUID_FILE_HEADER`
 static int do_check_ea_support(const struct vol *vol)
 ```
 
-Defined at lines 370 to 402.
+Defined at lines 373 to 405.
 
 Tell whether the filesystem of a volume supports extended attributes.
 
@@ -119,7 +119,7 @@ Called by: [check_ea_support](netatalk_conf.c.md#check_ea_support)
 static void check_ea_support(struct vol *vol)
 ```
 
-Defined at lines 413 to 431.
+Defined at lines 416 to 434.
 
 Pick the EA backend and the AppleDouble version of a volume by its EA support.
 
@@ -138,7 +138,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static int check_vol_acl_support(const struct vol *vol)
 ```
 
-Defined at lines 440 to 478.
+Defined at lines 443 to 481.
 
 Check whether a volume supports ACLs.
 
@@ -157,7 +157,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static char * volxlate(const AFPObj *obj, char *dest, size_t destlen, const char *src, const struct passwd *pwd, const char *path, const char *volname)
 ```
 
-Defined at lines 519 to 702.
+Defined at lines 522 to 705.
 
 Expand the variables of an afp.conf value.
 
@@ -202,7 +202,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol), [dbpath_is_volume_root](neta
 static bool shellcmd_escape_pair(const char *p, char quote)
 ```
 
-Defined at lines 711 to 715.
+Defined at lines 714 to 718.
 
 Whether a backslash escapes the next character in a hook.
 
@@ -220,7 +220,7 @@ Called by: [shellcmd_xlate](netatalk_conf.c.md#shellcmd_xlate)
 static char * shellcmd_xlate(const AFPObj *obj, const char *src, const struct passwd *pwd, const char *path, const char *volname)
 ```
 
-Defined at lines 737 to 882.
+Defined at lines 740 to 885.
 
 Expand hook variables as literal shell words.
 
@@ -247,7 +247,7 @@ Called by: [conf_testutil_expand_hook](netatalk_conf.c.md#conf_testutil_expand_h
 char * conf_testutil_expand_hook(const AFPObj *obj, const char *src, const struct passwd *pwd, const char *path, const char *volname)
 ```
 
-Defined at lines 894 to 899.
+Defined at lines 897 to 902.
 
 Test seam for shell-hook expansion, outside the installed public API.
 
@@ -268,7 +268,7 @@ Calls: [shellcmd_xlate](netatalk_conf.c.md#shellcmd_xlate)
 static int accessvol(const AFPObj *obj, const char *args, const char *name)
 ```
 
-Defined at lines 921 to 959.
+Defined at lines 924 to 962.
 
 check user access list for volume
 
@@ -301,7 +301,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static int hostaccessvol(const AFPObj *obj, const char *volname, const char *args)
 ```
 
-Defined at lines 975 to 1041.
+Defined at lines 978 to 1044.
 
 check host access list for volume
 
@@ -328,7 +328,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 int netatalk_readbuf_clamp(int readbuf, uint32_t quantum, uint64_t limit)
 ```
 
-Defined at lines 1057 to 1076.
+Defined at lines 1060 to 1079.
 
 Cap dsireadbuf so that dsireadbuf times quantum stays within limit.
 
@@ -349,7 +349,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse), [dsi_tcp_ope
 static const char * getoption_str(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, const char *defval)
 ```
 
-Defined at lines 1089 to 1106.
+Defined at lines 1092 to 1109.
 
 Get option string from config, use default value if not set.
 
@@ -370,7 +370,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse), [creatvol](n
 static char * getoption_strdup(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, const char *defval)
 ```
 
-Defined at lines 1121 to 1142.
+Defined at lines 1124 to 1145.
 
 Get option string from config, use default value if not set.
 
@@ -393,7 +393,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static char * getoption_strdup_alias(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *alias, const char *defsec, const char *defval, const char *alias_warn, bool *alias_used)
 ```
 
-Defined at lines 1163 to 1192.
+Defined at lines 1166 to 1195.
 
 Get a string option with a deprecated alias.
 
@@ -421,7 +421,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static int conf_parse_bool(const char *opt, const char *val)
 ```
 
-Defined at lines 1206 to 1231.
+Defined at lines 1209 to 1234.
 
 Parse one boolean config value strictly.
 
@@ -443,7 +443,7 @@ Mentioned in the documentation of: [conf_key_present](netatalk_conf.c.md#conf_ke
 static int conf_key_present(INIPARSER_DICTIONARY *conf, const char *opt)
 ```
 
-Defined at lines 1250 to 1254.
+Defined at lines 1253 to 1257.
 
 Whether a [Global] key is present with a non-empty value.
 
@@ -463,7 +463,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static int conf_int_key_usable(INIPARSER_DICTIONARY *conf, const char *opt, int min, int max)
 ```
 
-Defined at lines 1270 to 1284.
+Defined at lines 1273 to 1287.
 
 Whether a [Global] int key holds a value within bounds.
 
@@ -485,7 +485,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static int getoption_bool(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, int defval)
 ```
 
-Defined at lines 1297 to 1315.
+Defined at lines 1300 to 1318.
 
 Get boolean option from config, use default value if not set.
 
@@ -508,7 +508,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse), [creatvol](n
 int safe_atoi(const char *str, const char *param_name, int min_val, int max_val, int default_val)
 ```
 
-Defined at lines 1328 to 1363.
+Defined at lines 1331 to 1366.
 
 Safe string to integer conversion with bounds checking.
 
@@ -531,7 +531,7 @@ Mentioned in the documentation of: [conf_key_present](netatalk_conf.c.md#conf_ke
 static int getoption_int(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, int defval)
 ```
 
-Defined at lines 1379 to 1397.
+Defined at lines 1382 to 1400.
 
 Get integer option from config, use default value if not set.
 
@@ -556,7 +556,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static uint32_t getoption_uint32_strict(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, uint32_t minval, uint32_t maxval, uint32_t defval)
 ```
 
-Defined at lines 1412 to 1463.
+Defined at lines 1415 to 1466.
 
 Get uint32 option from config, use default value if unset or invalid.
 
@@ -581,7 +581,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static int vdgoption_bool(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, int defval)
 ```
 
-Defined at lines 1481 to 1504.
+Defined at lines 1484 to 1507.
 
 Get boolean option from volume, default section or global - use default value if not set.
 
@@ -608,7 +608,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static const char * vdgoption_str(INIPARSER_DICTIONARY *conf, const char *vol, const char *opt, const char *defsec, const char *defval)
 ```
 
-Defined at lines 1522 to 1542.
+Defined at lines 1525 to 1545.
 
 Get string option from volume, default section or global - use default value if not set.
 
@@ -633,7 +633,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static void apply_multiprotocol_defaults(AFPObj *obj, const char *volname)
 ```
 
-Defined at lines 1557 to 1622.
+Defined at lines 1560 to 1625.
 
 Apply the multi protocol coherency defaults to the process options.
 
@@ -651,7 +651,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static void log_ea_format_advice(const struct vol *volume, const char *ea_setting)
 ```
 
-Defined at lines 1637 to 1660.
+Defined at lines 1640 to 1663.
 
 Log the storage-format implications of the coherency posture.
 
@@ -669,7 +669,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static void private_option_warning(const AFPObj *obj, const char *section, const char *name, const char *option, const char *value)
 ```
 
-Defined at lines 1671 to 1683.
+Defined at lines 1674 to 1686.
 
 Log a private volume's own option that the volume does not take.
 
@@ -690,7 +690,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol)
 static struct vol * creatvol(AFPObj *obj, const struct passwd *pwd, const char *section, const char *name, const char *path_in, const char *preset)
 ```
 
-Defined at lines 1696 to 2562.
+Defined at lines 1699 to 2565.
 
 Create volume struct.
 
@@ -718,7 +718,7 @@ Mentioned in the documentation of: [conf_testutil_set_lastvid](netatalk_conf.c.m
 static int volfile_changed(AFPObj *obj)
 ```
 
-Defined at lines 2573 to 2596.
+Defined at lines 2576 to 2599.
 
 Tell whether afp.conf changed since the last check, by its mtime.
 
@@ -737,7 +737,7 @@ Called by: [load_afp_conf_vols](netatalk_conf.c.md#load_afp_conf_vols)
 static int vol_section(const char *sec)
 ```
 
-Defined at lines 2604 to 2611.
+Defined at lines 2607 to 2614.
 
 Tell whether an afp.conf section defines a volume.
 
@@ -754,7 +754,7 @@ Called by: [readvolfile](netatalk_conf.c.md#readvolfile)
 static int readvolfile(AFPObj *obj, const struct passwd *pwent)
 ```
 
-Defined at lines 2633 to 2777.
+Defined at lines 2636 to 2780.
 
 Create the volumes of the afp.conf sections and add them to the volume list.
 
@@ -780,7 +780,7 @@ Uses file-scope variables: `have_uservol`
 static int setextmap(char *ext, char *type, char *creator)
 ```
 
-Defined at lines 2795 to 2831.
+Defined at lines 2798 to 2834.
 
 Add an extension mapping to the unsorted extension map.
 
@@ -805,7 +805,7 @@ Uses file-scope variables: `Extmap`
 static int extmap_cmp(const void *map1, const void *map2)
 ```
 
-Defined at lines 2840 to 2845.
+Defined at lines 2843 to 2848.
 
 Order two extension map entries by extension, for qsort.
 
@@ -825,7 +825,7 @@ Called by: [sortextmap](netatalk_conf.c.md#sortextmap)
 static void sortextmap(void)
 ```
 
-Defined at lines 2853 to 2877.
+Defined at lines 2856 to 2880.
 
 Count and sort the extension map, and make its "." line the default mapping.
 
@@ -843,7 +843,7 @@ Uses file-scope variables: `Defextmap`, `Extmap`, `Extmap_cnt`
 static void free_extmap(void)
 ```
 
-Defined at lines 2882 to 2896.
+Defined at lines 2885 to 2899.
 
 Free the extension map and clear the default mapping.
 
@@ -857,7 +857,7 @@ Uses file-scope variables: `Defextmap`, `Extmap`, `Extmap_cnt`
 static int ext_cmp_key(const void *key, const void *obj)
 ```
 
-Defined at lines 2905 to 2910.
+Defined at lines 2908 to 2913.
 
 Compare an extension with an extension map entry, for bsearch.
 
@@ -877,7 +877,7 @@ Called by: [getextmap](netatalk_conf.c.md#getextmap)
 struct extmap * getextmap(const char *)
 ```
 
-Defined at lines 2923 to 2945. Declared in [etc/afpd/file.h](../../etc/afpd/file.h.md).
+Defined at lines 2926 to 2948. Declared in [etc/afpd/file.h](../../etc/afpd/file.h.md).
 
 Return the extension mapping for a file name.
 
@@ -900,7 +900,7 @@ Uses file-scope variables: `Defextmap`, `Extmap`, `Extmap_cnt`
 struct extmap * getdefextmap(void)
 ```
 
-Defined at lines 2953 to 2956. Declared in [etc/afpd/file.h](../../etc/afpd/file.h.md).
+Defined at lines 2956 to 2959. Declared in [etc/afpd/file.h](../../etc/afpd/file.h.md).
 
 Return the default extension mapping, the "." line of the extension map.
 
@@ -916,7 +916,7 @@ Uses file-scope variables: `Defextmap`
 static int readextmap(const char *file)
 ```
 
-Defined at lines 2968 to 2999.
+Defined at lines 2971 to 3002.
 
 Read an extension map file and sort the map.
 
@@ -937,7 +937,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 void volume_unlink(struct vol *volume)
 ```
 
-Defined at lines 3013 to 3032.
+Defined at lines 3016 to 3035.
 
 Remove a volume from the volume list.
 
@@ -954,7 +954,7 @@ Uses file-scope variables: `Volumes`
 void volume_free(struct vol *vol)
 ```
 
-Defined at lines 3042 to 3063.
+Defined at lines 3045 to 3066.
 
 Free a volume and the strings that loading it allocated.
 
@@ -971,7 +971,7 @@ Called by: [creatvol](netatalk_conf.c.md#creatvol), [load_afp_conf_vols](netatal
 int load_charset(struct vol *vol)
 ```
 
-Defined at lines 3071 to 3086.
+Defined at lines 3074 to 3089.
 
 Load the Mac and volume charsets of a volume.
 
@@ -990,7 +990,7 @@ Called by: [main](../../bin/dbd/cmd_dbd.c.md#main), [openvol_optional](../../bin
 int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
 ```
 
-Defined at lines 3109 to 3302.
+Defined at lines 3112 to 3305.
 
 Load the volumes of afp.conf, or reload them after a change.
 
@@ -1016,7 +1016,7 @@ Uses file-scope variables: `Volumes`, `have_uservol`
 void unload_volumes(AFPObj *obj)
 ```
 
-Defined at lines 3312 to 3330.
+Defined at lines 3315 to 3333.
 
 Free every volume and reset the load state, so the next load reads afp.conf again.
 
@@ -1039,7 +1039,7 @@ Mentioned in the documentation of: [conf_testutil_set_lastvid](netatalk_conf.c.m
 struct vol * getvolumes(void)
 ```
 
-Defined at lines 3338 to 3341.
+Defined at lines 3341 to 3344.
 
 Return the head of the volume list, which holds open and closed volumes.
 
@@ -1055,7 +1055,7 @@ Uses file-scope variables: `Volumes`
 struct vol * getvolbyvid(const uint16_t vid)
 ```
 
-Defined at lines 3349 to 3364.
+Defined at lines 3352 to 3367.
 
 Find an open volume by its volume ID.
 
@@ -1074,7 +1074,7 @@ Uses file-scope variables: `Volumes`
 static char * getuserbypath(const char *path)
 ```
 
-Defined at lines 3376 to 3423.
+Defined at lines 3379 to 3426.
 
 get username by path
 
@@ -1095,7 +1095,7 @@ Called by: [getvolbypath](netatalk_conf.c.md#getvolbypath)
 struct vol * getvolbypath(AFPObj *obj, const char *path)
 ```
 
-Defined at lines 3453 to 3663.
+Defined at lines 3456 to 3666.
 
 Find the volume that holds a path, or create the home volume for it.
 
@@ -1133,7 +1133,7 @@ Mentioned in the documentation of: [getuserbypath](netatalk_conf.c.md#getuserbyp
 struct vol * getvolbyname(const char *name)
 ```
 
-Defined at lines 3674 to 3687.
+Defined at lines 3677 to 3690.
 
 Find the first volume whose section name is a prefix of name.
 
@@ -1152,7 +1152,7 @@ Uses file-scope variables: `Volumes`
 static bool dbpath_is_volume_root(AFPObj *obj, const char *dbpath, const struct passwd *pwd)
 ```
 
-Defined at lines 3702 to 3741.
+Defined at lines 3705 to 3744.
 
 Tell whether a directory is the path of a volume that afp.conf names.
 
@@ -1175,7 +1175,7 @@ Called by: [user_state_paths](netatalk_conf.c.md#user_state_paths)
 static int user_state_paths(AFPObj *obj, bool singleuser)
 ```
 
-Defined at lines 3764 to 3868.
+Defined at lines 3767 to 3871.
 
 Keep the signature and volume uuid files in the user's state.
 
@@ -1197,7 +1197,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 static int splice_size_round(int size)
 ```
 
-Defined at lines 3878 to 3892.
+Defined at lines 3881 to 3895.
 
 Round size up to a power of two, as the kernel sizes a pipe.
 
@@ -1216,7 +1216,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse)
 int afp_config_parse(AFPObj *AFPObj, char *processname)
 ```
 
-Defined at lines 3910 to 4614.
+Defined at lines 3913 to 4617.
 
 Read afp.conf into the options of an AFP object.
 
@@ -1238,7 +1238,7 @@ Called by: [main](../../bin/dbd/cmd_dbd.c.md#main), [main](../../bin/nad/nad.c.m
 void afp_config_free(AFPObj *obj)
 ```
 
-Defined at lines 4624 to 4784.
+Defined at lines 4627 to 4787.
 
 Free the options that afp_config_parse allocated, with the extension map and the parsed afp.conf.
 

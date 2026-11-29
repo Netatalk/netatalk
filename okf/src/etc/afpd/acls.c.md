@@ -5,7 +5,7 @@ description: "ACL support of afpd: FPAccess, FPGetACL, FPSetACL, and the Darwin 
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/acls.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-26T14:42:48+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -44,7 +44,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static int solaris_acl_rights(const AFPObj *obj, const char *path, struct stat *sb, struct maccess *ma, uint32_t *rights_out)
 ```
 
-Defined at lines 109 to 241.
+Defined at lines 112 to 244.
 
 Compile access rights for a user to one file-system object.
 
@@ -69,7 +69,7 @@ Called by: [acl_rights_of](acls.c.md#acl_rights_of), [acltoownermode](acls.c.md#
 static int map_aces_solaris_to_darwin(const ace_t *aces, darwin_ace_t *darwin_aces, int ace_count)
 ```
 
-Defined at lines 256 to 330.
+Defined at lines 259 to 333.
 
 Map NFSv4 ACEs to Darwin ACEs.
 
@@ -92,7 +92,7 @@ Called by: [map_acl](acls.c.md#map_acl)
 static int map_aces_darwin_to_solaris(darwin_ace_t *darwin_aces, ace_t *nfsv4_aces, int ace_count)
 ```
 
-Defined at lines 345 to 434.
+Defined at lines 348 to 437.
 
 Map Darwin ACEs to NFSv4 ACEs.
 
@@ -117,7 +117,7 @@ Uses file-scope variables: `uuidtype` in [libatalk/acl/uuid.c](../../libatalk/ac
 static uint32_t posix_permset_to_darwin_rights(acl_entry_t e, int is_dir)
 ```
 
-Defined at lines 455 to 500.
+Defined at lines 458 to 503.
 
 Darwin rights that the permission set of a POSIX ACL entry grants.
 
@@ -137,7 +137,7 @@ Called by: [map_acl_posix_to_darwin](acls.c.md#map_acl_posix_to_darwin), [posix_
 static int posix_acl_rights(const AFPObj *obj, const char *path, const struct stat *sb, uint32_t *result)
 ```
 
-Defined at lines 517 to 619.
+Defined at lines 520 to 622.
 
 Compile access rights for a user to one file-system object.
 
@@ -161,7 +161,7 @@ Called by: [acl_rights_of](acls.c.md#acl_rights_of)
 static uint8_t acl_permset_to_uarights(acl_entry_t entry)
 ```
 
-Defined at lines 631 to 665.
+Defined at lines 634 to 668.
 
 Convert Posix ACL permissions into access rights.
 
@@ -180,7 +180,7 @@ Called by: [posix_acls_to_uaperms](acls.c.md#posix_acls_to_uaperms)
 static int posix_acls_to_uaperms(const AFPObj *obj, const char *path, struct stat *sb, struct maccess *ma)
 ```
 
-Defined at lines 685 to 785.
+Defined at lines 688 to 788.
 
 Update FPUnixPrivs for a file-system object on a volume supporting ACLs.
 
@@ -206,7 +206,7 @@ Mentioned in the documentation of: [acl_permset_to_uarights](acls.c.md#acl_perms
 static acl_perm_t map_darwin_right_to_posix_permset(uint32_t darwin_ace_rights, int is_dir)
 ```
 
-Defined at lines 801 to 820.
+Defined at lines 804 to 823.
 
 Map Darwin ACE rights to POSIX 1e perm.
 
@@ -231,7 +231,7 @@ Called by: [map_aces_darwin_to_posix](acls.c.md#map_aces_darwin_to_posix)
 static int posix_acl_add_perm(acl_t *aclp, acl_tag_t type, uid_t id, acl_perm_t perm)
 ```
 
-Defined at lines 838 to 888.
+Defined at lines 841 to 891.
 
 Add a ACL_USER or ACL_GROUP permission to an ACL, extending existing ACEs.
 
@@ -253,7 +253,7 @@ Called by: [map_aces_darwin_to_posix](acls.c.md#map_aces_darwin_to_posix)
 static int map_aces_darwin_to_posix(const darwin_ace_t *darwin_aces, acl_t *def_aclp, acl_t *acc_aclp, int ace_count, uint32_t *default_acl_flags)
 ```
 
-Defined at lines 912 to 1041.
+Defined at lines 915 to 1044.
 
 Map Darwin ACL to POSIX ACL.
 
@@ -283,7 +283,7 @@ Uses file-scope variables: `uuidtype` in [libatalk/acl/uuid.c](../../libatalk/ac
 static int map_acl_posix_to_darwin(int type, const acl_t acl, darwin_ace_t *darwin_aces)
 ```
 
-Defined at lines 1056 to 1147.
+Defined at lines 1059 to 1150.
 
 Map the named user and group entries of a POSIX ACL to Darwin ACEs.
 
@@ -306,7 +306,7 @@ Called by: [map_acl](acls.c.md#map_acl)
 static int map_acl(int type, void *acl, darwin_ace_t *buf, int ace_count)
 ```
 
-Defined at lines 1167 to 1207.
+Defined at lines 1170 to 1210.
 
 Dispatch an ACL mapping between Darwin and the ACL model of the platform.
 
@@ -330,7 +330,7 @@ Called by: [get_and_map_acl](acls.c.md#get_and_map_acl), [set_acl](acls.c.md#set
 static int get_and_map_acl(char *name, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1221 to 1294.
+Defined at lines 1224 to 1297.
 
 Convert the ACL of name to Darwin form and write it to rbuf.
 
@@ -353,7 +353,7 @@ Called by: [afp_getacl](acls.c.md#afp_getacl)
 static int remove_acl(const struct vol *vol, const char *path, int dir)
 ```
 
-Defined at lines 1308 to 1327.
+Defined at lines 1311 to 1330.
 
 Reduce the ACLs of an object and its AppleDouble file to the entries that mirror the mode bits.
 
@@ -378,7 +378,7 @@ Calls through [`vfs_ops::vfs_remove_acl`](../../include/atalk/vfs.h.md#struct-vf
 static int set_acl(const struct vol *vol, char *name, int inherit, darwin_ace_t *daces, uint32_t ace_count)
 ```
 
-Defined at lines 1346 to 1475. Defined 2 times under conditional compilation.
+Defined at lines 1349 to 1478. Defined 2 times under conditional compilation.
 
 Replace the NFSv4 ACL of a file or directory with the ACEs of a client.
 
@@ -405,7 +405,7 @@ Calls through [`vfs_ops::vfs_solaris_acl`](../../include/atalk/vfs.h.md#struct-v
 static acl_t acl_from_mode(mode_t mode)
 ```
 
-Defined at lines 1487 to 1566.
+Defined at lines 1490 to 1569.
 
 Build a minimal POSIX ACL with owner, group, and other entries from a mode.
 
@@ -420,7 +420,7 @@ Returns: the new ACL, or NULL when an ACL call failed
 static int acl_rights_of(const AFPObj *obj, const char *path, struct stat *st, uint32_t *rights)
 ```
 
-Defined at lines 1696 to 1708.
+Defined at lines 1699 to 1711.
 
 Rights of the session's user on path, from its NFSv4 or POSIX ACL.
 
@@ -442,7 +442,7 @@ Called by: [check_acl_access](acls.c.md#check_acl_access)
 static int check_acl_access(const AFPObj *obj, const struct vol *vol, struct dir *dir, const char *path, const uuidp_t uuid, uint32_t requested_rights)
 ```
 
-Defined at lines 1725 to 1844.
+Defined at lines 1728 to 1847.
 
 Checks if a given UUID has requested_rights (type darwin_ace_rights) for path.
 
@@ -470,7 +470,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 int afp_access(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1865 to 1920.
+Defined at lines 1868 to 1923.
 
 FPAccess: test whether the user that a UUID names holds the requested rights on an object.
 
@@ -497,7 +497,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int afp_getacl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1938 to 2054.
+Defined at lines 1941 to 2057.
 
 FPGetACL: return the owner UUID, the group UUID, and the ACL of an object.
 
@@ -524,7 +524,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2073 to 2263.
+Defined at lines 2076 to 2266.
 
 FPSetACL: remove or replace the ACL of an object.
 
@@ -551,7 +551,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int acltoownermode(const AFPObj *obj, const struct vol *vol, char *path, struct stat *st, struct maccess *ma)
 ```
 
-Defined at lines 2283 to 2310.
+Defined at lines 2286 to 2313.
 
 Fold the ACL of path into the AFP access rights of the session user.
 

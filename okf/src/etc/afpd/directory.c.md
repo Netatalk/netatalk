@@ -5,7 +5,7 @@ description: "Directory resolution by CNID and path, the AFP directory commands,
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/directory.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -51,7 +51,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static int netatalk_mkdir(const struct vol *vol, const char *name)
 ```
 
-Defined at lines 137 to 181.
+Defined at lines 139 to 183.
 
 Create a directory and map the mkdir error to an AFP result code.
 
@@ -73,7 +73,7 @@ Called by: [afp_createdir](directory.c.md#afp_createdir), [copydir](directory.c.
 static int deletedir(const struct vol *vol, int dirfd, char *dir)
 ```
 
-Defined at lines 198 to 254.
+Defined at lines 200 to 256.
 
 Delete directory dir and everything below it.
 
@@ -96,7 +96,7 @@ Called by: [renamedir](directory.c.md#renamedir)
 static int copydir(struct vol *vol, struct dir *ddir, int dirfd, char *src, char *dst)
 ```
 
-Defined at lines 273 to 352.
+Defined at lines 275 to 354.
 
 Duplicate the directory tree src as dst for a cross-device rename.
 
@@ -121,7 +121,7 @@ Called by: [renamedir](directory.c.md#renamedir)
 static int diroffcnt(struct dir *dir, struct stat *st)
 ```
 
-Defined at lines 361 to 364.
+Defined at lines 363 to 366.
 
 Whether the cached offspring count of dir is still valid.
 
@@ -139,7 +139,7 @@ Called by: [offcnt_serve](directory.c.md#offcnt_serve)
 static int invisible_dots(const struct vol *vol, const char *name)
 ```
 
-Defined at lines 375 to 379.
+Defined at lines 377 to 381.
 
 Whether name is a dot file that the volume flags as invisible to the Finder.
 
@@ -157,7 +157,7 @@ Called by: [getdirparams](directory.c.md#getdirparams)
 static int set_dir_errors(struct path *path, const char *where, int err)
 ```
 
-Defined at lines 392 to 406.
+Defined at lines 394 to 408.
 
 Map an errno from a directory parameter change to an AFP result code.
 
@@ -180,7 +180,7 @@ Called by: [setdirparams](directory.c.md#setdirparams)
 static int cname_mtouname(const struct vol *vol, struct dir *dir, struct path *ret, int toUTF8)
 ```
 
-Defined at lines 424 to 495.
+Defined at lines 426 to 497.
 
 Convert the client name in ret->m_name to the server name in ret->u_name.
 
@@ -206,7 +206,7 @@ Uses file-scope variables: `afp_errno`
 int stat_answer(int err)
 ```
 
-Defined at lines 504 to 518.
+Defined at lines 506 to 520.
 
 The AFP error for a failed stat's errno.
 
@@ -223,7 +223,7 @@ Called by: [dirlookup_internal](directory.c.md#dirlookup_internal), [name_holds_
 static struct path * path_from_dir(struct vol *vol, struct dir *dir, struct path *ret)
 ```
 
-Defined at lines 538 to 607.
+Defined at lines 540 to 609.
 
 Build a path result from an entry that cname could not enter.
 
@@ -248,7 +248,7 @@ Uses file-scope variables: `afp_errno`, `curdir`
 int get_afp_errno(const int param)
 ```
 
-Defined at lines 621 to 628.
+Defined at lines 623 to 630.
 
 AFP error that the last path resolution left, with AFPERR_DID1 replaced by param.
 
@@ -267,7 +267,7 @@ Uses file-scope variables: `afp_errno`
 bool lookup_inconclusive(int err)
 ```
 
-Defined at lines 639 to 642.
+Defined at lines 641 to 644.
 
 Whether a failed lookup's error leaves open that the object exists.
 
@@ -286,7 +286,7 @@ Called by: [afp_deleteid](file.c.md#afp_deleteid), [afp_resolveid](file.c.md#afp
 bool dir_takes_stat(const struct vol *vol, struct dir *dir, struct stat *st)
 ```
 
-Defined at lines 657 to 675.
+Defined at lines 659 to 677.
 
 Bring an entry a request reached to the stat the request took at its path.
 
@@ -311,7 +311,7 @@ Mentioned in the documentation of: [ad_metadata_cached](ad_cache.c.md#ad_metadat
 static bool strict_refresh(const struct vol *vol, struct dir *dir, struct stat *st)
 ```
 
-Defined at lines 690 to 704.
+Defined at lines 692 to 706.
 
 Bring a strict lookup's entry to a stat of its path that shows another inode.
 
@@ -334,7 +334,7 @@ Called by: [dirlookup_internal](directory.c.md#dirlookup_internal), [dirlookup_s
 static int row_holds_link(const struct vol *vol, const char *path, uint64_t dev, uint64_t ino)
 ```
 
-Defined at lines 720 to 734.
+Defined at lines 722 to 736.
 
 Whether a row records the symlink at path itself, not its target.
 
@@ -358,7 +358,7 @@ Called by: [retire_row](directory.c.md#retire_row)
 static int retire_row(const struct vol *vol, cnid_t did, cnid_t pdid, const char *upath, const char *path, const struct stat *st, uint64_t dev, uint64_t ino)
 ```
 
-Defined at lines 757 to 804.
+Defined at lines 759 to 806.
 
 Retire a DID's row unless it records the object at its name.
 
@@ -388,7 +388,7 @@ Mentioned in the documentation of: [dirlookup_internal](directory.c.md#dirlookup
 static struct dir * dirlookup_internal_retry(const struct vol *vol, cnid_t did, int strict, bstring *fullpath_ptr, char **upath_ptr)
 ```
 
-Defined at lines 826 to 858.
+Defined at lines 828 to 860.
 
 Retry helper for dirlookup_internal on a missing object.
 
@@ -413,7 +413,7 @@ Called by: [dirlookup_internal](directory.c.md#dirlookup_internal)
 static struct dir * dirlookup_internal(const struct vol *vol, cnid_t did, int retry, int strict)
 ```
 
-Defined at lines 889 to 1098.
+Defined at lines 891 to 1100.
 
 Internal CNID (Directory ID) resolution with retry control.
 
@@ -455,7 +455,7 @@ Uses file-scope variables: `afp_errno`, `rootParent`
 struct dir * dirlookup(const struct vol *vol, cnid_t did)
 ```
 
-Defined at lines 1113 to 1120.
+Defined at lines 1115 to 1122.
 
 Optimistic CNID resolution for read/safe code paths.
 
@@ -479,7 +479,7 @@ Mentioned in the documentation of: [dircache_expunge_duplicate](dircache.c.md#di
 struct dir * dirlookup_strict(const struct vol *vol, cnid_t did)
 ```
 
-Defined at lines 1135 to 1185.
+Defined at lines 1137 to 1187.
 
 Validated DID resolution for write/change code paths.
 
@@ -503,7 +503,7 @@ Mentioned in the documentation of: [lookup_inconclusive](directory.c.md#lookup_i
 struct dir * dir_new(const char *m_name, const char *u_name, const struct vol *vol, cnid_t pdid, cnid_t did, bstring path, struct stat *st)
 ```
 
-Defined at lines 1204 to 1257.
+Defined at lines 1206 to 1259.
 
 Construct struct dir.
 
@@ -530,7 +530,7 @@ Called by: [afp_createfile](file.c.md#afp_createfile), [afp_openvol](volume.c.md
 bstring fullpath_join_blk(const bstring parent, const char *name, int nlen)
 ```
 
-Defined at lines 1273 to 1286.
+Defined at lines 1275 to 1288.
 
 Build "parent/name" as a new bstring from a length-known leaf.
 
@@ -551,7 +551,7 @@ Called by: [fullpath_join](directory.c.md#fullpath_join), [pfd_repair_path](pfd_
 bstring fullpath_join(const bstring parent, const char *name)
 ```
 
-Defined at lines 1297 to 1300.
+Defined at lines 1299 to 1302.
 
 Build "parent/name" as a new bstring.
 
@@ -571,7 +571,7 @@ Called by: [absupath](filedir.c.md#absupath), [afp_createfile](file.c.md#afp_cre
 void dir_free(struct dir *dir)
 ```
 
-Defined at lines 1307 to 1337.
+Defined at lines 1309 to 1339.
 
 Free a struct dir and all its members.
 
@@ -588,7 +588,7 @@ Called by: [afp_createfile](file.c.md#afp_createfile), [afp_openvol](volume.c.md
 bool dir_path_follows(const struct dir *entry, const struct dir *parent)
 ```
 
-Defined at lines 1346 to 1355.
+Defined at lines 1348 to 1357.
 
 Tell whether an entry's path is its parent's path and its name.
 
@@ -606,7 +606,7 @@ Called by: [cwd_step](directory.c.md#cwd_step), [dir_stat_usable](directory.c.md
 static bool dir_stat_usable(const struct vol *vol, const struct dir *dir)
 ```
 
-Defined at lines 1373 to 1391.
+Defined at lines 1375 to 1393.
 
 Tell whether a stat that finds another inode at an entry's path can describe the entry's object.
 
@@ -628,7 +628,7 @@ Called by: [dir_modify](directory.c.md#dir_modify)
 static cnid_t object_cnid(const struct vol *vol, const struct dir *dir, const struct stat *st)
 ```
 
-Defined at lines 1408 to 1450.
+Defined at lines 1410 to 1452.
 
 Give the object a stat describes at a held entry's path its CNID.
 
@@ -651,7 +651,7 @@ Called by: [dir_modify](directory.c.md#dir_modify)
 int dir_modify(const struct vol *vol, struct dir *dir, const struct dir_modify_args *args)
 ```
 
-Defined at lines 1495 to 1867.
+Defined at lines 1497 to 1869.
 
 Update a cached entry in-place with selective field updates.
 
@@ -686,7 +686,7 @@ Mentioned in the documentation of: [dircache_reindex_didname](dircache.c.md#dirc
 struct dir * dir_add_fill(struct vol *vol, const struct dir *dir, struct path *path, int len, bool fill)
 ```
 
-Defined at lines 1890 to 2015.
+Defined at lines 1892 to 2017.
 
 Create struct dir from struct path.
 
@@ -720,7 +720,7 @@ Mentioned in the documentation of: [dir_add](directory.c.md#dir_add)
 struct dir * dir_add(struct vol *vol, const struct dir *dir, struct path *path, int len)
 ```
 
-Defined at lines 2026 to 2030.
+Defined at lines 2028 to 2032.
 
 [dir_add_fill()](directory.c.md#dir_add_fill) leaving the new entry's metadata state unknown
 
@@ -744,7 +744,7 @@ Mentioned in the documentation of: [dir_modify](directory.c.md#dir_modify), [obj
 void dir_free_invalid_q(void)
 ```
 
-Defined at lines 2037 to 2044.
+Defined at lines 2039 to 2046.
 
 Free the queue with invalid struct dirs.
 
@@ -762,7 +762,7 @@ Uses file-scope variables: `invalid_dircache_entries`
 void dir_remove_and_free(const struct vol *vol, struct dir *dir)
 ```
 
-Defined at lines 2061 to 2077.
+Defined at lines 2063 to 2079.
 
 Remove a dircache entry and free it at once.
 
@@ -786,7 +786,7 @@ Uses file-scope variables: `curdir`
 int dir_remove(const struct vol *vol, struct dir *dir, int report_invalid)
 ```
 
-Defined at lines 2101 to 2203.
+Defined at lines 2103 to 2205.
 
 Remove a file/directory from dircache with automatic curdir recovery.
 
@@ -821,7 +821,7 @@ Mentioned in the documentation of: [dir_remove_tree](directory.c.md#dir_remove_t
 void dir_remove_tree(const struct vol *vol, struct dir *dir, int report_invalid)
 ```
 
-Defined at lines 2217 to 2227.
+Defined at lines 2219 to 2229.
 
 Remove an entry from the cache, a folder's with its children.
 
@@ -842,7 +842,7 @@ Called by: [afp_delete](filedir.c.md#afp_delete), [afp_openfork](fork.c.md#afp_o
 static int cwd_on_volume(const struct vol *vol)
 ```
 
-Defined at lines 2236 to 2250.
+Defined at lines 2238 to 2252.
 
 Whether the working directory is on the volume's device.
 
@@ -859,7 +859,7 @@ Called by: [cwd_step](directory.c.md#cwd_step), [ochdir_vol](directory.c.md#ochd
 static void cwd_back_to_root(const struct vol *vol)
 ```
 
-Defined at lines 2258 to 2266.
+Defined at lines 2260 to 2268.
 
 Return the working directory and curdir to the volume root after a refused change of directory.
 
@@ -876,7 +876,7 @@ Uses file-scope variables: `curdir`
 static bool cwd_step(const struct vol *vol, struct dir *dir, const struct stat *st)
 ```
 
-Defined at lines 2293 to 2346.
+Defined at lines 2295 to 2348.
 
 Enter a child of the working directory by the name [cname()](directory.c.md#cname) just looked up there.
 
@@ -903,7 +903,7 @@ Uses file-scope variables: `curdir`, `rootParent`
 struct path * cname(struct vol *vol, struct dir *dir, char **cpath)
 ```
 
-Defined at lines 2391 to 2720.
+Defined at lines 2393 to 2722.
 
 Resolve an AFP path relative to a directory and change into the directory that holds it.
 
@@ -950,7 +950,7 @@ Mentioned in the documentation of: [cwd_step](directory.c.md#cwd_step), [dircach
 static int ochdir_vol(const char *dir, const struct vol *vol)
 ```
 
-Defined at lines 2730 to 2743.
+Defined at lines 2732 to 2745.
 
 [ochdir()](../../libatalk/util/unix.c.md#ochdir) wrapper that rejects chdir across filesystem device boundaries
 
@@ -970,7 +970,7 @@ Called by: [movecwd](directory.c.md#movecwd)
 int movecwd(const struct vol *vol, struct dir *dir)
 ```
 
-Defined at lines 2757 to 2882.
+Defined at lines 2759 to 2884.
 
 chdir() to dir
 
@@ -996,7 +996,7 @@ Mentioned in the documentation of: [cname](directory.c.md#cname), [cwd_step](dir
 static uint8_t openacc_rights(int mode)
 ```
 
-Defined at lines 2890 to 2894.
+Defined at lines 2892 to 2896.
 
 The AFP rights an open mode asks for.
 
@@ -1013,7 +1013,7 @@ Called by: [check_access](directory.c.md#check_access), [file_access](directory.
 int check_access(const AFPObj *obj, struct vol *vol, char *path, int mode)
 ```
 
-Defined at lines 2910 to 2929.
+Defined at lines 2912 to 2931.
 
 Whether the user may read or write in the parent directory of path.
 
@@ -1037,7 +1037,7 @@ Called by: [ad_addcomment](desktop.c.md#ad_addcomment), [ad_rmvcomment](desktop.
 int file_access(const AFPObj *obj, struct vol *vol, struct path *path, int mode)
 ```
 
-Defined at lines 2940 to 2950.
+Defined at lines 2942 to 2952.
 
 Whether the user may read or write path, from its AFP access rights.
 
@@ -1059,7 +1059,7 @@ Called by: [afp_openfork](fork.c.md#afp_openfork), [find_adouble](file.c.md#find
 void offcnt_stats_get(struct offcnt_stats *out)
 ```
 
-Defined at lines 2959 to 2962.
+Defined at lines 2961 to 2964.
 
 Copy the session's offspring count statistics.
 
@@ -1074,7 +1074,7 @@ Uses file-scope variables: `offcnt_stat`
 void offcnt_log_stats(const char *username)
 ```
 
-Defined at lines 2969 to 2980.
+Defined at lines 2971 to 2982.
 
 Log the session's offspring count statistics.
 
@@ -1089,7 +1089,7 @@ Uses file-scope variables: `offcnt_stat`
 int dir_stat_refresh(const struct vol *vol, struct dir *dir, struct stat *st)
 ```
 
-Defined at lines 2997 to 3007.
+Defined at lines 2999 to 3009.
 
 Bring a dircache entry to a stat taken from disk.
 
@@ -1114,7 +1114,7 @@ Mentioned in the documentation of: [ea_cache_entry](ad_cache.c.md#ea_cache_entry
 void setdiroffcnt(struct dir *dir, const struct stat *st, uint32_t count)
 ```
 
-Defined at lines 3021 to 3026.
+Defined at lines 3023 to 3028.
 
 Cache the offspring count of a directory together with its ctime.
 
@@ -1133,7 +1133,7 @@ Called by: [offcnt_serve](directory.c.md#offcnt_serve), [reenumerate_id](file.c.
 static uint16_t offcnt_serve(const struct vol *vol, struct dir *dir, struct stat *st, char *upath)
 ```
 
-Defined at lines 3037 to 3067.
+Defined at lines 3039 to 3069.
 
 Serve a folder's offspring count, walking it when the count is stale.
 
@@ -1157,7 +1157,7 @@ Uses file-scope variables: `offcnt_stat`
 int dirreenumerate(struct dir *dir, struct stat *st)
 ```
 
-Defined at lines 3082 to 3085.
+Defined at lines 3084 to 3087.
 
 Whether the last CNID reenumeration of dir is still current.
 
@@ -1177,7 +1177,7 @@ Called by: [reenumerate_id](file.c.md#reenumerate_id)
 int getdirparams(const AFPObj *obj, const struct vol *vol, uint16_t bitmap, struct path *s_path, struct dir *dir, char *buf, size_t *buflen)
 ```
 
-Defined at lines 3112 to 3390.
+Defined at lines 3114 to 3392.
 
 Pack the directory parameters that bitmap selects into buf.
 
@@ -1206,7 +1206,7 @@ Called by: [afp_getfildirparams](filedir.c.md#afp_getfildirparams), [enumerate_i
 int path_error(struct path *path, int error)
 ```
 
-Defined at lines 3404 to 3419.
+Defined at lines 3406 to 3421.
 
 AFP error for a path that cname could not resolve to the expected directory.
 
@@ -1230,7 +1230,7 @@ Uses file-scope variables: `afp_errno`
 int afp_setdirparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3438 to 3496.
+Defined at lines 3440 to 3498.
 
 FPSetDirParms: set the parameters of a directory.
 
@@ -1257,7 +1257,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int setdirparams(struct vol *vol, struct path *path, uint16_t d_bitmap, char *buf)
 ```
 
-Defined at lines 3510 to 3959.
+Defined at lines 3512 to 3961.
 
 Set a directory's parameters from an FPSetDirParms bitmap and buffer.
 
@@ -1283,7 +1283,7 @@ Uses file-scope variables: `AFPobj` in [etc/afpd/afp_dsi.c](afp_dsi.c.md), `Cur_
 int afp_syncdir(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3977 to 4075.
+Defined at lines 3979 to 4077.
 
 FPSyncDir: flush a directory and its AppleDouble metadata to stable storage.
 
@@ -1314,7 +1314,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_createdir(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4097 to 4207.
+Defined at lines 4099 to 4209.
 
 FPCreateDir: create a directory and return its DID.
 
@@ -1341,7 +1341,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int renamedir(struct vol *vol, int dirfd, char *src, char *dst, struct dir *newparent, char *newname)
 ```
 
-Defined at lines 4230 to 4289.
+Defined at lines 4232 to 4291.
 
 Rename a directory, or transfer its tree when the rename crosses devices.
 
@@ -1369,7 +1369,7 @@ Calls through [`vfs_ops::vfs_renamedir`](../../include/atalk/vfs.h.md#struct-vfs
 const char * dir_event_path(char *buf, size_t buflen, const struct dir *parent, const char *name)
 ```
 
-Defined at lines 4304 to 4323.
+Defined at lines 4306 to 4325.
 
 Full path of name inside parent, for FCE and Spotlight events.
 
@@ -1393,7 +1393,7 @@ Called by: [afp_copyfile](file.c.md#afp_copyfile), [afp_createfile](file.c.md#af
 int deletecurdir(struct vol *vol)
 ```
 
-Defined at lines 4340 to 4414.
+Defined at lines 4342 to 4416.
 
 Delete the working directory, which must be empty.
 
@@ -1418,7 +1418,7 @@ Uses file-scope variables: `AFPobj` in [etc/afpd/afp_dsi.c](afp_dsi.c.md), `afp_
 int afp_mapid(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4434 to 4576.
+Defined at lines 4436 to 4578.
 
 FPMapID: map a user ID, group ID, or UUID to a name.
 
@@ -1443,7 +1443,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4594 to 4701.
+Defined at lines 4596 to 4703.
 
 FPMapName: map a user or group name to a Unix ID or a UUID.
 
@@ -1468,7 +1468,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_closedir(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4716 to 4730.
+Defined at lines 4718 to 4732.
 
 FPCloseDir: accept the close of a variable DID directory.
 
@@ -1493,7 +1493,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_opendir(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4749 to 4792.
+Defined at lines 4751 to 4794.
 
 FPOpenDir: return the DID of a directory.
 

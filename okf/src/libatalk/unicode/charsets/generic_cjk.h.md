@@ -5,7 +5,7 @@ description: "CJK mapping table types and character conversion helpers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charsets/generic_cjk.h"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -28,7 +28,7 @@ Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commi
 
 ### struct cjk_index_t
 
-Defined at line 32.
+Defined at line 31.
 * `uint16_t range`
 * `const uint16_t(* summary`
 

@@ -5,7 +5,7 @@ description: "Spotlight LocalSearch backend: SPARQL queries to the indexer."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/spotlight/localsearch/sl_localsearch.c"
 tags: ["etc/spotlight"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -45,7 +45,7 @@ Initialized at line 19 as `struct sl_backend_ops`. Assigns:
 static int cnid_comp_fn(const void *p1, const void *p2)
 ```
 
-Defined at lines 64 to 73.
+Defined at lines 72 to 81.
 
 Order two 64-bit host-order CNIDs, for bsearch over the client filter.
 
@@ -63,7 +63,7 @@ Called by: [tracker_cursor_cb](sl_localsearch.c.md#tracker_cursor_cb)
 static char * tracker_to_unix_path(TALLOC_CTX *mem_ctx, const char *uri)
 ```
 
-Defined at lines 104 to 125.
+Defined at lines 112 to 133.
 
 Convert a file URI from the indexer into a local path.
 
@@ -81,7 +81,7 @@ Called by: [tracker_cursor_cb](sl_localsearch.c.md#tracker_cursor_cb)
 static void tracker_cursor_cb(GObject *object, GAsyncResult *res, gpointer user_data)
 ```
 
-Defined at lines 145 to 289.
+Defined at lines 153 to 297.
 
 Take one row of the indexer cursor into the result page, then ask for the next row.
 
@@ -102,7 +102,7 @@ Called by: [sl_localsearch_fetch_results](sl_localsearch.c.md#sl_localsearch_fet
 static void tracker_query_cb(GObject *object, GAsyncResult *res, gpointer user_data)
 ```
 
-Defined at lines 301 to 331.
+Defined at lines 309 to 339.
 
 Finish the SPARQL query of the indexer and start reading its cursor.
 
@@ -123,7 +123,7 @@ Called by: [sl_localsearch_open_query](sl_localsearch.c.md#sl_localsearch_open_q
 static int sl_localsearch_init(AFPObj *obj)
 ```
 
-Defined at lines 349 to 395.
+Defined at lines 357 to 403.
 
 Connect the process to the localsearch indexer over the Spotlight D-Bus session.
 
@@ -146,7 +146,7 @@ Dispatched via: [sl_localsearch_ops](sl_localsearch.c.md#sl_localsearch_ops)
 static void sl_localsearch_close(AFPObj *obj)
 ```
 
-Defined at lines 403 to 406.
+Defined at lines 411 to 414.
 
 Stop the localsearch backend, whose indexer connection lives as long as the process.
 
@@ -161,7 +161,7 @@ Dispatched via: [sl_localsearch_ops](sl_localsearch.c.md#sl_localsearch_ops)
 static int sl_localsearch_open_query(slq_t *slq)
 ```
 
-Defined at lines 418 to 473.
+Defined at lines 426 to 481.
 
 Translate a Spotlight query to SPARQL and start it on the indexer.
 
@@ -184,7 +184,7 @@ Dispatched via: [sl_localsearch_ops](sl_localsearch.c.md#sl_localsearch_ops)
 static int sl_localsearch_fetch_results(slq_t *slq)
 ```
 
-Defined at lines 486 to 517.
+Defined at lines 494 to 525.
 
 Resume the indexer cursor after a full page, and run the GLib callbacks that are ready.
 
@@ -207,7 +207,7 @@ Dispatched via: [sl_localsearch_ops](sl_localsearch.c.md#sl_localsearch_ops)
 static void sl_localsearch_close_query(slq_t *slq)
 ```
 
-Defined at lines 526 to 536.
+Defined at lines 534 to 544.
 
 Release the indexer cursor of a query.
 
@@ -224,14 +224,14 @@ Dispatched via: [sl_localsearch_ops](sl_localsearch.c.md#sl_localsearch_ops)
 
 ### struct sl_ctx
 
-Defined at line 79.
+Defined at line 87.
 * `TrackerSparqlConnection * tracker_con`
 * `GCancellable * cancellable`
 * `GMainLoop * mainloop`
 
 ### struct sl_localsearch_query
 
-Defined at line 89.
+Defined at line 97.
 * `TrackerSparqlCursor * cursor`
 
 # Macros

@@ -5,7 +5,7 @@ description: "The nad find command: search a volume for entries by name."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/nad_find.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 static void usage_find(void)
 ```
 
-Defined at lines 50 to 60.
+Defined at lines 53 to 63.
 
 Print the usage of nad find to stdout.
 
@@ -40,7 +40,7 @@ Called by: [nad_find](nad_find.c.md#nad_find)
 static int filesystem_find(const char *path, const struct sl_name_query *query, int *found)
 ```
 
-Defined at lines 73 to 127.
+Defined at lines 76 to 130.
 
 Search a directory tree outside a volume for names a query matches.
 
@@ -63,7 +63,7 @@ Called by: [nad_find](nad_find.c.md#nad_find)
 int bstr_list_push(struct bstrList *sl, bstring bs)
 ```
 
-Defined at lines 136 to 145.
+Defined at lines 139 to 148.
 
 Append a bstring to a list and grow the list when it is full.
 
@@ -81,7 +81,7 @@ Called by: [nad_find](nad_find.c.md#nad_find)
 struct bstrList * bstr_list_create_min(int min)
 ```
 
-Defined at lines 153 to 167.
+Defined at lines 156 to 170.
 
 Create an empty list with room for at least `min` entries.
 
@@ -98,7 +98,7 @@ Called by: [nad_find](nad_find.c.md#nad_find)
 bstring bjoin_inv(const struct bstrList *bl, const bstring sep)
 ```
 
-Defined at lines 181 to 243.
+Defined at lines 184 to 246.
 
 Join the strings of a list in reverse order, with an optional separator between them.
 
@@ -118,7 +118,7 @@ Called by: [nad_find](nad_find.c.md#nad_find)
 int nad_find(int argc, char **argv, AFPObj *obj)
 ```
 
-Defined at lines 258 to 389. Declared in [bin/nad/nad.h](nad.h.md).
+Defined at lines 261 to 392. Declared in [bin/nad/nad.h](nad.h.md).
 
 Run the nad find command, which searches a volume for entries by name.
 

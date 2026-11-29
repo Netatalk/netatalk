@@ -5,7 +5,7 @@ description: "Spotlight name comparisons: reading a query and matching a name."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/sl_names.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -25,7 +25,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static bool sl_name_converts(charset_t charset)
 ```
 
-Defined at lines 115 to 118.
+Defined at lines 123 to 126.
 
 Tell whether text of a charset reads as UTF-8 only once converted.
 
@@ -44,7 +44,7 @@ Called by: [sl_name_fold_in](sl_names.c.md#sl_name_fold_in), [sl_name_query_matc
 static bool sl_name_mark(ucs2_t u)
 ```
 
-Defined at lines 131 to 146.
+Defined at lines 139 to 154.
 
 Tell whether a unit is a combining mark that 'd' drops.
 
@@ -65,7 +65,7 @@ Mentioned in the documentation of: [sl_name_fold_units](sl_names.c.md#sl_name_fo
 static bool sl_name_joins(ucs2_t u)
 ```
 
-Defined at lines 155 to 170.
+Defined at lines 163 to 178.
 
 Tell whether a unit joins the character before it.
 
@@ -84,7 +84,7 @@ Called by: [sl_name_boundary](sl_names.c.md#sl_name_boundary), [sl_name_char_end
 static uint32_t sl_name_next(const unsigned char **p, const unsigned char *end)
 ```
 
-Defined at lines 182 to 219.
+Defined at lines 190 to 227.
 
 Decode the next UTF-8 character.
 
@@ -104,7 +104,7 @@ Called by: [sl_name_fold_units](sl_names.c.md#sl_name_fold_units), [sl_name_patt
 static ucs2_t sl_name_case(ucs2_t u)
 ```
 
-Defined at lines 232 to 301.
+Defined at lines 240 to 309.
 
 Fold the case of a unit.
 
@@ -125,7 +125,7 @@ Called by: [sl_name_fold_units](sl_names.c.md#sl_name_fold_units)
 static bool sl_name_atomic(ucs2_t u)
 ```
 
-Defined at lines 313 to 316.
+Defined at lines 321 to 324.
 
 Tell whether a unit is a CJK ideograph or a Hangul syllable.
 
@@ -144,7 +144,7 @@ Called by: [sl_name_fold_units](sl_names.c.md#sl_name_fold_units)
 static size_t sl_name_fold_units(const char *str, size_t len, unsigned int flags, ucs2_t *out, ucs2_t *tmp)
 ```
 
-Defined at lines 343 to 428.
+Defined at lines 351 to 436.
 
 Fold UTF-8 characters into UTF-16 units.
 
@@ -169,7 +169,7 @@ Called by: [sl_name_flush](sl_names.c.md#sl_name_flush), [sl_name_fold](sl_names
 static size_t sl_name_char_end(const ucs2_t *s, size_t i, size_t n)
 ```
 
-Defined at lines 438 to 447.
+Defined at lines 446 to 455.
 
 Step past a unit or a surrogate pair and the units that join it.
 
@@ -190,7 +190,7 @@ Called by: [sl_name_glob](sl_names.c.md#sl_name_glob)
 static bool sl_name_alnum(ucs2_t u)
 ```
 
-Defined at lines 570 to 593.
+Defined at lines 578 to 601.
 
 Tell whether a folded unit belongs to a word.
 
@@ -209,7 +209,7 @@ Uses file-scope variables: `sl_name_nonword`
 static bool sl_name_unspaced(ucs2_t u)
 ```
 
-Defined at lines 604 to 616.
+Defined at lines 612 to 624.
 
 Tell whether a folded unit starts a character of an unspaced script.
 
@@ -226,7 +226,7 @@ Called by: [sl_name_boundary](sl_names.c.md#sl_name_boundary)
 static bool sl_name_pair_tail(const ucs2_t *s, size_t i)
 ```
 
-Defined at lines 625 to 629.
+Defined at lines 633 to 637.
 
 Tell whether a folded unit is the low half of a surrogate pair.
 
@@ -244,7 +244,7 @@ Called by: [sl_name_boundary](sl_names.c.md#sl_name_boundary), [sl_name_flush](s
 static bool sl_name_word(const ucs2_t *s, size_t i, size_t n)
 ```
 
-Defined at lines 643 to 668.
+Defined at lines 651 to 676.
 
 Tell whether the character at a position belongs to a word.
 
@@ -269,7 +269,7 @@ Uses file-scope variables: `sl_name_nonword_sp`
 static bool sl_name_boundary(const ucs2_t *s, size_t i, size_t n)
 ```
 
-Defined at lines 685 to 705.
+Defined at lines 693 to 713.
 
 Tell whether a position of folded units is a word boundary.
 
@@ -292,7 +292,7 @@ Called by: [sl_name_glob](sl_names.c.md#sl_name_glob)
 static bool sl_name_glob(const struct sl_name_pattern *pat, const ucs2_t *s, size_t n, bool word)
 ```
 
-Defined at lines 722 to 763.
+Defined at lines 730 to 771.
 
 Match a value against folded units.
 
@@ -316,7 +316,7 @@ Called by: [sl_name_units_match](sl_names.c.md#sl_name_units_match)
 static char * sl_name_put_utf8(char *o, const ucs2_t *u, size_t n)
 ```
 
-Defined at lines 779 to 808.
+Defined at lines 787 to 816.
 
 Write folded units as UTF-8, a stray byte's unit as U+FFFD.
 
@@ -337,7 +337,7 @@ Called by: [sl_name_flush](sl_names.c.md#sl_name_flush), [sl_name_fold](sl_names
 static void sl_name_flush(struct sl_name_pattern *pat, const char *run, size_t *runlen, ucs2_t *units, ucs2_t *tmp, char **gp, char **ip)
 ```
 
-Defined at lines 822 to 865.
+Defined at lines 830 to 873.
 
 Fold a run of literal characters into tokens and the index patterns.
 
@@ -360,7 +360,7 @@ Called by: [sl_name_pattern_new](sl_names.c.md#sl_name_pattern_new)
 struct sl_name_pattern * sl_name_pattern_new(const char *value, size_t len, unsigned int flags)
 ```
 
-Defined at lines 883 to 1006.
+Defined at lines 891 to 1014.
 
 Compile a value with its modifiers.
 
@@ -383,7 +383,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison), [sl_name_quer
 void sl_name_pattern_free(struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1013 to 1021.
+Defined at lines 1021 to 1029.
 
 Free a compiled name comparison.
 
@@ -400,7 +400,7 @@ Mentioned in the documentation of: [sl_name_pattern_new](sl_names.c.md#sl_name_p
 static bool sl_name_holds(const struct sl_name_pattern *pat, const ucs2_t *s, size_t n)
 ```
 
-Defined at lines 1032 to 1050.
+Defined at lines 1040 to 1058.
 
 Tell whether folded units hold a value's longest literal run.
 
@@ -419,7 +419,7 @@ Called by: [sl_name_units_match](sl_names.c.md#sl_name_units_match)
 static bool sl_name_pattern_negated(const struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1058 to 1061.
+Defined at lines 1066 to 1069.
 
 Tell whether a compiled comparison is a !=.
 
@@ -436,7 +436,7 @@ Called by: [sl_name_pattern_match](sl_names.c.md#sl_name_pattern_match), [sl_nam
 static bool sl_name_units_match(const struct sl_name_pattern *pattern, const ucs2_t *s, size_t n)
 ```
 
-Defined at lines 1071 to 1078.
+Defined at lines 1079 to 1086.
 
 Tell whether a folded name matches a compiled comparison.
 
@@ -457,7 +457,7 @@ Called by: [sl_name_folds_match](sl_names.c.md#sl_name_folds_match), [sl_name_pa
 bool sl_name_pattern_match(const struct sl_name_pattern *pattern, const char *name, size_t len)
 ```
 
-Defined at lines 1092 to 1105.
+Defined at lines 1100 to 1113.
 
 Tell whether a name matches a compiled comparison.
 
@@ -480,7 +480,7 @@ Called by: [sl_name_folds_match](sl_names.c.md#sl_name_folds_match)
 static bool sl_name_folds_match(struct sl_name_folds *f, const struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1133 to 1148.
+Defined at lines 1141 to 1156.
 
 Tell whether the name of `f` matches a compiled comparison.
 
@@ -502,7 +502,7 @@ Called by: [sl_name_node_match](sl_names.c.md#sl_name_node_match)
 size_t sl_name_pattern_literals(const struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1157 to 1160.
+Defined at lines 1165 to 1168.
 
 Bytes of a compiled comparison's literals, as its modifiers fold them.
 
@@ -519,7 +519,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison)
 char * sl_name_fold(const char *name, size_t len)
 ```
 
-Defined at lines 1169 to 1188.
+Defined at lines 1177 to 1196.
 
 Fold a name for case and diacritics, decomposed, as the index does.
 
@@ -541,7 +541,7 @@ Mentioned in the documentation of: [sl_name_fold_in](sl_names.c.md#sl_name_fold_
 char * sl_name_fold_in(const char *name, size_t len, charset_t charset)
 ```
 
-Defined at lines 1199 to 1211.
+Defined at lines 1207 to 1219.
 
 Fold a name of a charset as [sl_name_fold()](sl_names.c.md#sl_name_fold) folds its UTF-8.
 
@@ -562,7 +562,7 @@ Called by: [cnid_mysql_fold_param](../cnid/cnid_mysql.c.md#cnid_mysql_fold_param
 const char * sl_name_pattern_index_glob(const struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1223 to 1226.
+Defined at lines 1231 to 1234.
 
 The GLOB pattern that the folded name of every match satisfies.
 
@@ -581,7 +581,7 @@ Called by: [cnid_sqlite_candidates](../cnid/cnid_sqlite.c.md#cnid_sqlite_candida
 const char * sl_name_pattern_index_like(const struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1239 to 1242.
+Defined at lines 1247 to 1250.
 
 The LIKE pattern, ESCAPE '!
 
@@ -602,7 +602,7 @@ Called by: [cnid_mysql_find](../cnid/cnid_mysql.c.md#cnid_mysql_find), [cnid_mys
 const char * sl_name_pattern_like(const struct sl_name_pattern *pattern)
 ```
 
-Defined at lines 1250 to 1253.
+Defined at lines 1258 to 1261.
 
 The LIKE pattern, ESCAPE '!
 
@@ -621,7 +621,7 @@ Called by: [cnid_mysql_like](../cnid/cnid_mysql.c.md#cnid_mysql_like)
 static bool sl_name_pattern_same(const struct sl_name_pattern *a, const struct sl_name_pattern *b)
 ```
 
-Defined at lines 1262 to 1276.
+Defined at lines 1270 to 1284.
 
 Tell whether two compiled comparisons match the same names.
 
@@ -639,7 +639,7 @@ Called by: [sl_name_chain_holds](sl_names.c.md#sl_name_chain_holds), [sl_name_co
 static void sl_name_space(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1283 to 1289.
+Defined at lines 1291 to 1297.
 
 Skip white space.
 
@@ -654,7 +654,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison), [sl_name_quer
 static bool sl_name_take(struct sl_name_parse *ps, const char *token)
 ```
 
-Defined at lines 1298 to 1309.
+Defined at lines 1306 to 1317.
 
 Take a token after white space.
 
@@ -674,7 +674,7 @@ Called by: [sl_name_and](sl_names.c.md#sl_name_and), [sl_name_comparison](sl_nam
 static const char * sl_name_skip_string(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1318 to 1337.
+Defined at lines 1326 to 1345.
 
 Read past a quoted string, its escapes included.
 
@@ -691,7 +691,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison), [sl_name_skip
 static void sl_name_skip_operand(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1347 to 1375.
+Defined at lines 1355 to 1383.
 
 Read past an operand the matcher does not take.
 
@@ -710,7 +710,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison)
 static unsigned int sl_name_modifiers(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1384 to 1408.
+Defined at lines 1392 to 1416.
 
 Read modifier letters.
 
@@ -727,7 +727,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison)
 static size_t sl_name_phrase(const char *value, size_t len, char *out)
 ```
 
-Defined at lines 1421 to 1445.
+Defined at lines 1429 to 1453.
 
 Drop the Finder's phrase delimiters from a value.
 
@@ -748,7 +748,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison)
 static bool sl_name_ascii_same(const char *a, const char *b, size_t n)
 ```
 
-Defined at lines 1459 to 1479.
+Defined at lines 1467 to 1487.
 
 Compare bytes, ASCII letters in either case, whatever the locale.
 
@@ -769,7 +769,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison)
 static struct sl_name_query * sl_name_never(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1487 to 1498.
+Defined at lines 1495 to 1506.
 
 Make the node of a comparison that matches no name.
 
@@ -786,7 +786,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison)
 static struct sl_name_query * sl_name_comparison(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1518 to 1671.
+Defined at lines 1526 to 1679.
 
 Read one comparison, a node when it compares a name with a value.
 
@@ -807,7 +807,7 @@ Called by: [sl_name_primary](sl_names.c.md#sl_name_primary)
 static bool sl_name_chain_holds(const struct sl_name_query *chain, char op, const struct sl_name_query *leaf)
 ```
 
-Defined at lines 1681 to 1691.
+Defined at lines 1689 to 1699.
 
 Tell whether a chain of one operator holds a comparison.
 
@@ -828,7 +828,7 @@ Called by: [sl_name_join](sl_names.c.md#sl_name_join)
 static struct sl_name_query * sl_name_join(struct sl_name_parse *ps, char op, struct sl_name_query *a, struct sl_name_query *b)
 ```
 
-Defined at lines 1708 to 1747.
+Defined at lines 1716 to 1755.
 
 Join two nodes.
 
@@ -852,7 +852,7 @@ Called by: [sl_name_and](sl_names.c.md#sl_name_and), [sl_name_or](sl_names.c.md#
 static struct sl_name_query * sl_name_primary(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1758 to 1780.
+Defined at lines 1766 to 1788.
 
 Read a comparison or a parenthesised expression.
 
@@ -873,7 +873,7 @@ Called by: [sl_name_and](sl_names.c.md#sl_name_and)
 static struct sl_name_query * sl_name_and(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1788 to 1797.
+Defined at lines 1796 to 1805.
 
 Read comparisons joined by &&.
 
@@ -892,7 +892,7 @@ Called by: [sl_name_or](sl_names.c.md#sl_name_or)
 static struct sl_name_query * sl_name_or(struct sl_name_parse *ps)
 ```
 
-Defined at lines 1805 to 1814.
+Defined at lines 1813 to 1822.
 
 Read conjunctions joined by ||.
 
@@ -911,7 +911,7 @@ Called by: [sl_name_primary](sl_names.c.md#sl_name_primary), [sl_name_query_pars
 struct sl_name_query * sl_name_query_parse(const char *query, size_t min_literals, int max_comparisons)
 ```
 
-Defined at lines 1836 to 1842.
+Defined at lines 1844 to 1850.
 
 Read the name comparisons of a Spotlight query.
 
@@ -932,7 +932,7 @@ Calls: [sl_name_query_parse_in](sl_names.c.md#sl_name_query_parse_in)
 static char * sl_name_utf8_query(const char *query, charset_t charset)
 ```
 
-Defined at lines 1867 to 1915.
+Defined at lines 1875 to 1923.
 
 Convert a query of a charset to UTF-8, whatever its length.
 
@@ -954,7 +954,7 @@ Called by: [sl_name_query_parse_in](sl_names.c.md#sl_name_query_parse_in)
 struct sl_name_query * sl_name_query_parse_in(const char *query, size_t min_literals, int max_comparisons, charset_t charset)
 ```
 
-Defined at lines 1934 to 1985.
+Defined at lines 1942 to 1993.
 
 Read the name comparisons of a Spotlight query in a charset.
 
@@ -978,7 +978,7 @@ Called by: [sl_cnid_open_query](../../etc/spotlight/cnid/sl_cnid.c.md#sl_cnid_op
 struct sl_name_query * sl_name_query_value(const char *value, size_t len, unsigned int flags)
 ```
 
-Defined at lines 1995 to 2008.
+Defined at lines 2003 to 2016.
 
 Make a query of one name comparison.
 
@@ -999,7 +999,7 @@ Called by: [sl_name_comparison](sl_names.c.md#sl_name_comparison), [sl_name_quer
 struct sl_name_query * sl_name_query_term(const char *term, size_t len, bool exact, unsigned int flags)
 ```
 
-Defined at lines 2024 to 2028.
+Defined at lines 2032 to 2036.
 
 Make a query of one name comparison from a search term.
 
@@ -1021,7 +1021,7 @@ Calls: [sl_name_query_term_in](sl_names.c.md#sl_name_query_term_in)
 struct sl_name_query * sl_name_query_term_in(const char *term, size_t len, bool exact, unsigned int flags, charset_t charset)
 ```
 
-Defined at lines 2043 to 2089.
+Defined at lines 2051 to 2097.
 
 Make a query of one name comparison from a search term in a charset.
 
@@ -1046,7 +1046,7 @@ Called by: [cnid_find_string](../cnid/cnid.c.md#cnid_find_string), [nad_find](..
 void sl_name_query_free(struct sl_name_query *query)
 ```
 
-Defined at lines 2096 to 2104.
+Defined at lines 2104 to 2112.
 
 Free a query's name comparisons.
 
@@ -1065,7 +1065,7 @@ Mentioned in the documentation of: [sl_name_query_parse](sl_names.c.md#sl_name_q
 static bool sl_name_node_match(const struct sl_name_query *query, struct sl_name_folds *f)
 ```
 
-Defined at lines 2113 to 2128.
+Defined at lines 2121 to 2136.
 
 Tell whether a folded name satisfies a node of a query.
 
@@ -1085,7 +1085,7 @@ Called by: [sl_name_query_match](sl_names.c.md#sl_name_query_match)
 bool sl_name_query_match(const struct sl_name_query *query, const char *name, size_t len)
 ```
 
-Defined at lines 2140 to 2165.
+Defined at lines 2148 to 2173.
 
 Tell whether a name satisfies a query's name comparisons.
 
@@ -1108,7 +1108,7 @@ Called by: [cnid_mysql_find](../cnid/cnid_mysql.c.md#cnid_mysql_find), [cnid_sql
 static bool sl_name_seed(const struct sl_name_query *query, const struct sl_name_pattern **seeds, int *n, int max, sl_name_narrows_fn *narrows, void *ctx)
 ```
 
-Defined at lines 2185 to 2222.
+Defined at lines 2193 to 2230.
 
 Collect the seeds that cover every match of a node.
 
@@ -1134,7 +1134,7 @@ Called by: [sl_name_query_seeds](sl_names.c.md#sl_name_query_seeds)
 int sl_name_query_seeds(const struct sl_name_query *query, const struct sl_name_pattern **seeds, int max, sl_name_narrows_fn *narrows, void *ctx)
 ```
 
-Defined at lines 2238 to 2244.
+Defined at lines 2246 to 2252.
 
 Pick the comparisons a database search runs for a query.
 
@@ -1157,7 +1157,7 @@ Mentioned in the documentation of: [cnid_find_narrows](../cnid/cnid.c.md#cnid_fi
 
 ### struct sl_name_folds
 
-Defined at line 1116.
+Defined at line 1124.
 * `const char * name`
 * `size_t len`
 * `size_t n`: units of each folding, SIZE_MAX until made
@@ -1165,7 +1165,7 @@ Defined at line 1116.
 
 ### struct sl_name_parse
 
-Defined at line 91.
+Defined at line 99.
 * `const char * p`: position in the UTF-8 query
 * `size_t min`: literal bytes a comparison other than != needs
 * `int max`: distinct comparisons kept
@@ -1177,7 +1177,7 @@ Defined at line 91.
 
 ### struct sl_name_pattern
 
-Defined at line 60.
+Defined at line 68.
 * `unsigned int flags`
 * `size_t literals`: bytes of the value's folded literals
 * `size_t req`: first token of the longest literal run
@@ -1190,7 +1190,7 @@ Defined at line 60.
 
 ### struct sl_name_query
 
-Defined at line 75.
+Defined at line 83.
 * `char op`
 * `charset_t charset`
 * `struct sl_name_pattern * pattern`
@@ -1199,7 +1199,7 @@ Defined at line 75.
 
 ### struct sl_name_tok
 
-Defined at line 54.
+Defined at line 62.
 * `ucs2_t ch`
 * `unsigned char kind`
 * `bool run_end`: last unit of a run of literal characters

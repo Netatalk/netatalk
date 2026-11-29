@@ -5,7 +5,7 @@ description: "Spotlight query types, backend callbacks and RPC interface."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/spotlight.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-19T23:19:03+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -42,7 +42,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 
 Internal query data structure.
 
-Defined at line 107.
+Defined at line 110.
 * `struct _slq_t * slq_next`: Links owned by the query manager.
 * `struct _slq_t * slq_prev`: Previous query in the same owner.
 * `slq_membership_t slq_membership`: Zero initializes to detached.
@@ -64,7 +64,7 @@ Defined at line 107.
 
 ### struct sl_backend_ops
 
-Defined at line 132.
+Defined at line 135.
 * `const char * sbo_name`
 * `int(* sbo_init`: Assigned in [sl_cnid_ops](../../etc/spotlight/cnid/sl_cnid.c.md#sl_cnid_ops), [sl_localsearch_ops](../../etc/spotlight/localsearch/sl_localsearch.c.md#sl_localsearch_ops), [sl_xapian_ops](../../etc/spotlight/xapian/sl_xapian.c.md#sl_xapian_ops); called through by [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery).
 * `void(* sbo_close`: Assigned in [sl_cnid_ops](../../etc/spotlight/cnid/sl_cnid.c.md#sl_cnid_ops), [sl_localsearch_ops](../../etc/spotlight/localsearch/sl_localsearch.c.md#sl_localsearch_ops), [sl_xapian_ops](../../etc/spotlight/xapian/sl_xapian.c.md#sl_xapian_ops).
@@ -75,7 +75,7 @@ Defined at line 132.
 
 ### struct sl_cnids_t
 
-Defined at line 59.
+Defined at line 62.
 * `uint16_t ca_unkn1`
 * `uint32_t ca_context`
 * `DALLOC_CTX * ca_cnids`
@@ -84,14 +84,14 @@ Defined at line 59.
 
 Handle for query results.
 
-Defined at line 100.
+Defined at line 103.
 * `int num_results`
 * `sl_cnids_t * cnids`
 * `sl_array_t * fm_array`
 
 ### struct sl_uuid_t
 
-Defined at line 56.
+Defined at line 59.
 * `char sl_uuid`
 
 # Typedefs and enums

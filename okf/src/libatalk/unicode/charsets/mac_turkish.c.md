@@ -5,7 +5,7 @@ description: "Mac Turkish charset conversion."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charsets/mac_turkish.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -21,7 +21,7 @@ Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commi
 
 ### charset_mac_turkish
 
-Initialized at line 90 as `struct charset_functions`. Assigns:
+Initialized at line 89 as `struct charset_functions`. Assigns:
 
 * `pull`: [mac_turkish_pull](mac_turkish.c.md#mac_turkish_pull)
 * `push`: [mac_turkish_push](mac_turkish.c.md#mac_turkish_push)
@@ -34,7 +34,7 @@ Initialized at line 90 as `struct charset_functions`. Assigns:
 static size_t mac_turkish_push(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 68 to 73.
+Defined at lines 67 to 72.
 
 Convert UCS2 to MAC_TURKISH through mb_generic_push.
 
@@ -57,7 +57,7 @@ Dispatched via: [charset_mac_turkish](mac_turkish.c.md#charset_mac_turkish)
 static size_t mac_turkish_pull(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 85 to 90.
+Defined at lines 84 to 89.
 
 Convert MAC_TURKISH to UCS2 through mb_generic_pull.
 

@@ -5,7 +5,7 @@ description: "AFP ACL command handlers and access permission helpers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/acls.h"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -30,7 +30,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 
 Access Control List Entry (ACE).
 
-Defined at line 108.
+Defined at line 111.
 * `atalk_uuid_t darwin_ace_uuid`
 * `uint32_t darwin_ace_flags`
 * `uint32_t darwin_ace_rights`
@@ -39,7 +39,7 @@ Defined at line 108.
 
 Access Control List.
 
-Defined at line 115.
+Defined at line 118.
 * `uint32_t darwin_acl_count`
 * `uint32_t darwin_acl_flags`
 

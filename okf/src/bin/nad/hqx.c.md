@@ -5,7 +5,7 @@ description: "BinHex 4.0 encoding and decoding for the nad archive commands."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/hqx.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-16T10:59:23+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -29,7 +29,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 static int hqx_write_all(const void *buf, size_t len)
 ```
 
-Defined at lines 106 to 122.
+Defined at lines 107 to 123.
 
 Write a whole buffer to the BinHex output.
 
@@ -51,7 +51,7 @@ Uses file-scope variables: `hqx`
 static int hqx_put_char(unsigned char c)
 ```
 
-Defined at lines 133 to 149.
+Defined at lines 134 to 150.
 
 Write one BinHex character to the output and start a new line after 63 characters.
 
@@ -74,7 +74,7 @@ Uses file-scope variables: `hqx`
 static int hqx_emit_6bit(unsigned char b)
 ```
 
-Defined at lines 160 to 181.
+Defined at lines 161 to 182.
 
 Add one byte to the 6-bit encoder of the BinHex output.
 
@@ -97,7 +97,7 @@ Uses file-scope variables: `hqx`, `hqxchars`
 static int hqx_emit_byte(unsigned char b)
 ```
 
-Defined at lines 192 to 203.
+Defined at lines 193 to 204.
 
 Encode one data byte and escape the 0x90 run marker.
 
@@ -118,7 +118,7 @@ Called by: [hqx_emit_data](hqx.c.md#hqx_emit_data)
 static int hqx_emit_data(const void *buf, size_t len)
 ```
 
-Defined at lines 212 to 223.
+Defined at lines 213 to 224.
 
 Encode a buffer of data bytes with hqx_emit_byte.
 
@@ -138,7 +138,7 @@ Called by: [hqx_finish_fork](hqx.c.md#hqx_finish_fork), [hqx_header_write](hqx.c
 static int hqx_flush_6bit(void)
 ```
 
-Defined at lines 233 to 257.
+Defined at lines 234 to 258.
 
 Write the one or two bytes that the encoder still holds.
 
@@ -158,7 +158,7 @@ Uses file-scope variables: `hqx`, `hqxchars`
 static int hqx_finish_fork(int fork)
 ```
 
-Defined at lines 268 to 288.
+Defined at lines 269 to 289.
 
 Write the CRC of a fork after its last declared byte.
 
@@ -181,7 +181,7 @@ Uses file-scope variables: `hqx`
 int hqx_open(char *hqxfile, int flags, struct FHeader *fh, int options)
 ```
 
-Defined at lines 305 to 384.
+Defined at lines 306 to 385.
 
 Open a BinHex file for reading or writing.
 
@@ -209,7 +209,7 @@ Mentioned in the documentation of: [hqx_close](hqx.c.md#hqx_close), [hqx_header_
 int hqx_close(int keepflag)
 ```
 
-Defined at lines 398 to 434.
+Defined at lines 399 to 435.
 
 Close the active BinHex file.
 
@@ -232,7 +232,7 @@ Uses file-scope variables: `hqx`
 const char * hqx_path(void)
 ```
 
-Defined at lines 444 to 447.
+Defined at lines 445 to 448.
 
 Return the path of the BinHex output that hqx_open created.
 
@@ -250,7 +250,7 @@ Uses file-scope variables: `hqx`
 ssize_t hqx_read(int fork, char *buffer, size_t length)
 ```
 
-Defined at lines 465 to 529.
+Defined at lines 466 to 530.
 
 Read decoded data from a BinHex fork.
 
@@ -279,7 +279,7 @@ Mentioned in the documentation of: [hqx_7tobin](hqx.c.md#hqx_7tobin)
 int hqx_header_read(struct FHeader *fh)
 ```
 
-Defined at lines 542 to 660.
+Defined at lines 543 to 661.
 
 Read and validate a BinHex header.
 
@@ -304,7 +304,7 @@ Mentioned in the documentation of: [hqx_7tobin](hqx.c.md#hqx_7tobin)
 int hqx_header_write(struct FHeader *fh)
 ```
 
-Defined at lines 669 to 707.
+Defined at lines 670 to 708.
 
 Encode and write a BinHex header.
 
@@ -323,7 +323,7 @@ Called by: [hqx_open](hqx.c.md#hqx_open)
 ssize_t hqx_write(int fork, char *buffer, size_t length)
 ```
 
-Defined at lines 721 to 749.
+Defined at lines 722 to 750.
 
 Encode fork data into the BinHex output.
 
@@ -348,7 +348,7 @@ Uses file-scope variables: `hqx`
 ssize_t hqx7_fill(unsigned char *hqx7_ptr)
 ```
 
-Defined at lines 762 to 782.
+Defined at lines 763 to 783.
 
 Fill the BinHex text input buffer.
 
@@ -369,7 +369,7 @@ Uses file-scope variables: `hqx`, `hqx7_buf`, `hqx7_first`, `hqx7_last`
 int skip_junk(int line)
 ```
 
-Defined at lines 839 to 937.
+Defined at lines 840 to 938.
 
 Skip non-BinHex text until encoded data is found.
 
@@ -394,7 +394,7 @@ Mentioned in the documentation of: [hqx7_fill](hqx.c.md#hqx7_fill)
 size_t hqx_7tobin(char *outbuf, size_t datalen)
 ```
 
-Defined at lines 951 to 1081.
+Defined at lines 952 to 1082.
 
 Decode BinHex text data to binary.
 
@@ -418,7 +418,7 @@ Mentioned in the documentation of: [hqx7_fill](hqx.c.md#hqx7_fill), [skip_junk](
 
 ### struct hqx_file_data
 
-Defined at line 73.
+Defined at line 74.
 * `uint32_t forklen`
 * `unsigned short forkcrc`
 * `int forkdone`

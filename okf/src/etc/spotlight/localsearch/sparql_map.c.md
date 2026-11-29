@@ -5,7 +5,7 @@ description: "Spotlight attribute to SPARQL mapping table."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/spotlight/localsearch/sparql_map.c"
 tags: ["etc/spotlight"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -24,7 +24,7 @@ Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit
 void configure_spotlight_attributes(const char *attributes_in)
 ```
 
-Defined at lines 124 to 151.
+Defined at lines 127 to 154.
 
 Turn on only the Spotlight attributes that the spotlight attributes option lists.
 

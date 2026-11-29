@@ -5,7 +5,7 @@ description: "The virtual Icon file of a volume root."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/virtual_icon.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-02T11:32:44+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,7 +31,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static void put_u32(unsigned char *buf, uint32_t val)
 ```
 
-Defined at lines 63 to 69.
+Defined at lines 66 to 72.
 
 Write a 32-bit value in big-endian order.
 
@@ -47,7 +47,7 @@ Called by: [build_resource_fork](virtual_icon.c.md#build_resource_fork)
 static void put_u16(unsigned char *buf, uint16_t val)
 ```
 
-Defined at lines 77 to 81.
+Defined at lines 80 to 84.
 
 Write a 16-bit value in big-endian order.
 
@@ -63,7 +63,7 @@ Called by: [build_resource_fork](virtual_icon.c.md#build_resource_fork)
 static void build_resource_fork(struct vol *vol, const unsigned char *icn_hash, const unsigned char *icl4, const unsigned char *icl8)
 ```
 
-Defined at lines 98 to 236.
+Defined at lines 101 to 239.
 
 Build the resource fork of the virtual volume icon file from 3 icon resources.
 
@@ -85,7 +85,7 @@ Called by: [virtual_icon_init](virtual_icon.c.md#virtual_icon_init)
 int virtual_icon_enabled(const struct vol *vol)
 ```
 
-Defined at lines 246 to 249.
+Defined at lines 249 to 252.
 
 Tell whether a volume serves a virtual icon file.
 
@@ -102,7 +102,7 @@ Called by: [afp_getfildirparams](filedir.c.md#afp_getfildirparams), [afp_openfor
 int real_icon_exists(const struct vol *vol)
 ```
 
-Defined at lines 259 to 265.
+Defined at lines 262 to 268.
 
 Tell whether the volume root holds a real icon file.
 
@@ -121,7 +121,7 @@ Called by: [afp_getfildirparams](filedir.c.md#afp_getfildirparams), [getdirparam
 int is_virtual_icon_name(const char *name)
 ```
 
-Defined at lines 273 to 276.
+Defined at lines 276 to 279.
 
 Tell whether a name is the name of the virtual icon file.
 
@@ -138,7 +138,7 @@ Called by: [afp_getfildirparams](filedir.c.md#afp_getfildirparams), [afp_openfor
 int is_virtual_icon(const struct vol *vol, cnid_t did, const char *name)
 ```
 
-Defined at lines 289 to 295.
+Defined at lines 292 to 298.
 
 Tell whether a name in a folder is the virtual icon file.
 
@@ -161,7 +161,7 @@ Called by: [afp_delete](filedir.c.md#afp_delete), [afp_moveandrename](filedir.c.
 void virtual_icon_init(struct vol *vol)
 ```
 
-Defined at lines 305 to 360.
+Defined at lines 308 to 363.
 
 Build the virtual icon of a volume from its legacy icon option.
 
@@ -182,7 +182,7 @@ Uses file-scope variables: `daemon_icon` in [etc/afpd/icon.c](icon.c.md), `daemo
 const unsigned char * virtual_icon_get_rfork(const struct vol *vol, size_t *outlen)
 ```
 
-Defined at lines 369 to 379.
+Defined at lines 372 to 382.
 
 Return the resource fork of the virtual icon file.
 
@@ -200,7 +200,7 @@ Called by: [afp_openfork](fork.c.md#afp_openfork)
 int virtual_icon_getfilparams(const AFPObj *obj, struct vol *vol, uint16_t bitmap, uint16_t open_bit, char *buf, size_t *buflen)
 ```
 
-Defined at lines 399 to 548.
+Defined at lines 402 to 551.
 
 Build the AFP file parameters of the virtual icon file.
 

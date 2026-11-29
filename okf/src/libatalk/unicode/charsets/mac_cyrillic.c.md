@@ -5,7 +5,7 @@ description: "Mac Cyrillic charset conversion."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/charsets/mac_cyrillic.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -21,7 +21,7 @@ Part of the [libatalk/unicode](../../unicode.md) subsystem. Built from the commi
 
 ### charset_mac_cyrillic
 
-Initialized at line 88 as `struct charset_functions`. Assigns:
+Initialized at line 87 as `struct charset_functions`. Assigns:
 
 * `pull`: [mac_cyrillic_pull](mac_cyrillic.c.md#mac_cyrillic_pull)
 * `push`: [mac_cyrillic_push](mac_cyrillic.c.md#mac_cyrillic_push)
@@ -34,7 +34,7 @@ Initialized at line 88 as `struct charset_functions`. Assigns:
 static size_t mac_cyrillic_push(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 69 to 74.
+Defined at lines 68 to 73.
 
 Convert UCS2 to MAC_CYRILLIC through mb_generic_push.
 
@@ -57,7 +57,7 @@ Dispatched via: [charset_mac_cyrillic](mac_cyrillic.c.md#charset_mac_cyrillic)
 static size_t mac_cyrillic_pull(void *cd, char **inbuf, size_t *inbytesleft, char **outbuf, size_t *outbytesleft)
 ```
 
-Defined at lines 86 to 91.
+Defined at lines 85 to 90.
 
 Convert MAC_CYRILLIC to UCS2 through mb_generic_pull.
 

@@ -5,7 +5,7 @@ description: "Lists of the network interface names of the system."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/getiface.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-20T00:03:30+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static int addname(char **list, int *i, const char *name)
 ```
 
-Defined at lines 48 to 59.
+Defined at lines 50 to 61.
 
 Append an interface name to a NULL-terminated list.
 
@@ -44,7 +44,7 @@ Called by: [getifaces](getiface.c.md#getifaces)
 static int getifaces(const int sockfd, char ***list)
 ```
 
-Defined at lines 73 to 162.
+Defined at lines 75 to 164.
 
 Build a NULL-terminated list of the interface names of the system.
 
@@ -66,7 +66,7 @@ Called by: [getifacelist](getiface.c.md#getifacelist)
 char ** getifacelist(void)
 ```
 
-Defined at lines 172 to 189.
+Defined at lines 174 to 191.
 
 Return the names of the network interfaces of the system.
 
@@ -84,7 +84,7 @@ Called by: [getifconf](../../etc/atalkd/config.c.md#getifconf), [guess_interface
 void freeifacelist(char **ifacelist)
 ```
 
-Defined at lines 197 to 210.
+Defined at lines 199 to 212.
 
 Free a list from getifacelist and its names.
 

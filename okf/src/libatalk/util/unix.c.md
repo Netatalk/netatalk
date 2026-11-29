@@ -5,7 +5,7 @@ description: "Netatalk utility functions: unix."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/unix.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -33,7 +33,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static void closeall(int fd)
 ```
 
-Defined at lines 63 to 70.
+Defined at lines 66 to 73.
 
 Close every descriptor from fd up to the _SC_OPEN_MAX limit.
 
@@ -50,7 +50,7 @@ Mentioned in the documentation of: [log_close_all](logger.c.md#log_close_all)
 int daemonize(void)
 ```
 
-Defined at lines 78 to 131.
+Defined at lines 81 to 134.
 
 Fork, exit parent, setsid(), chdir("/"), close all fds.
 
@@ -68,7 +68,7 @@ Mentioned in the documentation of: [log_reopen](logger.c.md#log_reopen)
 static int count_fds_probed(int base, int n)
 ```
 
-Defined at lines 143 to 154.
+Defined at lines 146 to 157.
 
 Count open descriptors in [base, base + n) with one fcntl(2) each.
 
@@ -86,7 +86,7 @@ Called by: [count_fds_polled](unix.c.md#count_fds_polled)
 static int count_fds_polled(int max)
 ```
 
-Defined at lines 167 to 198.
+Defined at lines 170 to 201.
 
 Count open descriptors below `max`, FD_POLL_CHUNK per poll(2).
 
@@ -107,7 +107,7 @@ Called by: [count_open_fds](unix.c.md#count_open_fds)
 int count_open_fds(int *limit)
 ```
 
-Defined at lines 211 to 239. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 214 to 242. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Count the descriptors this process has open.
 
@@ -128,7 +128,7 @@ Called by: [dsi_note_master_fd](../dsi/dsi_getsess.c.md#dsi_note_master_fd), [ds
 void uam_log_pam_failure(enum loglevels level, const char *uam, const char *user, const char *step, const char *errtext, int code, int err)
 ```
 
-Defined at lines 257 to 274.
+Defined at lines 260 to 277.
 
 Log a failed PAM step with the errno it left and the fds in use.
 
@@ -157,7 +157,7 @@ Mentioned in the documentation of: [clrtxt_log_pam_error](../../etc/uams/uams_pa
 bool log_backoff(unsigned int *count)
 ```
 
-Defined at lines 286 to 290. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 289 to 293. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Count an event, reporting its 1st, 2nd, 4th, 8th... occurrence.
 
@@ -176,7 +176,7 @@ Mentioned in the documentation of: [icon_open_failed](../../etc/afpd/desktop.c.m
 int write_full(int fd, const void *buf, size_t len)
 ```
 
-Defined at lines 302 to 326. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 305 to 329. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Write len bytes in full at the descriptor's file position, going on after EINTR and after a write that stops short.
 
@@ -195,7 +195,7 @@ Called by: [afp_addicon](../../etc/afpd/desktop.c.md#afp_addicon), [copy_fork](.
 bool usage_level_update(int *level, int64_t used, int64_t limit)
 ```
 
-Defined at lines 341 to 361. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 344 to 364. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Track usage against the 50, 75 and 90 percent warning thresholds.
 
@@ -220,7 +220,7 @@ Mentioned in the documentation of: [usage_level_pct](unix.c.md#usage_level_pct)
 int usage_level_pct(int level)
 ```
 
-Defined at lines 370 to 373. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 373 to 376. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Threshold, in percent, that `level` has reached.
 
@@ -239,7 +239,7 @@ Uses file-scope variables: `usage_warn_pct`
 void become_root(void)
 ```
 
-Defined at lines 383 to 397. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 386 to 400. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 seteuid(0) and back, if either fails and panic != 0 we PANIC.
 
@@ -257,7 +257,7 @@ Mentioned in the documentation of: [auth_switch_back](../../etc/afpd/auth.c.md#a
 void unbecome_root(void)
 ```
 
-Defined at lines 406 to 423. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 409 to 426. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Drop the root privileges of the matching become_root call.
 
@@ -275,7 +275,7 @@ Mentioned in the documentation of: [auth_switch_back](../../etc/afpd/auth.c.md#a
 int become_owner(uid_t uid, gid_t *egid)
 ```
 
-Defined at lines 440 to 486.
+Defined at lines 443 to 489.
 
 Act as an account for one step, with its groups, egid and euid.
 
@@ -299,7 +299,7 @@ Mentioned in the documentation of: [cnid_open](../cnid/cnid.c.md#cnid_open), [un
 void unbecome_owner(gid_t egid)
 ```
 
-Defined at lines 494 to 500.
+Defined at lines 497 to 503.
 
 Take euid 0, the egid and the supplementary groups back after [become_owner()](unix.c.md#become_owner).
 
@@ -318,7 +318,7 @@ Mentioned in the documentation of: [become_owner](unix.c.md#become_owner)
 void strip_trailing_slashes(char *path)
 ```
 
-Defined at lines 510 to 517.
+Defined at lines 513 to 520.
 
 Drop trailing slashes, which make lstat and an O_NOFOLLOW open follow a final symbolic link.
 
@@ -335,7 +335,7 @@ Called by: [afp_config_parse](netatalk_conf.c.md#afp_config_parse), [getvolbypat
 char * shell_quote(const char *s)
 ```
 
-Defined at lines 528 to 557.
+Defined at lines 531 to 560.
 
 Quote a string as one word of a POSIX shell command.
 
@@ -356,7 +356,7 @@ Mentioned in the documentation of: [shellcmd_xlate](netatalk_conf.c.md#shellcmd_
 const char * getcwdpath(void)
 ```
 
-Defined at lines 564 to 574.
+Defined at lines 567 to 577.
 
 get cwd in static buffer
 
@@ -370,7 +370,7 @@ Called by: [acltoownermode](../../etc/afpd/acls.c.md#acltoownermode), [ad_mkdir]
 const char * fullpathname(const char *name)
 ```
 
-Defined at lines 585 to 601.
+Defined at lines 588 to 604.
 
 Return the absolute path of a name.
 
@@ -391,7 +391,7 @@ Called by: [RF_setdirowner_adouble](../vfs/vfs.c.md#rf_setdirowner_adouble), [ad
 char * stripped_slashes_basename(char *p)
 ```
 
-Defined at lines 620 to 629.
+Defined at lines 623 to 632.
 
 Takes a buffer with a path, strips slashs, returns basename.
 
@@ -418,7 +418,7 @@ Called by: [cnid_sqlite_open](../cnid/cnid_sqlite.c.md#cnid_sqlite_open), [conve
 const char * tmpdir(void)
 ```
 
-Defined at lines 642 to 737.
+Defined at lines 645 to 740.
 
 Return a private temporary directory for the process, netatalk-PID under TMPDIR or /tmp.
 
@@ -436,7 +436,7 @@ Mentioned in the documentation of: [as_debug](../../etc/atalkd/main.c.md#as_debu
 time_t coarse_time(void)
 ```
 
-Defined at lines 756 to 765.
+Defined at lines 759 to 768.
 
 The current second, from the cheapest clock the platform has.
 
@@ -454,7 +454,7 @@ Mentioned in the documentation of: [catsearch_time_up](../../etc/afpd/catsearch.
 long long monotonic_ms(void)
 ```
 
-Defined at lines 772 to 777.
+Defined at lines 775 to 780.
 
 Read the monotonic clock.
 
@@ -468,7 +468,7 @@ Called by: [dsi_wait](../dsi/dsi_stream.c.md#dsi_wait), [socket_wait](socket.c.m
 int ostat(const char *path, struct stat *buf, int options)
 ```
 
-Defined at lines 794 to 801.
+Defined at lines 797 to 804.
 
 Run lstat with O_NOFOLLOW in options, stat otherwise.
 
@@ -487,7 +487,7 @@ Called by: [accessmode](../../etc/afpd/unix.c.md#accessmode), [ad_addcomment](..
 int ochown(const char *path, uid_t owner, gid_t group, int options)
 ```
 
-Defined at lines 812 to 819.
+Defined at lines 815 to 822.
 
 Run lchown with O_NOFOLLOW in options, chown otherwise.
 
@@ -507,7 +507,7 @@ Called by: [ea_chown](../vfs/ea_ad.c.md#ea_chown), [setdirowner](../../etc/afpd/
 int ochmod(char *path, mode_t mode, const struct stat *st, int options)
 ```
 
-Defined at lines 835 to 861.
+Defined at lines 838 to 864.
 
 Change the mode of a path, with options for symlinks and ACLs.
 
@@ -529,7 +529,7 @@ Called by: [RF_setdirmode_adouble](../vfs/vfs.c.md#rf_setdirmode_adouble), [RF_s
 int ostatat(int dirfd, const char *path, struct stat *st, int options)
 ```
 
-Defined at lines 873 to 881.
+Defined at lines 876 to 884.
 
 Run fstatat relative to a directory descriptor, without following a final symlink for O_NOFOLLOW.
 
@@ -549,7 +549,7 @@ Called by: [RF_renamefile_adouble](../vfs/vfs.c.md#rf_renamefile_adouble), [RF_r
 static int chdir_getcwd(const char *dir)
 ```
 
-Defined at lines 895 to 975.
+Defined at lines 898 to 978.
 
 chdir() to dir, then report a symlink on its path, which a getcwd() that differs from dir shows
 
@@ -570,7 +570,7 @@ Mentioned in the documentation of: [ochdir](unix.c.md#ochdir)
 int path_has_dot_component(const char *path, int dot)
 ```
 
-Defined at lines 985 to 1000.
+Defined at lines 988 to 1003.
 
 Whether a component of a slash-separated path is "..", or with dot set also ".".
 
@@ -588,7 +588,7 @@ Called by: [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery), [
 int path_at_or_below(const char *path, const char *dir)
 ```
 
-Defined at lines 1013 to 1023.
+Defined at lines 1016 to 1026.
 
 Whether an absolute path is a directory or lies below it.
 
@@ -608,7 +608,7 @@ Called by: [fce_register](../../etc/afpd/fce_api.c.md#fce_register), [ochdir](un
 int ochdir(const char *dir, int options, int rootfd, const char *root)
 ```
 
-Defined at lines 1146 to 1164.
+Defined at lines 1149 to 1167.
 
 Change the current directory and report a symlink on the way for O_NOFOLLOW.
 
@@ -634,7 +634,7 @@ Mentioned in the documentation of: [afp_openvol](../../etc/afpd/volume.c.md#afp_
 int ascii_tolower(int c)
 ```
 
-Defined at lines 1173 to 1176.
+Defined at lines 1176 to 1179.
 
 A character in lower case if it is an ASCII capital, whatever the locale.
 
@@ -653,7 +653,7 @@ Mentioned in the documentation of: [veto_entry_matches](../../etc/afpd/filedir.c
 int path_probe_case(const char *dir)
 ```
 
-Defined at lines 1191 to 1236.
+Defined at lines 1194 to 1239.
 
 Whether a name in dir, looked up with one letter's case swapped, finds the same object.
 
@@ -676,7 +676,7 @@ Mentioned in the documentation of: [path_ignores_case](unix.c.md#path_ignores_ca
 int path_ignores_case(const char *path)
 ```
 
-Defined at lines 1249 to 1276.
+Defined at lines 1252 to 1279.
 
 Whether the filesystem holding path matches names in either case.
 
@@ -697,7 +697,7 @@ Called by: [afp_openvol](../../etc/afpd/volume.c.md#afp_openvol), [ochdir_root](
 int ochdir_root(const char *root)
 ```
 
-Defined at lines 1289 to 1308.
+Defined at lines 1292 to 1311.
 
 The descriptor [ochdir()](unix.c.md#ochdir) walks from below a volume root.
 
@@ -718,7 +718,7 @@ Called by: [afp_openvol](../../etc/afpd/volume.c.md#afp_openvol)
 void randombytes(void *buf, int n)
 ```
 
-Defined at lines 1319 to 1346.
+Defined at lines 1322 to 1349.
 
 Fill a buffer with random bytes from /dev/urandom.
 
@@ -736,7 +736,7 @@ Called by: [get_vol_uuid](netatalk_conf.c.md#get_vol_uuid), [set_signature](../.
 int gmem(gid_t gid, int ngroups, gid_t *groups)
 ```
 
-Defined at lines 1356 to 1367. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 1359 to 1370. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Tell whether a group ID is in a group list.
 
@@ -755,7 +755,7 @@ Called by: [accessvol](netatalk_conf.c.md#accessvol), [posix_acl_rights](../../e
 char * realpath_safe(const char *path)
 ```
 
-Defined at lines 1377 to 1412.
+Defined at lines 1380 to 1415.
 
 Resolve a path with realpath into a new buffer.
 
@@ -774,7 +774,7 @@ Called by: [dbpath_is_volume_root](netatalk_conf.c.md#dbpath_is_volume_root), [g
 const char * basename_safe(const char *path)
 ```
 
-Defined at lines 1423 to 1428.
+Defined at lines 1426 to 1431.
 
 Return the basename of a path without changing the path.
 
@@ -795,7 +795,7 @@ Called by: [fce_register](../../etc/afpd/fce_api.c.md#fce_register)
 char * strtok_quote(char *s, const char *delim)
 ```
 
-Defined at lines 1442 to 1484.
+Defined at lines 1445 to 1487.
 
 Split a string like strtok, with tokens in double quotes kept whole.
 
@@ -815,7 +815,7 @@ Called by: [accessvol](netatalk_conf.c.md#accessvol)
 int set_groups(AFPObj *obj, struct passwd *pwd)
 ```
 
-Defined at lines 1496 to 1527. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 1499 to 1530. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Load the supplementary groups of a user into the process and into obj.
 
@@ -835,7 +835,7 @@ Called by: [getvolbypath](netatalk_conf.c.md#getvolbypath), [load_afp_conf_vols]
 const char * print_groups(int ngroups, gid_t *groups)
 ```
 
-Defined at lines 1540 to 1555. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
+Defined at lines 1543 to 1558. Declared in [include/atalk/unix.h](../../include/atalk/unix.h.md).
 
 Format a group list for a log message.
 

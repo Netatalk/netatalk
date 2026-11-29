@@ -5,7 +5,7 @@ description: "Spotlight CNID backend: file name searches in the CNID database."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/spotlight/cnid/sl_cnid.c"
 tags: ["etc/spotlight"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
 ---
 
 Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -29,7 +29,7 @@ Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit
 
 ### sl_cnid_ops
 
-Initialized at line 699 as `struct sl_backend_ops`. Assigns:
+Initialized at line 707 as `struct sl_backend_ops`. Assigns:
 
 * `sbo_close`: [sl_cnid_close](sl_cnid.c.md#sl_cnid_close)
 * `sbo_close_query`: [sl_cnid_close_query](sl_cnid.c.md#sl_cnid_close_query)
@@ -45,7 +45,7 @@ Initialized at line 699 as `struct sl_backend_ops`. Assigns:
 static int cnid_comp_fn(const void *p1, const void *p2)
 ```
 
-Defined at lines 56 to 65.
+Defined at lines 64 to 73.
 
 Order two 64-bit host-order CNIDs, for bsearch over the client filter.
 
@@ -63,7 +63,7 @@ Called by: [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results)
 static int sl_cnid_query_free(struct sl_cnid_query *csq)
 ```
 
-Defined at lines 152 to 156.
+Defined at lines 160 to 164.
 
 Free a query's name comparisons as talloc frees its state.
 
@@ -82,7 +82,7 @@ Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 static const char * sl_dcache_get(struct sl_cnid_query *csq, cnid_t did)
 ```
 
-Defined at lines 169 to 178.
+Defined at lines 177 to 186.
 
 Return the memoized path of a directory in the query cache.
 
@@ -100,7 +100,7 @@ Called by: [sl_cnid_to_path](sl_cnid.c.md#sl_cnid_to_path)
 static void sl_dcache_put(struct sl_cnid_query *csq, cnid_t did, const char *path)
 ```
 
-Defined at lines 190 to 214.
+Defined at lines 198 to 222.
 
 Memoize a directory path for the rest of the query.
 
@@ -119,7 +119,7 @@ Called by: [sl_cnid_to_path](sl_cnid.c.md#sl_cnid_to_path)
 static char * sl_cnid_to_path(TALLOC_CTX *mem_ctx, const struct vol *vol, struct sl_cnid_query *csq, cnid_t cnid)
 ```
 
-Defined at lines 231 to 284.
+Defined at lines 239 to 292.
 
 Reconstruct the full filesystem path for a CNID.
 
@@ -143,7 +143,7 @@ Called by: [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results)
 static int sl_cnid_init(AFPObj *obj)
 ```
 
-Defined at lines 296 to 300.
+Defined at lines 304 to 308.
 
 Start the CNID backend, which keeps no global state.
 
@@ -162,7 +162,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static void sl_cnid_close(AFPObj *obj)
 ```
 
-Defined at lines 307 to 310.
+Defined at lines 315 to 318.
 
 Stop the CNID backend, which has nothing to release.
 
@@ -177,7 +177,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static int sl_cnid_fill_results(slq_t *slq)
 ```
 
-Defined at lines 327 to 442.
+Defined at lines 335 to 450.
 
 Add up to SL_CNID_PAGE_SIZE results from the CNID buffer to the result page.
 
@@ -198,7 +198,7 @@ Called by: [sl_cnid_fetch_results](sl_cnid.c.md#sl_cnid_fetch_results), [sl_cnid
 static int sl_cnid_cap_for(uint64_t want)
 ```
 
-Defined at lines 454 to 465.
+Defined at lines 462 to 473.
 
 Size the candidate buffer for the wanted results.
 
@@ -217,7 +217,7 @@ Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 static bool sl_cnid_scope_is_vol_root(const char *scope, const char *vol_path)
 ```
 
-Defined at lines 475 to 490.
+Defined at lines 483 to 498.
 
 Tell whether a search scope names the volume root, trailing slashes aside.
 
@@ -235,7 +235,7 @@ Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 static int sl_cnid_open_query(slq_t *slq)
 ```
 
-Defined at lines 508 to 656.
+Defined at lines 516 to 664.
 
 Run a filename search in the CNID database for a Spotlight query.
 
@@ -260,7 +260,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static int sl_cnid_fetch_results(slq_t *slq)
 ```
 
-Defined at lines 667 to 684.
+Defined at lines 675 to 692.
 
 Fill the next result page of a CNID query.
 
@@ -283,7 +283,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static void sl_cnid_close_query(slq_t *slq)
 ```
 
-Defined at lines 691 to 697.
+Defined at lines 699 to 705.
 
 Free the backend state of a CNID query.
 
@@ -298,7 +298,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 
 ### struct sl_cnid_query
 
-Defined at line 124.
+Defined at line 132.
 * `cnid_t * cnids`
 * `int cap`
 * `int count`
@@ -310,7 +310,7 @@ Defined at line 124.
 
 ### struct sl_did_cache_ent
 
-Defined at line 112.
+Defined at line 120.
 * `cnid_t did`
 * `char * path`
 
