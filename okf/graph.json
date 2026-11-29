@@ -1,5 +1,5 @@
 {
-"commit": "61c38598403f1dc3bbec403cace64a40064b1817",
+"commit": "c60bfcf4ea34fc8dcbbfc8f89b230cf5e56e0a69",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -42106,6 +42106,11 @@
 {
 "from": "libatalk/unicode/utf16_case.c#tolower_sp",
 "kind": "use",
+"to": "libatalk/unicode/utf16_casetable.h#lower_table_sp_11"
+},
+{
+"from": "libatalk/unicode/utf16_case.c#tolower_sp",
+"kind": "use",
 "to": "libatalk/unicode/utf16_casetable.h#lower_table_sp_2"
 },
 {
@@ -42171,6 +42176,11 @@
 {
 "from": "libatalk/unicode/utf16_case.c#tolower_w",
 "kind": "use",
+"to": "libatalk/unicode/utf16_casetable.h#lower_table_14"
+},
+{
+"from": "libatalk/unicode/utf16_case.c#tolower_w",
+"kind": "use",
 "to": "libatalk/unicode/utf16_casetable.h#lower_table_2"
 },
 {
@@ -42217,6 +42227,11 @@
 "from": "libatalk/unicode/utf16_case.c#toupper_sp",
 "kind": "use",
 "to": "libatalk/unicode/utf16_casetable.h#upper_table_sp_10"
+},
+{
+"from": "libatalk/unicode/utf16_case.c#toupper_sp",
+"kind": "use",
+"to": "libatalk/unicode/utf16_casetable.h#upper_table_sp_11"
 },
 {
 "from": "libatalk/unicode/utf16_case.c#toupper_sp",
@@ -65117,7 +65132,7 @@
 "file": "libatalk/unicode/utf16_case.c",
 "id": "libatalk/unicode/utf16_case.c#tolower_sp",
 "kind": "function",
-"line": 217,
+"line": 225,
 "static": false
 },
 {
@@ -65125,7 +65140,7 @@
 "file": "libatalk/unicode/utf16_case.c",
 "id": "libatalk/unicode/utf16_case.c#tolower_w",
 "kind": "function",
-"line": 151,
+"line": 155,
 "static": false
 },
 {
