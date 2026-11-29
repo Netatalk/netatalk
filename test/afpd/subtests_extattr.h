@@ -25,5 +25,9 @@ extern int utest_ea_hidden_name_uncached(AFPObj *obj, struct vol *vol);
 extern int utest_ea_oversize_value_refused(AFPObj *obj, struct vol *vol);
 extern int utest_ea_dir_lost_search_bit(AFPObj *obj, struct vol *vol);
 extern int utest_ea_absent_name_from_list(AFPObj *obj, struct vol *vol);
+extern int utest_ea_copy_bare_lists_once(const struct vol *vol);
+extern int utest_ea_copy_empty_value_read_once(const struct vol *vol);
+extern int utest_ea_copy_copies_values(const struct vol *vol);
+extern int utest_ea_copy_keeps_cwd(const struct vol *vol);
 
 #endif /* SUBTESTS_EXTATTR_H */

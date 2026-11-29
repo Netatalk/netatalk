@@ -367,7 +367,7 @@ static int randnum_read_keyfd(int keyfd, uint8_t key[DES_KEY_SZ],
     }
 
     for (int i = 0; i < HEXPASSWDLEN; i++) {
-        if (!isxdigit(encoded[i])) {
+        if (!isxdigit(encoded[i])) { //NOSONAR csecurity:S9340: a uint8_t is in the ctype range
             fprintf(stderr,
                     "afppasswd: invalid Randnum key file%s%s: expected hexadecimal characters only.\n",
                     keypath ? " " : "", keypath ? keypath : "");

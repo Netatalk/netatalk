@@ -238,7 +238,7 @@ static char *get_vol_uuid(const AFPObj *obj, const char *volname)
         while (fgets(buf, sizeof(buf), fp) != NULL) {
             p = buf;
 
-            while (p && isblank(*p)) {
+            while (p && isblank((unsigned char) * p)) {
                 p++;
             }
 
@@ -277,13 +277,13 @@ static char *get_vol_uuid(const AFPObj *obj, const char *volname)
                 continue;
             }
 
-            while (p && isblank(*p)) {
+            while (p && isblank((unsigned char) * p)) {
                 p++;
             }
 
             if (sscanf(p, "%36s", uuid) == 1) {
                 for (int i = 0; uuid[i]; i++) {
-                    uuid[i] = toupper(uuid[i]);
+                    uuid[i] = toupper((unsigned char)uuid[i]);
                 }
 
                 LOG(log_debug, logtype_afpd, "get_uuid('%s'): UUID: '%s'", volname, uuid);

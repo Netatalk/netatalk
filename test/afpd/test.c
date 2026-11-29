@@ -6626,6 +6626,17 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(volsys ? utest_ea_absent_name_from_list(&obj, volsys)
                      : TEST_SKIP, 0,
                      "extattr: a name the list lacks is absent without a read");
+    TEST_int_or_skip(volsys ? utest_ea_copy_bare_lists_once(volsys)
+                     : TEST_SKIP, 0,
+                     "extattr: a copy of a file without attributes lists once");
+    TEST_int_or_skip(volsys ? utest_ea_copy_empty_value_read_once(volsys)
+                     : TEST_SKIP, 0,
+                     "extattr: a copy reads an empty value once");
+    TEST_int_or_skip(volsys ? utest_ea_copy_copies_values(volsys)
+                     : TEST_SKIP, 0,
+                     "extattr: a copy holds the values, not the metadata");
+    TEST_int(utest_ea_copy_keeps_cwd(vol), 0,
+             "extattr: a failed copy leaves the process in its folder");
     TEST_int(utest_enumerate_lname_is_the_files_own(&obj, vol, vid), 0,
              "enumerate: a mangled-looking name is listed as its own");
     TEST_int(utest_root_lname_is_the_volume_name(&obj, vol, vid), 0,

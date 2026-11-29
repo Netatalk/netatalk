@@ -1356,7 +1356,7 @@ void afp_over_dsi(AFPObj *obj)
 
                 dsi_writedrain(dsi);
                 dsi->datalen = 0;
-                err = afp_switch[function] != NULL ? AFPERR_PARAM : AFPERR_NOOP;
+                err = afp_switch[function] != NULL ? AFPERR_PARAM : AFPERR_NOOP; //NOSONAR csecurity:S9340: function is a uint8_t and both switch tables hold 256 entries
             }
 
             /* a payload whose client fell silent left the session

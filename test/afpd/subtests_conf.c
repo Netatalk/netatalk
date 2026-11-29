@@ -111,7 +111,7 @@ static char *conf_slurp(const char *path)
 
     if (buf) {
         size_t got = fread(buf, 1, CONF_SLURP_MAX - 1, fp);
-        buf[got] = '\0';
+        buf[got] = '\0'; //NOSONAR csecurity:S9340: fread() returns at most CONF_SLURP_MAX - 1 and buf holds CONF_SLURP_MAX bytes
 
         if (got == CONF_SLURP_MAX - 1 && fgetc(fp) != EOF) {
             fprintf(test_stream(),

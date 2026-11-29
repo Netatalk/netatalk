@@ -54,6 +54,8 @@
 #define EA_BIG  "ea_cache_big"
 #define EA_SAMBA "ea_cache_samba"
 #define EA_ABSENT "ea_cache_absent"
+#define EA_COPY_SRC "ea_copy_src"
+#define EA_COPY_DST "ea_copy_dst"
 
 /* one request's reply */
 struct ea_reply {
@@ -1180,5 +1182,198 @@ int utest_ea_absent_name_from_list(AFPObj *obj, struct vol *vol)
     }
 
     ea_teardown(obj, vol);
+    return ret;
+}
+
+/*!
+ * @brief Delete the copy tests' files
+ */
+static void ea_copy_teardown(const struct vol *vol)
+{
+    char path[MAXPATHLEN + 1];
+    fault_inject_reset();
+    snprintf(path, sizeof(path), "%s/%s", vol->v_path, EA_COPY_SRC);
+    (void)unlink(path);
+    snprintf(path, sizeof(path), "%s/%s", vol->v_path, EA_COPY_DST);
+    (void)unlink(path);
+}
+
+/*!
+ * @brief Create an empty file at the volume root outside afpd, so that it
+ *        has no attribute, and give its path
+ *
+ * @returns 0, or -1 when the file cannot be created
+ */
+static int ea_plain_file(const struct vol *vol, const char *name, char *path,
+                         size_t len)
+{
+    int fd;
+    snprintf(path, len, "%s/%s", vol->v_path, name);
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    close(fd);
+    return 0;
+}
+
+/*!
+ * @brief Create the copy tests' source and destination and give their paths
+ *
+ * @returns 0, or -1 when a file cannot be created
+ */
+static int ea_copy_setup(const struct vol *vol, char *src, char *dst,
+                         size_t len)
+{
+    fault_inject_reset();
+
+    if (ea_plain_file(vol, EA_COPY_SRC, src, len) != 0
+            || ea_plain_file(vol, EA_COPY_DST, dst, len) != 0) {
+        return -1;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief A copy of a file without attributes lists them once
+ */
+int utest_ea_copy_bare_lists_once(const struct vol *vol)
+{
+    char src[MAXPATHLEN + 1];
+    char dst[MAXPATHLEN + 1];
+    int lists;
+    int ret = 0;
+
+    if (!test_capability(TEST_CAP_XATTR_WATCH, vol)) {
+        return TEST_SKIP;
+    }
+
+    if (ea_copy_setup(vol, src, dst, sizeof(src)) != 0) {
+        ea_copy_teardown(vol);
+        return 1;
+    }
+
+    /* a filesystem that labels its files gives the first list a length */
+    lists = sys_listxattr(src, NULL, 0) > 0 ? 2 : 1;
+    fi.xattr_watch = 1;
+
+    if (sys_ea_copyfile(vol, -1, src, dst) != AFP_OK) {
+        ret = 2;
+    } else if (fi.listxattr_calls != lists) {
+        ret = 3;
+    }
+
+    ea_copy_teardown(vol);
+    return ret;
+}
+
+/*!
+ * @brief A copy reads an attribute's empty value once and creates it empty
+ */
+int utest_ea_copy_empty_value_read_once(const struct vol *vol)
+{
+    char src[MAXPATHLEN + 1];
+    char dst[MAXPATHLEN + 1];
+    int ret = 0;
+
+    if (!test_capability(TEST_CAP_XATTR_WATCH, vol)) {
+        return TEST_SKIP;
+    }
+
+    if (ea_copy_setup(vol, src, dst, sizeof(src)) != 0
+            || sys_setxattr(src, "empty", "", 0, 0) != 0) {
+        ea_copy_teardown(vol);
+        return 1;
+    }
+
+    fi.xattr_watch = 1;
+
+    if (sys_ea_copyfile(vol, -1, src, dst) != AFP_OK) {
+        ret = 2;
+    } else if (fi.getxattr_calls != 1) {
+        ret = 3;
+    } else if (sys_getxattr(dst, "empty", NULL, 0) != 0) {
+        ret = 4;
+    }
+
+    ea_copy_teardown(vol);
+    return ret;
+}
+
+/*!
+ * @brief A copy holds each attribute's value but not the metadata attribute
+ */
+int utest_ea_copy_copies_values(const struct vol *vol)
+{
+    char src[MAXPATHLEN + 1];
+    char dst[MAXPATHLEN + 1];
+    char b[300];
+    char got[sizeof(b)];
+    int ret = 0;
+    memset(b, 'b', sizeof(b));
+
+    if (ea_copy_setup(vol, src, dst, sizeof(src)) != 0
+            || sys_setxattr(src, "a", "aaaaa", 5, 0) != 0
+            || sys_setxattr(src, "b", b, sizeof(b), 0) != 0
+            || sys_setxattr(src, AD_EA_META, "meta", 4, 0) != 0) {
+        ea_copy_teardown(vol);
+        return 1;
+    }
+
+    if (sys_ea_copyfile(vol, -1, src, dst) != AFP_OK) {
+        ret = 2;
+    } else if (sys_getxattr(dst, "a", got, sizeof(got)) != 5
+               || memcmp(got, "aaaaa", 5) != 0) {
+        ret = 3;
+    } else if (sys_getxattr(dst, "b", got, sizeof(got)) != (ssize_t)sizeof(b)
+               || memcmp(got, b, sizeof(b)) != 0) {
+        ret = 4;
+    } else if (sys_getxattr(dst, AD_EA_META, got, sizeof(got)) >= 0) {
+        ret = 5;
+    }
+
+    ea_copy_teardown(vol);
+    return ret;
+}
+
+/*!
+ * @brief A copy that fails with a source folder's descriptor leaves the
+ *        process in its starting folder
+ */
+int utest_ea_copy_keeps_cwd(const struct vol *vol)
+{
+    char before[MAXPATHLEN + 1];
+    char after[MAXPATHLEN + 1];
+    int home = open(".", O_RDONLY);
+    int sfd = open("/", O_RDONLY);
+    int ret = 0;
+
+    if (home < 0 || sfd < 0 || getcwd(before, sizeof(before)) == NULL) {
+        ret = 1;
+    } else {
+        /* the root folder has no such file: the copy fails after its chdir */
+        (void)sys_ea_copyfile(vol, sfd, EA_COPY_SRC, EA_COPY_DST);
+
+        if (getcwd(after, sizeof(after)) == NULL
+                || strcmp(before, after) != 0) {
+            ret = 2;
+        }
+
+        if (fchdir(home) != 0) {
+            ret = 3;
+        }
+    }
+
+    if (home >= 0) {
+        close(home);
+    }
+
+    if (sfd >= 0) {
+        close(sfd);
+    }
+
     return ret;
 }
