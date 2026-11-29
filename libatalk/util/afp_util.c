@@ -1,6 +1,14 @@
 /*
  * Copyright (C) 2002 Joe Marcus Clarke (jclarke@marcuscom.com)
- * Copyright (C) 1999 Adrian Sun (asun@zoology.washington.edu)
+ * Copyright (C) 1999 Adrian Sun (asun@cobalt.com)
+ *
+ * Permission to use, copy, modify, and distribute this software and
+ * its documentation for any purpose and without fee is hereby granted,
+ * provided that the above copyright notice appears in all copies and
+ * that both that copyright notice and this permission notice appear
+ * in supporting documentation. This software is supplied as is
+ * without expressed or implied warranties of any kind.
+ *
  * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved.  See COPYRIGHT.
  */
