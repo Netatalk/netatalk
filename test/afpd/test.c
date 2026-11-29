@@ -58,6 +58,7 @@
 #include "subtests.h"
 #include "subtests_cnid.h"
 #include "subtests_conf.h"
+#include "subtests_exchange.h"
 #include "subtests_lock.h"
 #include "subtests_pfd.h"
 #include "subtests_veto.h"
@@ -1160,6 +1161,8 @@ int main(int argc, char *argv[])
                      "fork_setmode_deny: each access mode maps to the correct deny bits");
     TEST_int(utest_of_alloc_fifo(vol), 0,
              "of_alloc: refnum==slot, never 0, of_find round-trip, FIFO reuse window");
+    TEST_int_or_skip(utest_exchange_keeps_posix_acls(&obj, vol), 0,
+                     "FPExchangeFiles: each name keeps its native POSIX ACL and mask");
     /* drives a full closevol/openvol cycle on vol and hands it back open */
     TEST_int(test_pfd_vol_close_purges_slots(&obj, vol), 0,
              "closevol: pfd slots keyed on the volume are retired");

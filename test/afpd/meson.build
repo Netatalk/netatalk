@@ -105,6 +105,7 @@ if build_tests
         'test_capabilities.c',
         'subtests_cnid.c',
         'subtests_conf.c',
+        'subtests_exchange.c',
         'subtests_lock.c',
         'subtests_pfd.c',
         'subtests_veto.c',
