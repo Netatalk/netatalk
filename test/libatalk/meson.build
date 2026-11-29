@@ -216,6 +216,31 @@ uuid_format_test = executable(
 
 test('libatalk UUID formatting bounds', uuid_format_test)
 
+dalloc_test = executable(
+    'dalloc_test',
+    'test_dalloc.c',
+    include_directories: root_includes,
+    dependencies: [bstring, iniparser, talloc],
+    link_with: libatalk,
+    install: false,
+)
+
+test('libatalk dalloc path validation', dalloc_test)
+
+if have_spotlight
+    spotlight_dalloc_test = executable(
+        'spotlight_dalloc_test',
+        'test_spotlight_dalloc.c',
+        '../../etc/afpd/spotlight_marshalling.c',
+        include_directories: root_includes,
+        dependencies: [bstring, iniparser, talloc],
+        link_with: libatalk,
+        install: false,
+    )
+
+    test('Spotlight malformed dalloc paths', spotlight_dalloc_test)
+endif
+
 unicode_test = executable(
     'unicode_test',
     'test_unicode.c',
