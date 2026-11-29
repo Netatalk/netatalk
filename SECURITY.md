@@ -26,7 +26,7 @@ In order for us to take effective action on your report, please include as much 
 - Configurations or input data required to reproduce the issue
 - Concrete steps to reproduce the issue
 - Ideally, proof-of-concept code that demonstrates the exploit
-- A summary of the issue's potental impact
+- A summary of the issue's potental impact, including a proposed CVSS 4.0 severity and vector string
 
 When you report a vulnerability to the Netatalk project, we expect you to be communicative and collaborative:
 Respond to questions for clarification, assist in validating patches in your environment, and coordinate on
