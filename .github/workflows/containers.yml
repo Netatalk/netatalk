@@ -208,6 +208,9 @@ jobs:
     permissions:
       packages: write
     steps:
+      - name: Lower ASLR entropy for TSAN shadow-memory compatibility
+        # The Docker build runs TSAN unit tests using the runner's kernel.
+        run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Create image name
