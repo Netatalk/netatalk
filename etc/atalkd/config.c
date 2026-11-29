@@ -93,7 +93,7 @@ static char **at_parseline(const char *line)
     /* Ignore empty lines and lines with leading hash marks. */
     p = line;
 
-    while (isspace(*p)) {
+    while (isspace((unsigned char) * p)) {
         p++;
     }
 
@@ -136,7 +136,7 @@ static char **at_parseline(const char *line)
         } else {
             argv[argc++] = tmpbuf;
 
-            while (*tmpbuf != '\0' && !isspace(*tmpbuf)) {
+            while (*tmpbuf != '\0' && !isspace((unsigned char) * tmpbuf)) {
                 tmpbuf++;
             }
         }
@@ -159,7 +159,7 @@ static char **at_parseline(const char *line)
         }
 
         /* Skip white spaces. */
-        while (isspace(*tmpbuf)) {
+        while (isspace((unsigned char) * tmpbuf)) {
             tmpbuf++;
         }
     } while (*tmpbuf != '\0');

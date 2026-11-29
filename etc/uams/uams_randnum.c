@@ -165,7 +165,7 @@ static int afppasswd_read_keyfile(int keyfd, uint8_t key[DES_KEY_SZ])
     }
 
     for (int i = 0; i < HEXPASSWDLEN; i++) {
-        if (!isxdigit(encoded[i])) {
+        if (!isxdigit(encoded[i])) { //NOSONAR csecurity:S9340: a uint8_t is in the ctype range
             LOG(log_info, logtype_uams, "invalid character in afppasswd key file");
             explicit_bzero(encoded, sizeof(encoded));
             return -1;

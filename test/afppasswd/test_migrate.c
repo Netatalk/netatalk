@@ -249,7 +249,7 @@ static char *read_file(const char *path)
         return NULL;
     }
 
-    data[length] = '\0';
+    data[length] = '\0'; //NOSONAR csecurity:S9340: length equals st.st_size and data holds st.st_size + 1 bytes
     return data;
 }
 
