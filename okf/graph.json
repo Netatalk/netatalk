@@ -1,5 +1,5 @@
 {
-"commit": "8179921645c59047e07c36024e279e07ffae8db8",
+"commit": "c285b34b7955234431d6d06579134afdab81ae3d",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -53988,7 +53988,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#decompose_w",
 "kind": "function",
-"line": 786,
+"line": 797,
 "static": false
 },
 {
@@ -54804,7 +54804,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#do_decomposition",
 "kind": "function",
-"line": 576,
+"line": 572,
 "static": true
 },
 {
@@ -54812,7 +54812,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#do_decomposition_sp",
 "kind": "function",
-"line": 612,
+"line": 608,
 "static": true
 },
 {
@@ -54852,7 +54852,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#do_precomposition",
 "kind": "function",
-"line": 506,
+"line": 502,
 "static": true
 },
 {
@@ -54860,7 +54860,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#do_precomposition_sp",
 "kind": "function",
-"line": 542,
+"line": 538,
 "static": true
 },
 {
@@ -60788,7 +60788,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#precompose_w",
 "kind": "function",
-"line": 660,
+"line": 656,
 "static": false
 },
 {
@@ -64580,7 +64580,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strcasechr_sp",
 "kind": "function",
-"line": 234,
+"line": 224,
 "static": false
 },
 {
@@ -64588,7 +64588,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strcasechr_w",
 "kind": "function",
-"line": 208,
+"line": 198,
 "static": false
 },
 {
@@ -64596,7 +64596,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strcasecmp_w",
 "kind": "function",
-"line": 380,
+"line": 370,
 "static": false
 },
 {
@@ -64604,7 +64604,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strcasestr_w",
 "kind": "function",
-"line": 333,
+"line": 323,
 "static": false
 },
 {
@@ -64612,7 +64612,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strchr_w",
 "kind": "function",
-"line": 181,
+"line": 171,
 "static": false
 },
 {
@@ -64620,7 +64620,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strcmp_w",
 "kind": "function",
-"line": 259,
+"line": 249,
 "static": false
 },
 {
@@ -64636,7 +64636,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strdup_w",
 "kind": "function",
-"line": 491,
+"line": 487,
 "static": false
 },
 {
@@ -64708,7 +64708,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strlen_w",
 "kind": "function",
-"line": 143,
+"line": 133,
 "static": false
 },
 {
@@ -64716,7 +64716,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strlower_w",
 "kind": "function",
-"line": 63,
+"line": 53,
 "static": false
 },
 {
@@ -64724,7 +64724,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strncasecmp_w",
 "kind": "function",
-"line": 421,
+"line": 411,
 "static": false
 },
 {
@@ -64732,7 +64732,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strncmp_w",
 "kind": "function",
-"line": 280,
+"line": 270,
 "static": false
 },
 {
@@ -64748,7 +64748,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strndup_w",
 "kind": "function",
-"line": 465,
+"line": 461,
 "static": false
 },
 {
@@ -64764,7 +64764,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strnlen_w",
 "kind": "function",
-"line": 162,
+"line": 152,
 "static": false
 },
 {
@@ -64772,7 +64772,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strstr_w",
 "kind": "function",
-"line": 300,
+"line": 290,
 "static": false
 },
 {
@@ -64788,7 +64788,7 @@
 "file": "libatalk/unicode/util_unistr.c",
 "id": "libatalk/unicode/util_unistr.c#strupper_w",
 "kind": "function",
-"line": 103,
+"line": 93,
 "static": false
 },
 {

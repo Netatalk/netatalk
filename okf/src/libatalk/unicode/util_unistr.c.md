@@ -5,7 +5,7 @@ description: "UTF-16 string functions, with Unicode precomposition and decomposi
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/unicode/util_unistr.c"
 tags: ["libatalk/unicode"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-11-30T07:13:29+01:00 }
 ---
 
 Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/unicode](../unicode.md) subsystem. Built from the commit r
 int strlower_w(ucs2_t *)
 ```
 
-Defined at lines 63 to 93. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 53 to 83. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Lowercase a NUL-terminated UTF-16 string in place.
 
@@ -47,7 +47,7 @@ Called by: [charset_strlower](charcnv.c.md#charset_strlower), [convert_charset](
 int strupper_w(ucs2_t *)
 ```
 
-Defined at lines 103 to 133. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 93 to 123. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Uppercase a NUL-terminated UTF-16 string in place.
 
@@ -68,7 +68,7 @@ Called by: [charset_strupper](charcnv.c.md#charset_strupper), [convert_charset](
 size_t strlen_w(const ucs2_t *)
 ```
 
-Defined at lines 143 to 150. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 133 to 140. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Count the UTF-16 units of a NUL-terminated string, as strlen does.
 
@@ -87,11 +87,11 @@ Called by: [afp_openvol](../../etc/afpd/volume.c.md#afp_openvol), [convert_strin
 size_t strnlen_w(const ucs2_t *, size_t)
 ```
 
-Defined at lines 162 to 169. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 152 to 159. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Count the UTF-16 units of a string up to a limit, as strnlen does.
 
-A surrogate pair counts as two units. Without an earlier NUL the call reads the unit at index `max` before it stops.
+A surrogate pair counts as two units. At most `max` units are read, so a zero limit does not access `src`.
 
 Parameters:
 * `src`: UTF-16 string
@@ -105,7 +105,7 @@ Returns: the number of units before the NUL, capped at `max`
 ucs2_t * strchr_w(const ucs2_t *, ucs2_t)
 ```
 
-Defined at lines 181 to 196. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 171 to 186. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Find a UTF-16 unit in a NUL-terminated string, as strchr does.
 
@@ -125,7 +125,7 @@ Called by: [convert_charset](charcnv.c.md#convert_charset), [strstr_w](util_unis
 ucs2_t * strcasechr_w(const ucs2_t *s, ucs2_t c)
 ```
 
-Defined at lines 208 to 223. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 198 to 213. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Find a UTF-16 unit in a string, ignoring case.
 
@@ -147,7 +147,7 @@ Called by: [strcasestr_w](util_unistr.c.md#strcasestr_w)
 ucs2_t * strcasechr_sp(const ucs2_t *s, uint32_t c_sp)
 ```
 
-Defined at lines 234 to 249.
+Defined at lines 224 to 239.
 
 Find a surrogate pair in a UTF-16 string, ignoring case.
 
@@ -169,7 +169,7 @@ Called by: [strcasestr_w](util_unistr.c.md#strcasestr_w)
 int strcmp_w(const ucs2_t *, const ucs2_t *)
 ```
 
-Defined at lines 259 to 270. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 249 to 260. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Compare two NUL-terminated UTF-16 strings by unit value, as strcmp does.
 
@@ -185,7 +185,7 @@ Returns: the difference of the first differing units, or 0
 int strncmp_w(const ucs2_t *, const ucs2_t *, size_t)
 ```
 
-Defined at lines 280 to 291. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 270 to 281. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Compare up to `len` units of two UTF-16 strings, as strncmp does.
 
@@ -204,7 +204,7 @@ Called by: [strstr_w](util_unistr.c.md#strstr_w)
 ucs2_t * strstr_w(const ucs2_t *s, const ucs2_t *ins)
 ```
 
-Defined at lines 300 to 321. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 290 to 311. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Find a UTF-16 substring, as strstr does.
 
@@ -222,7 +222,7 @@ Calls: [strchr_w](util_unistr.c.md#strchr_w), [strlen_w](util_unistr.c.md#strlen
 ucs2_t * strcasestr_w(const ucs2_t *, const ucs2_t *)
 ```
 
-Defined at lines 333 to 370. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 323 to 360. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Find a UTF-16 substring, ignoring case, with surrogate pair support.
 
@@ -244,7 +244,7 @@ Called by: [crit_check](../../etc/afpd/catsearch.c.md#crit_check)
 int strcasecmp_w(const ucs2_t *, const ucs2_t *)
 ```
 
-Defined at lines 380 to 408. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 370 to 398. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Compare two NUL-terminated UTF-16 strings, ignoring case, with surrogate pair support.
 
@@ -264,7 +264,7 @@ Called by: [afp_openvol](../../etc/afpd/volume.c.md#afp_openvol), [crit_check](.
 int strncasecmp_w(const ucs2_t *, const ucs2_t *, size_t)
 ```
 
-Defined at lines 421 to 452. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 411 to 448. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Compare up to `len` units of two UTF-16 strings, ignoring case.
 
@@ -287,7 +287,7 @@ Called by: [strcasestr_w](util_unistr.c.md#strcasestr_w), [uam_getname](../../et
 ucs2_t * strndup_w(const ucs2_t *, size_t)
 ```
 
-Defined at lines 465 to 483. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 461 to 479. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Duplicate the first `len` units of a UTF-16 string into a buffer from malloc.
 
@@ -309,7 +309,7 @@ Called by: [strdup_w](util_unistr.c.md#strdup_w)
 ucs2_t * strdup_w(const ucs2_t *)
 ```
 
-Defined at lines 491 to 494. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 487 to 490. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Duplicate a NUL-terminated UTF-16 string into a buffer from malloc.
 
@@ -328,7 +328,7 @@ Called by: [creatvol](../util/netatalk_conf.c.md#creatvol)
 static ucs2_t do_precomposition(unsigned int base, unsigned int comb)
 ```
 
-Defined at lines 506 to 529.
+Defined at lines 502 to 525.
 
 Look up the precomposed BMP character for a base and a combining character.
 
@@ -350,15 +350,15 @@ Uses file-scope variables: `base` in [libatalk/unicode/precompose.h](precompose.
 static uint32_t do_precomposition_sp(unsigned int base_sp, unsigned int comb_sp)
 ```
 
-Defined at lines 542 to 566.
+Defined at lines 538 to 562.
 
-Look up the precomposed surrogate pair for a base pair and a combining pair.
+Look up the precomposed surrogate pair for a base pair and a combining character.
 
-Each pair sits in one 32-bit value, with the high surrogate in bits 31 to 16.
+A surrogate pair sits in one 32-bit value, with the high surrogate in bits 31 to 16. A BMP combining character occupies only the low 16 bits.
 
 Parameters:
 * `base_sp`: base pair
-* `comb_sp`: combining pair
+* `comb_sp`: combining pair or BMP unit
 
 Returns: the precomposed pair, or 0 for no entry
 
@@ -372,7 +372,7 @@ Uses file-scope variables: `base_sp` in [libatalk/unicode/precompose.h](precompo
 static uint32_t do_decomposition(ucs2_t base)
 ```
 
-Defined at lines 576 to 601.
+Defined at lines 572 to 597.
 
 Look up the base and the combining character of a precomposed BMP character.
 
@@ -391,14 +391,14 @@ Uses file-scope variables: `base` in [libatalk/unicode/precompose.h](precompose.
 static uint64_t do_decomposition_sp(unsigned int base_sp)
 ```
 
-Defined at lines 612 to 639.
+Defined at lines 608 to 635.
 
-Look up the base pair and the combining pair of a precomposed surrogate pair.
+Look up the base pair and combining character of a precomposed surrogate pair.
 
 Parameters:
 * `base_sp`: precomposed pair, with the high surrogate in bits 31 to 16
 
-Returns: the base pair in bits 63 to 32 and the combining pair in bits 31 to 0, or 0 for no entry
+Returns: the base pair in bits 63 to 32 and the combining pair or BMP unit in bits 31 to 0, or 0 for no entry
 
 Called by: [decompose_w](util_unistr.c.md#decompose_w)
 
@@ -410,7 +410,7 @@ Uses file-scope variables: `base_sp` in [libatalk/unicode/precompose.h](precompo
 size_t precompose_w(ucs2_t *, size_t, ucs2_t *, size_t *)
 ```
 
-Defined at lines 660 to 769. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 656 to 779. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Precompose a UTF-16 string by the netatalk tables.
 
@@ -424,7 +424,7 @@ Parameters:
 * `comp`: output buffer
 * `outlen`: output space in bytes, which receives the space left
 
-Returns: the output length in bytes, or `(size_t)-1` for an odd, empty, or oversized input or with E2BIG
+Returns: the output length in bytes, or `(size_t)-1` for an odd or empty input or with E2BIG
 
 Calls: [do_precomposition](util_unistr.c.md#do_precomposition), [do_precomposition_sp](util_unistr.c.md#do_precomposition_sp)
 
@@ -440,7 +440,7 @@ Mentioned in the documentation of: [sl_name_fold_units](../util/sl_names.c.md#sl
 size_t decompose_w(ucs2_t *, size_t, ucs2_t *, size_t *)
 ```
 
-Defined at lines 786 to 895. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
+Defined at lines 797 to 920. Declared in [include/atalk/unicode.h](../../include/atalk/unicode.h.md).
 
 Decompose a UTF-16 string by the netatalk tables.
 
@@ -452,7 +452,7 @@ Parameters:
 * `comp`: output buffer
 * `outlen`: output space in bytes, which receives the space left
 
-Returns: the output length in bytes, or `(size_t)-1` for an odd or empty input or with E2BIG
+Returns: the output length in bytes, or `(size_t)-1` for an odd or empty input, with E2BIG, or with EOVERFLOW if the decomposition exceeds the internal combining buffer
 
 Calls: [do_decomposition](util_unistr.c.md#do_decomposition), [do_decomposition_sp](util_unistr.c.md#do_decomposition_sp)
 
