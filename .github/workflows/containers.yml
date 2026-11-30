@@ -34,29 +34,32 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       - name: Build and push container image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: distrib/docker/netatalk.Dockerfile
           push: true
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: &image_labels |
+            org.opencontainers.image.created=${{ env.IMAGE_CREATED }}
+            org.opencontainers.image.description=${{ github.event.repository.description }}
+            org.opencontainers.image.licenses=${{ github.event.repository.license.spdx_id || 'GPL-2.0' }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.title=${{ github.event.repository.name }}
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ github.sha }}
+          tags: &image_tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
 
   build-container-testsuite:
     name: Build Alpine testsuite container
@@ -68,29 +71,24 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}-testsuite" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}-testsuite" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       - name: Build and push container image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: distrib/docker/testsuite_alp.Dockerfile
           push: true
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
 
   build-container-testsuite-perf:
     name: Build Alpine testsuite container (release, for perf)
@@ -105,21 +103,16 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}-testsuite-perf" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}-testsuite-perf" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       # As the correctness image but release, so the numbers exclude the asserts
       - name: Build and push container image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -129,8 +122,8 @@ jobs:
           push: true
           build-args: |
             BUILDTYPE=release
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
 
   build-container-webmin:
     name: Build Netatalk Webmin Module container
@@ -142,29 +135,24 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}-webmin" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}-webmin" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       - name: Build and push container image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: distrib/docker/webmin_module.Dockerfile
           push: true
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
 
   build-container-testsuite-debian:
     name: Build Debian testsuite container
@@ -176,29 +164,24 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}-testsuite-debian" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}-testsuite-debian" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       - name: Build and push container image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: distrib/docker/testsuite_deb.Dockerfile
           push: true
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
 
   build-container-tsan:
     name: Build TSAN testsuite container
@@ -213,21 +196,16 @@ jobs:
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}-testsuite-tsan" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}-testsuite-tsan" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       - name: Build and push container image
         id: build-and-push
         continue-on-error: true
@@ -239,8 +217,8 @@ jobs:
           build-args: |
             EXTRA_MESON_ARGS=-Db_sanitize=thread
             EXTRA_RUN_DEPS=libtsan2
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
       - name: Wait before retrying container image push
         if: ${{ steps.build-and-push.outcome == 'failure' }}
         run: sleep 10
@@ -254,8 +232,8 @@ jobs:
           build-args: |
             EXTRA_MESON_ARGS=-Db_sanitize=thread
             EXTRA_RUN_DEPS=libtsan2
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
 
   tsan-spectest:
     name: Spectest + lantest under ThreadSanitizer
@@ -318,21 +296,16 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Create image name
+      - name: Prepare image metadata
         run: |
-          echo "IMAGE_NAME=${REPO,,}-debug" >> ${GITHUB_ENV}
+          echo "IMAGE_NAME=${REPO,,}-debug" >> "${GITHUB_ENV}"
+          echo "IMAGE_CREATED=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "${GITHUB_ENV}"
       - name: Login to container registry
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: metadata
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          tags: type=raw,value=${{ github.sha }}
       - name: Build and push container image
         id: build-and-push
         continue-on-error: true
@@ -341,8 +314,8 @@ jobs:
           context: .
           file: distrib/docker/debug_alp.Dockerfile
           push: true
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
       - name: Wait before retrying container image push
         if: ${{ steps.build-and-push.outcome == 'failure' }}
         run: sleep 10
@@ -353,8 +326,8 @@ jobs:
           context: .
           file: distrib/docker/debug_alp.Dockerfile
           push: true
-          labels: ${{ steps.metadata.outputs.labels }}
-          tags: ${{ steps.metadata.outputs.tags }}
+          labels: *image_labels
+          tags: *image_tag
 
   flamegraph-spectest:
     name: Spectest (AFP 3.4) - FlameGraph
