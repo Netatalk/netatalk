@@ -637,7 +637,10 @@ int sys_ea_copyfile(const struct vol *vol _U_, int sfd, const char *src,
         goto getout;
     }
 
-    size = sys_listxattr(src, names, size);
+    /* a zero size is a length query */
+    if (size > 0) {
+        size = sys_listxattr(src, names, size);
+    }
 
     if (size < 0) {
         ret = -1;
@@ -704,14 +707,17 @@ int sys_ea_copyfile(const struct vol *vol _U_, int sfd, const char *src,
             continue;
         }
 
-        value = realloc(old_value = value, size);
+        /* a zero size is a length query, and unportable for realloc() */
+        if (size > 0) {
+            value = realloc(old_value = value, size);
 
-        if (size != 0 && value == NULL) {
-            free(old_value);
-            ret = -1;
+            if (value == NULL) {
+                free(old_value);
+                ret = -1;
+            }
+
+            size = sys_getxattr(src, name, value, size);
         }
-
-        size = sys_getxattr(src, name, value, size);
 
         if (size < 0) {
             ret = -1;
@@ -750,6 +756,12 @@ int sys_ea_copyfile(const struct vol *vol _U_, int sfd, const char *src,
 getout:
 
     if (cwd != -1) {
+        if (fchdir(cwd) == -1) {
+            LOG(log_error, logtype_afpd,
+                "sys_ea_copyfile: can't chdir to cwd: %s", strerror(errno));
+            ret = -1;
+        }
+
         close(cwd);
     }
 
