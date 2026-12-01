@@ -616,6 +616,8 @@ int sys_ea_copyfile(const struct vol *vol _U_, int sfd, const char *src,
     int ret = 0;
     int cwd = -1;
     ssize_t size;
+    size_t names_capacity;
+    size_t names_length;
     char *names = NULL, *end_names, *name, *value = NULL;
     unsigned int setxattr_ENOTSUP = 0;
 
@@ -647,7 +649,8 @@ int sys_ea_copyfile(const struct vol *vol _U_, int sfd, const char *src,
         goto getout;
     }
 
-    names = malloc(size + 1);
+    names_capacity = (size_t)size;
+    names = malloc(names_capacity + 1);
 
     if (names == NULL) {
         ret = -1;
@@ -656,16 +659,25 @@ int sys_ea_copyfile(const struct vol *vol _U_, int sfd, const char *src,
 
     /* a zero size is a length query */
     if (size > 0) {
-        size = sys_listxattr(src, names, size);
+        size = sys_listxattr(src, names, names_capacity);
     }
 
     if (size < 0) {
         ret = -1;
         goto getout;
-    } else {
-        names[size] = '\0';
-        end_names = names + size;
     }
+
+    /* A successful list call must not report more bytes than we allocated. */
+    names_length = (size_t)size;
+
+    if (names_length > names_capacity) {
+        errno = ERANGE;
+        ret = -1;
+        goto getout;
+    }
+
+    names[names_length] = '\0';
+    end_names = names + names_length;
 
     if (sfd != -1) {
         if (fchdir(cwd) == -1) {

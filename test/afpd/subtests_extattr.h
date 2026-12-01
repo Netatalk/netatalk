@@ -28,6 +28,9 @@ extern int utest_ea_absent_name_from_list(AFPObj *obj, struct vol *vol);
 extern int utest_ea_copy_bare_lists_once(const struct vol *vol);
 extern int utest_ea_copy_empty_value_read_once(const struct vol *vol);
 extern int utest_ea_copy_copies_values(const struct vol *vol);
+extern int utest_ea_copy_with_source_dirfd(const struct vol *vol);
+extern int utest_ea_copy_request_uses_sys_ea(AFPObj *obj,
+                                             const struct vol *vol);
 extern int utest_ea_copy_keeps_cwd(const struct vol *vol);
 
 #endif /* SUBTESTS_EXTATTR_H */
