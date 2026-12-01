@@ -660,7 +660,7 @@ server_signature_auto:
             while (fgets(buf, sizeof(buf), fp) != NULL) {
                 p = buf;
 
-                while (p && isblank(*p)) {
+                while (p && isblank((unsigned char) * p)) {
                     p++;
                 }
 
@@ -696,7 +696,7 @@ server_signature_auto:
                     continue;
                 }
 
-                while (p && isblank(*p)) {
+                while (p && isblank((unsigned char) * p)) {
                     p++;
                 }
 
