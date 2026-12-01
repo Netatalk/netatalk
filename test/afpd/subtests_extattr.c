@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -56,6 +57,8 @@
 #define EA_ABSENT "ea_cache_absent"
 #define EA_COPY_SRC "ea_copy_src"
 #define EA_COPY_DST "ea_copy_dst"
+#define EA_COPY_AFP_SRC "ea_copy_afp_src"
+#define EA_COPY_AFP_DST "ea_copy_afp_dst"
 
 /* one request's reply */
 struct ea_reply {
@@ -1336,6 +1339,100 @@ int utest_ea_copy_copies_values(const struct vol *vol)
     }
 
     ea_copy_teardown(vol);
+    return ret;
+}
+
+/*!
+ * @brief A successful copy resolves its source relative to sfd and restores cwd
+ */
+int utest_ea_copy_with_source_dirfd(const struct vol *vol)
+{
+    char src[MAXPATHLEN + 1];
+    char dst[MAXPATHLEN + 1];
+    char before[MAXPATHLEN + 1];
+    char after[MAXPATHLEN + 1];
+    char got[5];
+    int home = -1;
+    int sfd = -1;
+    int ret = 0;
+
+    if (ea_copy_setup(vol, src, dst, sizeof(src)) != 0) {
+        ret = 1;
+        goto out;
+    }
+
+    home = open(".", O_RDONLY);
+    sfd = open(vol->v_path, O_RDONLY);
+
+    if (home < 0 || sfd < 0 || getcwd(before, sizeof(before)) == NULL
+            || sys_setxattr(src, "dirfd", "value", 5, 0) != 0) {
+        ret = 2;
+        goto out;
+    }
+
+    if (sys_ea_copyfile(vol, sfd, EA_COPY_SRC, dst) != AFP_OK) {
+        ret = 3;
+    } else if (getcwd(after, sizeof(after)) == NULL
+               || strcmp(before, after) != 0) {
+        ret = 4;
+    } else if (sys_getxattr(dst, "dirfd", got, sizeof(got)) != (ssize_t)sizeof(got)
+               || memcmp(got, "value", sizeof(got)) != 0) {
+        ret = 5;
+    }
+
+out:
+
+    if (home >= 0) {
+        if (fchdir(home) != 0) {
+            ret = 6;
+        }
+
+        close(home);
+    }
+
+    if (sfd >= 0) {
+        close(sfd);
+    }
+
+    ea_copy_teardown(vol);
+    return ret;
+}
+
+/*!
+ * @brief FPCopyFile reaches the native EA hook and preserves a user EA
+ */
+int utest_ea_copy_request_uses_sys_ea(AFPObj *obj, const struct vol *vol)
+{
+    struct ea_reply source;
+    struct ea_reply copied;
+    uint16_t vid = vol->v_vid;
+    int ret = 0;
+
+    if (createfile(obj, vid, DIRDID_ROOT, EA_COPY_AFP_SRC) != AFP_OK
+            || setextattr(obj, vid, DIRDID_ROOT, EA_COPY_AFP_SRC, "user-copy",
+                          "through-vfs", 11) != AFP_OK) {
+        ret = 1;
+        goto out;
+    }
+
+    ea_get(obj, vol, EA_COPY_AFP_SRC, "user-copy", 4096, &source);
+
+    if (source.result != AFP_OK) {
+        ret = 2;
+    } else if (copyfileobj(obj, vid, DIRDID_ROOT, EA_COPY_AFP_SRC,
+                           DIRDID_ROOT, EA_COPY_AFP_DST) != AFP_OK) {
+        ret = 3;
+    } else {
+        ea_get(obj, vol, EA_COPY_AFP_DST, "user-copy", 4096, &copied);
+
+        if (!ea_same_reply(&source, &copied)) {
+            ret = 4;
+        }
+    }
+
+out:
+    (void)delete (obj, vid, DIRDID_ROOT, EA_COPY_AFP_DST);
+    (void)delete (obj, vid, DIRDID_ROOT, EA_COPY_AFP_SRC);
     return ret;
 }
 

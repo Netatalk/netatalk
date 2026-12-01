@@ -6635,6 +6635,12 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(volsys ? utest_ea_copy_copies_values(volsys)
                      : TEST_SKIP, 0,
                      "extattr: a copy holds the values, not the metadata");
+    TEST_int_or_skip(volsys ? utest_ea_copy_with_source_dirfd(volsys)
+                     : TEST_SKIP, 0,
+                     "extattr: a copy from a source dirfd restores cwd and holds its EA");
+    TEST_int_or_skip(volsys ? utest_ea_copy_request_uses_sys_ea(&obj, volsys)
+                     : TEST_SKIP, 0,
+                     "FPCopyFile: the ea=sys VFS hook copies a user EA");
     TEST_int(utest_ea_copy_keeps_cwd(vol), 0,
              "extattr: a failed copy leaves the process in its folder");
     TEST_int(utest_enumerate_lname_is_the_files_own(&obj, vol, vid), 0,
