@@ -6016,8 +6016,8 @@ speedtest.copy.avg_max_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 2337
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 2291
+  ts: '2026-12-01T20:44:07Z'
+  value: 1852
 speedtest.copy.avg_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -6317,8 +6317,8 @@ speedtest.copy.avg_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 2233
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 2176
+  ts: '2026-12-01T20:44:07Z'
+  value: 1741
 speedtest.copy.peak_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -6618,8 +6618,8 @@ speedtest.copy.peak_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 3667
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 3568
+  ts: '2026-12-01T20:44:07Z'
+  value: 2770
 speedtest.read.avg_max_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -6919,8 +6919,8 @@ speedtest.read.avg_max_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 5617
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 5580
+  ts: '2026-12-01T20:44:07Z'
+  value: 4415
 speedtest.read.avg_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -7220,8 +7220,8 @@ speedtest.read.avg_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 5249
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 5267
+  ts: '2026-12-01T20:44:07Z'
+  value: 4118
 speedtest.read.peak_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -7521,8 +7521,8 @@ speedtest.read.peak_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 8356
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 8446
+  ts: '2026-12-01T20:44:07Z'
+  value: 6813
 speedtest.servercopy.avg_max_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -7822,8 +7822,8 @@ speedtest.servercopy.avg_max_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 2299
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 2260
+  ts: '2026-12-01T20:44:07Z'
+  value: 1743
 speedtest.servercopy.avg_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -8123,8 +8123,8 @@ speedtest.servercopy.avg_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 2232
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 2185
+  ts: '2026-12-01T20:44:07Z'
+  value: 1658
 speedtest.servercopy.peak_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -8424,8 +8424,8 @@ speedtest.servercopy.peak_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 4174
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 4239
+  ts: '2026-12-01T20:44:07Z'
+  value: 3084
 speedtest.write.avg_max_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -8725,8 +8725,8 @@ speedtest.write.avg_max_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 4108
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 4038
+  ts: '2026-12-01T20:44:07Z'
+  value: 3146
 speedtest.write.avg_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -9026,8 +9026,8 @@ speedtest.write.avg_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 3864
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 3846
+  ts: '2026-12-01T20:44:07Z'
+  value: 2923
 speedtest.write.peak_mean_mbs:
 - pr: 3366
   ts: '2026-10-06T06:31:20Z'
@@ -9327,5 +9327,5 @@ speedtest.write.peak_mean_mbs:
   ts: '2026-12-01T14:59:13Z'
   value: 6601
 - pr: 3512
-  ts: '2026-12-01T20:22:20Z'
-  value: 6433
+  ts: '2026-12-01T20:44:07Z'
+  value: 4608
