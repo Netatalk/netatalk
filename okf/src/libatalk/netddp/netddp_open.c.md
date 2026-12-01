@@ -5,7 +5,7 @@ description: "Opening AppleTalk datagram sockets."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/netddp/netddp_open.c"
 tags: ["libatalk/netddp"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/netddp](../netddp.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [libatalk/netddp](../netddp.md) subsystem. Built from the commit rec
 int netddp_open(struct sockaddr_at *, struct sockaddr_at *)
 ```
 
-Defined at lines 39 to 73. Declared in [include/atalk/netddp.h](../../include/atalk/netddp.h.md).
+Defined at lines 47 to 81. Declared in [include/atalk/netddp.h](../../include/atalk/netddp.h.md).
 
 Open an AppleTalk datagram socket and bind it to an address when the caller passes one.
 

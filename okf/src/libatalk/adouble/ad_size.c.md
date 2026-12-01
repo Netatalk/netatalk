@@ -5,7 +5,7 @@ description: "Fork lengths of an AppleDouble."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_size.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-02T11:32:44+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 off_t ad_size(const struct adouble *ad, const uint32_t eid)
 ```
 
-Defined at lines 35 to 60.
+Defined at lines 41 to 66.
 
 Length of a fork of an AppleDouble.
 

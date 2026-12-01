@@ -5,7 +5,7 @@ description: "Byte range and share mode locks on AppleDouble forks."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_lock.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-31T16:21:52+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,7 +27,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 static const char * shmdstrfromoff(off_t off)
 ```
 
-Defined at lines 39 to 75.
+Defined at lines 45 to 81.
 
 Name the share-mode lock slot that a lock-band offset stands for, for log output.
 
@@ -44,7 +44,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_testlock](ad_lock.c.md#ad_testlo
 static int set_lock(int fd, int cmd, struct flock *lock)
 ```
 
-Defined at lines 89 to 112.
+Defined at lines 95 to 118.
 
 Apply an fcntl lock operation to a fork descriptor.
 
@@ -67,7 +67,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_testlock_range](ad_lock.c.md#ad_
 static int XLATE_FCNTL_LOCK(int type)
 ```
 
-Defined at lines 120 to 134.
+Defined at lines 126 to 140.
 
 Translate an ADLOCK_* lock type into the fcntl lock type.
 
@@ -84,7 +84,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_tmplock](ad_lock.c.md#ad_tmplock
 static int OVERLAP(off_t a, off_t alen, off_t b, off_t blen)
 ```
 
-Defined at lines 150 to 155.
+Defined at lines 156 to 161.
 
 Tell whether two byte ranges overlap, where a zero length runs to the end of the file.
 
@@ -106,7 +106,7 @@ Called by: [adf_findlock](ad_lock.c.md#adf_findlock), [adf_findxlock](ad_lock.c.
 static int adf_lock_fits(off_t start, off_t len)
 ```
 
-Defined at lines 174 to 177.
+Defined at lines 180 to 183.
 
 Tell whether a range of positive length ends at or below the largest offset.
 
@@ -124,7 +124,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_tmplock](ad_lock.c.md#ad_tmplock
 static off_t adf_lock_last(off_t start, off_t len)
 ```
 
-Defined at lines 187 to 190.
+Defined at lines 193 to 196.
 
 Last byte of a range that fits, where a zero length reaches the end of the file.
 
@@ -142,7 +142,7 @@ Called by: [adf_lock_gaps](ad_lock.c.md#adf_lock_gaps), [adf_lock_reach](ad_lock
 static int adf_lock_lower(const struct ad_fd *adf, off_t target, int by_reach)
 ```
 
-Defined at lines 204 to 222.
+Defined at lines 210 to 228.
 
 First index of the lock array whose entry starts, or with by_reach reaches, at or past target.
 
@@ -163,7 +163,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [adf_lock_window](ad_lock.c.md#adf_l
 static void adf_lock_window(const struct ad_fd *adf, off_t off, off_t len, int *lo, int *hi)
 ```
 
-Defined at lines 241 to 248.
+Defined at lines 247 to 254.
 
 Index window of the lock array that can hold entries overlapping a byte range.
 
@@ -186,7 +186,7 @@ Called by: [adf_findlock](ad_lock.c.md#adf_findlock), [adf_findxlock](ad_lock.c.
 static void adf_lock_reach(struct ad_fd *adf, int from)
 ```
 
-Defined at lines 256 to 270.
+Defined at lines 262 to 276.
 
 Recompute the reach of the entries from index from to the end.
 
@@ -204,7 +204,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [adf_freelock](ad_lock.c.md#adf_free
 static int adf_lock_gaps(const struct ad_fd *adf, const struct flock *r)
 ```
 
-Defined at lines 291 to 341.
+Defined at lines 297 to 347.
 
 Apply a lock operation to the bytes of a range that no recorded entry covers.
 
@@ -226,7 +226,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_tmplock](ad_lock.c.md#ad_tmplock
 static void adf_freelock(struct ad_fd *ad, const int i)
 ```
 
-Defined at lines 354 to 382.
+Defined at lines 360 to 388.
 
 Drop lock i of a fork descriptor and compact the lock array.
 
@@ -248,7 +248,7 @@ Mentioned in the documentation of: [adf_unlock](ad_lock.c.md#adf_unlock)
 static void adf_unlock(struct adouble *ad, struct ad_fd *adf, const int fork)
 ```
 
-Defined at lines 399 to 410.
+Defined at lines 405 to 416.
 
 Release every lock one fork holds on a fork descriptor.
 
@@ -269,7 +269,7 @@ Called by: [ad_unlock](ad_lock.c.md#ad_unlock)
 void adf_lock_init(struct ad_fd *adf)
 ```
 
-Defined at lines 421 to 431.
+Defined at lines 427 to 437.
 
 Initialize lock tracking for an [ad_fd](../../include/atalk/adouble.h.md#struct-ad_fd) structure.
 
@@ -286,7 +286,7 @@ Called by: [ad_open_df](ad_open.c.md#ad_open_df), [ad_open_hf_v2](ad_open.c.md#a
 void adf_lock_free(struct ad_fd *adf)
 ```
 
-Defined at lines 444 to 465.
+Defined at lines 450 to 471.
 
 Free all locks in an [ad_fd](../../include/atalk/adouble.h.md#struct-ad_fd) structure.
 
@@ -307,7 +307,7 @@ Called by: [ad_close](ad_flush.c.md#ad_close)
 static int adf_findlock(struct ad_fd *ad, const int fork, const int type, const off_t off, const off_t len)
 ```
 
-Defined at lines 477 to 496.
+Defined at lines 483 to 502.
 
 Find a lock of one open fork that overlaps a byte range.
 
@@ -330,7 +330,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock)
 static int adf_findxlock(struct ad_fd *ad, const int fork, const int type, const off_t off, const off_t len)
 ```
 
-Defined at lines 509 to 531.
+Defined at lines 515 to 537.
 
 Find a lock of any other open fork that overlaps a byte range.
 
@@ -353,7 +353,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_tmplock](ad_lock.c.md#ad_tmplock
 static off_t rf2off(off_t off)
 ```
 
-Defined at lines 542 to 559.
+Defined at lines 548 to 565.
 
 Map a data fork band lock offset to the matching resource fork band offset.
 
@@ -374,7 +374,7 @@ Mentioned in the documentation of: [ad_testlock_range](ad_lock.c.md#ad_testlock_
 static int testlock(const struct ad_fd *adf, off_t off, off_t len)
 ```
 
-Defined at lines 574 to 605.
+Defined at lines 580 to 611.
 
 Test a lock.
 
@@ -400,7 +400,7 @@ Mentioned in the documentation of: [ad_testlock_range](ad_lock.c.md#ad_testlock_
 static const char * locktypetostr(int type)
 ```
 
-Defined at lines 615 to 664.
+Defined at lines 621 to 670.
 
 Render an ADLOCK_* type mask as text, for log output.
 
@@ -419,7 +419,7 @@ Called by: [ad_lock](ad_lock.c.md#ad_lock), [ad_tmplock](ad_lock.c.md#ad_tmplock
 int ad_lock(struct adouble *ad, uint32_t eid, int locktype, off_t off, off_t len, int fork)
 ```
 
-Defined at lines 701 to 865.
+Defined at lines 707 to 871.
 
 Take or release a byte-range or share-mode lock on a fork for one AFP fork.
 
@@ -447,7 +447,7 @@ Mentioned in the documentation of: [ad_testlock_range](ad_lock.c.md#ad_testlock_
 int ad_tmplock(struct adouble *ad, uint32_t eid, int locktype, off_t off, off_t len, int fork)
 ```
 
-Defined at lines 893 to 966.
+Defined at lines 899 to 972.
 
 Take or release a temporary lock that the lock array does not record.
 
@@ -473,7 +473,7 @@ Called by: [ad_conv_v22ea_hf](ad_conv.c.md#ad_conv_v22ea_hf), [ad_conv_v22ea_rf]
 void ad_unlock(struct adouble *ad, const int fork)
 ```
 
-Defined at lines 975 to 988.
+Defined at lines 981 to 994.
 
 Release every lock one fork holds on the data and resource forks of an AppleDouble.
 
@@ -491,7 +491,7 @@ Called by: [afp_openfork](../../etc/afpd/fork.c.md#afp_openfork), [materialize_v
 int ad_testlock(struct adouble *ad, int eid, const off_t off)
 ```
 
-Defined at lines 1000 to 1018.
+Defined at lines 1006 to 1024.
 
 Test for a share mode lock.
 
@@ -514,7 +514,7 @@ Mentioned in the documentation of: [ad_testlock_range](ad_lock.c.md#ad_testlock_
 int ad_testlock_range(struct adouble *ad, int eid, off_t off, off_t len)
 ```
 
-Defined at lines 1059 to 1125.
+Defined at lines 1065 to 1131.
 
 GET-only range probe: does another process hold a conflicting lock?
 
@@ -545,7 +545,7 @@ Called by: [of_closefork](../../etc/afpd/ofork.c.md#of_closefork), [of_get_locks
 int ad_testlock_whole(struct adouble *ad, int eid)
 ```
 
-Defined at lines 1154 to 1174.
+Defined at lines 1160 to 1180.
 
 Probe with one F_GETLK whether another process holds any lock on a fork descriptor.
 
@@ -571,7 +571,7 @@ Called by: [of_get_locks](../../etc/afpd/ofork.c.md#of_get_locks)
 uint16_t ad_openforks(struct adouble *ad, uint16_t attrbits)
 ```
 
-Defined at lines 1188 to 1221.
+Defined at lines 1194 to 1227.
 
 Return if a file is open by another process.
 

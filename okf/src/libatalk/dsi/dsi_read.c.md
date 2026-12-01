@@ -5,7 +5,7 @@ description: "Streamed FPRead replies over DSI."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dsi/dsi_read.c"
 tags: ["libatalk/dsi"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-19T23:19:03+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -25,7 +25,7 @@ Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded 
 ssize_t dsi_readinit(DSI *, void *, const size_t, const size_t, const int)
 ```
 
-Defined at lines 43 to 63. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 49 to 69. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Start a streamed FPRead reply of size bytes and send its first buflen bytes.
 
@@ -52,7 +52,7 @@ Mentioned in the documentation of: [rfork_cache_serve_from_buf](../../etc/afpd/f
 void dsi_readdone(DSI *)
 ```
 
-Defined at lines 70 to 73. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 76 to 79. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 End a streamed FPRead reply that dsi_readinit started.
 
@@ -67,7 +67,7 @@ Called by: [read_fork](../../etc/afpd/fork.c.md#read_fork), [rfork_cache_serve_f
 ssize_t dsi_read(DSI *, void *, const size_t)
 ```
 
-Defined at lines 83 to 94. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 89 to 100. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Send the next buflen bytes of a streamed FPRead reply.
 

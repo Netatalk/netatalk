@@ -5,7 +5,7 @@ description: "DSI stream input and output on the session socket."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dsi/dsi_stream.c"
 tags: ["libatalk/dsi"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded 
 static void dsi_header_pack_reply(const DSI *dsi, char *buf)
 ```
 
-Defined at lines 81 to 90.
+Defined at lines 87 to 96.
 
 Write the session [DSI](../../include/atalk/dsi.h.md#struct-dsi) header into buf in wire format.
 
@@ -44,7 +44,7 @@ Called by: [dsi_stream_read_file](dsi_stream.c.md#dsi_stream_read_file), [dsi_st
 static int dsi_peek(DSI *dsi)
 ```
 
-Defined at lines 107 to 176.
+Defined at lines 113 to 182.
 
 Wait until the socket accepts writes, reading pending input meanwhile.
 
@@ -65,7 +65,7 @@ Called by: [dsi_stream_read_file](dsi_stream.c.md#dsi_stream_read_file), [dsi_st
 static size_t from_buf(DSI *dsi, uint8_t *buf, size_t count)
 ```
 
-Defined at lines 189 to 216.
+Defined at lines 195 to 222.
 
 Take up to count bytes from the read-ahead buffer.
 
@@ -86,7 +86,7 @@ Called by: [buf_read](dsi_stream.c.md#buf_read), [dsi_buffered_stream_read](dsi_
 static ssize_t buf_read(DSI *dsi, uint8_t *buf, size_t count)
 ```
 
-Defined at lines 231 to 255.
+Defined at lines 237 to 261.
 
 Read bytes from the read-ahead buffer, or from the socket when it is empty.
 
@@ -109,7 +109,7 @@ Called by: [dsi_stream_read](dsi_stream.c.md#dsi_stream_read)
 static size_t dsi_buffered_stream_read(DSI *dsi, uint8_t *data, const size_t length)
 ```
 
-Defined at lines 269 to 304.
+Defined at lines 275 to 310.
 
 Read length bytes and refill the read-ahead buffer in 8192-byte chunks.
 
@@ -132,7 +132,7 @@ Called by: [dsi_stream_receive](dsi_stream.c.md#dsi_stream_receive)
 static void block_sig(DSI *dsi)
 ```
 
-Defined at lines 312 to 315.
+Defined at lines 318 to 321.
 
 Mark the start of a multi-packet write, which no tickle, attention or CloseSession frame may interleave.
 
@@ -147,7 +147,7 @@ Called by: [dsi_stream_send](dsi_stream.c.md#dsi_stream_send)
 static void unblock_sig(DSI *dsi)
 ```
 
-Defined at lines 322 to 325.
+Defined at lines 328 to 331.
 
 Mark the end of a multi-packet write that block_sig started.
 
@@ -162,7 +162,7 @@ Called by: [dsi_stream_send](dsi_stream.c.md#dsi_stream_send)
 int dsi_disconnect(DSI *dsi)
 ```
 
-Defined at lines 344 to 360. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 350 to 366. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Enter the disconnected state after a communication error with the client.
 
@@ -185,7 +185,7 @@ Calls through [`DSI::proto_close`](../../include/atalk/dsi.h.md#struct-dsi): no 
 static int dsi_wait(DSI *dsi, short events)
 ```
 
-Defined at lines 410 to 512.
+Defined at lines 416 to 518.
 
 Wait for the client to send more of a request or take more of a reply.
 
@@ -211,7 +211,7 @@ Mentioned in the documentation of: [dsi_peek](dsi_stream.c.md#dsi_peek), [dsi_wa
 int dsi_wait_input(DSI *dsi)
 ```
 
-Defined at lines 521 to 524. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 527 to 530. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Wait until the client sends more of the request being read.
 
@@ -232,7 +232,7 @@ Mentioned in the documentation of: [buf_read](dsi_stream.c.md#buf_read)
 ssize_t dsi_stream_write(DSI *, void *, const size_t, const int mode)
 ```
 
-Defined at lines 542 to 598. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 548 to 604. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Send length raw bytes to the client socket.
 
@@ -256,7 +256,7 @@ Called by: [dsi_attention](dsi_attn.c.md#dsi_attention), [dsi_read](dsi_read.c.m
 static int sendfile_call(const DSI *dsi, int fromfd, off_t pos, size_t count, char *hdr, size_t hdrlen, size_t *sent)
 ```
 
-Defined at lines 617 to 665.
+Defined at lines 623 to 671.
 
 Make one sendfile call: the unsent header bytes, then file bytes.
 
@@ -281,7 +281,7 @@ Called by: [dsi_stream_read_file](dsi_stream.c.md#dsi_stream_read_file)
 static int dsi_stream_copy_file(DSI *dsi, int fromfd, off_t pos, size_t *left, char *hdr, size_t hdrlen)
 ```
 
-Defined at lines 683 to 718.
+Defined at lines 689 to 724.
 
 Send the rest of a read reply through the request buffer.
 
@@ -307,7 +307,7 @@ Called by: [dsi_stream_read_file](dsi_stream.c.md#dsi_stream_read_file)
 int dsi_stream_read_file(DSI *, int, off_t off, const size_t len, const int err)
 ```
 
-Defined at lines 745 to 844. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 751 to 850. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Send a streamed FPRead reply whose payload comes from a file through sendfile.
 
@@ -332,7 +332,7 @@ Called by: [read_fork](../../etc/afpd/fork.c.md#read_fork)
 size_t dsi_stream_read(DSI *, void *, const size_t)
 ```
 
-Defined at lines 860 to 899. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 866 to 905. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Read length bytes from the read-ahead buffer and the socket.
 
@@ -357,7 +357,7 @@ Called by: [dsi_buffered_stream_read](dsi_stream.c.md#dsi_buffered_stream_read),
 int dsi_stream_send(DSI *, void *, size_t)
 ```
 
-Defined at lines 915 to 986. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 921 to 992. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Send the reply header and length payload bytes as one [DSI](../../include/atalk/dsi.h.md#struct-dsi) message.
 
@@ -380,7 +380,7 @@ Called by: [dsi_cmdreply](dsi_cmdreply.c.md#dsi_cmdreply), [dsi_readinit](dsi_re
 int dsi_stream_receive(DSI *)
 ```
 
-Defined at lines 996 to 1096. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 1002 to 1102. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Read [DSI](../../include/atalk/dsi.h.md#struct-dsi) command and data.
 

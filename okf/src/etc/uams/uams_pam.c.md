@@ -5,7 +5,7 @@ description: "Cleartext UAM with PAM authentication and the ClearTxtUAM printer 
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_pam.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,18 +24,18 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### PAM_conversation
 
-Initialized at line 161. Dispatches to: [PAM_conv](uams_pam.c.md#pam_conv)
+Initialized at line 167. Dispatches to: [PAM_conv](uams_pam.c.md#pam_conv)
 
 ### uams_clrtxt
 
-Initialized at line 815 as `struct uam_export`. Assigns:
+Initialized at line 821 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_pam.c.md#uam_setup)
 
 ### uams_pam
 
-Initialized at line 821 as `struct uam_export`. Assigns:
+Initialized at line 827 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_pam.c.md#uam_setup)
@@ -48,7 +48,7 @@ Initialized at line 821 as `struct uam_export`. Assigns:
 static int PAM_conv(int num_msg, struct pam_message **msg, struct pam_response **resp, void *appdata_ptr)
 ```
 
-Defined at lines 72 to 159.
+Defined at lines 78 to 165.
 
 Answer PAM prompts with the user name and the password of the login.
 
@@ -72,7 +72,7 @@ Dispatched via: [PAM_conversation](uams_pam.c.md#pam_conversation)
 static void clrtxt_log_pam_error(enum loglevels level, pam_handle_t *ph, const char *user, const char *step, int pam_err)
 ```
 
-Defined at lines 179 to 186.
+Defined at lines 185 to 192.
 
 Log a failed PAM step through [uam_log_pam_failure()](../../libatalk/util/unix.c.md#uam_log_pam_failure).
 
@@ -95,7 +95,7 @@ Called by: [login](uams_pam.c.md#login), [pam_changepw](uams_pam.c.md#pam_change
 static int login(void *obj, char *username, int ulen, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 207 to 350.
+Defined at lines 213 to 356.
 
 Check a cleartext password of up to 8 bytes with PAM.
 
@@ -123,7 +123,7 @@ Called by: [pam_login](uams_pam.c.md#pam_login), [pam_login_ext](uams_pam.c.md#p
 static int pam_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 368 to 396.
+Defined at lines 374 to 402.
 
 Read the user name of a cleartext FPLogin request and check its password with PAM.
 
@@ -149,7 +149,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static int pam_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 415 to 444.
+Defined at lines 421 to 450.
 
 Read the user name of a cleartext FPLoginExt request and check its password with PAM.
 
@@ -176,7 +176,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static void pam_logout(void)
 ```
 
-Defined at lines 449 to 454.
+Defined at lines 455 to 460.
 
 Close the PAM session of the login and call pam_end.
 
@@ -188,7 +188,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static int pam_changepw(void *obj, char *username, struct passwd *pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 475 to 595.
+Defined at lines 481 to 601.
 
 Change a cleartext password with PAM.
 
@@ -217,7 +217,7 @@ Uses file-scope variables: `PAM_chauthtok_count`, `PAM_chauthtok_mode`, `PAM_old
 static int pam_printer(char *start, char *stop, char *username, struct papfile *out)
 ```
 
-Defined at lines 615 to 770.
+Defined at lines 621 to 776.
 
 Check a ClearTxtUAM printer login with PAM and close its session at once.
 
@@ -241,7 +241,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 783 to 802.
+Defined at lines 789 to 808.
 
 Register the Cleartxt Passwrd login and password change and the ClearTxtUAM printer login.
 
@@ -265,7 +265,7 @@ Dispatched via: [uams_clrtxt](uams_pam.c.md#uams_clrtxt), [uams_pam](uams_pam.c.
 static void uam_cleanup(void)
 ```
 
-Defined at lines 808 to 813.
+Defined at lines 814 to 819.
 
 Unregister the Cleartxt Passwrd login and password change and the ClearTxtUAM printer login.
 

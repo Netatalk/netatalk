@@ -5,7 +5,7 @@ description: "DHCAST128 UAM with Unix password authentication."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_dhx_passwd.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -22,14 +22,14 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_dhx
 
-Initialized at line 564 as `struct uam_export`. Assigns:
+Initialized at line 570 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 
 ### uams_dhx_passwd
 
-Initialized at line 570 as `struct uam_export`. Assigns:
+Initialized at line 576 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
@@ -42,7 +42,7 @@ Initialized at line 570 as `struct uam_export`. Assigns:
 static void dhx_release_key(void)
 ```
 
-Defined at lines 58 to 64.
+Defined at lines 64 to 70.
 
 Release the session key K of a DHCAST128 exchange.
 
@@ -54,7 +54,7 @@ Called by: [passwd_logincont](uams_dhx_passwd.c.md#passwd_logincont), [pwd_login
 static int pwd_login(void *obj, char *username, int ulen, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 91 to 257.
+Defined at lines 97 to 263.
 
 Look up the user of a DHCAST128 login and answer the public key of the client with Mb and a challenge.
 
@@ -82,7 +82,7 @@ Called by: [passwd_login](uams_dhx_passwd.c.md#passwd_login), [passwd_login_ext]
 static int passwd_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 273 to 308.
+Defined at lines 279 to 314.
 
 Read the user name of an FPLogin request and start a DHCAST128 login.
 
@@ -108,7 +108,7 @@ Called by: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 static int passwd_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 331 to 360.
+Defined at lines 337 to 366.
 
 Read the user name of an FPLoginExt request and start a DHCAST128 login.
 
@@ -141,7 +141,7 @@ Called by: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 static int passwd_logincont(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 381 to 526.
+Defined at lines 387 to 532.
 
 Check the challenge answer and the password of a DHCAST128 login against the password hash.
 
@@ -167,7 +167,7 @@ Called by: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 538 to 549.
+Defined at lines 544 to 555.
 
 Register the DHCAST128 login of the passwd module.
 
@@ -191,7 +191,7 @@ Dispatched via: [uams_dhx](uams_dhx_passwd.c.md#uams_dhx), [uams_dhx_passwd](uam
 static void uam_cleanup(void)
 ```
 
-Defined at lines 555 to 562.
+Defined at lines 561 to 568.
 
 Release the session key and unregister the DHCAST128 login of the passwd module.
 

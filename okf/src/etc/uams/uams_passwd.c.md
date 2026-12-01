@@ -5,7 +5,7 @@ description: "Cleartext UAM with Unix password authentication and the ClearTxtUA
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_passwd.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,14 +23,14 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_clrtxt
 
-Initialized at line 411 as `struct uam_export`. Assigns:
+Initialized at line 417 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_passwd.c.md#uam_setup)
 
 ### uams_passwd
 
-Initialized at line 417 as `struct uam_export`. Assigns:
+Initialized at line 423 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_passwd.c.md#uam_setup)
@@ -43,7 +43,7 @@ Initialized at line 417 as `struct uam_export`. Assigns:
 static int pwd_login(void *obj, char *username, int ulen, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 68 to 135.
+Defined at lines 74 to 141.
 
 Check a cleartext password of up to 8 bytes against the password hash.
 
@@ -71,7 +71,7 @@ Called by: [passwd_login](uams_passwd.c.md#passwd_login), [passwd_login_ext](uam
 static int passwd_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 153 to 188.
+Defined at lines 159 to 194.
 
 Read the user name of a cleartext FPLogin request and check its password against the hash.
 
@@ -97,7 +97,7 @@ Called by: [uam_setup](uams_passwd.c.md#uam_setup)
 static int passwd_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 211 to 240.
+Defined at lines 217 to 246.
 
 Read the user name of a cleartext FPLoginExt request and check its password against the hash.
 
@@ -130,7 +130,7 @@ Called by: [uam_setup](uams_passwd.c.md#uam_setup)
 static int passwd_printer(char *start, char *stop, char *username, struct papfile *out)
 ```
 
-Defined at lines 256 to 374.
+Defined at lines 262 to 380.
 
 Check a ClearTxtUAM printer login against the password hash.
 
@@ -154,7 +154,7 @@ Called by: [uam_setup](uams_passwd.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 386 to 399.
+Defined at lines 392 to 405.
 
 Register the Cleartxt Passwrd login and the ClearTxtUAM printer login of the passwd module.
 
@@ -178,7 +178,7 @@ Dispatched via: [uams_clrtxt](uams_passwd.c.md#uams_clrtxt), [uams_passwd](uams_
 static void uam_cleanup(void)
 ```
 
-Defined at lines 405 to 409.
+Defined at lines 411 to 415.
 
 Unregister the Cleartxt Passwrd login and the ClearTxtUAM printer login of the passwd module.
 

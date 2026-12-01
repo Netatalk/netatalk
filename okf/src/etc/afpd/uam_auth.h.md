@@ -5,7 +5,7 @@ description: "Authentication module types and loading interface for afpd."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/uam_auth.h"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 
 ### struct uam_mod
 
-Defined at line 19.
+Defined at line 25.
 * `void * uam_module`
 * `struct uam_export * uam_fcn`
 * `struct uam_mod * uam_prev`
@@ -36,7 +36,7 @@ Defined at line 19.
 
 ### struct uam_obj
 
-Defined at line 25.
+Defined at line 31.
 * `const char * uam_name`: authentication method
 * `char * uam_path`: where it's located
 * `int uam_count`

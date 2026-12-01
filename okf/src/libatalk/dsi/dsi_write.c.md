@@ -5,7 +5,7 @@ description: "DSIWrite payload reception, with the recvfile pipe path."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dsi/dsi_write.c"
 tags: ["libatalk/dsi"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded 
 size_t dsi_writeinit(DSI *, char **)
 ```
 
-Defined at lines 68 to 101. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 74 to 107. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Begin a DSIWrite transfer and hand back any payload the read-ahead buffer already holds.
 
@@ -46,7 +46,7 @@ Called by: [afp_addicon](../../etc/afpd/desktop.c.md#afp_addicon), [dsi_writedra
 size_t dsi_write(DSI *, void *, const size_t)
 ```
 
-Defined at lines 115 to 130. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 121 to 136. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Receive the next part of a DSIWrite payload into buf.
 
@@ -71,7 +71,7 @@ Mentioned in the documentation of: [ad_recvfile](../adouble/ad_recvfile.c.md#ad_
 void dsi_writeflush(DSI *)
 ```
 
-Defined at lines 140 to 154. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 146 to 160. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Drain the unread remainder of a DSIWrite payload.
 
@@ -92,7 +92,7 @@ Mentioned in the documentation of: [dsi_write_file](dsi_write.c.md#dsi_write_fil
 void dsi_writedrain(DSI *)
 ```
 
-Defined at lines 164 to 172. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 170 to 178. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Read off the whole payload of a DSIWrite that no handler read.
 
@@ -111,7 +111,7 @@ Called by: [afp_addicon](../../etc/afpd/desktop.c.md#afp_addicon), [afp_errpwdex
 void dsi_close_pipe(DSI *)
 ```
 
-Defined at lines 179 to 186. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 185 to 192. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Close the recvfile pipe of the session, the next write opens another.
 
@@ -126,7 +126,7 @@ Called by: [afp_zzzzz](../../etc/afpd/auth.c.md#afp_zzzzz), [dsi_disconnect](dsi
 static bool at_mark(int socket)
 ```
 
-Defined at lines 198 to 202.
+Defined at lines 204 to 208.
 
 Tell whether the next byte of the socket is a TCP urgent mark.
 
@@ -145,7 +145,7 @@ Called by: [dsi_write_file](dsi_write.c.md#dsi_write_file)
 static int open_pipe(DSI *dsi)
 ```
 
-Defined at lines 220 to 278.
+Defined at lines 226 to 284.
 
 Open the recvfile pipe of the session at the largest size the kernel grants.
 
@@ -166,7 +166,7 @@ Called by: [dsi_write_file](dsi_write.c.md#dsi_write_file)
 static ssize_t pipe_to_file(DSI *dsi, int tofd, loff_t *offset, size_t len)
 ```
 
-Defined at lines 295 to 317.
+Defined at lines 301 to 323.
 
 Move bytes from the recvfile pipe into a file through the reply buffer.
 
@@ -188,7 +188,7 @@ Called by: [dsi_write_file](dsi_write.c.md#dsi_write_file)
 int dsi_write_file(DSI *, int tofd, off_t *offset, bool *nosplice)
 ```
 
-Defined at lines 335 to 442. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 341 to 448. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Receive the rest of a DSIWrite payload straight into a file.
 

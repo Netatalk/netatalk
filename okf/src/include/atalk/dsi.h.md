@@ -5,7 +5,7 @@ description: "Data Stream Interface packet types, session state and I/O operatio
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/dsi.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -63,7 +63,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 void dsi_setstatus(DSI *, char *, const size_t)
 ```
 
-Declared at include/atalk/dsi.h line 156; no definition in the scanned sources.
+Declared at include/atalk/dsi.h line 162; no definition in the scanned sources.
 
 ### dsi_kill
 
@@ -71,13 +71,13 @@ Declared at include/atalk/dsi.h line 156; no definition in the scanned sources.
 void dsi_kill(int)
 ```
 
-Declared at include/atalk/dsi.h line 167; no definition in the scanned sources.
+Declared at include/atalk/dsi.h line 173; no definition in the scanned sources.
 
 # Types
 
 ### struct DSI
 
-Defined at line 42.
+Defined at line 48.
 * `struct DSI * next`: multiple listening addresses
 * `AFPObj * AFPobj`
 * `int statuslen`
@@ -118,7 +118,7 @@ Defined at line 42.
 
 ### struct dsi_block
 
-Defined at line 26.
+Defined at line 32.
 * `uint8_t dsi_flags`: packet type: request or reply
 * `uint8_t dsi_command`: command
 * `uint16_t dsi_requestID`: request ID

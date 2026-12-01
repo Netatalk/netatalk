@@ -5,7 +5,7 @@ description: "DSICommand replies."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dsi/dsi_cmdreply.c"
 tags: ["libatalk/dsi"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded 
 int dsi_cmdreply(DSI *, const int)
 ```
 
-Defined at lines 32 to 44. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 38 to 50. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Send the reply to the current DSICommand with result code err.
 

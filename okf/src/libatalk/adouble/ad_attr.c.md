@@ -5,7 +5,7 @@ description: "AFP attributes, CNID, and name entries of an AppleDouble."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_attr.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 int ad_getattr(const struct adouble *ad, uint16_t *attr)
 ```
 
-Defined at lines 47 to 87.
+Defined at lines 53 to 93.
 
 Read the AFP attribute word of an AppleDouble entry.
 
@@ -50,7 +50,7 @@ Called by: [afp_openfork](../../etc/afpd/fork.c.md#afp_openfork), [change_attrib
 int ad_setattr(const struct adouble *ad, const uint16_t attribute)
 ```
 
-Defined at lines 102 to 142.
+Defined at lines 108 to 148.
 
 Store the AFP attribute word in an AppleDouble entry.
 
@@ -72,7 +72,7 @@ Called by: [change_attributes](../../bin/nad/nad_set.c.md#change_attributes), [n
 int ad_setid(struct adouble *adp, const dev_t dev, const ino_t ino, const uint32_t id, const cnid_t did, const void *stamp)
 ```
 
-Defined at lines 163 to 275.
+Defined at lines 169 to 281.
 
 Store the CNID, the file identity, and the database stamp in the private AppleDouble entries.
 
@@ -98,7 +98,7 @@ Called by: [afp_createdir](../../etc/afpd/directory.c.md#afp_createdir), [afp_cr
 uint32_t ad_getid(struct adouble *adp, const dev_t st_dev, const ino_t st_ino, const cnid_t did, const void *stamp)
 ```
 
-Defined at lines 293 to 366.
+Defined at lines 299 to 372.
 
 Read the CNID stored in an AppleDouble entry when it matches the file.
 
@@ -123,7 +123,7 @@ Called by: [afp_openfork](../../etc/afpd/fork.c.md#afp_openfork), [check_cnid](.
 uint32_t ad_forcegetid(struct adouble *adp)
 ```
 
-Defined at lines 376 to 398.
+Defined at lines 382 to 404.
 
 Read the CNID stored in an AppleDouble entry without checking the file's identity.
 
@@ -142,7 +142,7 @@ Called by: [getmetadata](../../etc/afpd/file.c.md#getmetadata), [print_flags](..
 int ad_setname(struct adouble *ad, const char *path)
 ```
 
-Defined at lines 410 to 432.
+Defined at lines 416 to 438.
 
 Store a file name in the AppleDouble name entry.
 

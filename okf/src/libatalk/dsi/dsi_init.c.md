@@ -5,7 +5,7 @@ description: "DSI listener creation."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dsi/dsi_init.c"
 tags: ["libatalk/dsi"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded 
 DSI * dsi_init(AFPObj *obj, const char *hostname, const char *address, const char *port)
 ```
 
-Defined at lines 37 to 59. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 43 to 65. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Allocate a [DSI](../../include/atalk/dsi.h.md#struct-dsi) listener and bind it to the TCP transport.
 

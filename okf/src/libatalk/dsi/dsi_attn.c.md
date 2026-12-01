@@ -5,7 +5,7 @@ description: "DSIAttention requests."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dsi/dsi_attn.c"
 tags: ["libatalk/dsi"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T12:16:30+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
 ---
 
 Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -25,7 +25,7 @@ Part of the [libatalk/dsi](../dsi.md) subsystem. Built from the commit recorded 
 int dsi_attention(DSI *, AFPUserBytes)
 ```
 
-Defined at lines 39 to 70. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
+Defined at lines 45 to 76. Declared in [include/atalk/dsi.h](../../include/atalk/dsi.h.md).
 
 Send a DSIAttention request carrying flags to the client.
 
