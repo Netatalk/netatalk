@@ -2,50 +2,9 @@
 
 The Netatalk software package as well as this documentation are
 distributed under the [GNU General Public License version 2](License.html).
-See also COPYING in the Netatalk source code distribution.
 
-Netatalk v1.4 and earlier were distributed with the following copyright and license.
-It still applies to many source code files created between years 1990-2000.
-See also COPYRIGHT in the Netatalk source code distribution.
-
-    Copyright (c) 1990,1996 Regents of The University of Michigan.
-    All Rights Reserved.
-
-    Permission to use, copy, modify, and distribute this software and
-    its documentation for any purpose and without fee is hereby granted,
-    provided that the above copyright notice appears in all copies and
-    that both that copyright notice and this permission notice appear
-    in supporting documentation, and that the name of The University
-    of Michigan not be used in advertising or publicity pertaining to
-    distribution of the software without specific, written prior
-    permission. This software is supplied as is without expressed or
-    implied warranties of any kind.
-
-    This product includes software developed by the University of
-    California, Berkeley and its contributors.
-
-    Research Systems Unix Group
-    The University of Michigan
-    c/o Wesley Craig
-    535 W. William Street
-    Ann Arbor, Michigan
-    +1-313-764-2278
-    netatalk@umich.edu
-
-    Modifications for Appleshare IP and other files copyrighted by Adrian
-    Sun are under the following copyright:
-
-    Copyright (c) 1997,1998,1999,2000 Adrian Sun (asun@cobalt.com)
-    All Rights Reserved.
-
-    Permission to use, copy, modify, and distribute this software and
-    its documentation for any purpose and without fee is hereby granted,
-    provided that the above copyright notice appears in all copies and
-    that both that copyright notice and this permission notice appear
-    in supporting documentation. This software is supplied as is
-    without expressed or implied warranties of any kind.
-
-Legal notices for modules bundled with the Netatalk distribution follow below.
+Some of the code in this package come with their own copyright and license
+notices, which are listed below.
 
 ## a2boot
 
@@ -86,6 +45,21 @@ Legal notices for modules bundled with the Netatalk distribution follow below.
 
     The tardis/Timelord package for Macintosh/CAP is
     Copyright (c) 1990, The University of Melbourne.
+
+## asun
+
+Modifications for Appleshare IP and other files copyrighted by Adrian
+Sun are under the following copyright:
+
+    Copyright (c) 1997,1998,1999,2000 Adrian Sun (asun@cobalt.com)
+    All Rights Reserved.
+
+    Permission to use, copy, modify, and distribute this software and
+    its documentation for any purpose and without fee is hereby granted,
+    provided that the above copyright notice appears in all copies and
+    that both that copyright notice and this permission notice appear
+    in supporting documentation. This software is supplied as is
+    without expressed or implied warranties of any kind.
 
 ## authentic-theme
 
@@ -171,6 +145,19 @@ Legal notices for modules bundled with the Netatalk distribution follow below.
     OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
     SUCH DAMAGE.
 
+## solaris
+
+Solaris code is encumbered by the following:
+
+    Copyright (C) 1996 by Sun Microsystems Computer Co.
+
+    Permission to use, copy, modify, and distribute this software and
+    its documentation for any purpose and without fee is hereby
+    granted, provided that the above copyright notice appear in all
+    copies and that both that copyright notice and this permission
+    notice appear in supporting documentation.  This software is
+    provided "as is" without express or implied warranty.
+
 ## testsuite
 
     The Netatalk Test-Suite  
@@ -224,3 +211,32 @@ Legal notices for modules bundled with the Netatalk distribution follow below.
 
     The tardis/Timelord package for Macintosh/CAP is
     Copyright (c) 1990, The University of Melbourne.
+
+## umich
+
+Code written when Netatalk was a research project at the University of Michigan
+has the following copyright and license grant:
+
+    Copyright (c) 1990,1996 Regents of The University of Michigan.
+    All Rights Reserved.
+
+    Permission to use, copy, modify, and distribute this software and
+    its documentation for any purpose and without fee is hereby granted,
+    provided that the above copyright notice appears in all copies and
+    that both that copyright notice and this permission notice appear
+    in supporting documentation, and that the name of The University
+    of Michigan not be used in advertising or publicity pertaining to
+    distribution of the software without specific, written prior
+    permission. This software is supplied as is without expressed or
+    implied warranties of any kind.
+
+    This product includes software developed by the University of
+    California, Berkeley and its contributors.
+
+    Research Systems Unix Group
+    The University of Michigan
+    c/o Wesley Craig
+    535 W. William Street
+    Ann Arbor, Michigan
+    +1-313-764-2278
+    netatalk@umich.edu
