@@ -1488,7 +1488,7 @@ Attributes as clients access them.
 >
 > This helps when upgrading from Netatalk v2 to a later version, but
 slows every filesystem access a little. If you
-run **dbd**(1) on the volumes after upgrading Netatalk, you do not need
+run **dbd**(1) with **-c** on the volumes after upgrading Netatalk, you do not need
 this option. **dbd**(1) then does the conversion, not the server on the
 fly.
 

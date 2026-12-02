@@ -363,14 +363,9 @@ int main(int argc, char **argv)
         exit(EXIT_FAILURE);
     }
 
-    if (flags & DBD_FLAGS_FORCE && cnid_wipe(vol->v_cdb) != 0) {
-        dbd_log(LOGSTD, "Failed to wipe CNID db");
-        EC_FAIL;
-    }
-
     if (cmd_dbd_scanvol(vol, flags) < 0) {
         dbd_log(LOGSTD, "Error repairing database.");
-        EC_STATUS(-1);
+        EC_FAIL;
     }
 
 EC_CLEANUP:

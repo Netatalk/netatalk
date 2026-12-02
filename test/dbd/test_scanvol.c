@@ -54,6 +54,8 @@ volatile sig_atomic_t alarmed;
 
 static int tests_run;
 static int tests_failed;
+/* "CNID mismatch" lines that the scan logged */
+static int mismatches;
 
 /* Scratch volume: the share and the CNID database in two subdirectories of
  * one mkdtemp directory, so the scan never meets the database file */
@@ -96,6 +98,10 @@ void dbd_log(enum logtype lt, const char *fmt, ...)
 
     if (lt != LOGSTD) {
         return;
+    }
+
+    if (strstr(fmt, "CNID mismatch") != NULL) {
+        mismatches++;
     }
 
     printf("# ");
@@ -253,7 +259,38 @@ static void test_new_addir_reopen_failure(void)
     report(fired && created && ret == -1, name);
 }
 
-/*! @brief Create a data file and valid v2 metadata with a known CNID hint */
+/*!
+ * @brief Create an empty file in the scratch share
+ *
+ * @param[in]  s     scratch volume
+ * @param[in]  name  file name
+ * @param[out] path  receives the file's path, MAXPATHLEN bytes
+ * @param[out] st    receives the file's stat
+ * @returns 0, or -1 when the file cannot be made
+ */
+static int scratch_file(const struct dbd_scratch *s, const char *name,
+                        char *path, struct stat *st)
+{
+    int fd;
+    int ret;
+    snprintf(path, MAXPATHLEN, "%s/%s", s->share, name);
+    fd = open(path, O_CREAT | O_RDWR | O_EXCL, 0600);
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    ret = fstat(fd, st);
+    close(fd);
+    return ret;
+}
+
+/*!
+ * @brief Create a data file and valid v2 metadata with a known CNID hint
+ *
+ * @param[in] s  scratch volume
+ * @returns 0, or -1 when the file or its metadata cannot be made
+ */
 static int scratch_metadata(struct dbd_scratch *s)
 {
     struct adouble ad;
@@ -261,7 +298,7 @@ static int scratch_metadata(struct dbd_scratch *s)
     char path[MAXPATHLEN];
     /* SQLite returns a string; ad_setid copies the full fixed-width field. */
     char stamp[ADEDLEN_PRIVSYN] = {0};
-    int fd, ret;
+    int ret;
     ad_init(&ad, &s->vol);
 
     if (ad_open(&ad, s->share, ADFLAGS_HF | ADFLAGS_DIR | ADFLAGS_RDWR
@@ -270,17 +307,9 @@ static int scratch_metadata(struct dbd_scratch *s)
     }
 
     ad_close(&ad, ADFLAGS_HF);
-    snprintf(path, sizeof(path), "%s/sample", s->share);
-    fd = open(path, O_CREAT | O_RDWR | O_EXCL, 0600);
 
-    if (fd < 0) {
-        return -1;
-    }
-
-    ret = fstat(fd, &st);
-    close(fd);
-
-    if (ret != 0 || cnid_getstamp(s->vol.v_cdb, stamp, sizeof(stamp)) != 0) {
+    if (scratch_file(s, "sample", path, &st) != 0
+            || cnid_getstamp(s->vol.v_cdb, stamp, sizeof(stamp)) != 0) {
         return -1;
     }
 
@@ -507,6 +536,228 @@ static void test_metadata_repair(int empty)
 }
 
 /*!
+ * @brief Give the scratch database a row for a file that is gone
+ *
+ * @param[in] s  scratch volume
+ * @returns the row's CNID, or CNID_INVALID when the file or the row cannot
+ *          be made
+ */
+static cnid_t scratch_gone_row(const struct dbd_scratch *s)
+{
+    struct stat st;
+    char path[MAXPATHLEN];
+    cnid_t id;
+
+    if (scratch_file(s, "gone", path, &st) != 0) {
+        return CNID_INVALID;
+    }
+
+    id = cnid_add(s->vol.v_cdb, &st, htonl(2), "gone", strlen("gone"),
+                  CNID_INVALID);
+    unlink(path);
+    return id;
+}
+
+/*! @brief -f empties the database, and the scan fills it from the volume */
+static void test_force_rebuild(void)
+{
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    int passed;
+
+    if (scratch_setup(&s) < 0 || scratch_metadata(&s) != 0
+            || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create metadata: %s\n", strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    passed = scratch_gone_row(&s) != CNID_INVALID;
+    passed &= cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE) == 0;
+    passed &= chdir(origcwd) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "gone", strlen("gone"))
+              == CNID_INVALID;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "sample", strlen("sample"))
+              == htonl(1000);
+    scratch_cleanup(&s);
+    report(passed, "-f empties the CNID database before the scan fills it");
+}
+
+/*! @brief -f rebuilds a volume that is not UTF-8, its names as on disk */
+static void test_force_latin1_volume(void)
+{
+    static const char name[] = "-f rebuilds a volume that is not UTF-8";
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    char path[MAXPATHLEN];
+    struct stat st;
+    int passed;
+
+    if (scratch_setup(&s) < 0 || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create the scratch volume: %s\n",
+               strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    if ((s.vol.v_volcharset = add_charset("ISO-8859-1")) == (charset_t) -1) {
+        scratch_cleanup(&s);
+        skip(name, "ISO-8859-1 does not load");
+        return;
+    }
+
+    passed = scratch_file(&s, "caf\xe9", path, &st) == 0;
+
+    if (!passed && errno == EILSEQ) {
+        scratch_cleanup(&s);
+        skip(name, "the file system takes UTF-8 names alone");
+        return;
+    }
+
+    s.vol.v_volcodepage = "ISO-8859-1";
+    passed &= cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE) == 0;
+    passed &= chdir(origcwd) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "caf\xe9", strlen("caf\xe9"))
+              != CNID_INVALID;
+    unlink(path);
+    snprintf(path, sizeof(path), "%s/%s/caf\xe9", s.share, ADv2_DIRNAME);
+    unlink(path);
+    scratch_cleanup(&s);
+    report(passed, name);
+}
+
+/*! @brief A volume root that the scan may not read fails it, before a wipe */
+static void test_force_unreadable_root(void)
+{
+    static const char name[] =
+        "-f and -s fail on a volume root they cannot read, the database kept";
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    cnid_t id;
+    int passed;
+
+    if (geteuid() == 0) {
+        skip(name, "root reads every directory");
+        return;
+    }
+
+    /* with the root's metadata in place, listing the root is what fails */
+    if (scratch_setup(&s) < 0 || scratch_metadata(&s) != 0
+            || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create metadata: %s\n", strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    id = scratch_gone_row(&s);
+    passed = id != CNID_INVALID && chmod(s.share, 0300) == 0;
+    passed &= cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE) == -1;
+    passed &= cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE | DBD_FLAGS_SCAN) == -1;
+    passed &= chmod(s.share, 0700) == 0;
+    passed &= chdir(origcwd) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "gone", strlen("gone")) == id;
+    scratch_cleanup(&s);
+    report(passed, name);
+}
+
+/*! @brief A signal before the wipe stops -f and keeps the database */
+static void test_force_interrupted(void)
+{
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    cnid_t id;
+    int ret;
+    int passed;
+
+    if (scratch_setup(&s) < 0 || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create the scratch volume: %s\n",
+               strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    id = scratch_gone_row(&s);
+    alarmed = 1;
+    ret = cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE);
+    alarmed = 0;
+    passed = id != CNID_INVALID && ret == -1;
+    passed &= chdir(origcwd) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "gone", strlen("gone")) == id;
+    scratch_cleanup(&s);
+    report(passed, "-f keeps the CNID database when a signal comes first");
+}
+
+static int (*backend_wipe)(struct _cnid_db *cdb);
+
+/*!
+ * @brief Wipe through the backend, then raise the flag a signal sets
+ *
+ * @param[in] cdb  CNID database
+ * @returns the backend wipe's result
+ */
+static int wipe_then_signal(struct _cnid_db *cdb)
+{
+    int ret = backend_wipe(cdb);
+    alarmed = 1;
+    return ret;
+}
+
+/*! @brief A signal during the scan fails -f after the wipe */
+static void test_force_interrupted_scan(void)
+{
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    int ret;
+    int passed;
+
+    if (scratch_setup(&s) < 0 || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create the scratch volume: %s\n",
+               strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    passed = scratch_gone_row(&s) != CNID_INVALID;
+    backend_wipe = s.vol.v_cdb->cnid_wipe;
+    s.vol.v_cdb->cnid_wipe = wipe_then_signal;
+    ret = cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE);
+    alarmed = 0;
+    s.vol.v_cdb->cnid_wipe = backend_wipe;
+    passed &= ret == -1;
+    passed &= chdir(origcwd) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "gone", strlen("gone"))
+              == CNID_INVALID;
+    scratch_cleanup(&s);
+    report(passed, "-f fails when a signal comes during the scan");
+}
+
+/*! @brief -i updates a stored CNID that differs from the database's, once */
+static void test_ignored_hint_updated_once(void)
+{
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    int first;
+    int passed;
+
+    if (scratch_setup(&s) < 0 || scratch_metadata(&s) != 0
+            || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create metadata: %s\n", strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    mismatches = 0;
+    passed = cmd_dbd_scanvol(&s.vol, DBD_FLAGS_STRIP_AD) == 0;
+    passed &= chdir(origcwd) == 0;
+    first = mismatches;
+    passed &= cmd_dbd_scanvol(&s.vol, DBD_FLAGS_STRIP_AD) == 0;
+    passed &= chdir(origcwd) == 0;
+    passed &= first == 1 && mismatches == 1;
+    scratch_cleanup(&s);
+    report(passed, "-i updates a stored CNID that differs, and only once");
+}
+
+/*!
  * @brief Run the dbd scan tests and print their TAP results
  *
  * The charsets and the CNID backends register as they do in dbd, where
@@ -538,6 +789,12 @@ int main(void)
                        "-s -i leaves valid read-only v2 metadata unchanged");
     test_metadata_repair(1);
     test_metadata_repair(0);
+    test_force_rebuild();
+    test_force_latin1_volume();
+    test_force_unreadable_root();
+    test_force_interrupted();
+    test_force_interrupted_scan();
+    test_ignored_hint_updated_once();
     printf("1..%d\n", tests_run);
     return tests_failed == 0 ? 0 : 1;
 }

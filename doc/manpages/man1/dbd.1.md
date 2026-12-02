@@ -21,8 +21,16 @@ stopped. Back up volume metadata and catalog state before resetting or
 converting them.
 
 When run with the **-f** parameter, it will completely wipe the existing
-volume table in the database and create a new one from scratch.
+volume table in the database and create a new one from scratch, with the
+definition that a new volume gets. On *mysql*, the new table keeps the
+collation of the old table's names.
 This can be used for example to convert a volume from one CNID scheme to another.
+If the database cannot be opened, such as a damaged *sqlite* file, or the
+volume root cannot be read, **dbd** reports the error and wipes nothing.
+To build a new *sqlite* database from the volume instead, move the damaged
+file, with its *-wal* and *-shm* files, out of the way and run **dbd**.
+An interrupted run exits with an error: before the wipe it leaves the table
+as it was, and after it the table is incomplete until **dbd -f** runs again.
 It can change IDs and invalidate Mac aliases or saved references. It is not
 a routine first diagnostic step for contention or a missing volume.
 A volume whose **cnid scheme** names a CNID backend this installation does not
@@ -36,7 +44,7 @@ have is refused with a message naming the scheme; correct *afp.conf* first.
 
 **-f**
 
-> Delete and recreate the volume's CNID records. Existing IDs may change;
+> Delete and recreate the volume's CNID table. Existing IDs may change;
 combine with **-i** when fresh IDs rather than stored AppleDouble hints are
 required.
 
@@ -47,16 +55,19 @@ required.
 **-i**
 
 > invalidate CNID hints stored in AppleDouble files,
-so existing database entries are used instead of stale AD hints;
+so existing database entries are used instead of stale AD hints,
+and update each stored CNID that differs from the database's;
 combine with **-f** to assign fresh CNIDs to all files and directories
 
 **-s**
 
 > scan volume: treat the volume as read only and don't perform any
-filesystem modifications. Database opening and CNID reconciliation can
+filesystem modifications, except that it still deletes orphaned `._` files
+and, under **ea = ad**, EA files whose size does not match their header.
+Database opening and CNID reconciliation can
 still create or update database state, including records. This is not a
 zero-write database dry run. It does not cancel a separately requested
-**-f** reset.
+**-c** conversion or **-f** reset.
 
 **-t**
 
