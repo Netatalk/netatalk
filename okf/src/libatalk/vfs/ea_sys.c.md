@@ -5,7 +5,7 @@ description: "The sys EA backend: AFP extended attributes in native filesystem E
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/vfs/ea_sys.c"
 tags: ["libatalk/vfs"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-01T07:08:24+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T12:53:38+01:00 }
 ---
 
 Part of the [libatalk/vfs](../vfs.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -209,7 +209,7 @@ Dispatched via: [netatalk_ea_sys](vfs.c.md#netatalk_ea_sys)
 int sys_ea_copyfile(const struct vol *vol, int sfd, const char *src, const char *dst)
 ```
 
-Defined at lines 613 to 807. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
+Defined at lines 613 to 819. Declared in [include/atalk/ea.h](../../include/atalk/ea.h.md).
 
 copy EAs
 

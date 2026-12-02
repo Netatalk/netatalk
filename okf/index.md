@@ -12,7 +12,7 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 
 # Build
 
-* [Build record](build.md) - Netatalk commit 377e6906177b rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
+* [Build record](build.md) - Netatalk commit 28be20a53fcc rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
 
 # Subsystems
 
