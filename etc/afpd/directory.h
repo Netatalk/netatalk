@@ -1,8 +1,24 @@
 /*
+ * Copyright (C) 2025 Andy Lemin (andylemin)
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * The permission notice below remains in effect for the material to which
+ * it applies. It does not separately license the work of later contributors.
+ *
  * Copyright (C) 1990,1991 Regents of The University of Michigan.
  * All Rights Reserved.
- *
- * Copyright (C) 2025 Andy Lemin (andylemin)
  *
  * Permission to use, copy, modify, and distribute this software and
  * its documentation for any purpose and without fee is hereby granted,
@@ -21,9 +37,6 @@
  *	Ann Arbor, Michigan
  *	+1-313-763-0525
  *	netatalk@itd.umich.edu
- *
- * You may also use it under the terms of the General Public License (GPL).
- * See COPYING.
  */
 
 /*!

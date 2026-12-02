@@ -9,10 +9,9 @@
  * without expressed or implied warranties of any kind.
  *
  * Copyright (C) 1990,1993 Regents of The University of Michigan.
- * All Rights Reserved.  See COPYRIGHT.
- *
  * Copyright (C) 2003 The Reed Institute
  * Copyright (C) 2004 Bjoern Fernhomberg
+ * All Rights Reserved.  See COPYRIGHT.
  */
 
 /*!

@@ -1,7 +1,3 @@
-/*
- *
- */
-
 /*!
  * @file
  * @brief AFP filename mangling and demangling interface

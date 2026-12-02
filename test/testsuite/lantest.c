@@ -1,6 +1,7 @@
 /*
  * Copyright (C) 2025-2026 Andy Lemin (andylemin)
- * Credits; Based on work by Rafal Lewczuk, Didier Gautheron, Frank Lahm, and Netatalk contributors
+ * Credits; Based on work by Rafal Lewczuk, Didier Gautheron, Frank Lahm,
+ * and Netatalk contributors
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

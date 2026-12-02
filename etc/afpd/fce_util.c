@@ -1,8 +1,10 @@
 /*
- * Copyright (C) 2010 Mark Williams
- *
  * File change event API for netatalk
- *
+ * Copyright (C) 2010 Mark Williams
+ * All Rights Reserved.  See COPYRIGHT.
+ */
+
+/*
  * for every detected filesystem change a UDP packet is sent to an arbitrary list
  * of listeners. Each packet contains unix path of modified filesystem element,
  * event reason, and a consecutive event id (32 bit). Technically we are UDP client and are sending
@@ -15,8 +17,6 @@
  *
  * A gap or not starting with 1 mode FCE_CONN_START or receiving mode FCE_CONN_BROKEN means that
  * the listener has lost at least one filesystem event
- *
- * All Rights Reserved.  See COPYRIGHT.
  */
 
 /*!

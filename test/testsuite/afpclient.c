@@ -1,10 +1,20 @@
 /*
- * Copyright (C) 2003-2005,2010 Didier Gautheron <dgautheron@magic.fr>
- * Copyright (C) 2009,2011-2013 Frank Lahm (franklahm)
  * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2025-2026 Andy Lemin (andylemin)
- * Copyright (C) 2026 NJRoadfan
- * See COPYRIGHT.
+ * Based on work by Didier Gautheron, Frank Lahm, and NJRoadfan
+ *
+ * This program is free software; you can redistribute and/or modify
+ * it under the terms of the GNU General Public License as published
+ * by the Free Software Foundation version 2 of the License or later
+ * version if explicitly stated by any of above copyright holders.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
 #ifdef HAVE_CONFIG_H

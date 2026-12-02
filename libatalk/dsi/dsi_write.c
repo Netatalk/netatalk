@@ -1,13 +1,4 @@
 /*
- * Copyright (C) 1997 Adrian Sun (asun@cobalt.com)
- *
- * Permission to use, copy, modify, and distribute this software and
- * its documentation for any purpose and without fee is hereby granted,
- * provided that the above copyright notice appears in all copies and
- * that both that copyright notice and this permission notice appear
- * in supporting documentation. This software is supplied as is
- * without expressed or implied warranties of any kind.
- *
  * Copyright (C) 2007 Jeremy Allison
  * Copyright (C) 2013 Ralph Boehme <sloowfranklin@gmail.com>
  * Copyright (C) 2026 Andy Lemin (andylemin)
@@ -29,7 +20,17 @@
  * You should have received a copy of the GNU General Public License along
  * with this program; if not, see <https://www.gnu.org/licenses/>.
  *
- * 7 Oct 1997 added checks for 0 data.
+ * The permission notice below remains in effect for the material to which
+ * it applies. It does not separately license the work of later contributors.
+ *
+ * Copyright (C) 1997 Adrian Sun (asun@cobalt.com)
+ *
+ * Permission to use, copy, modify, and distribute this software and
+ * its documentation for any purpose and without fee is hereby granted,
+ * provided that the above copyright notice appears in all copies and
+ * that both that copyright notice and this permission notice appear
+ * in supporting documentation. This software is supplied as is
+ * without expressed or implied warranties of any kind.
  */
 
 /*!

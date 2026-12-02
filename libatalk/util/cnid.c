@@ -1,9 +1,25 @@
 /*
+ * Copyright (C) 2025 Daniel Markstedt <daniel@markstedt.net>
+ *
+ * This program is free software; you can redistribute and/or modify
+ * it under the terms of the GNU General Public License as published
+ * by the Free Software Foundation version 2 of the License or later
+ * version if explicitly stated by any of above copyright holders.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * The permission notice below remains in effect for the material to which
+ * it applies. It does not separately license the work of later contributors.
+ *
  * Copyright (C) 2009 Frank Lahm <franklahm@gmail.com>
  * Copyright (C) 1991, 1993, 1994
  * The Regents of the University of California.  All rights reserved.
- *
- * Copyright (C) 2025 Daniel Markstedt <daniel@markstedt.net>
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions

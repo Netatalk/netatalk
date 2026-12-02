@@ -1,10 +1,25 @@
 /*
- * Copyright (C) 1990,1991 Regents of The University of Michigan.
- * All Rights Reserved.  See COPYRIGHT.
- *
+ * Macintosh file format transformer based on megatron by Charles Clark
  * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
- * Macintosh file format transformer based on megatron by Charles Clark.
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * The permission notice below remains in effect for the material to which
+ * it applies. It does not separately license the work of later contributors.
+ *
+ * Copyright (C) 1990,1991 Regents of The University of Michigan.
+ * All Rights Reserved.  See COPYRIGHT.
  */
 
 /*!
