@@ -1,12 +1,21 @@
 /*
- * Copyright (C) 2003 Rafal Lewczuk (rlewczuk)
- * Copyright (C) 2003,2005,2009 Didier Gautheron <dgautheron@magic.fr>
- * Copyright (C) 2012 Frank Lahm (franklahm)
- * Copyright (C) 2012 Ralph Boehme (slowfranklin)
- * Copyright (C) 2017 CHANG-NING TSAI (crazyguitar)
  * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2025-2026 Andy Lemin (andylemin)
- * See COPYRIGHT.
+ * Based on code by Rafal Lewczuk, Didier Gautheron, Frank Lahm, Ralph Boehme,
+ * and CHANG-NING TSAI
+ *
+ * This program is free software; you can redistribute and/or modify
+ * it under the terms of the GNU General Public License as published
+ * by the Free Software Foundation version 2 of the License or later
+ * version if explicitly stated by any of above copyright holders.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
 #include <errno.h>

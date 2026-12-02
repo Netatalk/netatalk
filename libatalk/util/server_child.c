@@ -1,5 +1,24 @@
 /*
+ * Copyright (C) 2025-2026 Andy Lemin (andylemin)
+ *
+ * This program is free software; you can redistribute and/or modify
+ * it under the terms of the GNU General Public License as published
+ * by the Free Software Foundation version 2 of the License or later
+ * version if explicitly stated by any of above copyright holders.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * The permission notice below remains in effect for the material to which
+ * it applies. It does not separately license the work of later contributors.
+ *
  * Copyright (C) 1997 Adrian Sun (asun@cobalt.com)
+ * Copyright (C) 2013 Frank Lahm <franklahm@gmail.com>
  *
  * Permission to use, copy, modify, and distribute this software and
  * its documentation for any purpose and without fee is hereby granted,
@@ -7,9 +26,6 @@
  * that both that copyright notice and this permission notice appear
  * in supporting documentation. This software is supplied as is
  * without expressed or implied warranties of any kind.
- *
- * Copyright (C) 2013 Frank Lahm <franklahm@gmail.com>
- * Copyright (C) 2025-2026 Andy Lemin (andylemin)
  */
 
 /*!

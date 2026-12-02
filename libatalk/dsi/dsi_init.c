@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 1997 Adrian Sun (asun@cobalt.com)
+ * Copyright (C) 2012 Frank Lahm <franklahm@googlemail.com>
  *
  * Permission to use, copy, modify, and distribute this software and
  * its documentation for any purpose and without fee is hereby granted,
@@ -7,8 +8,6 @@
  * that both that copyright notice and this permission notice appear
  * in supporting documentation. This software is supplied as is
  * without expressed or implied warranties of any kind.
- *
- * Copyright (C) 2012 Frank Lahm <franklahm@googlemail.com>
  */
 
 /*!
