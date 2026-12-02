@@ -5,7 +5,7 @@ description: "AFP commands for both files and directories: FPGetFileDirParms, FP
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/filedir.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -46,7 +46,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static int virtual_icon_reply(const AFPObj *obj, struct vol *vol, uint16_t fbitmap, uint16_t dbitmap, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 69 to 92.
+Defined at lines 85 to 108.
 
 Reply to FPGetFileDirParms for the virtual Icon file of the volume root.
 
@@ -72,7 +72,7 @@ Called by: [afp_getfildirparams](filedir.c.md#afp_getfildirparams)
 int afp_getfildirparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 112 to 240.
+Defined at lines 128 to 256.
 
 FPGetFileDirParms: return the parameters of a file or directory.
 
@@ -99,7 +99,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_setfildirparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 259 to 334.
+Defined at lines 275 to 350.
 
 FPSetFileDirParms: set the parameters of a file or directory.
 
@@ -126,7 +126,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int check_name(const struct vol *vol, char *name)
 ```
 
-Defined at lines 347 to 364.
+Defined at lines 363 to 380.
 
 Reject "." and "..", a name that the AppleDouble layout reserves, or one that the volume vetoes.
 
@@ -152,7 +152,7 @@ Mentioned in the documentation of: [check_newname](filedir.c.md#check_newname), 
 int check_newname(const struct vol *vol, char *name)
 ```
 
-Defined at lines 380 to 392.
+Defined at lines 396 to 408.
 
 Reject a name for a new file or folder: one that [check_name()](filedir.c.md#check_name) rejects, or a ._ name that no file holds where the ea layout keeps resource forks in ._ files.
 
@@ -176,7 +176,7 @@ Mentioned in the documentation of: [afp_copyfile](file.c.md#afp_copyfile), [afp_
 static int moveandrename(const AFPObj *obj, struct vol *vol, struct dir *sdir, int sdir_fd, char *oldname, char *newname, int isdir)
 ```
 
-Defined at lines 423 to 772.
+Defined at lines 439 to 788.
 
 Move and rename sdir/oldname to newname in the working directory.
 
@@ -207,7 +207,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int afp_rename(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 790 to 877.
+Defined at lines 806 to 893.
 
 FPRename: rename a file or directory inside its parent directory.
 
@@ -234,7 +234,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int delete_vetoed_files_at(struct vol *vol, int parent_fd, const char *name, bool in_vetodir)
 ```
 
-Defined at lines 893 to 989.
+Defined at lines 909 to 1005.
 
 Recursively delete vetoed files and directories.
 
@@ -258,7 +258,7 @@ Called by: [delete_vetoed_files](filedir.c.md#delete_vetoed_files)
 int delete_vetoed_files(struct vol *vol, const char *upath, bool in_vetodir)
 ```
 
-Defined at lines 1004 to 1022.
+Defined at lines 1020 to 1038.
 
 Delete the vetoed files in directory upath and then the directory itself.
 
@@ -281,7 +281,7 @@ Called by: [afp_delete](filedir.c.md#afp_delete), [deletecurdir](directory.c.md#
 void dir_offcnt_take(struct dir *dir)
 ```
 
-Defined at lines 1033 to 1040.
+Defined at lines 1049 to 1056.
 
 Take one item from a directory's cached offspring count.
 
@@ -298,7 +298,7 @@ Called by: [afp_delete](filedir.c.md#afp_delete), [of_closefork](ofork.c.md#of_c
 int afp_delete(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1064 to 1340.
+Defined at lines 1080 to 1356.
 
 FPDelete: delete a file or an empty directory.
 
@@ -327,7 +327,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 char * absupath(const struct vol *vol, struct dir *dir, char *u)
 ```
 
-Defined at lines 1353 to 1375.
+Defined at lines 1369 to 1391.
 
 Full path of the Unix name u inside dir.
 
@@ -350,7 +350,7 @@ Called by: [afp_exchangefiles](file.c.md#afp_exchangefiles), [ctoupath](filedir.
 char * ctoupath(const struct vol *vol, struct dir *dir, char *name)
 ```
 
-Defined at lines 1385 to 1393.
+Defined at lines 1401 to 1409.
 
 Full Unix path of a Mac name inside dir.
 
@@ -371,7 +371,7 @@ Called by: [afp_copyfile](file.c.md#afp_copyfile), [moveandrename](filedir.c.md#
 int afp_moveandrename(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1413 to 1541.
+Defined at lines 1429 to 1557.
 
 FPMoveAndRename: move a file or directory into another directory, with a new name if given.
 
@@ -400,7 +400,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int veto_entry_matches(const char *entry, const char *path, size_t len, int nocase)
 ```
 
-Defined at lines 1555 to 1571.
+Defined at lines 1571 to 1587.
 
 Whether a veto entry of path's length equals path.
 
@@ -424,7 +424,7 @@ Called by: [veto_file](filedir.c.md#veto_file)
 int veto_file(const char *veto_str, const char *path, int nocase)
 ```
 
-Defined at lines 1586 to 1608.
+Defined at lines 1602 to 1624.
 
 Whether path matches one entry of a slash-separated veto list.
 

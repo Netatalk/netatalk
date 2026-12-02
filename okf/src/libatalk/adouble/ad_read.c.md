@@ -5,7 +5,7 @@ description: "Reading the forks of an AppleDouble."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_read.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 ssize_t adf_pread(struct ad_fd *adf, void *buf, size_t count, off_t offset)
 ```
 
-Defined at lines 56 to 59.
+Defined at lines 72 to 75.
 
 Read count bytes that start at offset in an AppleDouble fork.
 
@@ -48,7 +48,7 @@ Called by: [ad_convert_pread_full](ad_open.c.md#ad_convert_pread_full), [ad_head
 ssize_t ad_read(struct adouble *ad, const uint32_t eid, off_t off, char *buf, const size_t buflen)
 ```
 
-Defined at lines 79 to 135.
+Defined at lines 95 to 151.
 
 Read from the data or resource fork of an AppleDouble.
 

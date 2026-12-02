@@ -5,7 +5,7 @@ description: "AFP login, logout, password, and session token commands, and UAM l
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/auth.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -41,7 +41,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static socklen_t sockaddr_len(const struct sockaddr *sa)
 ```
 
-Defined at lines 88 to 100.
+Defined at lines 104 to 116.
 
 Return the size of the socket address structure for the family of an address.
 
@@ -58,7 +58,7 @@ Called by: [client_address](auth.c.md#client_address)
 static const char * client_address(AFPObj *obj)
 ```
 
-Defined at lines 111 to 138.
+Defined at lines 127 to 154.
 
 Name the client of a session for the login report to the master afpd.
 
@@ -79,7 +79,7 @@ Called by: [login](auth.c.md#login)
 void status_versions(char *data, const ASP asp, const DSI *dsi)
 ```
 
-Defined at lines 153 to 205.
+Defined at lines 169 to 221.
 
 Write the AFP version list of the FPGetSrvrInfo reply into a status block.
 
@@ -98,7 +98,7 @@ Called by: [status_init](status.c.md#status_init)
 void status_uams(char *data, const char *authlist)
 ```
 
-Defined at lines 217 to 248.
+Defined at lines 233 to 264.
 
 Write the UAM name list of the FPGetSrvrInfo reply into a status block.
 
@@ -118,7 +118,7 @@ Uses file-scope variables: `uam_login`
 static int send_reply(const AFPObj *obj, const int err)
 ```
 
-Defined at lines 261 to 275.
+Defined at lines 277 to 291.
 
 Pass a login result on, or answer a failed login and end the session.
 
@@ -140,7 +140,7 @@ Mentioned in the documentation of: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die)
 int afp_errpwdexpired(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 290 to 299.
+Defined at lines 306 to 315.
 
 Answer a command with AFPERR_PWDEXPR while a password change is due.
 
@@ -165,7 +165,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 static int afp_null_nolog(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 311 to 316.
+Defined at lines 327 to 332.
 
 Answer a command with AFPERR_NOOP and no log line.
 
@@ -184,7 +184,7 @@ Returns: AFPERR_NOOP
 static int set_auth_switch(const AFPObj *obj, int expired)
 ```
 
-Defined at lines 339 to 417.
+Defined at lines 355 to 433.
 
 Install the command table of a logged-in session.
 
@@ -215,7 +215,7 @@ Uses file-scope variables: `afp_switch` in [etc/afpd/switch.c](switch.c.md), `po
 bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
 ```
 
-Defined at lines 430 to 433.
+Defined at lines 446 to 449.
 
 Tell whether the server may serve a user.
 
@@ -235,7 +235,7 @@ Called by: [login](auth.c.md#login)
 static int login(AFPObj *obj, struct passwd *pwd, void(*logout)(void), int expired)
 ```
 
-Defined at lines 455 to 564.
+Defined at lines 471 to 580.
 
 Finish a login after the UAM accepted the user.
 
@@ -265,7 +265,7 @@ Mentioned in the documentation of: [auth_switch_back](auth.c.md#auth_switch_back
 void auth_logout(const AFPObj *obj)
 ```
 
-Defined at lines 578 to 614.
+Defined at lines 594 to 630.
 
 Run the UAM's logout with root's euid and the real gid, as its login ran, and with SIGCHLD's default action.
 
@@ -282,7 +282,7 @@ Called by: [afp_asp_close](afp_asp.c.md#afp_asp_close), [afp_dsi_end](afp_dsi.c.
 void auth_switch_back(const AFPObj *obj)
 ```
 
-Defined at lines 626 to 634.
+Defined at lines 642 to 650.
 
 Switch back to the euid [login()](auth.c.md#login) gave a session, for its close.
 
@@ -299,7 +299,7 @@ Called by: [afp_asp_close](afp_asp.c.md#afp_asp_close), [afp_dsi_end](afp_dsi.c.
 int afp_zzzzz(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 653 to 713.
+Defined at lines 669 to 729.
 
 FPZzzzz: put the [DSI](../../include/atalk/dsi.h.md#struct-dsi) session to sleep or wake it from extended sleep.
 
@@ -328,7 +328,7 @@ Uses file-scope variables: `AFPobj` in [etc/afpd/afp_dsi.c](afp_dsi.c.md)
 static int create_session_token(AFPObj *obj)
 ```
 
-Defined at lines 721 to 736.
+Defined at lines 737 to 752.
 
 Allocate the session token and fill it with random bytes.
 
@@ -347,7 +347,7 @@ Called by: [afp_getsession](auth.c.md#afp_getsession)
 static int create_session_key(AFPObj *obj)
 ```
 
-Defined at lines 748 to 766.
+Defined at lines 764 to 782.
 
 Allocate sinfo.sessionkey once and fill it with random bytes.
 
@@ -368,7 +368,7 @@ Called by: [afp_login](auth.c.md#afp_login), [afp_login_ext](auth.c.md#afp_login
 int afp_getsession(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 790 to 912.
+Defined at lines 806 to 928.
 
 FPGetSessionToken: return a token that a reconnecting client can present.
 
@@ -395,7 +395,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 void auth_due_tick(struct itimerval *kept, bool notice)
 ```
 
-Defined at lines 925 to 932.
+Defined at lines 941 to 948.
 
 Give a stopped timer whose tick was due the shortest time to run.
 
@@ -413,7 +413,7 @@ Called by: [afp_disconnect](auth.c.md#afp_disconnect)
 int afp_disconnect(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 959 to 1078.
+Defined at lines 975 to 1094.
 
 FPDisconnectOldSession: hand the connection to the disconnected session that owns a token.
 
@@ -444,7 +444,7 @@ Uses file-scope variables: `die_pending` in [etc/afpd/afp_dsi.c](afp_dsi.c.md)
 static int get_version(AFPObj *obj, char *ibuf, size_t ibuflen, size_t len)
 ```
 
-Defined at lines 1094 to 1124.
+Defined at lines 1110 to 1140.
 
 Select the AFP version that a login request names.
 
@@ -468,7 +468,7 @@ Uses file-scope variables: `afp_version_index`
 int afp_login(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1144 to 1213.
+Defined at lines 1160 to 1229.
 
 FPLogin: select the AFP version and the UAM, and run the first login step.
 
@@ -495,7 +495,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch]
 int afp_login_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1231 to 1390.
+Defined at lines 1247 to 1406.
 
 FPLoginExt: select the AFP version and the UAM, and run the first login step with a UTF-8 user name.
 
@@ -522,7 +522,7 @@ Dispatched via: [preauth_switch](switch.c.md#preauth_switch)
 int afp_logincont(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1406 to 1428.
+Defined at lines 1422 to 1444.
 
 FPLoginCont: pass the next login step to the UAM that FPLogin selected.
 
@@ -549,7 +549,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch]
 int afp_logout(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1444 to 1462.
+Defined at lines 1460 to 1478.
 
 FPLogout: close every fork and volume of the session.
 
@@ -576,7 +576,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch]
 int afp_changepw(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1482 to 1562.
+Defined at lines 1498 to 1578.
 
 FPChangePassword: pass a password change to the UAM that the request names.
 
@@ -605,7 +605,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_getuserinfo(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1582 to 1656.
+Defined at lines 1598 to 1672.
 
 FPGetUserInfo: return the user ID, the group ID, or the UUID of the session user.
 
@@ -632,7 +632,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 struct uam_obj * auth_uamfind(const int type, const char *name, const int len)
 ```
 
-Defined at lines 1676 to 1693.
+Defined at lines 1692 to 1709.
 
 Find a registered UAM by name.
 
@@ -655,7 +655,7 @@ Called by: [afp_changepw](auth.c.md#afp_changepw), [afp_login](auth.c.md#afp_log
 int auth_register(const int type, struct uam_obj *uam)
 ```
 
-Defined at lines 1705 to 1719.
+Defined at lines 1721 to 1735.
 
 Add a UAM to the list of its type.
 
@@ -673,7 +673,7 @@ Called by: [uam_register](uam.c.md#uam_register)
 int auth_load(AFPObj *obj, const char *path, const char *list)
 ```
 
-Defined at lines 1732 to 1776.
+Defined at lines 1748 to 1792.
 
 Load the UAM modules that the uam list option names.
 
@@ -698,7 +698,7 @@ Uses file-scope variables: `uam_modules`
 void auth_unload(void)
 ```
 
-Defined at lines 1779 to 1789.
+Defined at lines 1795 to 1805.
 
 get rid of all of the uams
 

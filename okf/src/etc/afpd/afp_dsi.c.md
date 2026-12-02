@@ -5,7 +5,7 @@ description: "AFP sessions over DSI: signal handling, session reconnects, and th
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/afp_dsi.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -41,7 +41,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 void afp_dsi_end(AFPObj *obj)
 ```
 
-Defined at lines 144 to 198.
+Defined at lines 160 to 214.
 
 Close a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session's volumes, log out, and log its statistics, leaving its connection alone.
 
@@ -62,7 +62,7 @@ Called by: [afp_disconnect](auth.c.md#afp_disconnect), [afp_dsi_close](afp_dsi.c
 static void afp_dsi_close(AFPObj *obj)
 ```
 
-Defined at lines 205 to 209.
+Defined at lines 221 to 225.
 
 End a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session and close its connection.
 
@@ -79,7 +79,7 @@ Called by: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die), [afp_over_dsi](afp_dsi.c.md#
 static const char * afp_dsi_die_cause(int sig, char *buf, size_t len)
 ```
 
-Defined at lines 220 to 234.
+Defined at lines 236 to 250.
 
 Describe what made [afp_dsi_die()](afp_dsi.c.md#afp_dsi_die) run.
 
@@ -100,7 +100,7 @@ Uses file-scope variables: `die_sender`, `die_signalled`, `session_master`
 static void afp_dsi_die(int sig)
 ```
 
-Defined at lines 245 to 278.
+Defined at lines 261 to 294.
 
 End the AFP session and exit.
 
@@ -123,7 +123,7 @@ Mentioned in the documentation of: [afp_dsi_die_cause](afp_dsi.c.md#afp_dsi_die_
 static void afp_dsi_transfer_handler(int sig)
 ```
 
-Defined at lines 285 to 289.
+Defined at lines 301 to 305.
 
 SIGURG handler that records a primary reconnect for the main loop.
 
@@ -142,7 +142,7 @@ Uses file-scope variables: `transfer_pending`
 static void handle_transfer_session(AFPObj *obj)
 ```
 
-Defined at lines 302 to 352.
+Defined at lines 318 to 368.
 
 Take over the connection of a reconnecting client after SIGURG.
 
@@ -165,7 +165,7 @@ Uses file-scope variables: `alarm_pending`
 static void afp_dsi_timedown_handler(int sig)
 ```
 
-Defined at lines 362 to 366.
+Defined at lines 378 to 382.
 
 SIGUSR1 handler that records a shutdown notice for the main loop.
 
@@ -184,7 +184,7 @@ Uses file-scope variables: `timedown_pending`
 static void handle_timedown(AFPObj *obj)
 ```
 
-Defined at lines 378 to 424.
+Defined at lines 394 to 440.
 
 Announce a shutdown in 5 minutes to the [DSI](../../include/atalk/dsi.h.md#struct-dsi) client after SIGUSR1.
 
@@ -203,7 +203,7 @@ Called by: [process_deferred_signals](afp_dsi.c.md#process_deferred_signals)
 static void afp_dsi_reload(int sig)
 ```
 
-Defined at lines 436 to 440.
+Defined at lines 452 to 456.
 
 SIGHUP handler that requests a reload of the volume configuration.
 
@@ -222,7 +222,7 @@ Uses file-scope variables: `reload_request`
 static void afp_dsi_debug(int sig)
 ```
 
-Defined at lines 456 to 460.
+Defined at lines 472 to 476.
 
 SIGINT handler that requests a debug dump and a switch of the log level.
 
@@ -243,7 +243,7 @@ Uses file-scope variables: `debug_request`
 static void afp_dsi_getmesg_handler(int sig)
 ```
 
-Defined at lines 467 to 471.
+Defined at lines 483 to 487.
 
 SIGUSR2 handler that records a server message for the main loop.
 
@@ -262,7 +262,7 @@ Uses file-scope variables: `getmesg_pending`
 static void handle_getmesg(AFPObj *obj)
 ```
 
-Defined at lines 483 to 491.
+Defined at lines 499 to 507.
 
 Announce a server message to the [DSI](../../include/atalk/dsi.h.md#struct-dsi) client after SIGUSR2.
 
@@ -281,7 +281,7 @@ Called by: [process_deferred_signals](afp_dsi.c.md#process_deferred_signals)
 static void afp_dsi_die_handler(int sig, siginfo_t *si, void *uc)
 ```
 
-Defined at lines 504 to 513.
+Defined at lines 520 to 529.
 
 SIGTERM and SIGQUIT handler that records the signal and its sender for the main loop.
 
@@ -304,7 +304,7 @@ Uses file-scope variables: `die_pending`, `die_sender`
 static void alarm_handler(int sig)
 ```
 
-Defined at lines 524 to 531.
+Defined at lines 540 to 547.
 
 SIGALRM handler that rearms the tickle timer and records the tick for the main loop.
 
@@ -327,7 +327,7 @@ Mentioned in the documentation of: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die)
 static void handle_alarm(AFPObj *obj)
 ```
 
-Defined at lines 550 to 635.
+Defined at lines 566 to 651.
 
 Run one tick of the session timers after SIGALRM.
 
@@ -353,7 +353,7 @@ Called by: [process_deferred_signals](afp_dsi.c.md#process_deferred_signals)
 static void child_handler(int sig)
 ```
 
-Defined at lines 643 to 646.
+Defined at lines 659 to 662.
 
 SIGCHLD handler that reaps one exited child.
 
@@ -368,7 +368,7 @@ Called by: [afp_over_dsi_sighandlers](afp_dsi.c.md#afp_over_dsi_sighandlers)
 static int process_deferred_signals(AFPObj *obj)
 ```
 
-Defined at lines 661 to 698.
+Defined at lines 677 to 714.
 
 Run the work of every signal that arrived since the last call.
 
@@ -391,7 +391,7 @@ Uses file-scope variables: `alarm_pending`, `die_pending`, `die_signalled`, `get
 static void pending_request(DSI *dsi)
 ```
 
-Defined at lines 711 to 731.
+Defined at lines 727 to 747.
 
 Send the attentions that signal work left pending and load a pending server message.
 
@@ -412,7 +412,7 @@ Uses file-scope variables: `AFPobj`
 static void afp_dsi_log_disconnect(const AFPObj *obj, int rx_errno, bool already)
 ```
 
-Defined at lines 743 to 763.
+Defined at lines 759 to 779.
 
 Log why the session is disconnecting and what it keeps meanwhile.
 
@@ -433,7 +433,7 @@ Called by: [afp_over_dsi](afp_dsi.c.md#afp_over_dsi)
 void afp_over_dsi_sighandlers(AFPObj *obj)
 ```
 
-Defined at lines 784 to 873.
+Defined at lines 800 to 889.
 
 Install the signal handlers and start the tickle timer of a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session.
 
@@ -460,7 +460,7 @@ Called by: [afp_over_dsi](afp_dsi.c.md#afp_over_dsi), [login](auth.c.md#login)
 static bool afp_write_command(uint8_t function)
 ```
 
-Defined at lines 882 to 886.
+Defined at lines 898 to 902.
 
 Tell whether an AFP command takes a payload, which a DSIWrite frame carries.
 
@@ -477,7 +477,7 @@ Called by: [afp_over_dsi](afp_dsi.c.md#afp_over_dsi)
 void afp_over_dsi(AFPObj *obj)
 ```
 
-Defined at lines 913 to 1400.
+Defined at lines 929 to 1416.
 
 Serve the AFP requests of a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session until the session ends.
 
@@ -501,7 +501,7 @@ Uses file-scope variables: `AFPobj`, `afp_switch` in [etc/afpd/switch.c](switch.
 
 ### struct rc_elem_t
 
-Defined at line 89.
+Defined at line 105.
 * `uint16_t DSIreqID`
 * `uint8_t AFPcommand`
 * `uint32_t result`

@@ -5,7 +5,7 @@ description: "Conversion driver of the nad archive commands bin, hex, unbin, and
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/megatron.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -33,7 +33,7 @@ Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [b
 static void usage_archive(FILE *out)
 ```
 
-Defined at lines 65 to 84.
+Defined at lines 80 to 99.
 
 Print the usage of the nad archive commands bin, hex, unbin, and unhex.
 
@@ -48,7 +48,7 @@ Called by: [nad_archive](megatron.c.md#nad_archive)
 static int parse_archive_mode(const char *name)
 ```
 
-Defined at lines 92 to 101.
+Defined at lines 107 to 116.
 
 Map an archive command name to its conversion mode.
 
@@ -65,7 +65,7 @@ Uses file-scope variables: `archive_modes`
 static int mode_writes_metadata(int module)
 ```
 
-Defined at lines 109 to 112.
+Defined at lines 124 to 127.
 
 Tell whether a mode decodes an archive into a file with Mac metadata.
 
@@ -82,7 +82,7 @@ Called by: [mode_creates_volume_file](megatron.c.md#mode_creates_volume_file), [
 static int mode_reads_metadata(int module)
 ```
 
-Defined at lines 121 to 124.
+Defined at lines 136 to 139.
 
 Tell whether a mode encodes a file and its Mac metadata into an archive.
 
@@ -99,7 +99,7 @@ Called by: [mode_creates_volume_file](megatron.c.md#mode_creates_volume_file), [
 static int mode_creates_volume_file(int module, int flags)
 ```
 
-Defined at lines 136 to 147.
+Defined at lines 151 to 162.
 
 Tell whether a conversion creates a file in the current directory.
 
@@ -121,7 +121,7 @@ Called by: [resolve_metadata_volume](megatron.c.md#resolve_metadata_volume)
 static int from_open(int un, char *file, struct FHeader *fh, int flags)
 ```
 
-Defined at lines 161 to 177.
+Defined at lines 176 to 192.
 
 Open the input of a conversion and read its header.
 
@@ -145,7 +145,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static ssize_t from_read(int un, int fork, char *buf, size_t len)
 ```
 
-Defined at lines 189 to 205.
+Defined at lines 204 to 220.
 
 Read the next bytes of a fork from the conversion input.
 
@@ -167,7 +167,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static int from_close(int un)
 ```
 
-Defined at lines 213 to 229.
+Defined at lines 228 to 244.
 
 Close the input of a conversion.
 
@@ -186,7 +186,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static int to_open(int to, char *file, struct FHeader *fh, int flags)
 ```
 
-Defined at lines 244 to 260.
+Defined at lines 259 to 275.
 
 Create the output of a conversion from a file header.
 
@@ -210,7 +210,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static ssize_t to_write(int to, int fork, size_t bufc)
 ```
 
-Defined at lines 270 to 286.
+Defined at lines 285 to 301.
 
 Write the next bytes of a fork from the fork buffer to the output.
 
@@ -233,7 +233,7 @@ Uses file-scope variables: `forkbuf`
 static int to_close(int to, int keepflag)
 ```
 
-Defined at lines 295 to 311.
+Defined at lines 310 to 326.
 
 Close the output of a conversion and keep or delete it.
 
@@ -253,7 +253,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static const char * created_file_path(int module)
 ```
 
-Defined at lines 320 to 332.
+Defined at lines 335 to 347.
 
 Return the path of the archive that an encoding created.
 
@@ -272,7 +272,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static int update_created_file_cnid(const struct nad_volume *volume, const char *path)
 ```
 
-Defined at lines 347 to 419.
+Defined at lines 362 to 434.
 
 Give a new archive file in a volume its CNID and store the CNID in its metadata.
 
@@ -294,7 +294,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static void print_header_date(const char *label, uint32_t ad_date, int available)
 ```
 
-Defined at lines 432 to 458.
+Defined at lines 447 to 473.
 
 Print one labeled header date in local time.
 
@@ -313,7 +313,7 @@ Called by: [print_header](megatron.c.md#print_header)
 static void print_header(const struct FHeader *fh)
 ```
 
-Defined at lines 468 to 488.
+Defined at lines 483 to 503.
 
 Print the file header of the input for header.
 
@@ -332,7 +332,7 @@ Called by: [nad_archive_convert](megatron.c.md#nad_archive_convert)
 static int nad_archive_convert(char *path, int module, const char *newname, int flags, const struct nad_volume *volume)
 ```
 
-Defined at lines 507 to 590.
+Defined at lines 522 to 605.
 
 Convert one file between an archive and a file with Mac metadata.
 
@@ -359,7 +359,7 @@ Uses file-scope variables: `forkbuf`
 static int validate_volume_metadata(const char *volpath, const struct vol *vol)
 ```
 
-Defined at lines 601 to 610.
+Defined at lines 616 to 625.
 
 Refuse a volume whose AppleDouble format nad does not support.
 
@@ -377,7 +377,7 @@ Called by: [resolve_metadata_volume](megatron.c.md#resolve_metadata_volume)
 static void set_fallback_volume(struct nad_volume *volume, int flags)
 ```
 
-Defined at lines 623 to 644.
+Defined at lines 638 to 659.
 
 Set up the stand-in volume that force uses outside an AFP volume.
 
@@ -399,7 +399,7 @@ Uses file-scope variables: `fallback_volume`
 static int resolve_metadata_volume(AFPObj *obj, int module, const char *path, int flags, struct nad_volume *volume)
 ```
 
-Defined at lines 666 to 771.
+Defined at lines 681 to 786.
 
 Find the AFP volume that holds the metadata of a conversion and open its CNID database.
 
@@ -428,7 +428,7 @@ Uses file-scope variables: `forceflag` in [bin/nad/nad_util.c](nad_util.c.md)
 static void close_metadata_volume(struct nad_volume *volume)
 ```
 
-Defined at lines 779 to 787.
+Defined at lines 794 to 802.
 
 Close the CNID database that resolve_metadata_volume opened and clear the volume state.
 
@@ -445,7 +445,7 @@ Called by: [nad_archive](megatron.c.md#nad_archive), [resolve_metadata_volume](m
 static int arg_is_option_with_value(const char *arg)
 ```
 
-Defined at lines 795 to 798.
+Defined at lines 810 to 813.
 
 Tell whether an archive argument is an option that takes a value.
 
@@ -462,7 +462,7 @@ Called by: [nad_archive](megatron.c.md#nad_archive)
 static int arg_is_flag_option(const char *arg)
 ```
 
-Defined at lines 806 to 812.
+Defined at lines 821 to 827.
 
 Tell whether an archive argument is an option without a value.
 
@@ -479,7 +479,7 @@ Called by: [nad_archive](megatron.c.md#nad_archive)
 static int set_newname(char *newname, size_t newname_len, const char *name)
 ```
 
-Defined at lines 822 to 830.
+Defined at lines 837 to 845.
 
 Store the filename name for the next conversion.
 
@@ -500,7 +500,7 @@ Called by: [nad_archive](megatron.c.md#nad_archive)
 static int option_after_file(const char *arg)
 ```
 
-Defined at lines 838 to 843.
+Defined at lines 853 to 858.
 
 Report an option that follows a file argument.
 
@@ -517,7 +517,7 @@ Called by: [nad_archive](megatron.c.md#nad_archive)
 int nad_archive(int argc, char **argv, AFPObj *obj)
 ```
 
-Defined at lines 859 to 1011.
+Defined at lines 874 to 1026.
 
 Run the nad archive commands bin, hex, unbin, and unhex.
 
@@ -540,7 +540,7 @@ Uses file-scope variables: `nad_log_verbose` in [bin/nad/nad_util.c](nad_util.c.
 
 ### struct archive_mode
 
-Defined at line 48.
+Defined at line 63.
 * `const char * name`
 * `int module`
 

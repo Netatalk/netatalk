@@ -5,7 +5,7 @@ description: "FPCatSearch implementation."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/catsearch.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-23T02:29:08+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -38,7 +38,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static int catsearch_spec_addlen(size_t *len, size_t add)
 ```
 
-Defined at lines 140 to 148.
+Defined at lines 156 to 164.
 
 Add to a specification length without wrapping around.
 
@@ -56,7 +56,7 @@ Called by: [catsearch_spec_layout](catsearch.c.md#catsearch_spec_layout)
 static int catsearch_spec_layout(uint16_t fbitmap, uint16_t dbitmap, uint32_t rbitmap, struct catsearch_spec_layout *layout)
 ```
 
-Defined at lines 167 to 255.
+Defined at lines 183 to 271.
 
 Compute the fixed part of an FPCatSearch specification from the request bitmap.
 
@@ -80,7 +80,7 @@ Called by: [catsearch_afp](catsearch.c.md#catsearch_afp)
 static int catsearch_validate_spec(const unsigned char *spec, size_t spec_len, const struct catsearch_spec_layout *layout)
 ```
 
-Defined at lines 271 to 319.
+Defined at lines 287 to 335.
 
 Check that a specification record holds its fixed part and the names it points to.
 
@@ -101,7 +101,7 @@ Called by: [catsearch_afp](catsearch.c.md#catsearch_afp)
 static void clearstack(void)
 ```
 
-Defined at lines 322 to 329.
+Defined at lines 338 to 345.
 
 Clears directory stack.
 
@@ -115,7 +115,7 @@ Uses file-scope variables: `dsidx`, `save_cidx`
 static int addstack(char *uname, struct dir *dir, int pidx)
 ```
 
-Defined at lines 342 to 366.
+Defined at lines 358 to 382.
 
 Push a directory onto the search stack.
 
@@ -140,7 +140,7 @@ Uses file-scope variables: `dsidx`, `dssize`, `dstack`
 static int reducestack(void)
 ```
 
-Defined at lines 372 to 391.
+Defined at lines 388 to 407.
 
 Removes checked items from top of directory stack.
 
@@ -156,7 +156,7 @@ Uses file-scope variables: `dsidx`, `dstack`, `save_cidx`
 static struct adouble * adl_lkup(struct vol *vol, struct path *path, struct adouble *adp)
 ```
 
-Defined at lines 407 to 448.
+Defined at lines 423 to 464.
 
 Get the AppleDouble metadata of a search candidate once.
 
@@ -179,7 +179,7 @@ Called by: [crit_check](catsearch.c.md#crit_check), [crit_mac_name](catsearch.c.
 static struct finderinfo * unpack_buffer(struct finderinfo *finfo, char *buffer)
 ```
 
-Defined at lines 462 to 473.
+Defined at lines 478 to 489.
 
 Split packed Finder info into the type, creator, flags, and label that FPCatSearch compares.
 
@@ -199,7 +199,7 @@ Called by: [catsearch_afp](catsearch.c.md#catsearch_afp), [unpack_finderinfo](ca
 static struct finderinfo * unpack_finderinfo(struct vol *vol, struct path *path, struct adouble **adp, struct finderinfo *finfo, int islnk)
 ```
 
-Defined at lines 487 to 495.
+Defined at lines 503 to 511.
 
 Unpack the Finder info of a search candidate, loading its metadata on first use.
 
@@ -222,7 +222,7 @@ Called by: [crit_check](catsearch.c.md#crit_check)
 static int crit_mac_name(struct vol *vol, struct path *path, struct adouble **adp)
 ```
 
-Defined at lines 512 to 553.
+Defined at lines 528 to 569.
 
 Set a search candidate's Mac name and the CNID its name needs.
 
@@ -245,7 +245,7 @@ Called by: [crit_check](catsearch.c.md#crit_check)
 static int crit_check(struct vol *vol, struct path *path)
 ```
 
-Defined at lines 576 to 749.
+Defined at lines 592 to 765.
 
 Test a search candidate against the FPCatSearch criteria.
 
@@ -273,7 +273,7 @@ Mentioned in the documentation of: [catsearch_db](catsearch.c.md#catsearch_db)
 static int rslt_add(const AFPObj *obj, struct vol *vol, struct path *path, char **buf, int ext)
 ```
 
-Defined at lines 766 to 815.
+Defined at lines 782 to 831.
 
 Append one FPCatSearch result record to the reply.
 
@@ -298,7 +298,7 @@ Called by: [catsearch](catsearch.c.md#catsearch), [catsearch_db](catsearch.c.md#
 static bool catsearch_time_up(int *rounds, time_t start)
 ```
 
-Defined at lines 831 to 839.
+Defined at lines 847 to 855.
 
 Count an entry of a search and tell whether the search pauses.
 
@@ -322,7 +322,7 @@ Mentioned in the documentation of: [catsearch_db](catsearch.c.md#catsearch_db)
 static int catsearch(const AFPObj *obj, struct vol *vol, struct dir *dir, int rmatches, uint32_t *pos, char *rbuf, uint32_t *nrecs, int *rsize, int ext)
 ```
 
-Defined at lines 867 to 1127.
+Defined at lines 883 to 1143.
 
 Search the directory tree of a volume for FPCatSearch, resuming at a saved position.
 
@@ -357,7 +357,7 @@ Mentioned in the documentation of: [catsearch_db](catsearch.c.md#catsearch_db)
 static void catsearch_db_drop(struct catsearch_db_search *s)
 ```
 
-Defined at lines 1156 to 1160.
+Defined at lines 1172 to 1176.
 
 Free a search of the database and its slot.
 
@@ -372,7 +372,7 @@ Called by: [catsearch_db](catsearch.c.md#catsearch_db)
 static struct catsearch_db_search * catsearch_db_start(void)
 ```
 
-Defined at lines 1167 to 1182.
+Defined at lines 1183 to 1198.
 
 Start a new search of the database.
 
@@ -388,7 +388,7 @@ Uses file-scope variables: `catsearch_db_gen`, `catsearch_db_new`
 static struct catsearch_db_search * catsearch_db_keep(struct catsearch_db_search *s)
 ```
 
-Defined at lines 1193 to 1218.
+Defined at lines 1209 to 1234.
 
 Keep a pausing search in a slot, the oldest giving way.
 
@@ -409,7 +409,7 @@ Uses file-scope variables: `catsearch_db_new`, `catsearch_db_searches`
 static int catsearch_db(const AFPObj *obj, struct vol *vol, const char *uname, int rmatches, uint32_t catpos[4], char *rbuf, uint32_t *nrecs, int *rsize, int ext)
 ```
 
-Defined at lines 1248 to 1450.
+Defined at lines 1264 to 1466.
 
 Search the CNID database by name for an FPCatSearch request.
 
@@ -440,7 +440,7 @@ Uses file-scope variables: `catsearch_db_max_results`, `catsearch_db_searches`, 
 static int catsearch_afp(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen, int ext)
 ```
 
-Defined at lines 1471 to 1754.
+Defined at lines 1487 to 1770.
 
 Parse an FPCatSearch or FPCatSearchExt request and run the search.
 
@@ -468,7 +468,7 @@ Uses file-scope variables: `c2`
 int afp_catsearch(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1767 to 1771.
+Defined at lines 1783 to 1787.
 
 FPCatSearch: search a volume for files and directories that match the criteria.
 
@@ -491,7 +491,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_catsearch_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1784 to 1788.
+Defined at lines 1800 to 1804.
 
 FPCatSearchExt: search a volume for matching files and directories, with the full result bitmaps.
 
@@ -512,7 +512,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 
 ### struct catsearch_db_search
 
-Defined at line 1135.
+Defined at line 1151.
 * `uint32_t gen`: its number in the position, 0 if free
 * `uint32_t pos`: CNIDs taken.
 * `uint32_t count`: CNIDs found.
@@ -523,7 +523,7 @@ Defined at line 1135.
 
 ### struct catsearch_spec_layout
 
-Defined at line 125.
+Defined at line 141.
 * `size_t fixed_len`
 * `size_t lname_offset`
 * `size_t pdinfo_offset`
@@ -534,13 +534,13 @@ Defined at line 125.
 
 Directory tree search is recursive by its nature.
 
-Defined at line 112.
+Defined at line 128.
 * `cnid_t ds_did`: CNID of this directory.
 * `uint32_t ds_checked`: Have we checked this directory ?
 
 ### struct finderinfo
 
-Defined at line 61.
+Defined at line 77.
 * `uint32_t f_type`
 * `uint32_t creator`
 * `uint16_t attrs`: File attributes (high 8 bits).
@@ -551,7 +551,7 @@ Defined at line 61.
 
 This is our search-criteria structure.
 
-Defined at line 88.
+Defined at line 104.
 * `uint32_t rbitmap`: Request bitmap - which values should we check ?
 * `uint16_t fbitmap`: file bitmap - which values should we return ?
 * `uint16_t dbitmap`: directory bitmap - which values should we return ?

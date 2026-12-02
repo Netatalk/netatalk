@@ -1,5 +1,5 @@
 {
-"commit": "28be20a53fcc820cf87472436816e1be3d744908",
+"commit": "fecfbb5a647e13963778f9f202f1091732f0ca79",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -47604,7 +47604,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#PAM_conv",
 "kind": "function",
-"line": 214,
+"line": 230,
 "static": true
 },
 {
@@ -47956,7 +47956,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#absupath",
 "kind": "function",
-"line": 1353,
+"line": 1369,
 "static": false
 },
 {
@@ -47964,7 +47964,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#accept_sec_context",
 "kind": "function",
-"line": 320,
+"line": 319,
 "static": true
 },
 {
@@ -48052,7 +48052,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad2openflags",
 "kind": "function",
-"line": 1581,
+"line": 1598,
 "static": true
 },
 {
@@ -48060,7 +48060,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#ad_addcomment",
 "kind": "function",
-"line": 1188,
+"line": 1204,
 "static": true
 },
 {
@@ -48068,7 +48068,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_chown",
 "kind": "function",
-"line": 1466,
+"line": 1483,
 "static": true
 },
 {
@@ -48076,7 +48076,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_close",
 "kind": "function",
-"line": 633,
+"line": 649,
 "static": false
 },
 {
@@ -48124,7 +48124,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_convert_move_rfork",
 "kind": "function",
-"line": 874,
+"line": 891,
 "static": true
 },
 {
@@ -48132,7 +48132,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_convert_osx",
 "kind": "function",
-"line": 920,
+"line": 937,
 "static": true
 },
 {
@@ -48140,7 +48140,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_convert_pread_full",
 "kind": "function",
-"line": 793,
+"line": 810,
 "static": true
 },
 {
@@ -48148,7 +48148,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_convert_pwrite_full",
 "kind": "function",
-"line": 833,
+"line": 850,
 "static": true
 },
 {
@@ -48156,7 +48156,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_copy_header",
 "kind": "function",
-"line": 282,
+"line": 298,
 "static": false
 },
 {
@@ -48164,7 +48164,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_copy_header_entry",
 "kind": "function",
-"line": 229,
+"line": 245,
 "static": true
 },
 {
@@ -48172,7 +48172,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_data_closefd",
 "kind": "function",
-"line": 599,
+"line": 615,
 "static": true
 },
 {
@@ -48188,7 +48188,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_dir",
 "kind": "function",
-"line": 2914,
+"line": 2931,
 "static": false
 },
 {
@@ -48204,7 +48204,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_entry",
 "kind": "function",
-"line": 2702,
+"line": 2719,
 "static": false
 },
 {
@@ -48212,7 +48212,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_entry_check_size",
 "kind": "function",
-"line": 2577,
+"line": 2594,
 "static": true
 },
 {
@@ -48220,7 +48220,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_entry_fits",
 "kind": "function",
-"line": 2687,
+"line": 2704,
 "static": false
 },
 {
@@ -48228,7 +48228,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_error",
 "kind": "function",
-"line": 1548,
+"line": 1565,
 "static": true
 },
 {
@@ -48236,7 +48236,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_flush",
 "kind": "function",
-"line": 575,
+"line": 591,
 "static": false
 },
 {
@@ -48244,7 +48244,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_flush_hf",
 "kind": "function",
-"line": 356,
+"line": 372,
 "static": true
 },
 {
@@ -48252,7 +48252,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_flush_rf",
 "kind": "function",
-"line": 528,
+"line": 544,
 "static": true
 },
 {
@@ -48260,7 +48260,7 @@
 "file": "libatalk/adouble/ad_attr.c",
 "id": "libatalk/adouble/ad_attr.c#ad_forcegetid",
 "kind": "function",
-"line": 382,
+"line": 398,
 "static": false
 },
 {
@@ -48268,7 +48268,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_fork_fileno",
 "kind": "function",
-"line": 2763,
+"line": 2780,
 "static": false
 },
 {
@@ -48292,7 +48292,7 @@
 "file": "libatalk/adouble/ad_attr.c",
 "id": "libatalk/adouble/ad_attr.c#ad_getattr",
 "kind": "function",
-"line": 53,
+"line": 69,
 "static": false
 },
 {
@@ -48300,7 +48300,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#ad_getcomment",
 "kind": "function",
-"line": 1333,
+"line": 1349,
 "static": true
 },
 {
@@ -48316,7 +48316,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_getentryoff",
 "kind": "function",
-"line": 2729,
+"line": 2746,
 "static": false
 },
 {
@@ -48324,7 +48324,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_getfuid",
 "kind": "function",
-"line": 2990,
+"line": 3007,
 "static": false
 },
 {
@@ -48332,7 +48332,7 @@
 "file": "libatalk/adouble/ad_attr.c",
 "id": "libatalk/adouble/ad_attr.c#ad_getid",
 "kind": "function",
-"line": 299,
+"line": 315,
 "static": false
 },
 {
@@ -48340,7 +48340,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_header_read",
 "kind": "function",
-"line": 622,
+"line": 639,
 "static": true
 },
 {
@@ -48348,7 +48348,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_header_read_ea",
 "kind": "function",
-"line": 1290,
+"line": 1307,
 "static": true
 },
 {
@@ -48356,7 +48356,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_header_read_osx",
 "kind": "function",
-"line": 1164,
+"line": 1181,
 "static": true
 },
 {
@@ -48364,7 +48364,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_header_upgrade",
 "kind": "function",
-"line": 1516,
+"line": 1533,
 "static": true
 },
 {
@@ -48372,7 +48372,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_header_upgrade_ea",
 "kind": "function",
-"line": 1528,
+"line": 1545,
 "static": true
 },
 {
@@ -48388,7 +48388,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_hf_mode",
 "kind": "function",
-"line": 3631,
+"line": 3648,
 "static": false
 },
 {
@@ -48396,7 +48396,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_init",
 "kind": "function",
-"line": 3123,
+"line": 3140,
 "static": false
 },
 {
@@ -48404,7 +48404,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_init_func",
 "kind": "function",
-"line": 3067,
+"line": 3084,
 "static": true
 },
 {
@@ -48412,7 +48412,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_init_offsets",
 "kind": "function",
-"line": 449,
+"line": 466,
 "static": false
 },
 {
@@ -48420,7 +48420,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_init_old",
 "kind": "function",
-"line": 3104,
+"line": 3121,
 "static": false
 },
 {
@@ -48460,7 +48460,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_metadata",
 "kind": "function",
-"line": 3333,
+"line": 3350,
 "static": false
 },
 {
@@ -48476,7 +48476,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_metadataat",
 "kind": "function",
-"line": 3366,
+"line": 3383,
 "static": false
 },
 {
@@ -48484,7 +48484,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_mkdir",
 "kind": "function",
-"line": 3039,
+"line": 3056,
 "static": false
 },
 {
@@ -48492,7 +48492,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_mkrf",
 "kind": "function",
-"line": 1410,
+"line": 1427,
 "static": true
 },
 {
@@ -48500,7 +48500,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_mkrf_osx",
 "kind": "function",
-"line": 1447,
+"line": 1464,
 "static": true
 },
 {
@@ -48508,7 +48508,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_mode",
 "kind": "function",
-"line": 3022,
+"line": 3039,
 "static": false
 },
 {
@@ -48516,7 +48516,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_mode_st",
 "kind": "function",
-"line": 1493,
+"line": 1510,
 "static": true
 },
 {
@@ -48524,7 +48524,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open",
 "kind": "function",
-"line": 3210,
+"line": 3227,
 "static": false
 },
 {
@@ -48532,7 +48532,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_df",
 "kind": "function",
-"line": 1677,
+"line": 1694,
 "static": true
 },
 {
@@ -48540,7 +48540,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_hf",
 "kind": "function",
-"line": 2176,
+"line": 2193,
 "static": true
 },
 {
@@ -48548,7 +48548,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_hf_ea",
 "kind": "function",
-"line": 2021,
+"line": 2038,
 "static": true
 },
 {
@@ -48556,7 +48556,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_hf_v2",
 "kind": "function",
-"line": 1823,
+"line": 1840,
 "static": true
 },
 {
@@ -48564,7 +48564,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_rf",
 "kind": "function",
-"line": 2534,
+"line": 2551,
 "static": true
 },
 {
@@ -48572,7 +48572,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_rf_ea",
 "kind": "function",
-"line": 2327,
+"line": 2344,
 "static": true
 },
 {
@@ -48580,7 +48580,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_open_rf_v2",
 "kind": "function",
-"line": 2277,
+"line": 2294,
 "static": true
 },
 {
@@ -48588,7 +48588,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_openat",
 "kind": "function",
-"line": 3541,
+"line": 3558,
 "static": false
 },
 {
@@ -48604,7 +48604,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_path",
 "kind": "function",
-"line": 2852,
+"line": 2869,
 "static": false
 },
 {
@@ -48612,7 +48612,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_path_ea",
 "kind": "function",
-"line": 2781,
+"line": 2798,
 "static": false
 },
 {
@@ -48620,7 +48620,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_path_osx",
 "kind": "function",
-"line": 2798,
+"line": 2815,
 "static": false
 },
 {
@@ -48636,7 +48636,7 @@
 "file": "libatalk/adouble/ad_read.c",
 "id": "libatalk/adouble/ad_read.c#ad_read",
 "kind": "function",
-"line": 79,
+"line": 95,
 "static": false
 },
 {
@@ -48644,7 +48644,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_rebuild_adouble_header_ea",
 "kind": "function",
-"line": 116,
+"line": 132,
 "static": false
 },
 {
@@ -48652,7 +48652,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_rebuild_adouble_header_osx",
 "kind": "function",
-"line": 166,
+"line": 182,
 "static": false
 },
 {
@@ -48660,7 +48660,7 @@
 "file": "libatalk/adouble/ad_flush.c",
 "id": "libatalk/adouble/ad_flush.c#ad_rebuild_adouble_header_v2",
 "kind": "function",
-"line": 67,
+"line": 83,
 "static": false
 },
 {
@@ -48684,7 +48684,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_refresh",
 "kind": "function",
-"line": 3444,
+"line": 3461,
 "static": false
 },
 {
@@ -48692,7 +48692,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_refresh_meta",
 "kind": "function",
-"line": 3515,
+"line": 3532,
 "static": false
 },
 {
@@ -48700,7 +48700,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_refresh_rfork",
 "kind": "function",
-"line": 3478,
+"line": 3495,
 "static": false
 },
 {
@@ -48708,7 +48708,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#ad_refs_now",
 "kind": "function",
-"line": 73,
+"line": 89,
 "static": true
 },
 {
@@ -48716,7 +48716,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#ad_refs_taken",
 "kind": "function",
-"line": 88,
+"line": 104,
 "static": true
 },
 {
@@ -48724,7 +48724,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_reso_size",
 "kind": "function",
-"line": 2217,
+"line": 2234,
 "static": false
 },
 {
@@ -48748,7 +48748,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#ad_rmvcomment",
 "kind": "function",
-"line": 1455,
+"line": 1471,
 "static": true
 },
 {
@@ -48772,7 +48772,7 @@
 "file": "libatalk/adouble/ad_attr.c",
 "id": "libatalk/adouble/ad_attr.c#ad_setattr",
 "kind": "function",
-"line": 108,
+"line": 124,
 "static": false
 },
 {
@@ -48788,7 +48788,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_setfuid",
 "kind": "function",
-"line": 2979,
+"line": 2996,
 "static": false
 },
 {
@@ -48796,7 +48796,7 @@
 "file": "libatalk/adouble/ad_attr.c",
 "id": "libatalk/adouble/ad_attr.c#ad_setid",
 "kind": "function",
-"line": 169,
+"line": 185,
 "static": false
 },
 {
@@ -48804,7 +48804,7 @@
 "file": "libatalk/adouble/ad_attr.c",
 "id": "libatalk/adouble/ad_attr.c#ad_setname",
 "kind": "function",
-"line": 416,
+"line": 432,
 "static": false
 },
 {
@@ -48820,7 +48820,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_stat",
 "kind": "function",
-"line": 3002,
+"line": 3019,
 "static": false
 },
 {
@@ -48876,7 +48876,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#ad_valid_header_osx",
 "kind": "function",
-"line": 716,
+"line": 733,
 "static": false
 },
 {
@@ -49020,7 +49020,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#addstack",
 "kind": "function",
-"line": 342,
+"line": 358,
 "static": true
 },
 {
@@ -49124,7 +49124,7 @@
 "file": "libatalk/adouble/ad_read.c",
 "id": "libatalk/adouble/ad_read.c#adf_pread",
 "kind": "function",
-"line": 56,
+"line": 72,
 "static": false
 },
 {
@@ -49140,7 +49140,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#adf_readonly",
 "kind": "function",
-"line": 101,
+"line": 117,
 "static": true
 },
 {
@@ -49156,7 +49156,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#adflags2logstr",
 "kind": "function",
-"line": 194,
+"line": 211,
 "static": false
 },
 {
@@ -49164,7 +49164,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#adl_lkup",
 "kind": "function",
-"line": 407,
+"line": 423,
 "static": true
 },
 {
@@ -49220,7 +49220,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_addcomment",
 "kind": "function",
-"line": 1282,
+"line": 1298,
 "static": false
 },
 {
@@ -49228,7 +49228,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_addicon",
 "kind": "function",
-"line": 587,
+"line": 603,
 "static": false
 },
 {
@@ -49300,7 +49300,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_bytelock",
 "kind": "function",
-"line": 1907,
+"line": 1923,
 "static": false
 },
 {
@@ -49308,7 +49308,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_bytelock_ext",
 "kind": "function",
-"line": 1925,
+"line": 1941,
 "static": false
 },
 {
@@ -49316,7 +49316,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#afp_catsearch",
 "kind": "function",
-"line": 1767,
+"line": 1783,
 "static": false
 },
 {
@@ -49324,7 +49324,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#afp_catsearch_ext",
 "kind": "function",
-"line": 1784,
+"line": 1800,
 "static": false
 },
 {
@@ -49332,7 +49332,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_changepw",
 "kind": "function",
-"line": 1482,
+"line": 1498,
 "static": false
 },
 {
@@ -49340,7 +49340,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_closedir",
 "kind": "function",
-"line": 4718,
+"line": 4731,
 "static": false
 },
 {
@@ -49348,7 +49348,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_closedt",
 "kind": "function",
-"line": 377,
+"line": 393,
 "static": false
 },
 {
@@ -49356,7 +49356,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_closefork",
 "kind": "function",
-"line": 2644,
+"line": 2660,
 "static": false
 },
 {
@@ -49364,7 +49364,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#afp_closevol",
 "kind": "function",
-"line": 1460,
+"line": 1476,
 "static": false
 },
 {
@@ -49388,7 +49388,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_copyfile",
 "kind": "function",
-"line": 2821,
+"line": 2837,
 "static": false
 },
 {
@@ -49396,7 +49396,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_createdir",
 "kind": "function",
-"line": 4099,
+"line": 4112,
 "static": false
 },
 {
@@ -49404,7 +49404,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_createfile",
 "kind": "function",
-"line": 1732,
+"line": 1748,
 "static": false
 },
 {
@@ -49412,7 +49412,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_createid",
 "kind": "function",
-"line": 3400,
+"line": 3416,
 "static": false
 },
 {
@@ -49420,7 +49420,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#afp_delete",
 "kind": "function",
-"line": 1064,
+"line": 1080,
 "static": false
 },
 {
@@ -49428,7 +49428,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_deleteid",
 "kind": "function",
-"line": 3780,
+"line": 3796,
 "static": false
 },
 {
@@ -49436,7 +49436,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_disconnect",
 "kind": "function",
-"line": 959,
+"line": 975,
 "static": false
 },
 {
@@ -49444,7 +49444,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_close",
 "kind": "function",
-"line": 205,
+"line": 221,
 "static": true
 },
 {
@@ -49452,7 +49452,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_debug",
 "kind": "function",
-"line": 456,
+"line": 472,
 "static": true
 },
 {
@@ -49460,7 +49460,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_die",
 "kind": "function",
-"line": 245,
+"line": 261,
 "static": true
 },
 {
@@ -49468,7 +49468,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_die_cause",
 "kind": "function",
-"line": 220,
+"line": 236,
 "static": true
 },
 {
@@ -49476,7 +49476,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_die_handler",
 "kind": "function",
-"line": 504,
+"line": 520,
 "static": true
 },
 {
@@ -49484,7 +49484,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_end",
 "kind": "function",
-"line": 144,
+"line": 160,
 "static": false
 },
 {
@@ -49492,7 +49492,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_getmesg_handler",
 "kind": "function",
-"line": 467,
+"line": 483,
 "static": true
 },
 {
@@ -49500,7 +49500,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_log_disconnect",
 "kind": "function",
-"line": 743,
+"line": 759,
 "static": true
 },
 {
@@ -49508,7 +49508,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_reload",
 "kind": "function",
-"line": 436,
+"line": 452,
 "static": true
 },
 {
@@ -49516,7 +49516,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_timedown_handler",
 "kind": "function",
-"line": 362,
+"line": 378,
 "static": true
 },
 {
@@ -49524,7 +49524,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_dsi_transfer_handler",
 "kind": "function",
-"line": 285,
+"line": 301,
 "static": true
 },
 {
@@ -49532,7 +49532,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#afp_end_sessions",
 "kind": "function",
-"line": 166,
+"line": 182,
 "static": true
 },
 {
@@ -49540,7 +49540,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#afp_enumerate",
 "kind": "function",
-"line": 1113,
+"line": 1129,
 "static": false
 },
 {
@@ -49548,7 +49548,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#afp_enumerate_ext",
 "kind": "function",
-"line": 1130,
+"line": 1146,
 "static": false
 },
 {
@@ -49556,7 +49556,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#afp_enumerate_ext2",
 "kind": "function",
-"line": 1148,
+"line": 1164,
 "static": false
 },
 {
@@ -49564,7 +49564,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_errpwdexpired",
 "kind": "function",
-"line": 290,
+"line": 306,
 "static": false
 },
 {
@@ -49572,7 +49572,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_exchangefiles",
 "kind": "function",
-"line": 4081,
+"line": 4097,
 "static": false
 },
 {
@@ -49580,7 +49580,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#afp_exit",
 "kind": "function",
-"line": 75,
+"line": 91,
 "static": true
 },
 {
@@ -49588,7 +49588,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_flush",
 "kind": "function",
-"line": 2463,
+"line": 2479,
 "static": false
 },
 {
@@ -49596,7 +49596,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_flushfork",
 "kind": "function",
-"line": 2492,
+"line": 2508,
 "static": false
 },
 {
@@ -49620,7 +49620,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_getcomment",
 "kind": "function",
-"line": 1410,
+"line": 1426,
 "static": false
 },
 {
@@ -49636,7 +49636,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#afp_getfildirparams",
 "kind": "function",
-"line": 112,
+"line": 128,
 "static": false
 },
 {
@@ -49644,7 +49644,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_getforkparams",
 "kind": "function",
-"line": 3059,
+"line": 3075,
 "static": false
 },
 {
@@ -49652,7 +49652,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_geticon",
 "kind": "function",
-"line": 910,
+"line": 926,
 "static": false
 },
 {
@@ -49660,7 +49660,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_geticoninfo",
 "kind": "function",
-"line": 824,
+"line": 840,
 "static": false
 },
 {
@@ -49668,7 +49668,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_getsession",
 "kind": "function",
-"line": 790,
+"line": 806,
 "static": false
 },
 {
@@ -49692,7 +49692,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#afp_getsrvrparms",
 "kind": "function",
-"line": 788,
+"line": 804,
 "static": false
 },
 {
@@ -49700,7 +49700,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_getuserinfo",
 "kind": "function",
-"line": 1582,
+"line": 1598,
 "static": false
 },
 {
@@ -49708,7 +49708,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#afp_getvolparams",
 "kind": "function",
-"line": 1753,
+"line": 1769,
 "static": false
 },
 {
@@ -49716,7 +49716,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#afp_goaway",
 "kind": "function",
-"line": 195,
+"line": 211,
 "static": true
 },
 {
@@ -49732,7 +49732,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_login",
 "kind": "function",
-"line": 1144,
+"line": 1160,
 "static": false
 },
 {
@@ -49740,7 +49740,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_login_ext",
 "kind": "function",
-"line": 1231,
+"line": 1247,
 "static": false
 },
 {
@@ -49748,7 +49748,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_logincont",
 "kind": "function",
-"line": 1406,
+"line": 1422,
 "static": false
 },
 {
@@ -49756,7 +49756,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_logout",
 "kind": "function",
-"line": 1444,
+"line": 1460,
 "static": false
 },
 {
@@ -49764,7 +49764,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_mapid",
 "kind": "function",
-"line": 4436,
+"line": 4449,
 "static": false
 },
 {
@@ -49772,7 +49772,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_mapname",
 "kind": "function",
-"line": 4596,
+"line": 4609,
 "static": false
 },
 {
@@ -49780,7 +49780,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#afp_moveandrename",
 "kind": "function",
-"line": 1413,
+"line": 1429,
 "static": false
 },
 {
@@ -49796,7 +49796,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_null_nolog",
 "kind": "function",
-"line": 311,
+"line": 327,
 "static": true
 },
 {
@@ -49804,7 +49804,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_opendir",
 "kind": "function",
-"line": 4751,
+"line": 4764,
 "static": false
 },
 {
@@ -49812,7 +49812,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_opendt",
 "kind": "function",
-"line": 346,
+"line": 362,
 "static": false
 },
 {
@@ -49820,7 +49820,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_openfork",
 "kind": "function",
-"line": 1027,
+"line": 1043,
 "static": false
 },
 {
@@ -49828,7 +49828,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#afp_openvol",
 "kind": "function",
-"line": 1016,
+"line": 1032,
 "static": false
 },
 {
@@ -49844,7 +49844,7 @@
 "file": "etc/afpd/afp_options.c",
 "id": "etc/afpd/afp_options.c#afp_options_parse_cmdline",
 "kind": "function",
-"line": 224,
+"line": 240,
 "static": false
 },
 {
@@ -49860,7 +49860,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_over_dsi",
 "kind": "function",
-"line": 913,
+"line": 929,
 "static": false
 },
 {
@@ -49868,7 +49868,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_over_dsi_sighandlers",
 "kind": "function",
-"line": 784,
+"line": 800,
 "static": false
 },
 {
@@ -49876,7 +49876,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_read",
 "kind": "function",
-"line": 2428,
+"line": 2444,
 "static": false
 },
 {
@@ -49884,7 +49884,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_read_ext",
 "kind": "function",
-"line": 2445,
+"line": 2461,
 "static": false
 },
 {
@@ -49900,7 +49900,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#afp_rename",
 "kind": "function",
-"line": 790,
+"line": 806,
 "static": false
 },
 {
@@ -49908,7 +49908,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_resolveid",
 "kind": "function",
-"line": 3613,
+"line": 3629,
 "static": false
 },
 {
@@ -49924,7 +49924,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#afp_rmvcomment",
 "kind": "function",
-"line": 1539,
+"line": 1555,
 "static": false
 },
 {
@@ -49940,7 +49940,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_setdirparams",
 "kind": "function",
-"line": 3440,
+"line": 3453,
 "static": false
 },
 {
@@ -49956,7 +49956,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#afp_setfildirparams",
 "kind": "function",
-"line": 259,
+"line": 275,
 "static": false
 },
 {
@@ -49964,7 +49964,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#afp_setfilparams",
 "kind": "function",
-"line": 2003,
+"line": 2019,
 "static": false
 },
 {
@@ -49972,7 +49972,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_setforkparams",
 "kind": "function",
-"line": 1588,
+"line": 1604,
 "static": false
 },
 {
@@ -49980,7 +49980,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#afp_setvolparams",
 "kind": "function",
-"line": 1789,
+"line": 1805,
 "static": false
 },
 {
@@ -49996,7 +49996,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_syncdir",
 "kind": "function",
-"line": 3979,
+"line": 3992,
 "static": false
 },
 {
@@ -50004,7 +50004,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_syncfork",
 "kind": "function",
-"line": 2535,
+"line": 2551,
 "static": false
 },
 {
@@ -50012,7 +50012,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_write",
 "kind": "function",
-"line": 3016,
+"line": 3032,
 "static": false
 },
 {
@@ -50020,7 +50020,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#afp_write_command",
 "kind": "function",
-"line": 882,
+"line": 898,
 "static": true
 },
 {
@@ -50028,7 +50028,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#afp_write_ext",
 "kind": "function",
-"line": 3036,
+"line": 3052,
 "static": false
 },
 {
@@ -50036,7 +50036,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_zzzzz",
 "kind": "function",
-"line": 653,
+"line": 669,
 "static": false
 },
 {
@@ -50108,7 +50108,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#alarm_handler",
 "kind": "function",
-"line": 524,
+"line": 540,
 "static": true
 },
 {
@@ -50180,7 +50180,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_case_i",
 "kind": "function",
-"line": 847,
+"line": 850,
 "static": true
 },
 {
@@ -50188,7 +50188,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_case_ii_adapt_and_replace",
 "kind": "function",
-"line": 912,
+"line": 915,
 "static": true
 },
 {
@@ -50196,7 +50196,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_case_iii_adapt_and_replace",
 "kind": "function",
-"line": 990,
+"line": 993,
 "static": true
 },
 {
@@ -50204,7 +50204,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_case_iv_insert",
 "kind": "function",
-"line": 1146,
+"line": 1149,
 "static": true
 },
 {
@@ -50212,7 +50212,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_case_iv_make_room",
 "kind": "function",
-"line": 1065,
+"line": 1068,
 "static": true
 },
 {
@@ -50220,7 +50220,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_destroy",
 "kind": "function",
-"line": 426,
+"line": 429,
 "static": true
 },
 {
@@ -50228,7 +50228,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_ensure_ghost_capacity",
 "kind": "function",
-"line": 628,
+"line": 631,
 "static": true
 },
 {
@@ -50236,7 +50236,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_evict_to_ghost",
 "kind": "function",
-"line": 723,
+"line": 726,
 "static": true
 },
 {
@@ -50244,7 +50244,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_find_victim",
 "kind": "function",
-"line": 682,
+"line": 685,
 "static": true
 },
 {
@@ -50252,7 +50252,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_ghost_trim_candidate",
 "kind": "function",
-"line": 591,
+"line": 594,
 "static": false
 },
 {
@@ -50260,7 +50260,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_init",
 "kind": "function",
-"line": 394,
+"line": 397,
 "static": true
 },
 {
@@ -50268,7 +50268,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_replace",
 "kind": "function",
-"line": 780,
+"line": 783,
 "static": true
 },
 {
@@ -50276,7 +50276,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#arc_verify_invariants",
 "kind": "function",
-"line": 467,
+"line": 470,
 "static": true
 },
 {
@@ -50284,7 +50284,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#arg_is_flag_option",
 "kind": "function",
-"line": 806,
+"line": 821,
 "static": true
 },
 {
@@ -50292,7 +50292,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#arg_is_option_with_value",
 "kind": "function",
-"line": 795,
+"line": 810,
 "static": true
 },
 {
@@ -50404,7 +50404,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#asp_cleanup",
 "kind": "function",
-"line": 903,
+"line": 919,
 "static": true
 },
 {
@@ -50484,7 +50484,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#asp_start",
 "kind": "function",
-"line": 879,
+"line": 895,
 "static": true
 },
 {
@@ -50588,7 +50588,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#at_mark",
 "kind": "function",
-"line": 204,
+"line": 205,
 "static": true
 },
 {
@@ -50956,7 +50956,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_due_tick",
 "kind": "function",
-"line": 925,
+"line": 941,
 "static": false
 },
 {
@@ -50964,7 +50964,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_load",
 "kind": "function",
-"line": 1732,
+"line": 1748,
 "static": false
 },
 {
@@ -50980,7 +50980,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_logout",
 "kind": "function",
-"line": 578,
+"line": 594,
 "static": false
 },
 {
@@ -50988,7 +50988,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_register",
 "kind": "function",
-"line": 1705,
+"line": 1721,
 "static": false
 },
 {
@@ -51004,7 +51004,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_switch_back",
 "kind": "function",
-"line": 626,
+"line": 642,
 "static": false
 },
 {
@@ -51012,7 +51012,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_uamfind",
 "kind": "function",
-"line": 1676,
+"line": 1692,
 "static": false
 },
 {
@@ -51028,7 +51028,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_unload",
 "kind": "function",
-"line": 1779,
+"line": 1795,
 "static": false
 },
 {
@@ -51092,7 +51092,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_close",
 "kind": "function",
-"line": 454,
+"line": 469,
 "static": false
 },
 {
@@ -51100,7 +51100,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_header_read",
 "kind": "function",
-"line": 667,
+"line": 682,
 "static": false
 },
 {
@@ -51108,7 +51108,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_header_write",
 "kind": "function",
-"line": 760,
+"line": 775,
 "static": false
 },
 {
@@ -51116,7 +51116,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_open",
 "kind": "function",
-"line": 362,
+"line": 377,
 "static": false
 },
 {
@@ -51124,7 +51124,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_path",
 "kind": "function",
-"line": 497,
+"line": 512,
 "static": false
 },
 {
@@ -51132,7 +51132,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_read",
 "kind": "function",
-"line": 517,
+"line": 532,
 "static": false
 },
 {
@@ -51140,7 +51140,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#bin_write",
 "kind": "function",
-"line": 589,
+"line": 604,
 "static": false
 },
 {
@@ -51156,7 +51156,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#block_sig",
 "kind": "function",
-"line": 318,
+"line": 334,
 "static": true
 },
 {
@@ -51204,7 +51204,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#buf_read",
 "kind": "function",
-"line": 237,
+"line": 253,
 "static": true
 },
 {
@@ -51220,7 +51220,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#build_gss_reply",
 "kind": "function",
-"line": 368,
+"line": 367,
 "static": true
 },
 {
@@ -51236,7 +51236,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#byte_lock",
 "kind": "function",
-"line": 1787,
+"line": 1803,
 "static": true
 },
 {
@@ -51260,7 +51260,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#cap_decode_byte",
 "kind": "function",
-"line": 74,
+"line": 89,
 "static": true
 },
 {
@@ -51268,7 +51268,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#cap_escape_byte",
 "kind": "function",
-"line": 94,
+"line": 109,
 "static": true
 },
 {
@@ -51276,7 +51276,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#cap_hexval",
 "kind": "function",
-"line": 54,
+"line": 69,
 "static": true
 },
 {
@@ -51292,7 +51292,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch",
 "kind": "function",
-"line": 867,
+"line": 883,
 "static": true
 },
 {
@@ -51300,7 +51300,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_afp",
 "kind": "function",
-"line": 1471,
+"line": 1487,
 "static": true
 },
 {
@@ -51308,7 +51308,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_db",
 "kind": "function",
-"line": 1248,
+"line": 1264,
 "static": true
 },
 {
@@ -51316,7 +51316,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_db_drop",
 "kind": "function",
-"line": 1156,
+"line": 1172,
 "static": true
 },
 {
@@ -51324,7 +51324,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_db_keep",
 "kind": "function",
-"line": 1193,
+"line": 1209,
 "static": true
 },
 {
@@ -51332,7 +51332,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_db_start",
 "kind": "function",
-"line": 1167,
+"line": 1183,
 "static": true
 },
 {
@@ -51340,7 +51340,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_spec_addlen",
 "kind": "function",
-"line": 140,
+"line": 156,
 "static": true
 },
 {
@@ -51348,7 +51348,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_spec_layout",
 "kind": "function",
-"line": 167,
+"line": 183,
 "static": true
 },
 {
@@ -51356,7 +51356,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_time_up",
 "kind": "function",
-"line": 831,
+"line": 847,
 "static": true
 },
 {
@@ -51364,7 +51364,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#catsearch_validate_spec",
 "kind": "function",
-"line": 271,
+"line": 287,
 "static": true
 },
 {
@@ -51468,7 +51468,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#changepw_1",
 "kind": "function",
-"line": 1074,
+"line": 1090,
 "static": true
 },
 {
@@ -51476,7 +51476,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#changepw_2",
 "kind": "function",
-"line": 1094,
+"line": 1110,
 "static": true
 },
 {
@@ -51484,7 +51484,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#changepw_3",
 "kind": "function",
-"line": 1118,
+"line": 1134,
 "static": true
 },
 {
@@ -51636,7 +51636,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#check_access",
 "kind": "function",
-"line": 2912,
+"line": 2925,
 "static": false
 },
 {
@@ -51692,7 +51692,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#check_delete_inhibit",
 "kind": "function",
-"line": 218,
+"line": 234,
 "static": false
 },
 {
@@ -51700,7 +51700,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#check_dirent",
 "kind": "function",
-"line": 523,
+"line": 539,
 "static": false
 },
 {
@@ -51740,7 +51740,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#check_name",
 "kind": "function",
-"line": 347,
+"line": 363,
 "static": false
 },
 {
@@ -51772,7 +51772,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#check_newname",
 "kind": "function",
-"line": 380,
+"line": 396,
 "static": false
 },
 {
@@ -51812,7 +51812,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#child_handler",
 "kind": "function",
-"line": 643,
+"line": 659,
 "static": true
 },
 {
@@ -51820,7 +51820,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#child_handler",
 "kind": "function",
-"line": 242,
+"line": 258,
 "static": true
 },
 {
@@ -51900,7 +51900,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#clearstack",
 "kind": "function",
-"line": 322,
+"line": 338,
 "static": true
 },
 {
@@ -51908,7 +51908,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#client_address",
 "kind": "function",
-"line": 111,
+"line": 127,
 "static": true
 },
 {
@@ -51924,7 +51924,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#close_all_vol",
 "kind": "function",
-"line": 1427,
+"line": 1443,
 "static": false
 },
 {
@@ -51932,7 +51932,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#close_metadata_volume",
 "kind": "function",
-"line": 779,
+"line": 794,
 "static": true
 },
 {
@@ -51972,7 +51972,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#closevol",
 "kind": "function",
-"line": 1372,
+"line": 1388,
 "static": false
 },
 {
@@ -52020,7 +52020,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cname",
 "kind": "function",
-"line": 2393,
+"line": 2406,
 "static": false
 },
 {
@@ -52028,7 +52028,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cname_mtouname",
 "kind": "function",
-"line": 426,
+"line": 439,
 "static": true
 },
 {
@@ -52164,7 +52164,7 @@
 "file": "libatalk/util/cnid.c",
 "id": "libatalk/util/cnid.c#cnid_for_path",
 "kind": "function",
-"line": 184,
+"line": 200,
 "static": false
 },
 {
@@ -52196,7 +52196,7 @@
 "file": "libatalk/cnid/cnid_init.c",
 "id": "libatalk/cnid/cnid_init.c#cnid_init",
 "kind": "function",
-"line": 46,
+"line": 54,
 "static": false
 },
 {
@@ -53060,7 +53060,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#cnid_volume_reset",
 "kind": "function",
-"line": 1330,
+"line": 1346,
 "static": false
 },
 {
@@ -53068,7 +53068,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#cnid_volume_tag",
 "kind": "function",
-"line": 1302,
+"line": 1318,
 "static": false
 },
 {
@@ -53092,7 +53092,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#collect_new_password",
 "kind": "function",
-"line": 906,
+"line": 922,
 "static": true
 },
 {
@@ -53276,7 +53276,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#convert_passwd",
 "kind": "function",
-"line": 545,
+"line": 561,
 "static": true
 },
 {
@@ -53396,7 +53396,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#copy_path_name",
 "kind": "function",
-"line": 2738,
+"line": 2754,
 "static": false
 },
 {
@@ -53436,7 +53436,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#copydir",
 "kind": "function",
-"line": 275,
+"line": 288,
 "static": true
 },
 {
@@ -53444,7 +53444,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#copyfile",
 "kind": "function",
-"line": 3035,
+"line": 3051,
 "static": false
 },
 {
@@ -53580,7 +53580,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#create_appledesktop_folder",
 "kind": "function",
-"line": 279,
+"line": 295,
 "static": true
 },
 {
@@ -53588,7 +53588,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#create_file",
 "kind": "function",
-"line": 1977,
+"line": 1993,
 "static": true
 },
 {
@@ -53604,7 +53604,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#create_private_srp_verifier",
 "kind": "function",
-"line": 1487,
+"line": 1503,
 "static": true
 },
 {
@@ -53620,7 +53620,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#create_session_key",
 "kind": "function",
-"line": 748,
+"line": 764,
 "static": true
 },
 {
@@ -53628,7 +53628,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#create_session_token",
 "kind": "function",
-"line": 721,
+"line": 737,
 "static": true
 },
 {
@@ -53636,7 +53636,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#create_srp_directory",
 "kind": "function",
-"line": 1378,
+"line": 1394,
 "static": true
 },
 {
@@ -53660,7 +53660,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#created_file_path",
 "kind": "function",
-"line": 320,
+"line": 335,
 "static": true
 },
 {
@@ -53668,7 +53668,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#createfile_meta",
 "kind": "function",
-"line": 1615,
+"line": 1631,
 "static": true
 },
 {
@@ -53676,7 +53676,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#createfile_truncate",
 "kind": "function",
-"line": 1668,
+"line": 1684,
 "static": true
 },
 {
@@ -53692,7 +53692,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#crit_check",
 "kind": "function",
-"line": 576,
+"line": 592,
 "static": true
 },
 {
@@ -53700,7 +53700,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#crit_mac_name",
 "kind": "function",
-"line": 512,
+"line": 528,
 "static": true
 },
 {
@@ -53708,7 +53708,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#ctoupath",
 "kind": "function",
-"line": 1385,
+"line": 1401,
 "static": false
 },
 {
@@ -53796,7 +53796,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cwd_back_to_root",
 "kind": "function",
-"line": 2260,
+"line": 2273,
 "static": true
 },
 {
@@ -53804,7 +53804,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cwd_on_volume",
 "kind": "function",
-"line": 2238,
+"line": 2251,
 "static": true
 },
 {
@@ -53812,7 +53812,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#cwd_step",
 "kind": "function",
-"line": 2295,
+"line": 2308,
 "static": true
 },
 {
@@ -54004,7 +54004,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#default_type",
 "kind": "function",
-"line": 611,
+"line": 627,
 "static": true
 },
 {
@@ -54012,7 +54012,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_batch_chain",
 "kind": "function",
-"line": 3748,
+"line": 3751,
 "static": true
 },
 {
@@ -54020,7 +54020,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_batch_cmp",
 "kind": "function",
-"line": 3596,
+"line": 3599,
 "static": true
 },
 {
@@ -54028,7 +54028,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_batch_complete",
 "kind": "function",
-"line": 3723,
+"line": 3726,
 "static": true
 },
 {
@@ -54036,7 +54036,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_batch_match",
 "kind": "function",
-"line": 3630,
+"line": 3633,
 "static": true
 },
 {
@@ -54044,7 +54044,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_batch_start",
 "kind": "function",
-"line": 3692,
+"line": 3695,
 "static": true
 },
 {
@@ -54052,7 +54052,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_compact_head",
 "kind": "function",
-"line": 3477,
+"line": 3480,
 "static": true
 },
 {
@@ -54060,7 +54060,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_compact_tail",
 "kind": "function",
-"line": 3566,
+"line": 3569,
 "static": true
 },
 {
@@ -54068,7 +54068,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_cover_drops",
 "kind": "function",
-"line": 3547,
+"line": 3550,
 "static": true
 },
 {
@@ -54076,7 +54076,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_cover_set",
 "kind": "function",
-"line": 3517,
+"line": 3520,
 "static": true
 },
 {
@@ -54084,7 +54084,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#deferred_job_kill",
 "kind": "function",
-"line": 3467,
+"line": 3470,
 "static": true
 },
 {
@@ -54100,7 +54100,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#delete_vetoed_files",
 "kind": "function",
-"line": 1004,
+"line": 1020,
 "static": false
 },
 {
@@ -54108,7 +54108,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#delete_vetoed_files_at",
 "kind": "function",
-"line": 893,
+"line": 909,
 "static": true
 },
 {
@@ -54116,7 +54116,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#deletecurdir",
 "kind": "function",
-"line": 4342,
+"line": 4355,
 "static": false
 },
 {
@@ -54148,7 +54148,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#deletedir",
 "kind": "function",
-"line": 200,
+"line": 213,
 "static": true
 },
 {
@@ -54156,7 +54156,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#deletefile",
 "kind": "function",
-"line": 3277,
+"line": 3293,
 "static": false
 },
 {
@@ -54164,7 +54164,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#demangle",
 "kind": "function",
-"line": 309,
+"line": 325,
 "static": false
 },
 {
@@ -54172,7 +54172,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#demangle_checks",
 "kind": "function",
-"line": 87,
+"line": 103,
 "static": true
 },
 {
@@ -54180,7 +54180,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#demangle_osx",
 "kind": "function",
-"line": 327,
+"line": 343,
 "static": false
 },
 {
@@ -54196,7 +54196,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dh_params_generate",
 "kind": "function",
-"line": 134,
+"line": 150,
 "static": true
 },
 {
@@ -54212,7 +54212,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_changepw",
 "kind": "function",
-"line": 1314,
+"line": 1330,
 "static": true
 },
 {
@@ -54220,7 +54220,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_clear_session",
 "kind": "function",
-"line": 95,
+"line": 111,
 "static": true
 },
 {
@@ -54236,7 +54236,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_log_pam_error",
 "kind": "function",
-"line": 762,
+"line": 778,
 "static": true
 },
 {
@@ -54244,7 +54244,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_release_mpi",
 "kind": "function",
-"line": 80,
+"line": 96,
 "static": true
 },
 {
@@ -54260,7 +54260,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_setup",
 "kind": "function",
-"line": 340,
+"line": 356,
 "static": true
 },
 {
@@ -54316,7 +54316,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_add",
 "kind": "function",
-"line": 2028,
+"line": 2041,
 "static": false
 },
 {
@@ -54324,7 +54324,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_add_fill",
 "kind": "function",
-"line": 1892,
+"line": 1905,
 "static": false
 },
 {
@@ -54332,7 +54332,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_event_path",
 "kind": "function",
-"line": 4306,
+"line": 4319,
 "static": false
 },
 {
@@ -54340,7 +54340,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_free",
 "kind": "function",
-"line": 1309,
+"line": 1322,
 "static": false
 },
 {
@@ -54348,7 +54348,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_free_invalid_q",
 "kind": "function",
-"line": 2039,
+"line": 2052,
 "static": false
 },
 {
@@ -54364,7 +54364,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_modify",
 "kind": "function",
-"line": 1497,
+"line": 1510,
 "static": false
 },
 {
@@ -54372,7 +54372,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_new",
 "kind": "function",
-"line": 1206,
+"line": 1219,
 "static": false
 },
 {
@@ -54380,7 +54380,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#dir_offcnt_take",
 "kind": "function",
-"line": 1033,
+"line": 1049,
 "static": false
 },
 {
@@ -54388,7 +54388,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_path_follows",
 "kind": "function",
-"line": 1348,
+"line": 1361,
 "static": false
 },
 {
@@ -54396,7 +54396,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_remove",
 "kind": "function",
-"line": 2103,
+"line": 2116,
 "static": false
 },
 {
@@ -54404,7 +54404,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_remove_and_free",
 "kind": "function",
-"line": 2063,
+"line": 2076,
 "static": false
 },
 {
@@ -54412,7 +54412,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_remove_tree",
 "kind": "function",
-"line": 2219,
+"line": 2232,
 "static": false
 },
 {
@@ -54436,7 +54436,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_stat_refresh",
 "kind": "function",
-"line": 2999,
+"line": 3012,
 "static": false
 },
 {
@@ -54444,7 +54444,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_stat_usable",
 "kind": "function",
-"line": 1375,
+"line": 1388,
 "static": true
 },
 {
@@ -54452,7 +54452,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dir_takes_stat",
 "kind": "function",
-"line": 659,
+"line": 672,
 "static": false
 },
 {
@@ -54460,7 +54460,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_add",
 "kind": "function",
-"line": 1912,
+"line": 1915,
 "static": false
 },
 {
@@ -54468,7 +54468,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_defer_free",
 "kind": "function",
-"line": 566,
+"line": 569,
 "static": true
 },
 {
@@ -54476,7 +54476,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_dump",
 "kind": "function",
-"line": 2806,
+"line": 2809,
 "static": false
 },
 {
@@ -54484,7 +54484,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_evict",
 "kind": "function",
-"line": 1308,
+"line": 1311,
 "static": true
 },
 {
@@ -54492,7 +54492,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_expunge_duplicate",
 "kind": "function",
-"line": 1882,
+"line": 1885,
 "static": true
 },
 {
@@ -54500,7 +54500,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_flush_deferred_for_vol",
 "kind": "function",
-"line": 3381,
+"line": 3384,
 "static": false
 },
 {
@@ -54508,7 +54508,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_has_deferred_work",
 "kind": "function",
-"line": 3453,
+"line": 3456,
 "static": false
 },
 {
@@ -54516,7 +54516,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_init",
 "kind": "function",
-"line": 2456,
+"line": 2459,
 "static": false
 },
 {
@@ -54524,7 +54524,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_lookup_did",
 "kind": "function",
-"line": 1476,
+"line": 1479,
 "static": false
 },
 {
@@ -54532,7 +54532,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_lookup_parent",
 "kind": "function",
-"line": 1514,
+"line": 1517,
 "static": false
 },
 {
@@ -54540,7 +54540,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_mismatch_panic",
 "kind": "function",
-"line": 2057,
+"line": 2060,
 "static": true
 },
 {
@@ -54548,7 +54548,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_process_deferred_chain",
 "kind": "function",
-"line": 3827,
+"line": 3830,
 "static": false
 },
 {
@@ -54556,7 +54556,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_promote",
 "kind": "function",
-"line": 2371,
+"line": 2374,
 "static": false
 },
 {
@@ -54564,7 +54564,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_purge_vol",
 "kind": "function",
-"line": 509,
+"line": 512,
 "static": false
 },
 {
@@ -54572,7 +54572,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_refresh",
 "kind": "function",
-"line": 1411,
+"line": 1414,
 "static": false
 },
 {
@@ -54580,7 +54580,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_reindex_didname",
 "kind": "function",
-"line": 2323,
+"line": 2326,
 "static": false
 },
 {
@@ -54588,7 +54588,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_remove",
 "kind": "function",
-"line": 2089,
+"line": 2092,
 "static": false
 },
 {
@@ -54596,7 +54596,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_remove_children",
 "kind": "function",
-"line": 2231,
+"line": 2234,
 "static": false
 },
 {
@@ -54604,7 +54604,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_remove_children_defer",
 "kind": "function",
-"line": 3292,
+"line": 3295,
 "static": false
 },
 {
@@ -54612,7 +54612,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_report_invalid_entry",
 "kind": "function",
-"line": 3264,
+"line": 3267,
 "static": false
 },
 {
@@ -54620,7 +54620,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_reset_validation_counter",
 "kind": "function",
-"line": 3020,
+"line": 3023,
 "static": false
 },
 {
@@ -54628,7 +54628,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_resolve_size",
 "kind": "function",
-"line": 2412,
+"line": 2415,
 "static": false
 },
 {
@@ -54636,7 +54636,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_rfork_shutdown",
 "kind": "function",
-"line": 2781,
+"line": 2784,
 "static": false
 },
 {
@@ -54644,7 +54644,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_search_at_stat",
 "kind": "function",
-"line": 1847,
+"line": 1850,
 "static": false
 },
 {
@@ -54652,7 +54652,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_search_by_did",
 "kind": "function",
-"line": 1544,
+"line": 1547,
 "static": false
 },
 {
@@ -54660,7 +54660,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#dircache_search_by_name",
 "kind": "function",
-"line": 1819,
+"line": 1822,
 "static": false
 },
 {
@@ -54668,7 +54668,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup",
 "kind": "function",
-"line": 1115,
+"line": 1128,
 "static": false
 },
 {
@@ -54684,7 +54684,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup_internal",
 "kind": "function",
-"line": 891,
+"line": 904,
 "static": true
 },
 {
@@ -54692,7 +54692,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup_internal_retry",
 "kind": "function",
-"line": 828,
+"line": 841,
 "static": true
 },
 {
@@ -54700,7 +54700,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirlookup_strict",
 "kind": "function",
-"line": 1137,
+"line": 1150,
 "static": false
 },
 {
@@ -54708,7 +54708,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#diroffcnt",
 "kind": "function",
-"line": 363,
+"line": 376,
 "static": true
 },
 {
@@ -54716,7 +54716,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#dirreenumerate",
 "kind": "function",
-"line": 3084,
+"line": 3097,
 "static": false
 },
 {
@@ -54780,7 +54780,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#disable_srp_verifier",
 "kind": "function",
-"line": 1283,
+"line": 1299,
 "static": true
 },
 {
@@ -54828,7 +54828,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#do_gss_auth",
 "kind": "function",
-"line": 408,
+"line": 407,
 "static": true
 },
 {
@@ -54932,7 +54932,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_buffered_stream_read",
 "kind": "function",
-"line": 275,
+"line": 291,
 "static": true
 },
 {
@@ -54948,7 +54948,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#dsi_close_pipe",
 "kind": "function",
-"line": 185,
+"line": 186,
 "static": false
 },
 {
@@ -54972,7 +54972,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_disconnect",
 "kind": "function",
-"line": 350,
+"line": 366,
 "static": false
 },
 {
@@ -55012,7 +55012,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_header_pack_reply",
 "kind": "function",
-"line": 87,
+"line": 103,
 "static": true
 },
 {
@@ -55020,7 +55020,7 @@
 "file": "libatalk/dsi/dsi_init.c",
 "id": "libatalk/dsi/dsi_init.c#dsi_init",
 "kind": "function",
-"line": 43,
+"line": 42,
 "static": false
 },
 {
@@ -55060,7 +55060,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_peek",
 "kind": "function",
-"line": 113,
+"line": 129,
 "static": true
 },
 {
@@ -55124,7 +55124,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#dsi_start",
 "kind": "function",
-"line": 842,
+"line": 858,
 "static": true
 },
 {
@@ -55132,7 +55132,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_stream_copy_file",
 "kind": "function",
-"line": 689,
+"line": 705,
 "static": true
 },
 {
@@ -55140,7 +55140,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_stream_read",
 "kind": "function",
-"line": 866,
+"line": 882,
 "static": false
 },
 {
@@ -55148,7 +55148,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_stream_read_file",
 "kind": "function",
-"line": 751,
+"line": 767,
 "static": false
 },
 {
@@ -55156,7 +55156,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_stream_receive",
 "kind": "function",
-"line": 1002,
+"line": 1018,
 "static": false
 },
 {
@@ -55164,7 +55164,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_stream_send",
 "kind": "function",
-"line": 921,
+"line": 937,
 "static": false
 },
 {
@@ -55172,7 +55172,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_stream_write",
 "kind": "function",
-"line": 548,
+"line": 564,
 "static": false
 },
 {
@@ -55220,7 +55220,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_wait",
 "kind": "function",
-"line": 416,
+"line": 432,
 "static": true
 },
 {
@@ -55228,7 +55228,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#dsi_wait_input",
 "kind": "function",
-"line": 527,
+"line": 543,
 "static": false
 },
 {
@@ -55236,7 +55236,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#dsi_write",
 "kind": "function",
-"line": 121,
+"line": 122,
 "static": false
 },
 {
@@ -55244,7 +55244,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#dsi_write_file",
 "kind": "function",
-"line": 341,
+"line": 342,
 "static": false
 },
 {
@@ -55252,7 +55252,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#dsi_writedrain",
 "kind": "function",
-"line": 170,
+"line": 171,
 "static": false
 },
 {
@@ -55260,7 +55260,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#dsi_writeflush",
 "kind": "function",
-"line": 146,
+"line": 147,
 "static": false
 },
 {
@@ -55268,7 +55268,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#dsi_writeinit",
 "kind": "function",
-"line": 74,
+"line": 75,
 "static": false
 },
 {
@@ -55276,7 +55276,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#dtfile",
 "kind": "function",
-"line": 1022,
+"line": 1038,
 "static": false
 },
 {
@@ -55540,7 +55540,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#enumerate",
 "kind": "function",
-"line": 1094,
+"line": 1110,
 "static": true
 },
 {
@@ -55548,7 +55548,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#enumerate_ctime_recent",
 "kind": "function",
-"line": 394,
+"line": 410,
 "static": false
 },
 {
@@ -55556,7 +55556,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#enumerate_in",
 "kind": "function",
-"line": 642,
+"line": 658,
 "static": true
 },
 {
@@ -55564,7 +55564,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#enumerate_log_stats",
 "kind": "function",
-"line": 101,
+"line": 117,
 "static": false
 },
 {
@@ -55572,7 +55572,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#enumerate_loop",
 "kind": "function",
-"line": 285,
+"line": 301,
 "static": true
 },
 {
@@ -55580,7 +55580,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#enumerate_stats_get",
 "kind": "function",
-"line": 93,
+"line": 109,
 "static": false
 },
 {
@@ -55588,7 +55588,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#exchange_meta_open",
 "kind": "function",
-"line": 3922,
+"line": 3938,
 "static": true
 },
 {
@@ -55740,7 +55740,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#file_access",
 "kind": "function",
-"line": 2942,
+"line": 2955,
 "static": false
 },
 {
@@ -55772,7 +55772,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#find_adouble",
 "kind": "function",
-"line": 3999,
+"line": 4015,
 "static": true
 },
 {
@@ -55780,7 +55780,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#find_append_position",
 "kind": "function",
-"line": 243,
+"line": 259,
 "static": true
 },
 {
@@ -55804,7 +55804,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#flushfork",
 "kind": "function",
-"line": 2577,
+"line": 2593,
 "static": false
 },
 {
@@ -55812,7 +55812,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#flushvoltime",
 "kind": "function",
-"line": 1723,
+"line": 1739,
 "static": false
 },
 {
@@ -55828,7 +55828,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#for_each_dirent",
 "kind": "function",
-"line": 560,
+"line": 576,
 "static": false
 },
 {
@@ -55836,7 +55836,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_cache_rlen",
 "kind": "function",
-"line": 768,
+"line": 784,
 "static": true
 },
 {
@@ -55844,7 +55844,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_cached",
 "kind": "function",
-"line": 799,
+"line": 815,
 "static": true
 },
 {
@@ -55852,7 +55852,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_error",
 "kind": "function",
-"line": 1537,
+"line": 1553,
 "static": true
 },
 {
@@ -55860,7 +55860,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_modified",
 "kind": "function",
-"line": 1511,
+"line": 1527,
 "static": true
 },
 {
@@ -55868,7 +55868,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_open_rsrc",
 "kind": "function",
-"line": 914,
+"line": 930,
 "static": true
 },
 {
@@ -55884,7 +55884,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_setmode",
 "kind": "function",
-"line": 598,
+"line": 614,
 "static": true
 },
 {
@@ -55892,7 +55892,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_setmode_deny",
 "kind": "function",
-"line": 576,
+"line": 592,
 "static": false
 },
 {
@@ -55900,7 +55900,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#fork_sidecar_measure",
 "kind": "function",
-"line": 871,
+"line": 887,
 "static": true
 },
 {
@@ -55956,7 +55956,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#from_buf",
 "kind": "function",
-"line": 195,
+"line": 211,
 "static": true
 },
 {
@@ -55964,7 +55964,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#from_close",
 "kind": "function",
-"line": 213,
+"line": 228,
 "static": true
 },
 {
@@ -55972,7 +55972,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#from_open",
 "kind": "function",
-"line": 161,
+"line": 176,
 "static": true
 },
 {
@@ -55980,7 +55980,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#from_read",
 "kind": "function",
-"line": 189,
+"line": 204,
 "static": true
 },
 {
@@ -56028,7 +56028,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#fullpath_join",
 "kind": "function",
-"line": 1299,
+"line": 1312,
 "static": false
 },
 {
@@ -56036,7 +56036,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#fullpath_join_blk",
 "kind": "function",
-"line": 1275,
+"line": 1288,
 "static": false
 },
 {
@@ -56092,7 +56092,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#get_afp_errno",
 "kind": "function",
-"line": 623,
+"line": 636,
 "static": false
 },
 {
@@ -56116,7 +56116,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#get_client_username",
 "kind": "function",
-"line": 189,
+"line": 188,
 "static": true
 },
 {
@@ -56148,7 +56148,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#get_eid",
 "kind": "function",
-"line": 412,
+"line": 429,
 "static": true
 },
 {
@@ -56156,7 +56156,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#get_finderinfo",
 "kind": "function",
-"line": 637,
+"line": 653,
 "static": false
 },
 {
@@ -56164,7 +56164,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#get_id",
 "kind": "function",
-"line": 797,
+"line": 813,
 "static": false
 },
 {
@@ -56188,7 +56188,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#get_off_t",
 "kind": "function",
-"line": 476,
+"line": 492,
 "static": true
 },
 {
@@ -56220,7 +56220,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#get_tm_bands",
 "kind": "function",
-"line": 145,
+"line": 161,
 "static": true
 },
 {
@@ -56228,7 +56228,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#get_tm_bandsize",
 "kind": "function",
-"line": 99,
+"line": 115,
 "static": true
 },
 {
@@ -56236,7 +56236,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#get_tm_used",
 "kind": "function",
-"line": 196,
+"line": 212,
 "static": true
 },
 {
@@ -56244,7 +56244,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#get_version",
 "kind": "function",
-"line": 1094,
+"line": 1110,
 "static": true
 },
 {
@@ -56276,7 +56276,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#getdirparams",
 "kind": "function",
-"line": 3114,
+"line": 3127,
 "static": false
 },
 {
@@ -56292,7 +56292,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#getfilparams",
 "kind": "function",
-"line": 1456,
+"line": 1472,
 "static": false
 },
 {
@@ -56300,7 +56300,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#getforkparams",
 "kind": "function",
-"line": 369,
+"line": 385,
 "static": true
 },
 {
@@ -56356,7 +56356,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#getmetadata",
 "kind": "function",
-"line": 916,
+"line": 932,
 "static": false
 },
 {
@@ -56524,7 +56524,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#getvolparams",
 "kind": "function",
-"line": 480,
+"line": 496,
 "static": true
 },
 {
@@ -56532,7 +56532,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#getvolquota",
 "kind": "function",
-"line": 285,
+"line": 301,
 "static": true
 },
 {
@@ -56540,7 +56540,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#getvolspace",
 "kind": "function",
-"line": 322,
+"line": 338,
 "static": true
 },
 {
@@ -56564,7 +56564,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#gone_event_for",
 "kind": "function",
-"line": 1359,
+"line": 1362,
 "static": true
 },
 {
@@ -56628,7 +56628,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#gss_create_principal",
 "kind": "function",
-"line": 724,
+"line": 723,
 "static": true
 },
 {
@@ -56636,7 +56636,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#gss_login",
 "kind": "function",
-"line": 474,
+"line": 473,
 "static": true
 },
 {
@@ -56644,7 +56644,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#gss_login_ext",
 "kind": "function",
-"line": 667,
+"line": 666,
 "static": true
 },
 {
@@ -56652,7 +56652,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#gss_logincont",
 "kind": "function",
-"line": 509,
+"line": 508,
 "static": true
 },
 {
@@ -56660,7 +56660,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#gss_logout",
 "kind": "function",
-"line": 651,
+"line": 650,
 "static": true
 },
 {
@@ -56684,7 +56684,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#handle_alarm",
 "kind": "function",
-"line": 550,
+"line": 566,
 "static": true
 },
 {
@@ -56692,7 +56692,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#handle_getmesg",
 "kind": "function",
-"line": 483,
+"line": 499,
 "static": true
 },
 {
@@ -56700,7 +56700,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#handle_timedown",
 "kind": "function",
-"line": 378,
+"line": 394,
 "static": true
 },
 {
@@ -56708,7 +56708,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#handle_transfer_session",
 "kind": "function",
-"line": 302,
+"line": 318,
 "static": true
 },
 {
@@ -56732,7 +56732,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#hash_chain_head",
 "kind": "function",
-"line": 140,
+"line": 143,
 "static": true
 },
 {
@@ -56740,7 +56740,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#hash_child",
 "kind": "function",
-"line": 74,
+"line": 90,
 "static": true
 },
 {
@@ -56756,7 +56756,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#hash_comp_didname",
 "kind": "function",
-"line": 1246,
+"line": 1249,
 "static": true
 },
 {
@@ -56764,7 +56764,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#hash_comp_vid_did",
 "kind": "function",
-"line": 377,
+"line": 380,
 "static": true
 },
 {
@@ -56812,7 +56812,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#hash_didname",
 "kind": "function",
-"line": 1189,
+"line": 1192,
 "static": true
 },
 {
@@ -56940,7 +56940,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#hash_vid_did",
 "kind": "function",
-"line": 351,
+"line": 354,
 "static": true
 },
 {
@@ -56948,7 +56948,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#hashfn",
 "kind": "function",
-"line": 193,
+"line": 209,
 "static": true
 },
 {
@@ -57068,7 +57068,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx7_fill",
 "kind": "function",
-"line": 763,
+"line": 778,
 "static": false
 },
 {
@@ -57076,7 +57076,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_7tobin",
 "kind": "function",
-"line": 952,
+"line": 967,
 "static": false
 },
 {
@@ -57084,7 +57084,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_close",
 "kind": "function",
-"line": 399,
+"line": 414,
 "static": false
 },
 {
@@ -57092,7 +57092,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_emit_6bit",
 "kind": "function",
-"line": 161,
+"line": 176,
 "static": true
 },
 {
@@ -57100,7 +57100,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_emit_byte",
 "kind": "function",
-"line": 193,
+"line": 208,
 "static": true
 },
 {
@@ -57108,7 +57108,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_emit_data",
 "kind": "function",
-"line": 213,
+"line": 228,
 "static": true
 },
 {
@@ -57116,7 +57116,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_finish_fork",
 "kind": "function",
-"line": 269,
+"line": 284,
 "static": true
 },
 {
@@ -57124,7 +57124,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_flush_6bit",
 "kind": "function",
-"line": 234,
+"line": 249,
 "static": true
 },
 {
@@ -57132,7 +57132,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_header_read",
 "kind": "function",
-"line": 543,
+"line": 558,
 "static": false
 },
 {
@@ -57140,7 +57140,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_header_write",
 "kind": "function",
-"line": 670,
+"line": 685,
 "static": false
 },
 {
@@ -57148,7 +57148,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_open",
 "kind": "function",
-"line": 306,
+"line": 321,
 "static": false
 },
 {
@@ -57156,7 +57156,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_path",
 "kind": "function",
-"line": 445,
+"line": 460,
 "static": false
 },
 {
@@ -57164,7 +57164,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_put_char",
 "kind": "function",
-"line": 134,
+"line": 149,
 "static": true
 },
 {
@@ -57172,7 +57172,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_read",
 "kind": "function",
-"line": 466,
+"line": 481,
 "static": false
 },
 {
@@ -57180,7 +57180,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_write",
 "kind": "function",
-"line": 722,
+"line": 737,
 "static": false
 },
 {
@@ -57188,7 +57188,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#hqx_write_all",
 "kind": "function",
-"line": 107,
+"line": 122,
 "static": true
 },
 {
@@ -57196,7 +57196,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#icon_close",
 "kind": "function",
-"line": 413,
+"line": 429,
 "static": true
 },
 {
@@ -57204,7 +57204,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#icon_dtfile",
 "kind": "function",
-"line": 401,
+"line": 417,
 "static": true
 },
 {
@@ -57212,7 +57212,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#icon_entry_is",
 "kind": "function",
-"line": 546,
+"line": 562,
 "static": true
 },
 {
@@ -57220,7 +57220,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#icon_lock",
 "kind": "function",
-"line": 511,
+"line": 527,
 "static": true
 },
 {
@@ -57228,7 +57228,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#icon_open_failed",
 "kind": "function",
-"line": 427,
+"line": 443,
 "static": true
 },
 {
@@ -57236,7 +57236,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#icon_read_failed",
 "kind": "function",
-"line": 559,
+"line": 575,
 "static": true
 },
 {
@@ -57244,7 +57244,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#iconopen",
 "kind": "function",
-"line": 456,
+"line": 472,
 "static": true
 },
 {
@@ -57276,7 +57276,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#init_listening_sockets",
 "kind": "function",
-"line": 93,
+"line": 109,
 "static": true
 },
 {
@@ -57412,7 +57412,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#initialize_libgcrypt",
 "kind": "function",
-"line": 112,
+"line": 128,
 "static": true
 },
 {
@@ -57444,7 +57444,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#invisible_dots",
 "kind": "function",
-"line": 377,
+"line": 390,
 "static": true
 },
 {
@@ -57564,7 +57564,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#is_neg",
 "kind": "function",
-"line": 536,
+"line": 552,
 "static": true
 },
 {
@@ -57716,7 +57716,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#kill_child",
 "kind": "function",
-"line": 328,
+"line": 344,
 "static": true
 },
 {
@@ -57820,7 +57820,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#link_target_in",
 "kind": "function",
-"line": 1532,
+"line": 1548,
 "static": true
 },
 {
@@ -57916,7 +57916,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#log_ctx_flags",
 "kind": "function",
-"line": 108,
+"line": 107,
 "static": true
 },
 {
@@ -57924,7 +57924,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#log_dircache_stat",
 "kind": "function",
-"line": 2557,
+"line": 2560,
 "static": false
 },
 {
@@ -58004,7 +58004,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#log_service_name",
 "kind": "function",
-"line": 140,
+"line": 139,
 "static": true
 },
 {
@@ -58020,7 +58020,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#log_status",
 "kind": "function",
-"line": 68,
+"line": 67,
 "static": true
 },
 {
@@ -58028,7 +58028,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#login",
 "kind": "function",
-"line": 455,
+"line": 471,
 "static": true
 },
 {
@@ -58036,7 +58036,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#login",
 "kind": "function",
-"line": 452,
+"line": 468,
 "static": true
 },
 {
@@ -58068,7 +58068,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#logincont1",
 "kind": "function",
-"line": 590,
+"line": 606,
 "static": true
 },
 {
@@ -58084,7 +58084,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#logincont2",
 "kind": "function",
-"line": 788,
+"line": 804,
 "static": true
 },
 {
@@ -58100,7 +58100,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#lookup_inconclusive",
 "kind": "function",
-"line": 641,
+"line": 654,
 "static": false
 },
 {
@@ -58508,7 +58508,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_ad_date_from_header",
 "kind": "function",
-"line": 152,
+"line": 167,
 "static": true
 },
 {
@@ -58516,7 +58516,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_ad_date_to_header",
 "kind": "function",
-"line": 168,
+"line": 183,
 "static": true
 },
 {
@@ -58524,7 +58524,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_discard_bytes",
 "kind": "function",
-"line": 187,
+"line": 202,
 "static": true
 },
 {
@@ -58532,7 +58532,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_fdflags_from_header",
 "kind": "function",
-"line": 108,
+"line": 123,
 "static": true
 },
 {
@@ -58540,7 +58540,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_fdflags_to_header",
 "kind": "function",
-"line": 133,
+"line": 148,
 "static": true
 },
 {
@@ -58548,7 +58548,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_skip_padding",
 "kind": "function",
-"line": 258,
+"line": 273,
 "static": true
 },
 {
@@ -58556,7 +58556,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_u16_from_bytes",
 "kind": "function",
-"line": 74,
+"line": 89,
 "static": true
 },
 {
@@ -58564,7 +58564,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_u32_from_header",
 "kind": "function",
-"line": 88,
+"line": 103,
 "static": true
 },
 {
@@ -58572,7 +58572,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_write_padding",
 "kind": "function",
-"line": 313,
+"line": 328,
 "static": true
 },
 {
@@ -58580,7 +58580,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#macbin_write_repeat",
 "kind": "function",
-"line": 223,
+"line": 238,
 "static": true
 },
 {
@@ -58604,7 +58604,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#main",
 "kind": "function",
-"line": 2066,
+"line": 2082,
 "static": false
 },
 {
@@ -58700,7 +58700,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#main",
 "kind": "function",
-"line": 416,
+"line": 432,
 "static": false
 },
 {
@@ -58780,7 +58780,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#mangle",
 "kind": "function",
-"line": 360,
+"line": 376,
 "static": false
 },
 {
@@ -58788,7 +58788,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#mangle_extension",
 "kind": "function",
-"line": 49,
+"line": 65,
 "static": true
 },
 {
@@ -58796,7 +58796,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#mangled_id",
 "kind": "function",
-"line": 189,
+"line": 205,
 "static": true
 },
 {
@@ -58892,7 +58892,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#markroot",
 "kind": "function",
-"line": 1587,
+"line": 1603,
 "static": true
 },
 {
@@ -58900,7 +58900,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#markvol",
 "kind": "function",
-"line": 1653,
+"line": 1669,
 "static": true
 },
 {
@@ -58908,7 +58908,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#master_out_of_fds",
 "kind": "function",
-"line": 802,
+"line": 818,
 "static": true
 },
 {
@@ -58916,7 +58916,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#materialize_virtual_icon",
 "kind": "function",
-"line": 132,
+"line": 148,
 "static": true
 },
 {
@@ -58996,7 +58996,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#mode_creates_volume_file",
 "kind": "function",
-"line": 136,
+"line": 151,
 "static": true
 },
 {
@@ -59004,7 +59004,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#mode_reads_metadata",
 "kind": "function",
-"line": 121,
+"line": 136,
 "static": true
 },
 {
@@ -59012,7 +59012,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#mode_writes_metadata",
 "kind": "function",
-"line": 109,
+"line": 124,
 "static": true
 },
 {
@@ -59044,7 +59044,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#moveandrename",
 "kind": "function",
-"line": 423,
+"line": 439,
 "static": true
 },
 {
@@ -59052,7 +59052,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#movecwd",
 "kind": "function",
-"line": 2759,
+"line": 2772,
 "static": false
 },
 {
@@ -59068,7 +59068,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#mtoUTF8",
 "kind": "function",
-"line": 2713,
+"line": 2729,
 "static": false
 },
 {
@@ -59092,7 +59092,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#mtoupath",
 "kind": "function",
-"line": 1079,
+"line": 1095,
 "static": false
 },
 {
@@ -59108,7 +59108,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#mtoupathcap",
 "kind": "function",
-"line": 118,
+"line": 133,
 "static": true
 },
 {
@@ -59140,7 +59140,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_adouble_dir",
 "kind": "function",
-"line": 219,
+"line": 234,
 "static": true
 },
 {
@@ -59148,7 +59148,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#nad_archive",
 "kind": "function",
-"line": 859,
+"line": 874,
 "static": false
 },
 {
@@ -59156,7 +59156,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#nad_archive_convert",
 "kind": "function",
-"line": 507,
+"line": 522,
 "static": true
 },
 {
@@ -59164,7 +59164,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_close",
 "kind": "function",
-"line": 936,
+"line": 951,
 "static": false
 },
 {
@@ -59188,7 +59188,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_header_read",
 "kind": "function",
-"line": 552,
+"line": 567,
 "static": false
 },
 {
@@ -59196,7 +59196,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_header_write",
 "kind": "function",
-"line": 702,
+"line": 717,
 "static": false
 },
 {
@@ -59236,7 +59236,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_open",
 "kind": "function",
-"line": 351,
+"line": 366,
 "static": false
 },
 {
@@ -59244,7 +59244,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_prepare_adouble_dir",
 "kind": "function",
-"line": 255,
+"line": 270,
 "static": true
 },
 {
@@ -59252,7 +59252,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_read",
 "kind": "function",
-"line": 802,
+"line": 817,
 "static": false
 },
 {
@@ -59292,7 +59292,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_set_created_modes",
 "kind": "function",
-"line": 311,
+"line": 326,
 "static": true
 },
 {
@@ -59300,7 +59300,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_set_volume",
 "kind": "function",
-"line": 205,
+"line": 220,
 "static": false
 },
 {
@@ -59316,7 +59316,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_update_cnid",
 "kind": "function",
-"line": 880,
+"line": 895,
 "static": true
 },
 {
@@ -59324,7 +59324,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#nad_write",
 "kind": "function",
-"line": 833,
+"line": 848,
 "static": false
 },
 {
@@ -59332,7 +59332,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#name_holds_file",
 "kind": "function",
-"line": 399,
+"line": 415,
 "static": true
 },
 {
@@ -59436,7 +59436,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#netatalk_mkdir",
 "kind": "function",
-"line": 139,
+"line": 152,
 "static": true
 },
 {
@@ -59532,7 +59532,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#new_ad_header",
 "kind": "function",
-"line": 509,
+"line": 526,
 "static": true
 },
 {
@@ -59604,7 +59604,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#object_cnid",
 "kind": "function",
-"line": 1410,
+"line": 1423,
 "static": true
 },
 {
@@ -59636,7 +59636,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#ochdir_vol",
 "kind": "function",
-"line": 2732,
+"line": 2745,
 "static": true
 },
 {
@@ -59660,7 +59660,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_ad",
 "kind": "function",
-"line": 1911,
+"line": 1927,
 "static": false
 },
 {
@@ -59668,7 +59668,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_alloc",
 "kind": "function",
-"line": 557,
+"line": 573,
 "static": false
 },
 {
@@ -59676,7 +59676,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_breakdown",
 "kind": "function",
-"line": 147,
+"line": 163,
 "static": false
 },
 {
@@ -59684,7 +59684,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_close_all_forks",
 "kind": "function",
-"line": 1991,
+"line": 2007,
 "static": false
 },
 {
@@ -59692,7 +59692,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_close_inode_forks",
 "kind": "function",
-"line": 951,
+"line": 967,
 "static": false
 },
 {
@@ -59700,7 +59700,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_close_sweep",
 "kind": "function",
-"line": 1938,
+"line": 1954,
 "static": true
 },
 {
@@ -59708,7 +59708,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_closefork",
 "kind": "function",
-"line": 1598,
+"line": 1614,
 "static": false
 },
 {
@@ -59716,7 +59716,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_closevol",
 "kind": "function",
-"line": 1981,
+"line": 1997,
 "static": false
 },
 {
@@ -59724,7 +59724,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_dealloc",
 "kind": "function",
-"line": 1290,
+"line": 1306,
 "static": false
 },
 {
@@ -59732,7 +59732,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_delete_blocked",
 "kind": "function",
-"line": 894,
+"line": 910,
 "static": false
 },
 {
@@ -59740,7 +59740,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_dircache_entry",
 "kind": "function",
-"line": 1408,
+"line": 1424,
 "static": false
 },
 {
@@ -59748,7 +59748,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_find",
 "kind": "function",
-"line": 704,
+"line": 720,
 "static": false
 },
 {
@@ -59756,7 +59756,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_findname",
 "kind": "function",
-"line": 822,
+"line": 838,
 "static": false
 },
 {
@@ -59764,7 +59764,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_findnameat",
 "kind": "function",
-"line": 840,
+"line": 856,
 "static": false
 },
 {
@@ -59772,7 +59772,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_flush",
 "kind": "function",
-"line": 331,
+"line": 347,
 "static": false
 },
 {
@@ -59780,7 +59780,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_freeq_empty",
 "kind": "function",
-"line": 257,
+"line": 273,
 "static": true
 },
 {
@@ -59788,7 +59788,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_freeq_pop",
 "kind": "function",
-"line": 288,
+"line": 304,
 "static": true
 },
 {
@@ -59796,7 +59796,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_freeq_push",
 "kind": "function",
-"line": 270,
+"line": 286,
 "static": true
 },
 {
@@ -59804,7 +59804,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_get_locks",
 "kind": "function",
-"line": 1037,
+"line": 1053,
 "static": false
 },
 {
@@ -59812,7 +59812,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_hash",
 "kind": "function",
-"line": 203,
+"line": 219,
 "static": true
 },
 {
@@ -59820,7 +59820,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_held_path",
 "kind": "function",
-"line": 440,
+"line": 456,
 "static": false
 },
 {
@@ -59828,7 +59828,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_hint_siblings",
 "kind": "function",
-"line": 1462,
+"line": 1478,
 "static": false
 },
 {
@@ -59836,7 +59836,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_log_nfile",
 "kind": "function",
-"line": 1350,
+"line": 1366,
 "static": false
 },
 {
@@ -59844,7 +59844,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_log_usage",
 "kind": "function",
-"line": 1336,
+"line": 1352,
 "static": false
 },
 {
@@ -59852,7 +59852,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_mix_add",
 "kind": "function",
-"line": 96,
+"line": 112,
 "static": true
 },
 {
@@ -59860,7 +59860,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_mix_str",
 "kind": "function",
-"line": 113,
+"line": 129,
 "static": true
 },
 {
@@ -59868,7 +59868,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_name_holds",
 "kind": "function",
-"line": 413,
+"line": 429,
 "static": true
 },
 {
@@ -59876,7 +59876,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_name_path",
 "kind": "function",
-"line": 377,
+"line": 393,
 "static": true
 },
 {
@@ -59884,7 +59884,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_note_fd",
 "kind": "function",
-"line": 1368,
+"line": 1384,
 "static": false
 },
 {
@@ -59892,7 +59892,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_note_open",
 "kind": "function",
-"line": 1385,
+"line": 1401,
 "static": false
 },
 {
@@ -59900,7 +59900,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_path_holds",
 "kind": "function",
-"line": 358,
+"line": 374,
 "static": true
 },
 {
@@ -59908,7 +59908,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_pforkdesc",
 "kind": "function",
-"line": 308,
+"line": 324,
 "static": false
 },
 {
@@ -59916,7 +59916,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_rekey",
 "kind": "function",
-"line": 244,
+"line": 260,
 "static": false
 },
 {
@@ -59924,7 +59924,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_rename",
 "kind": "function",
-"line": 485,
+"line": 501,
 "static": false
 },
 {
@@ -59932,7 +59932,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_rfork_changed",
 "kind": "function",
-"line": 1431,
+"line": 1447,
 "static": false
 },
 {
@@ -59940,7 +59940,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_rfork_held",
 "kind": "function",
-"line": 1496,
+"line": 1512,
 "static": false
 },
 {
@@ -59948,7 +59948,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_sidecar_fd",
 "kind": "function",
-"line": 1532,
+"line": 1548,
 "static": false
 },
 {
@@ -59956,7 +59956,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_stat",
 "kind": "function",
-"line": 738,
+"line": 754,
 "static": false
 },
 {
@@ -59964,7 +59964,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_statdir",
 "kind": "function",
-"line": 766,
+"line": 782,
 "static": false
 },
 {
@@ -59972,7 +59972,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_unhash",
 "kind": "function",
-"line": 223,
+"line": 239,
 "static": true
 },
 {
@@ -59980,7 +59980,7 @@
 "file": "etc/afpd/ofork.c",
 "id": "etc/afpd/ofork.c#of_usage_str",
 "kind": "function",
-"line": 168,
+"line": 184,
 "static": true
 },
 {
@@ -59988,7 +59988,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#offcnt_log_stats",
 "kind": "function",
-"line": 2971,
+"line": 2984,
 "static": false
 },
 {
@@ -59996,7 +59996,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#offcnt_serve",
 "kind": "function",
-"line": 3039,
+"line": 3052,
 "static": true
 },
 {
@@ -60004,7 +60004,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#offcnt_stats_get",
 "kind": "function",
-"line": 2961,
+"line": 2974,
 "static": false
 },
 {
@@ -60012,7 +60012,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#open_credential_file",
 "kind": "function",
-"line": 212,
+"line": 228,
 "static": true
 },
 {
@@ -60020,7 +60020,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#open_credential_for_replacement",
 "kind": "function",
-"line": 284,
+"line": 300,
 "static": true
 },
 {
@@ -60044,7 +60044,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#open_pipe",
 "kind": "function",
-"line": 226,
+"line": 227,
 "static": true
 },
 {
@@ -60052,7 +60052,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#open_srp_verifier",
 "kind": "function",
-"line": 840,
+"line": 856,
 "static": true
 },
 {
@@ -60060,7 +60060,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#open_srp_verifier_directory",
 "kind": "function",
-"line": 736,
+"line": 752,
 "static": true
 },
 {
@@ -60068,7 +60068,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#openacc_rights",
 "kind": "function",
-"line": 2892,
+"line": 2905,
 "static": true
 },
 {
@@ -60084,7 +60084,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#openflags2logstr",
 "kind": "function",
-"line": 352,
+"line": 369,
 "static": false
 },
 {
@@ -60108,7 +60108,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#option_after_file",
 "kind": "function",
-"line": 838,
+"line": 853,
 "static": true
 },
 {
@@ -60172,7 +60172,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_login",
 "kind": "function",
-"line": 482,
+"line": 498,
 "static": true
 },
 {
@@ -60196,7 +60196,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_login_ext",
 "kind": "function",
-"line": 535,
+"line": 551,
 "static": true
 },
 {
@@ -60220,7 +60220,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_logincont",
 "kind": "function",
-"line": 1024,
+"line": 1040,
 "static": true
 },
 {
@@ -60236,7 +60236,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_logout",
 "kind": "function",
-"line": 1052,
+"line": 1068,
 "static": true
 },
 {
@@ -60316,7 +60316,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#parse_archive_mode",
 "kind": "function",
-"line": 92,
+"line": 107,
 "static": true
 },
 {
@@ -60324,7 +60324,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#parse_entries",
 "kind": "function",
-"line": 572,
+"line": 589,
 "static": true
 },
 {
@@ -60340,7 +60340,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#parse_minimum_uid",
 "kind": "function",
-"line": 135,
+"line": 151,
 "static": true
 },
 {
@@ -60460,7 +60460,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#path_entry",
 "kind": "function",
-"line": 130,
+"line": 146,
 "static": false
 },
 {
@@ -60468,7 +60468,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#path_error",
 "kind": "function",
-"line": 3406,
+"line": 3419,
 "static": false
 },
 {
@@ -60476,7 +60476,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#path_from_dir",
 "kind": "function",
-"line": 540,
+"line": 553,
 "static": true
 },
 {
@@ -60500,7 +60500,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#path_is_strict_child",
 "kind": "function",
-"line": 3499,
+"line": 3502,
 "static": true
 },
 {
@@ -60532,7 +60532,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#path_resolve_cached_file",
 "kind": "function",
-"line": 103,
+"line": 119,
 "static": false
 },
 {
@@ -60556,7 +60556,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#pending_request",
 "kind": "function",
-"line": 711,
+"line": 727,
 "static": true
 },
 {
@@ -60676,7 +60676,7 @@
 "file": "libatalk/dsi/dsi_write.c",
 "id": "libatalk/dsi/dsi_write.c#pipe_to_file",
 "kind": "function",
-"line": 301,
+"line": 302,
 "static": true
 },
 {
@@ -60708,7 +60708,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#pollvoltime",
 "kind": "function",
-"line": 1524,
+"line": 1540,
 "static": false
 },
 {
@@ -60884,7 +60884,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#print_header",
 "kind": "function",
-"line": 468,
+"line": 483,
 "static": true
 },
 {
@@ -60892,7 +60892,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#print_header_date",
 "kind": "function",
-"line": 432,
+"line": 447,
 "static": true
 },
 {
@@ -60964,7 +60964,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#print_usage",
 "kind": "function",
-"line": 2022,
+"line": 2038,
 "static": true
 },
 {
@@ -60980,7 +60980,7 @@
 "file": "etc/afpd/mangle.c",
 "id": "etc/afpd/mangle.c#private_demangle",
 "kind": "function",
-"line": 235,
+"line": 251,
 "static": true
 },
 {
@@ -60996,7 +60996,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#private_store_is_callers",
 "kind": "function",
-"line": 1466,
+"line": 1482,
 "static": true
 },
 {
@@ -61004,7 +61004,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#process_cache_hints",
 "kind": "function",
-"line": 3062,
+"line": 3065,
 "static": false
 },
 {
@@ -61012,7 +61012,7 @@
 "file": "etc/afpd/afp_dsi.c",
 "id": "etc/afpd/afp_dsi.c#process_deferred_signals",
 "kind": "function",
-"line": 661,
+"line": 677,
 "static": true
 },
 {
@@ -61148,7 +61148,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#raise_nofile_to",
 "kind": "function",
-"line": 293,
+"line": 309,
 "static": true
 },
 {
@@ -61188,7 +61188,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#randnum_ensure_keyfile",
 "kind": "function",
-"line": 485,
+"line": 501,
 "static": true
 },
 {
@@ -61220,7 +61220,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#randnum_make_keypath",
 "kind": "function",
-"line": 317,
+"line": 333,
 "static": true
 },
 {
@@ -61228,7 +61228,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#randnum_open_keyfile",
 "kind": "function",
-"line": 402,
+"line": 418,
 "static": true
 },
 {
@@ -61236,7 +61236,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#randnum_read_keyfd",
 "kind": "function",
-"line": 344,
+"line": 360,
 "static": true
 },
 {
@@ -61252,7 +61252,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#randnum_write_keyfile",
 "kind": "function",
-"line": 439,
+"line": 455,
 "static": true
 },
 {
@@ -61292,7 +61292,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#read_failed",
 "kind": "function",
-"line": 138,
+"line": 154,
 "static": true
 },
 {
@@ -61300,7 +61300,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#read_file",
 "kind": "function",
-"line": 1946,
+"line": 1962,
 "static": true
 },
 {
@@ -61308,7 +61308,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#read_fork",
 "kind": "function",
-"line": 2060,
+"line": 2076,
 "static": true
 },
 {
@@ -61420,7 +61420,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#reducestack",
 "kind": "function",
-"line": 372,
+"line": 388,
 "static": true
 },
 {
@@ -61428,7 +61428,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#reenumerate_id",
 "kind": "function",
-"line": 3554,
+"line": 3570,
 "static": true
 },
 {
@@ -61436,7 +61436,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#reenumerate_loop",
 "kind": "function",
-"line": 3507,
+"line": 3523,
 "static": true
 },
 {
@@ -61468,7 +61468,7 @@
 "file": "libatalk/util/cnid.c",
 "id": "libatalk/util/cnid.c#rel_path_in_vol",
 "kind": "function",
-"line": 78,
+"line": 94,
 "static": false
 },
 {
@@ -61540,7 +61540,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#rename_staged_link",
 "kind": "function",
-"line": 422,
+"line": 438,
 "static": true
 },
 {
@@ -61548,7 +61548,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#renamedir",
 "kind": "function",
-"line": 4232,
+"line": 4245,
 "static": false
 },
 {
@@ -61556,7 +61556,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#renamefile",
 "kind": "function",
-"line": 2618,
+"line": 2634,
 "static": false
 },
 {
@@ -61564,7 +61564,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#replace_blocked",
 "kind": "function",
-"line": 280,
+"line": 296,
 "static": true
 },
 {
@@ -61572,7 +61572,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#replace_refused",
 "kind": "function",
-"line": 314,
+"line": 330,
 "static": true
 },
 {
@@ -61604,7 +61604,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#reset_listening_sockets",
 "kind": "function",
-"line": 139,
+"line": 155,
 "static": true
 },
 {
@@ -61612,7 +61612,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#resolve_metadata_volume",
 "kind": "function",
-"line": 666,
+"line": 681,
 "static": true
 },
 {
@@ -61636,7 +61636,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#retire_row",
 "kind": "function",
-"line": 759,
+"line": 772,
 "static": true
 },
 {
@@ -61660,7 +61660,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#rfork_buf_holds",
 "kind": "function",
-"line": 813,
+"line": 829,
 "static": true
 },
 {
@@ -61668,7 +61668,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#rfork_cache_drop",
 "kind": "function",
-"line": 828,
+"line": 844,
 "static": true
 },
 {
@@ -61692,7 +61692,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#rfork_cache_serve_from_buf",
 "kind": "function",
-"line": 1990,
+"line": 2006,
 "static": true
 },
 {
@@ -61700,7 +61700,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#rfork_cache_serves",
 "kind": "function",
-"line": 740,
+"line": 756,
 "static": true
 },
 {
@@ -61716,7 +61716,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#rfork_size",
 "kind": "function",
-"line": 844,
+"line": 860,
 "static": true
 },
 {
@@ -61732,7 +61732,7 @@
 "file": "libatalk/adouble/ad_open.c",
 "id": "libatalk/adouble/ad_open.c#rlen_osx",
 "kind": "function",
-"line": 1139,
+"line": 1156,
 "static": true
 },
 {
@@ -61756,7 +61756,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#root_readonly",
 "kind": "function",
-"line": 414,
+"line": 430,
 "static": true
 },
 {
@@ -61780,7 +61780,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#row_holds_link",
 "kind": "function",
-"line": 722,
+"line": 735,
 "static": true
 },
 {
@@ -61836,7 +61836,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#rslt_add",
 "kind": "function",
-"line": 766,
+"line": 782,
 "static": true
 },
 {
@@ -61948,7 +61948,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#same_stamp",
 "kind": "function",
-"line": 1494,
+"line": 1510,
 "static": true
 },
 {
@@ -61964,7 +61964,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_append",
 "kind": "function",
-"line": 248,
+"line": 264,
 "static": true
 },
 {
@@ -61972,7 +61972,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_drop",
 "kind": "function",
-"line": 115,
+"line": 131,
 "static": true
 },
 {
@@ -61980,7 +61980,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_fetch",
 "kind": "function",
-"line": 431,
+"line": 447,
 "static": true
 },
 {
@@ -61988,7 +61988,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_kind",
 "kind": "function",
-"line": 215,
+"line": 231,
 "static": true
 },
 {
@@ -61996,7 +61996,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_leave",
 "kind": "function",
-"line": 300,
+"line": 316,
 "static": true
 },
 {
@@ -62004,7 +62004,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_select",
 "kind": "function",
-"line": 173,
+"line": 189,
 "static": true
 },
 {
@@ -62012,7 +62012,7 @@
 "file": "etc/afpd/enumerate.c",
 "id": "etc/afpd/enumerate.c#sd_stat",
 "kind": "function",
-"line": 326,
+"line": 342,
 "static": true
 },
 {
@@ -62020,7 +62020,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#search_by_name",
 "kind": "function",
-"line": 1698,
+"line": 1701,
 "static": true
 },
 {
@@ -62076,7 +62076,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#send_reply",
 "kind": "function",
-"line": 261,
+"line": 277,
 "static": true
 },
 {
@@ -62084,7 +62084,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#sendfile_call",
 "kind": "function",
-"line": 623,
+"line": 639,
 "static": true
 },
 {
@@ -62108,7 +62108,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_add",
 "kind": "function",
-"line": 156,
+"line": 172,
 "static": false
 },
 {
@@ -62116,7 +62116,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_alloc",
 "kind": "function",
-"line": 130,
+"line": 146,
 "static": false
 },
 {
@@ -62124,7 +62124,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_free",
 "kind": "function",
-"line": 257,
+"line": 273,
 "static": false
 },
 {
@@ -62140,7 +62140,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_kill",
 "kind": "function",
-"line": 305,
+"line": 321,
 "static": false
 },
 {
@@ -62148,7 +62148,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_kill_one_by_id",
 "kind": "function",
-"line": 500,
+"line": 516,
 "static": false
 },
 {
@@ -62156,7 +62156,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_login_done",
 "kind": "function",
-"line": 561,
+"line": 577,
 "static": false
 },
 {
@@ -62164,7 +62164,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_remove",
 "kind": "function",
-"line": 206,
+"line": 222,
 "static": false
 },
 {
@@ -62172,7 +62172,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_resolve",
 "kind": "function",
-"line": 110,
+"line": 126,
 "static": false
 },
 {
@@ -62180,7 +62180,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_set_session_token",
 "kind": "function",
-"line": 358,
+"line": 374,
 "static": false
 },
 {
@@ -62188,7 +62188,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_child_transfer_session",
 "kind": "function",
-"line": 424,
+"line": 440,
 "static": false
 },
 {
@@ -62196,7 +62196,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#server_ipc_volumes",
 "kind": "function",
-"line": 968,
+"line": 984,
 "static": true
 },
 {
@@ -62212,7 +62212,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#server_reset_signal",
 "kind": "function",
-"line": 596,
+"line": 612,
 "static": false
 },
 {
@@ -62252,7 +62252,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#set_auth_switch",
 "kind": "function",
-"line": 339,
+"line": 355,
 "static": true
 },
 {
@@ -62268,7 +62268,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#set_dir_errors",
 "kind": "function",
-"line": 394,
+"line": 407,
 "static": true
 },
 {
@@ -62284,7 +62284,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#set_fallback_volume",
 "kind": "function",
-"line": 623,
+"line": 638,
 "static": true
 },
 {
@@ -62316,7 +62316,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#set_name",
 "kind": "function",
-"line": 718,
+"line": 734,
 "static": false
 },
 {
@@ -62324,7 +62324,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#set_newname",
 "kind": "function",
-"line": 822,
+"line": 837,
 "static": true
 },
 {
@@ -62332,7 +62332,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#set_off_t",
 "kind": "function",
-"line": 505,
+"line": 521,
 "static": true
 },
 {
@@ -62340,7 +62340,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#set_principal",
 "kind": "function",
-"line": 687,
+"line": 686,
 "static": true
 },
 {
@@ -62396,7 +62396,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#set_vol_macname",
 "kind": "function",
-"line": 449,
+"line": 465,
 "static": false
 },
 {
@@ -62412,7 +62412,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#setdeskmode",
 "kind": "function",
-"line": 73,
+"line": 89,
 "static": false
 },
 {
@@ -62420,7 +62420,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#setdeskowner",
 "kind": "function",
-"line": 193,
+"line": 209,
 "static": false
 },
 {
@@ -62444,7 +62444,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#setdiroffcnt",
 "kind": "function",
-"line": 3023,
+"line": 3036,
 "static": false
 },
 {
@@ -62460,7 +62460,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#setdirparams",
 "kind": "function",
-"line": 3512,
+"line": 3525,
 "static": false
 },
 {
@@ -62524,7 +62524,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#setfilparams",
 "kind": "function",
-"line": 2122,
+"line": 2138,
 "static": false
 },
 {
@@ -62540,7 +62540,7 @@
 "file": "etc/afpd/main.c",
 "id": "etc/afpd/main.c#setlimits",
 "kind": "function",
-"line": 360,
+"line": 376,
 "static": true
 },
 {
@@ -62596,7 +62596,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#setvoltime",
 "kind": "function",
-"line": 1694,
+"line": 1710,
 "static": false
 },
 {
@@ -62604,7 +62604,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#setvoltime_entry",
 "kind": "function",
-"line": 1683,
+"line": 1699,
 "static": false
 },
 {
@@ -62612,7 +62612,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#setvoltime_write",
 "kind": "function",
-"line": 1706,
+"line": 1722,
 "static": false
 },
 {
@@ -62660,7 +62660,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#should_validate_cache_entry",
 "kind": "function",
-"line": 1289,
+"line": 1292,
 "static": true
 },
 {
@@ -62684,7 +62684,7 @@
 "file": "etc/afpd/afp_options.c",
 "id": "etc/afpd/afp_options.c#show_paths",
 "kind": "function",
-"line": 190,
+"line": 206,
 "static": true
 },
 {
@@ -62692,7 +62692,7 @@
 "file": "etc/afpd/afp_options.c",
 "id": "etc/afpd/afp_options.c#show_usage",
 "kind": "function",
-"line": 205,
+"line": 221,
 "static": true
 },
 {
@@ -62708,7 +62708,7 @@
 "file": "etc/afpd/afp_options.c",
 "id": "etc/afpd/afp_options.c#show_version",
 "kind": "function",
-"line": 60,
+"line": 76,
 "static": true
 },
 {
@@ -62716,7 +62716,7 @@
 "file": "etc/afpd/afp_options.c",
 "id": "etc/afpd/afp_options.c#show_version_extended",
 "kind": "function",
-"line": 99,
+"line": 115,
 "static": true
 },
 {
@@ -62732,7 +62732,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#sidecar_locked",
 "kind": "function",
-"line": 1573,
+"line": 1589,
 "static": true
 },
 {
@@ -62860,7 +62860,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#singleuser_admits_uid",
 "kind": "function",
-"line": 430,
+"line": 446,
 "static": false
 },
 {
@@ -62884,7 +62884,7 @@
 "file": "bin/nad/hqx.c",
 "id": "bin/nad/hqx.c#skip_junk",
 "kind": "function",
-"line": 840,
+"line": 855,
 "static": false
 },
 {
@@ -64188,7 +64188,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#sockaddr_len",
 "kind": "function",
-"line": 88,
+"line": 104,
 "static": true
 },
 {
@@ -64324,7 +64324,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#srp_compute_verifier",
 "kind": "function",
-"line": 629,
+"line": 645,
 "static": true
 },
 {
@@ -64332,7 +64332,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#srp_encode_hex",
 "kind": "function",
-"line": 707,
+"line": 723,
 "static": true
 },
 {
@@ -64396,7 +64396,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#srp_uid_filename",
 "kind": "function",
-"line": 786,
+"line": 802,
 "static": true
 },
 {
@@ -64436,7 +64436,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#srp_write_record",
 "kind": "function",
-"line": 994,
+"line": 1010,
 "static": true
 },
 {
@@ -64444,7 +64444,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#stage_symlink",
 "kind": "function",
-"line": 336,
+"line": 352,
 "static": true
 },
 {
@@ -64460,7 +64460,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#stat_answer",
 "kind": "function",
-"line": 506,
+"line": 519,
 "static": false
 },
 {
@@ -64468,7 +64468,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#stat_vol",
 "kind": "function",
-"line": 742,
+"line": 758,
 "static": true
 },
 {
@@ -64556,7 +64556,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#status_uams",
 "kind": "function",
-"line": 217,
+"line": 233,
 "static": false
 },
 {
@@ -64572,7 +64572,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#status_versions",
 "kind": "function",
-"line": 153,
+"line": 169,
 "static": false
 },
 {
@@ -64644,7 +64644,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#strict_refresh",
 "kind": "function",
-"line": 692,
+"line": 705,
 "static": true
 },
 {
@@ -64796,7 +64796,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#sum_neg",
 "kind": "function",
-"line": 557,
+"line": 573,
 "static": true
 },
 {
@@ -64804,7 +64804,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#symlink_keeps_cnid",
 "kind": "function",
-"line": 484,
+"line": 500,
 "static": true
 },
 {
@@ -64812,7 +64812,7 @@
 "file": "etc/afpd/file.c",
 "id": "etc/afpd/file.c#symlink_target_safe",
 "kind": "function",
-"line": 150,
+"line": 166,
 "static": true
 },
 {
@@ -65036,7 +65036,7 @@
 "file": "bin/nad/macbin.c",
 "id": "bin/nad/macbin.c#test_header",
 "kind": "function",
-"line": 868,
+"line": 883,
 "static": false
 },
 {
@@ -65100,7 +65100,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#to_close",
 "kind": "function",
-"line": 295,
+"line": 310,
 "static": true
 },
 {
@@ -65108,7 +65108,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#to_open",
 "kind": "function",
-"line": 244,
+"line": 259,
 "static": true
 },
 {
@@ -65116,7 +65116,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#to_write",
 "kind": "function",
-"line": 270,
+"line": 285,
 "static": true
 },
 {
@@ -65244,7 +65244,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#uam_cleanup",
 "kind": "function",
-"line": 1389,
+"line": 1405,
 "static": true
 },
 {
@@ -65276,7 +65276,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#uam_cleanup",
 "kind": "function",
-"line": 866,
+"line": 865,
 "static": true
 },
 {
@@ -65396,7 +65396,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#uam_setup",
 "kind": "function",
-"line": 1363,
+"line": 1379,
 "static": true
 },
 {
@@ -65428,7 +65428,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#uam_setup",
 "kind": "function",
-"line": 851,
+"line": 850,
 "static": true
 },
 {
@@ -65548,7 +65548,7 @@
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#unblock_sig",
 "kind": "function",
-"line": 328,
+"line": 344,
 "static": true
 },
 {
@@ -65556,7 +65556,7 @@
 "file": "libatalk/util/server_child.c",
 "id": "libatalk/util/server_child.c#unhash_child",
 "kind": "function",
-"line": 92,
+"line": 108,
 "static": true
 },
 {
@@ -65564,7 +65564,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#unhex",
 "kind": "function",
-"line": 94,
+"line": 110,
 "static": true
 },
 {
@@ -65596,7 +65596,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#unpack_buffer",
 "kind": "function",
-"line": 462,
+"line": 478,
 "static": true
 },
 {
@@ -65612,7 +65612,7 @@
 "file": "etc/afpd/catsearch.c",
 "id": "etc/afpd/catsearch.c#unpack_finderinfo",
 "kind": "function",
-"line": 487,
+"line": 503,
 "static": true
 },
 {
@@ -65652,7 +65652,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#update_created_file_cnid",
 "kind": "function",
-"line": 347,
+"line": 362,
 "static": true
 },
 {
@@ -65660,7 +65660,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#update_passwd",
 "kind": "function",
-"line": 1734,
+"line": 1750,
 "static": true
 },
 {
@@ -65668,7 +65668,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#update_srp_passwd",
 "kind": "function",
-"line": 1068,
+"line": 1084,
 "static": true
 },
 {
@@ -65780,7 +65780,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#usage_archive",
 "kind": "function",
-"line": 65,
+"line": 80,
 "static": true
 },
 {
@@ -65940,7 +65940,7 @@
 "file": "etc/afpd/desktop.c",
 "id": "etc/afpd/desktop.c#utompath",
 "kind": "function",
-"line": 1132,
+"line": 1148,
 "static": false
 },
 {
@@ -65948,7 +65948,7 @@
 "file": "bin/nad/nad_adouble.c",
 "id": "bin/nad/nad_adouble.c#utompathcap",
 "kind": "function",
-"line": 157,
+"line": 172,
 "static": true
 },
 {
@@ -65972,7 +65972,7 @@
 "file": "libatalk/util/cnid.c",
 "id": "libatalk/util/cnid.c#uuid_strip_dashes",
 "kind": "function",
-"line": 243,
+"line": 259,
 "static": false
 },
 {
@@ -65988,7 +65988,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#valid_hex_or_disabled",
 "kind": "function",
-"line": 1674,
+"line": 1690,
 "static": true
 },
 {
@@ -65996,7 +65996,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#valid_randnum_record",
 "kind": "function",
-"line": 1704,
+"line": 1720,
 "static": true
 },
 {
@@ -66020,7 +66020,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#validate_opened_file",
 "kind": "function",
-"line": 167,
+"line": 183,
 "static": true
 },
 {
@@ -66052,7 +66052,7 @@
 "file": "bin/afppasswd/afppasswd.c",
 "id": "bin/afppasswd/afppasswd.c#validate_srp_verifier_file",
 "kind": "function",
-"line": 806,
+"line": 822,
 "static": true
 },
 {
@@ -66060,7 +66060,7 @@
 "file": "bin/nad/megatron.c",
 "id": "bin/nad/megatron.c#validate_volume_metadata",
 "kind": "function",
-"line": 601,
+"line": 616,
 "static": true
 },
 {
@@ -66068,7 +66068,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#validation_expunge_and_hint",
 "kind": "function",
-"line": 1378,
+"line": 1381,
 "static": true
 },
 {
@@ -66076,7 +66076,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#validation_freq",
 "kind": "function",
-"line": 1270,
+"line": 1273,
 "static": true
 },
 {
@@ -66084,7 +66084,7 @@
 "file": "etc/afpd/dircache.c",
 "id": "etc/afpd/dircache.c#validation_refresh_and_hint",
 "kind": "function",
-"line": 1454,
+"line": 1457,
 "static": true
 },
 {
@@ -66140,7 +66140,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#veto_entry_matches",
 "kind": "function",
-"line": 1555,
+"line": 1571,
 "static": true
 },
 {
@@ -66148,7 +66148,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#veto_file",
 "kind": "function",
-"line": 1586,
+"line": 1602,
 "static": false
 },
 {
@@ -66364,7 +66364,7 @@
 "file": "etc/afpd/filedir.c",
 "id": "etc/afpd/filedir.c#virtual_icon_reply",
 "kind": "function",
-"line": 69,
+"line": 85,
 "static": true
 },
 {
@@ -66372,7 +66372,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#vol_macname",
 "kind": "function",
-"line": 436,
+"line": 452,
 "static": false
 },
 {
@@ -66388,7 +66388,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#vol_setdate",
 "kind": "function",
-"line": 383,
+"line": 399,
 "static": true
 },
 {
@@ -66404,7 +66404,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#volpolls",
 "kind": "function",
-"line": 1508,
+"line": 1524,
 "static": true
 },
 {
@@ -66412,7 +66412,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#volume_codepage",
 "kind": "function",
-"line": 888,
+"line": 904,
 "static": true
 },
 {
@@ -66428,7 +66428,7 @@
 "file": "etc/afpd/volume.c",
 "id": "etc/afpd/volume.c#volume_openDB",
 "kind": "function",
-"line": 942,
+"line": 958,
 "static": true
 },
 {
@@ -66452,7 +66452,7 @@
 "file": "etc/uams/uams_gss.c",
 "id": "etc/uams/uams_gss.c#wrap_sessionkey",
 "kind": "function",
-"line": 262,
+"line": 261,
 "static": true
 },
 {
@@ -66476,7 +66476,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#write_file",
 "kind": "function",
-"line": 2691,
+"line": 2707,
 "static": true
 },
 {
@@ -66484,7 +66484,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#write_fits_count",
 "kind": "function",
-"line": 2727,
+"line": 2743,
 "static": true
 },
 {
@@ -66492,7 +66492,7 @@
 "file": "etc/afpd/fork.c",
 "id": "etc/afpd/fork.c#write_fork",
 "kind": "function",
-"line": 2764,
+"line": 2780,
 "static": true
 },
 {

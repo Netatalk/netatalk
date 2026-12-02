@@ -5,7 +5,7 @@ description: "Directory Cache."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/dircache.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-23T02:29:08+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -37,7 +37,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static hnode_t * hash_chain_head(hash_t *hash, hashcount_t chain)
 ```
 
-Defined at lines 140 to 143.
+Defined at lines 143 to 146.
 
 First node of one chain of a hash table.
 
@@ -57,7 +57,7 @@ Called by: [deferred_batch_chain](dircache.c.md#deferred_batch_chain), [dircache
 static hash_val_t hash_vid_did(const void *key)
 ```
 
-Defined at lines 351 to 368.
+Defined at lines 354 to 371.
 
 FNV-1a hash of the volume ID and directory ID of a dircache entry.
 
@@ -74,7 +74,7 @@ Called by: [dircache_init](dircache.c.md#dircache_init)
 static int hash_comp_vid_did(const void *key1, const void *key2)
 ```
 
-Defined at lines 377 to 382.
+Defined at lines 380 to 385.
 
 Compare two dircache keys by volume ID and directory ID.
 
@@ -92,7 +92,7 @@ Called by: [dircache_init](dircache.c.md#dircache_init)
 static int arc_init(size_t cache_size)
 ```
 
-Defined at lines 394 to 421.
+Defined at lines 397 to 424.
 
 Initialize ARC cache structures.
 
@@ -113,7 +113,7 @@ Uses file-scope variables: `arc_cache`
 static void arc_destroy(void)
 ```
 
-Defined at lines 426 to 459.
+Defined at lines 429 to 462.
 
 Destroy ARC cache structures.
 
@@ -129,7 +129,7 @@ Uses file-scope variables: `arc_cache`
 static void arc_verify_invariants(void)
 ```
 
-Defined at lines 467 to 491.
+Defined at lines 470 to 494.
 
 Verify ARC invariants (debug mode).
 
@@ -145,7 +145,7 @@ Uses file-scope variables: `arc_cache`, `arc_promoting_ghost`
 void dircache_purge_vol(const struct vol *vol)
 ```
 
-Defined at lines 509 to 550.
+Defined at lines 512 to 553.
 
 Release every cache entry belonging to a closing volume.
 
@@ -168,7 +168,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 static void dircache_defer_free(struct dir *dir)
 ```
 
-Defined at lines 566 to 577.
+Defined at lines 569 to 580.
 
 Queue a dircache entry that left every index for a later free.
 
@@ -189,7 +189,7 @@ Uses file-scope variables: `invalid_dircache_entries` in [etc/afpd/directory.c](
 qnode_t * arc_ghost_trim_candidate(q_t *q, const struct dir *skip)
 ```
 
-Defined at lines 591 to 608.
+Defined at lines 594 to 611.
 
 Pick the ghost to release from a list at capacity.
 
@@ -209,7 +209,7 @@ Called by: [arc_ensure_ghost_capacity](dircache.c.md#arc_ensure_ghost_capacity)
 static void arc_ensure_ghost_capacity(arc_list_t target_list)
 ```
 
-Defined at lines 628 to 668.
+Defined at lines 631 to 671.
 
 Ensure the ghost lists have room for one more entry.
 
@@ -236,7 +236,7 @@ Uses file-scope variables: `arc_cache`, `arc_promoting_ghost`
 static struct dir * arc_find_victim(q_t *queue, size_t queue_size)
 ```
 
-Defined at lines 682 to 709.
+Defined at lines 685 to 712.
 
 Find an evictable victim in a cache queue, skipping curdir.
 
@@ -260,7 +260,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 static void arc_evict_to_ghost(struct dir *victim, q_t *src, q_t *dst, int dst_list, bool fallback)
 ```
 
-Defined at lines 723 to 756.
+Defined at lines 726 to 759.
 
 Evict a victim from a cache queue to the corresponding ghost list.
 
@@ -285,7 +285,7 @@ Uses file-scope variables: `arc_cache`
 static int arc_replace(int in_b2)
 ```
 
-Defined at lines 780 to 835.
+Defined at lines 783 to 838.
 
 ARC REPLACE subroutine (from paper Figure 1).
 
@@ -315,7 +315,7 @@ Uses file-scope variables: `arc_cache`
 static void arc_case_i(struct dir *dir)
 ```
 
-Defined at lines 847 to 893.
+Defined at lines 850 to 896.
 
 ARC Case I: Cache hit in T1 or T2.
 
@@ -340,7 +340,7 @@ Mentioned in the documentation of: [dircache_promote](dircache.c.md#dircache_pro
 static void arc_case_ii_adapt_and_replace(struct dir *ghost)
 ```
 
-Defined at lines 912 to 971.
+Defined at lines 915 to 974.
 
 ARC Case II: Ghost hit in B1.
 
@@ -367,7 +367,7 @@ Mentioned in the documentation of: [dircache_promote](dircache.c.md#dircache_pro
 static void arc_case_iii_adapt_and_replace(struct dir *ghost)
 ```
 
-Defined at lines 990 to 1048.
+Defined at lines 993 to 1051.
 
 ARC Case III: Ghost hit in B2.
 
@@ -394,7 +394,7 @@ Mentioned in the documentation of: [dircache_promote](dircache.c.md#dircache_pro
 static void arc_case_iv_make_room(void)
 ```
 
-Defined at lines 1065 to 1139.
+Defined at lines 1068 to 1142.
 
 ARC Case IV, eviction half: make room for a complete miss.
 
@@ -414,7 +414,7 @@ Uses file-scope variables: `arc_cache`
 static void arc_case_iv_insert(struct dir *dir)
 ```
 
-Defined at lines 1146 to 1165.
+Defined at lines 1149 to 1168.
 
 ARC Case IV, insertion half: "Put x at MRU of T1, load into cache".
 
@@ -433,7 +433,7 @@ Uses file-scope variables: `arc_cache`, `queue_count_max`
 static hash_val_t hash_didname(const void *p)
 ```
 
-Defined at lines 1189 to 1237.
+Defined at lines 1192 to 1240.
 
 Hash of the volume ID, parent DID, and name of a dircache entry.
 
@@ -454,7 +454,7 @@ Uses file-scope variables: `p`
 static int hash_comp_didname(const void *k1, const void *k2)
 ```
 
-Defined at lines 1246 to 1253.
+Defined at lines 1249 to 1256.
 
 Compare two dircache entries by volume ID, parent DID, and name.
 
@@ -472,7 +472,7 @@ Called by: [dircache_init](dircache.c.md#dircache_init)
 static unsigned int validation_freq(void)
 ```
 
-Defined at lines 1270 to 1277.
+Defined at lines 1273 to 1280.
 
 Validation frequency in effect.
 
@@ -492,7 +492,7 @@ Mentioned in the documentation of: [dircache_search_by_did](dircache.c.md#dircac
 static int should_validate_cache_entry(void)
 ```
 
-Defined at lines 1289 to 1295.
+Defined at lines 1292 to 1298.
 
 Determine if cache entry should be validated against filesystem.
 
@@ -512,7 +512,7 @@ Uses file-scope variables: `validation_counter`
 static void dircache_evict(void)
 ```
 
-Defined at lines 1308 to 1340.
+Defined at lines 1311 to 1343.
 
 Remove a fixed number of (oldest) entries from the cache and indexes.
 
@@ -535,7 +535,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 static uint8_t gone_event_for(const struct dir *dir)
 ```
 
-Defined at lines 1359 to 1364.
+Defined at lines 1362 to 1367.
 
 Cache hint event to send when dir disappears.
 
@@ -554,7 +554,7 @@ Called by: [dircache_refresh](dircache.c.md#dircache_refresh), [validation_expun
 static void validation_expunge_and_hint(const struct vol *vol, struct dir *cdir)
 ```
 
-Defined at lines 1378 to 1388.
+Defined at lines 1381 to 1391.
 
 Expunge an entry that validation found gone and tell the sibling afpd processes.
 
@@ -576,7 +576,7 @@ Uses file-scope variables: `AFPobj` in [etc/afpd/afp_dsi.c](afp_dsi.c.md)
 int dircache_refresh(const struct vol *vol, struct dir *cdir, struct stat *st)
 ```
 
-Defined at lines 1411 to 1443.
+Defined at lines 1414 to 1446.
 
 Bring an entry to a fresh stat of its object and tell the sibling afpd processes.
 
@@ -603,7 +603,7 @@ Uses file-scope variables: `AFPobj` in [etc/afpd/afp_dsi.c](afp_dsi.c.md)
 static int validation_refresh_and_hint(const struct vol *vol, struct dir *cdir, struct stat *st)
 ```
 
-Defined at lines 1454 to 1464.
+Defined at lines 1457 to 1467.
 
 Refresh an entry whose inode or ctime validation found changed.
 
@@ -624,7 +624,7 @@ Called by: [dircache_search_by_did](dircache.c.md#dircache_search_by_did), [sear
 struct dir * dircache_lookup_did(const struct vol *vol, cnid_t did)
 ```
 
-Defined at lines 1476 to 1500.
+Defined at lines 1479 to 1503.
 
 Look up a cached entry by DID without validating it.
 
@@ -650,7 +650,7 @@ Mentioned in the documentation of: [dircache_search_by_did](dircache.c.md#dircac
 struct dir * dircache_lookup_parent(const struct vol *vol, cnid_t did)
 ```
 
-Defined at lines 1514 to 1523.
+Defined at lines 1517 to 1526.
 
 Look up a directory entry by DID for parent resolution.
 
@@ -672,7 +672,7 @@ Called by: [dir_stat_usable](directory.c.md#dir_stat_usable), [pfd_ostat](pfd_ca
 struct dir * dircache_search_by_did(const struct vol *vol, cnid_t cnid)
 ```
 
-Defined at lines 1544 to 1682.
+Defined at lines 1547 to 1685.
 
 Search the dircache via a CNID for a directory.
 
@@ -696,7 +696,7 @@ Uses file-scope variables: `arc_cache`, `dircache`
 static struct dir * search_by_name(const struct vol *vol, const struct dir *dir, char *name, size_t len, bool sample)
 ```
 
-Defined at lines 1698 to 1808.
+Defined at lines 1701 to 1811.
 
 Search the cache via did/name hashtable.
 
@@ -723,7 +723,7 @@ Uses file-scope variables: `arc_cache`, `index_didname`
 struct dir * dircache_search_by_name(const struct vol *vol, const struct dir *dir, char *name, size_t len)
 ```
 
-Defined at lines 1819 to 1825.
+Defined at lines 1822 to 1828.
 
 Search the cache by parent and name.
 
@@ -745,7 +745,7 @@ Called by: [ad_addcomment](desktop.c.md#ad_addcomment), [ad_getcomment](desktop.
 struct dir * dircache_search_at_stat(const struct vol *vol, const struct dir *dir, char *name, size_t len, struct stat *st)
 ```
 
-Defined at lines 1847 to 1869.
+Defined at lines 1850 to 1872.
 
 Search the cache by parent and name, and bring the entry found to a stat of the path, which no sampled validation stats again.
 
@@ -770,7 +770,7 @@ Called by: [catsearch](catsearch.c.md#catsearch), [cname](directory.c.md#cname),
 static void dircache_expunge_duplicate(const struct vol *vol, struct dir *dup, int *took_curdir)
 ```
 
-Defined at lines 1882 to 1899.
+Defined at lines 1885 to 1902.
 
 Retire a cached entry that a pending insert is about to supersede.
 
@@ -793,7 +793,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 int dircache_add(const struct vol *vol, struct dir *dir)
 ```
 
-Defined at lines 1912 to 2042.
+Defined at lines 1915 to 2045.
 
 create struct dir from struct path
 
@@ -819,7 +819,7 @@ Mentioned in the documentation of: [dircache_expunge_duplicate](dircache.c.md#di
 static void dircache_mismatch_panic(const char *index_name, const struct dir *dir, const void *node, const struct dir *found)
 ```
 
-Defined at lines 2057 to 2071.
+Defined at lines 2060 to 2074.
 
 Abort afpd because an index node names an entry other than its owner.
 
@@ -841,7 +841,7 @@ Called by: [dircache_remove](dircache.c.md#dircache_remove)
 void dircache_remove(const struct vol *vol, struct dir *dir, int flags)
 ```
 
-Defined at lines 2089 to 2209.
+Defined at lines 2092 to 2212.
 
 Remove an entry from the dircache indexes and queues that flags name.
 
@@ -866,7 +866,7 @@ Mentioned in the documentation of: [arc_ensure_ghost_capacity](dircache.c.md#arc
 int dircache_remove_children(const struct vol *vol, struct dir *dir)
 ```
 
-Defined at lines 2231 to 2309.
+Defined at lines 2234 to 2312.
 
 Remove all child entries of a directory from the dircache.
 
@@ -892,7 +892,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 int dircache_reindex_didname(const struct vol *vol, struct dir *dir)
 ```
 
-Defined at lines 2323 to 2353.
+Defined at lines 2326 to 2356.
 
 Re-insert entry into DID/name index after key change.
 
@@ -916,7 +916,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 void dircache_promote(struct dir *dir)
 ```
 
-Defined at lines 2371 to 2399.
+Defined at lines 2374 to 2402.
 
 Promote a cache entry to signal recency.
 
@@ -941,7 +941,7 @@ Uses file-scope variables: `arc_cache`, `index_queue`
 unsigned int dircache_resolve_size(int reqsize)
 ```
 
-Defined at lines 2412 to 2439.
+Defined at lines 2415 to 2442.
 
 Resolve a requested dircache size to the effective maximum.
 
@@ -960,7 +960,7 @@ Called by: [dircache_init](dircache.c.md#dircache_init)
 int dircache_init(int reqsize)
 ```
 
-Defined at lines 2456 to 2547.
+Defined at lines 2459 to 2550.
 
 Initialize the dircache and indexes.
 
@@ -988,7 +988,7 @@ Mentioned in the documentation of: [validation_freq](dircache.c.md#validation_fr
 void log_dircache_stat(void)
 ```
 
-Defined at lines 2557 to 2773.
+Defined at lines 2560 to 2776.
 
 Log dircache statistics.
 
@@ -1008,7 +1008,7 @@ Mentioned in the documentation of: [dircache_rfork_shutdown](dircache.c.md#dirca
 void dircache_rfork_shutdown(void)
 ```
 
-Defined at lines 2781 to 2801.
+Defined at lines 2784 to 2804.
 
 Shutdown the rfork cache — free remaining RFork LRU nodes and sentinel.
 
@@ -1024,7 +1024,7 @@ Uses file-scope variables: `rfork_lru`, `rfork_lru_count`
 void dircache_dump(void)
 ```
 
-Defined at lines 2806 to 3012.
+Defined at lines 2809 to 3015.
 
 Dump dircache to /tmp/dircache.PID.
 
@@ -1040,7 +1040,7 @@ Uses file-scope variables: `AFPobj` in [etc/afpd/afp_dsi.c](afp_dsi.c.md), `arc_
 void dircache_reset_validation_counter(void)
 ```
 
-Defined at lines 3020 to 3025.
+Defined at lines 3023 to 3028.
 
 Reset validation counter for consistent testing.
 
@@ -1056,7 +1056,7 @@ Uses file-scope variables: `validation_counter`
 void process_cache_hints(AFPObj *obj)
 ```
 
-Defined at lines 3062 to 3252.
+Defined at lines 3065 to 3255.
 
 Apply the dircache invalidation hints that sibling afpd processes sent.
 
@@ -1081,7 +1081,7 @@ Uses file-scope variables: `cache_hint_stat`, `dircache`
 void dircache_report_invalid_entry(struct dir *dir)
 ```
 
-Defined at lines 3264 to 3273.
+Defined at lines 3267 to 3276.
 
 Report that a cache entry was invalid when actually used.
 
@@ -1098,7 +1098,7 @@ Called by: [dir_remove](directory.c.md#dir_remove), [dir_takes_stat](directory.c
 void dircache_remove_children_defer(const struct vol *vol, struct dir *dir)
 ```
 
-Defined at lines 3292 to 3364.
+Defined at lines 3295 to 3367.
 
 Queue a deferred dircache_remove_children scan for dir.
 
@@ -1120,7 +1120,7 @@ Uses file-scope variables: `deferred_count`, `deferred_depth_max`, `deferred_dep
 void dircache_flush_deferred_for_vol(uint16_t vid)
 ```
 
-Defined at lines 3381 to 3444.
+Defined at lines 3384 to 3447.
 
 Finish every deferred child scan of a closing volume at once.
 
@@ -1141,7 +1141,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 int dircache_has_deferred_work(void)
 ```
 
-Defined at lines 3453 to 3456.
+Defined at lines 3456 to 3459.
 
 Whether deferred child scans wait in the queue.
 
@@ -1159,7 +1159,7 @@ Uses file-scope variables: `deferred_count`
 static void deferred_job_kill(int idx)
 ```
 
-Defined at lines 3467 to 3472.
+Defined at lines 3470 to 3475.
 
 Retire a deferred job slot without running its scan.
 
@@ -1178,7 +1178,7 @@ Uses file-scope variables: `deferred_queue`
 static void deferred_compact_head(void)
 ```
 
-Defined at lines 3477 to 3485.
+Defined at lines 3480 to 3488.
 
 Advance deferred_head past dead slots, keeping count consistent.
 
@@ -1192,7 +1192,7 @@ Uses file-scope variables: `deferred_count`, `deferred_head`, `deferred_queue`
 static int path_is_strict_child(const char *path, size_t len, const char *parent_path, size_t parent_len)
 ```
 
-Defined at lines 3499 to 3505.
+Defined at lines 3502 to 3508.
 
 Whether path lies strictly below parent_path.
 
@@ -1214,7 +1214,7 @@ Called by: [deferred_cover_drops](dircache.c.md#deferred_cover_drops), [dircache
 static void deferred_cover_set(const struct deferred_cleanup *done, unsigned int scan_seq)
 ```
 
-Defined at lines 3517 to 3533.
+Defined at lines 3520 to 3536.
 
 Remember a finished scan as the covering memo.
 
@@ -1234,7 +1234,7 @@ Uses file-scope variables: `deferred_cover_len`, `deferred_cover_path`, `deferre
 static int deferred_cover_drops(const struct deferred_cleanup *j)
 ```
 
-Defined at lines 3547 to 3558.
+Defined at lines 3550 to 3561.
 
 Whether the covering memo makes a popped job redundant.
 
@@ -1257,7 +1257,7 @@ Uses file-scope variables: `deferred_cover_len`, `deferred_cover_path`, `deferre
 static void deferred_compact_tail(void)
 ```
 
-Defined at lines 3566 to 3585.
+Defined at lines 3569 to 3588.
 
 Compact deferred_tail backwards past dead slots.
 
@@ -1273,7 +1273,7 @@ Uses file-scope variables: `deferred_count`, `deferred_depth_max`, `deferred_dep
 static int deferred_batch_cmp(const void *a, const void *b)
 ```
 
-Defined at lines 3596 to 3615.
+Defined at lines 3599 to 3618.
 
 Order two batch members by volume ID, then by path bytes.
 
@@ -1295,7 +1295,7 @@ Uses file-scope variables: `c`, `deferred_queue`
 static int deferred_batch_match(uint16_t vid, const char *ep, size_t elen)
 ```
 
-Defined at lines 3630 to 3684.
+Defined at lines 3633 to 3687.
 
 Find the batch member that covers an entry path.
 
@@ -1318,7 +1318,7 @@ Uses file-scope variables: `c`, `deferred_batch_depth`, `deferred_batch_idx`, `d
 static int deferred_batch_start(void)
 ```
 
-Defined at lines 3692 to 3715.
+Defined at lines 3695 to 3718.
 
 Start a flat batch scan over every live pending job.
 
@@ -1338,7 +1338,7 @@ Uses file-scope variables: `deferred_batch_active`, `deferred_batch_chain_idx`, 
 static void deferred_batch_complete(void)
 ```
 
-Defined at lines 3723 to 3740.
+Defined at lines 3726 to 3743.
 
 Finish the flat batch scan: retire every pre-batch member.
 
@@ -1356,7 +1356,7 @@ Uses file-scope variables: `deferred_batch_active`, `deferred_batch_idx`, `defer
 static int deferred_batch_chain(void)
 ```
 
-Defined at lines 3748 to 3812.
+Defined at lines 3751 to 3815.
 
 Scan one hash chain for the flat batch: purge every entry whose unique candidate ancestor is a batch member.
 
@@ -1374,7 +1374,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 int dircache_process_deferred_chain(void)
 ```
 
-Defined at lines 3827 to 3957.
+Defined at lines 3830 to 3960.
 
 Process one unit of deferred cleanup.
 
@@ -1392,7 +1392,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 
 ### struct deferred_cleanup
 
-Defined at line 151.
+Defined at line 154.
 * `char * parent_path`
 * `size_t parent_len`
 * `uint16_t v_vid`
@@ -1402,7 +1402,7 @@ Defined at line 151.
 
 ### struct dircache_stat
 
-Defined at line 215.
+Defined at line 218.
 * `unsigned long long lookups`
 * `unsigned long long hits`: Hits in T1/T2 (cached data, instant return).
 * `unsigned long long ghost_hits`: Hits in B1/B2 (ghost entries, instant return in our impl).

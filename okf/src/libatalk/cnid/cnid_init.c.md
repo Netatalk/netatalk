@@ -5,7 +5,7 @@ description: "initialization stuff for CNID backends."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/cnid/cnid_init.c"
 tags: ["libatalk/cnid"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-17T10:01:45+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorde
 void cnid_init(void)
 ```
 
-Defined at lines 46 to 52. Declared in [include/atalk/cnid.h](../../include/atalk/cnid.h.md).
+Defined at lines 54 to 60. Declared in [include/atalk/cnid.h](../../include/atalk/cnid.h.md).
 
 Register the CNID backends built into the server.
 

@@ -5,7 +5,7 @@ description: "Manage the AppleDesktop folder and its contents."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/desktop.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -42,7 +42,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 int setdeskmode(const struct vol *vol, const mode_t mode)
 ```
 
-Defined at lines 73 to 180.
+Defined at lines 89 to 196.
 
 Apply a volume root mode change to the desktop database folder.
 
@@ -64,7 +64,7 @@ Called by: [setdirparams](directory.c.md#setdirparams)
 int setdeskowner(const struct vol *vol, uid_t uid, gid_t gid)
 ```
 
-Defined at lines 193 to 267.
+Defined at lines 209 to 283.
 
 Apply a volume root owner change to the desktop database folder.
 
@@ -87,7 +87,7 @@ Called by: [setdirparams](directory.c.md#setdirparams)
 static void create_appledesktop_folder(const struct vol *vol)
 ```
 
-Defined at lines 279 to 331.
+Defined at lines 295 to 347.
 
 Make sure the desktop database folder of a volume exists.
 
@@ -106,7 +106,7 @@ Called by: [afp_opendt](desktop.c.md#afp_opendt)
 int afp_opendt(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 346 to 363.
+Defined at lines 362 to 379.
 
 FPOpenDT: open the desktop database of a volume.
 
@@ -131,7 +131,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_closedt(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 377 to 390.
+Defined at lines 393 to 406.
 
 FPCloseDT: close the desktop database of a volume.
 
@@ -156,7 +156,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static char * icon_dtfile(struct vol *vol, uint8_t creator[4])
 ```
 
-Defined at lines 401 to 404.
+Defined at lines 417 to 420.
 
 Return the path of the icon file of a creator in the desktop database.
 
@@ -176,7 +176,7 @@ Called by: [afp_addicon](desktop.c.md#afp_addicon), [afp_geticon](desktop.c.md#a
 static void icon_close(void)
 ```
 
-Defined at lines 413 to 419.
+Defined at lines 429 to 435.
 
 Close the icon file descriptor the icon calls share.
 
@@ -190,7 +190,7 @@ Uses file-scope variables: `si`
 static int icon_open_failed(const char *fn, struct vol *vol, uint8_t creator[4])
 ```
 
-Defined at lines 427 to 440.
+Defined at lines 443 to 456.
 
 The answer of an icon read call whose icon file did not open.
 
@@ -208,7 +208,7 @@ Uses file-scope variables: `icon_failures`
 static int iconopen(struct vol *vol, uint8_t creator[4], int flags, int mode)
 ```
 
-Defined at lines 456 to 499.
+Defined at lines 472 to 515.
 
 Open the icon file of a creator in the desktop database.
 
@@ -234,7 +234,7 @@ Uses file-scope variables: `si`
 static int icon_lock(void)
 ```
 
-Defined at lines 511 to 540.
+Defined at lines 527 to 556.
 
 Lock the icon file for one FPAddIcon.
 
@@ -252,7 +252,7 @@ Uses file-scope variables: `si`
 static bool icon_entry_is(const uint8_t *h, const uint8_t *ftype, uint8_t itype)
 ```
 
-Defined at lines 546 to 551.
+Defined at lines 562 to 567.
 
 Does entry header h match file type ftype and icon type itype, the key FPGetIcon and FPAddIcon look an icon up by?
 
@@ -264,7 +264,7 @@ Called by: [afp_addicon](desktop.c.md#afp_addicon), [afp_geticon](desktop.c.md#a
 static bool icon_read_failed(ssize_t rc, off_t off, off_t size)
 ```
 
-Defined at lines 559 to 562.
+Defined at lines 575 to 578.
 
 Did a read of a 12-byte record header at off, which returned rc, fail or stop short before the end of an icon file of size bytes?
 
@@ -278,7 +278,7 @@ Called by: [afp_addicon](desktop.c.md#afp_addicon), [afp_geticon](desktop.c.md#a
 int afp_addicon(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 587 to 805.
+Defined at lines 603 to 821.
 
 FPAddIcon: store an icon bitmap in the icon file of a creator.
 
@@ -307,7 +307,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_geticoninfo(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 824 to 889.
+Defined at lines 840 to 905.
 
 FPGetIconInfo: look up an icon of a creator by index and return its record header.
 
@@ -334,7 +334,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_geticon(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 910 to 1005.
+Defined at lines 926 to 1021.
 
 FPGetIcon: return the bitmap of an icon from the icon file of a creator.
 
@@ -361,7 +361,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 char * dtfile(const struct vol *vol, uint8_t creator[], char *ext)
 ```
 
-Defined at lines 1022 to 1063.
+Defined at lines 1038 to 1079.
 
 Build the path of a desktop database file for a creator.
 
@@ -384,7 +384,7 @@ Called by: [afp_addappl](appl.c.md#afp_addappl), [afp_rmvappl](appl.c.md#afp_rmv
 char * mtoupath(const struct vol *vol, char *mpath, cnid_t did, int utf8)
 ```
 
-Defined at lines 1079 to 1114.
+Defined at lines 1095 to 1130.
 
 Convert an AFP name into the name on disk.
 
@@ -408,7 +408,7 @@ Called by: [afp_copyfile](file.c.md#afp_copyfile), [afp_moveandrename](filedir.c
 char * utompath(const struct vol *vol, char *upath, cnid_t id, int utf8)
 ```
 
-Defined at lines 1132 to 1170. Declared in [bin/nad/nad.h](../../bin/nad/nad.h.md).
+Defined at lines 1148 to 1186. Declared in [bin/nad/nad.h](../../bin/nad/nad.h.md).
 
 Convert a name on disk into the AFP name a client sees.
 
@@ -432,7 +432,7 @@ Called by: [afp_resolveid](file.c.md#afp_resolveid), [catsearch_db](catsearch.c.
 static int ad_addcomment(const AFPObj *obj, struct vol *vol, struct path *path, char *ibuf)
 ```
 
-Defined at lines 1188 to 1266.
+Defined at lines 1204 to 1282.
 
 Store a Finder comment in the AppleDouble metadata of a file or directory.
 
@@ -458,7 +458,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 int afp_addcomment(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1282 to 1315.
+Defined at lines 1298 to 1331.
 
 FPAddComment: store a Finder comment for a file or directory.
 
@@ -485,7 +485,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int ad_getcomment(struct vol *vol, struct path *path, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1333 to 1397.
+Defined at lines 1349 to 1413.
 
 Read the Finder comment of a file or directory from its AppleDouble metadata.
 
@@ -511,7 +511,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 int afp_getcomment(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1410 to 1439.
+Defined at lines 1426 to 1455.
 
 FPGetComment: return the Finder comment of a file or directory.
 
@@ -536,7 +536,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int ad_rmvcomment(const AFPObj *obj, struct vol *vol, struct path *path)
 ```
 
-Defined at lines 1455 to 1526.
+Defined at lines 1471 to 1542.
 
 Remove the Finder comment from the AppleDouble metadata of a file or directory.
 
@@ -561,7 +561,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 int afp_rmvcomment(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1539 to 1568.
+Defined at lines 1555 to 1584.
 
 FPRemoveComment: remove the Finder comment of a file or directory.
 

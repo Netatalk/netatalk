@@ -5,7 +5,7 @@ description: "CNID resolution of paths, and volume UUIDs without dashes for CNID
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/cnid.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 bstring rel_path_in_vol(const char *path, const char *volpath)
 ```
 
-Defined at lines 78 to 156.
+Defined at lines 94 to 172.
 
 Build path relative to volume root.
 
@@ -53,7 +53,7 @@ Called by: [cnid_for_path](cnid.c.md#cnid_for_path), [cnid_for_paths_parent](../
 cnid_t cnid_for_path(struct _cnid_db *cdb, const char *volpath, const char *path, cnid_t *did)
 ```
 
-Defined at lines 184 to 233.
+Defined at lines 200 to 249.
 
 Resolves CNID of a given path.
 
@@ -84,7 +84,7 @@ Called by: [copy](../../bin/nad/nad_cp.c.md#copy), [do_move](../../bin/nad/nad_m
 char * uuid_strip_dashes(const char *uuid)
 ```
 
-Defined at lines 243 to 269.
+Defined at lines 259 to 285.
 
 Return a UUID string without its dashes, for the CNID table names.
 

@@ -5,7 +5,7 @@ description: "AFP directory command handlers and path resolution helpers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/directory.h"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -58,7 +58,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 struct dir * dirlookup_bypath(const struct vol *vol, const char *path)
 ```
 
-Declared at etc/afpd/directory.h line 166; no definition in the scanned sources.
+Declared at etc/afpd/directory.h line 179; no definition in the scanned sources.
 
 # Types
 
@@ -66,7 +66,7 @@ Declared at etc/afpd/directory.h line 166; no definition in the scanned sources.
 
 Parameters for [dir_modify()](directory.c.md#dir_modify) selective field updates.
 
-Defined at line 71.
+Defined at line 84.
 * `unsigned int flags`: DCMOD_* bitmask.
 * `cnid_t new_pdid`: New parent DID (DCMOD_PATH).
 * `const char * new_mname`: New mac name, NULL = use new_uname (DCMOD_PATH).
@@ -77,7 +77,7 @@ Defined at line 71.
 
 ### struct enumerate_stats
 
-Defined at line 199.
+Defined at line 212.
 * `unsigned long long reads`: directory reads
 * `unsigned long long rereads`: reads by batches past index 1 whose listing no slot holds, not the root's
 * `unsigned long long changed`: reads of folders that changed, or may have, since their listing's read
@@ -85,7 +85,7 @@ Defined at line 199.
 
 ### struct maccess
 
-Defined at line 111.
+Defined at line 124.
 * `uint8_t ma_user`
 * `uint8_t ma_world`
 * `uint8_t ma_group`
@@ -93,7 +93,7 @@ Defined at line 111.
 
 ### struct offcnt_stats
 
-Defined at line 123.
+Defined at line 136.
 * `unsigned long long requests`: DIRPBIT_OFFCNT answered.
 * `unsigned long long cached`: served from the entry
 * `unsigned long long first`: walked: never counted

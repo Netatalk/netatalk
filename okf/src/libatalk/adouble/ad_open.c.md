@@ -5,7 +5,7 @@ description: "Opening and creating AppleDouble forks and reading metadata header
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_open.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 
 ### ad_adouble
 
-Initialized at line 136 as `struct adouble_fops`. Assigns:
+Initialized at line 153 as `struct adouble_fops`. Assigns:
 
 * `ad_header_read`: [ad_header_read](ad_open.c.md#ad_header_read)
 * `ad_header_upgrade`: [ad_header_upgrade](ad_open.c.md#ad_header_upgrade)
@@ -36,7 +36,7 @@ Initialized at line 136 as `struct adouble_fops`. Assigns:
 
 ### ad_adouble_ea
 
-Initialized at line 144 as `struct adouble_fops`. Assigns:
+Initialized at line 161 as `struct adouble_fops`. Assigns:
 
 * `ad_header_read`: [ad_header_read_ea](ad_open.c.md#ad_header_read_ea)
 * `ad_header_upgrade`: [ad_header_upgrade_ea](ad_open.c.md#ad_header_upgrade_ea)
@@ -52,7 +52,7 @@ Initialized at line 144 as `struct adouble_fops`. Assigns:
 const char * adflags2logstr(int adflags)
 ```
 
-Defined at lines 194 to 341.
+Defined at lines 211 to 358.
 
 Render an ADFLAGS_* mask as text, for log output.
 
@@ -71,7 +71,7 @@ Called by: [ad_close](ad_flush.c.md#ad_close), [ad_flush](ad_flush.c.md#ad_flush
 const char * openflags2logstr(int oflags)
 ```
 
-Defined at lines 352 to 400.
+Defined at lines 369 to 417.
 
 Render open(2) flags as text, for log output.
 
@@ -92,7 +92,7 @@ Called by: [ad_open_hf_v2](ad_open.c.md#ad_open_hf_v2)
 static uint32_t get_eid(uint32_t eid)
 ```
 
-Defined at lines 412 to 435.
+Defined at lines 429 to 452.
 
 Map an on-disk entry ID to the in-memory entry index.
 
@@ -111,7 +111,7 @@ Called by: [parse_entries](ad_open.c.md#parse_entries)
 int ad_init_offsets(struct adouble *ad)
 ```
 
-Defined at lines 449 to 493.
+Defined at lines 466 to 510.
 
 Initialize the entry table of an AppleDouble for its version.
 
@@ -132,7 +132,7 @@ Uses file-scope variables: `entry_order2`, `entry_order_ea`
 static int new_ad_header(struct adouble *ad, const char *path, struct stat *stp, int adflags)
 ```
 
-Defined at lines 509 to 559.
+Defined at lines 526 to 576.
 
 Fill a fresh AppleDouble header for a path.
 
@@ -156,7 +156,7 @@ Called by: [ad_open_hf_ea](ad_open.c.md#ad_open_hf_ea), [ad_open_hf_v2](ad_open.
 static int parse_entries(struct adouble *ad, uint16_t nentries, size_t valid_data_len)
 ```
 
-Defined at lines 572 to 606.
+Defined at lines 589 to 623.
 
 Parse the entry descriptors of an AppleDouble header into the entry table.
 
@@ -179,7 +179,7 @@ Called by: [ad_header_read](ad_open.c.md#ad_header_read), [ad_header_read_ea](ad
 static int ad_header_read(const char *path, struct adouble *ad, const struct stat *hst)
 ```
 
-Defined at lines 622 to 697.
+Defined at lines 639 to 714.
 
 Read and check the header of a version 2 AppleDouble file.
 
@@ -204,7 +204,7 @@ Dispatched via: [ad_adouble](ad_open.c.md#ad_adouble)
 int ad_valid_header_osx(const char *path, int fd)
 ```
 
-Defined at lines 716 to 779.
+Defined at lines 733 to 796.
 
 Check whether a ._ file carries a netatalk-written AppleDouble header.
 
@@ -226,7 +226,7 @@ Called by: [nad_rm](../../bin/nad/nad_rm.c.md#nad_rm), [rm](../../bin/nad/nad_rm
 static int ad_convert_pread_full(struct ad_fd *adf, void *buf, size_t count, off_t offset)
 ```
 
-Defined at lines 793 to 819.
+Defined at lines 810 to 836.
 
 Read an exact byte range from an AppleDouble fork.
 
@@ -250,7 +250,7 @@ Called by: [ad_convert_move_rfork](ad_open.c.md#ad_convert_move_rfork)
 static int ad_convert_pwrite_full(struct ad_fd *adf, const void *buf, size_t count, off_t offset)
 ```
 
-Defined at lines 833 to 859.
+Defined at lines 850 to 876.
 
 Write an exact byte range to an AppleDouble fork.
 
@@ -274,7 +274,7 @@ Called by: [ad_convert_move_rfork](ad_open.c.md#ad_convert_move_rfork), [ad_conv
 static int ad_convert_move_rfork(struct ad_fd *adf, off_t src, off_t dst, off_t len)
 ```
 
-Defined at lines 874 to 893.
+Defined at lines 891 to 910.
 
 Move a resource fork towards the start of its AppleDouble file.
 
@@ -298,7 +298,7 @@ Called by: [ad_convert_osx](ad_open.c.md#ad_convert_osx)
 static int ad_convert_osx(const char *path, struct adouble *ad, const struct stat *hst, const struct adouble *base, const char *dpath)
 ```
 
-Defined at lines 920 to 1130.
+Defined at lines 937 to 1147.
 
 Convert a macOS ._ AppleDouble file to the netatalk layout.
 
@@ -325,7 +325,7 @@ Mentioned in the documentation of: [ad_header_read_osx](ad_open.c.md#ad_header_r
 static off_t rlen_osx(const struct stat *st)
 ```
 
-Defined at lines 1139 to 1143.
+Defined at lines 1156 to 1160.
 
 Length of a resource fork past the header of its ._ file.
 
@@ -342,7 +342,7 @@ Called by: [ad_header_read_osx](ad_open.c.md#ad_header_read_osx), [ad_open_rf_ea
 static int ad_header_read_osx(const char *path, struct adouble *ad, struct stat *hst, const char *dpath)
 ```
 
-Defined at lines 1164 to 1270.
+Defined at lines 1181 to 1287.
 
 Read the header of a macOS ._ file and take its resource fork.
 
@@ -366,7 +366,7 @@ Called by: [ad_open_rf_ea](ad_open.c.md#ad_open_rf_ea), [ad_refresh_rfork](ad_op
 static int ad_header_read_ea(const char *path, struct adouble *ad, const struct stat *hst)
 ```
 
-Defined at lines 1290 to 1398.
+Defined at lines 1307 to 1415.
 
 Read and check the metadata EA of an AppleDouble ea file.
 
@@ -391,7 +391,7 @@ Dispatched via: [ad_adouble_ea](ad_open.c.md#ad_adouble_ea)
 static int ad_mkrf(const char *path)
 ```
 
-Defined at lines 1410 to 1430.
+Defined at lines 1427 to 1447.
 
 Create the .AppleDouble directory that holds a version 2 metadata file.
 
@@ -414,7 +414,7 @@ Dispatched via: [ad_adouble](ad_open.c.md#ad_adouble)
 static int ad_mkrf_osx(const char *path)
 ```
 
-Defined at lines 1447 to 1450.
+Defined at lines 1464 to 1467.
 
 Create nothing, because the ea layout stores forks without a parent directory.
 
@@ -433,7 +433,7 @@ Dispatched via: [ad_adouble_ea](ad_open.c.md#ad_adouble_ea)
 static int ad_chown(const char *path, struct stat *stbuf)
 ```
 
-Defined at lines 1466 to 1480.
+Defined at lines 1483 to 1497.
 
 Give a freshly created AppleDouble file the owner that the parent directory implies.
 
@@ -455,7 +455,7 @@ Uses file-scope variables: `default_uid`
 static int ad_mode_st(const char *path, mode_t *mode, struct stat *stbuf)
 ```
 
-Defined at lines 1493 to 1506.
+Defined at lines 1510 to 1523.
 
 Restrict a creation mode to the permissions of the parent directory.
 
@@ -476,7 +476,7 @@ Called by: [ad_mkdir](ad_open.c.md#ad_mkdir), [ad_mode](ad_open.c.md#ad_mode), [
 static int ad_header_upgrade(struct adouble *ad, const char *name)
 ```
 
-Defined at lines 1516 to 1519.
+Defined at lines 1533 to 1536.
 
 Upgrade nothing, because the version 2 layout has a single header format.
 
@@ -494,7 +494,7 @@ Dispatched via: [ad_adouble](ad_open.c.md#ad_adouble)
 static int ad_header_upgrade_ea(struct adouble *ad, const char *name)
 ```
 
-Defined at lines 1528 to 1532.
+Defined at lines 1545 to 1549.
 
 Abort, because the ea layout never upgrades a header.
 
@@ -512,7 +512,7 @@ Dispatched via: [ad_adouble_ea](ad_open.c.md#ad_adouble_ea)
 static int ad_error(struct adouble *ad, int adflags)
 ```
 
-Defined at lines 1548 to 1571.
+Defined at lines 1565 to 1588.
 
 Decide whether a failed metadata open fails the entire ad_open.
 
@@ -534,7 +534,7 @@ Called by: [ad_open_hf](ad_open.c.md#ad_open_hf)
 static int ad2openflags(const struct adouble *ad, int adfile, int adflags)
 ```
 
-Defined at lines 1581 to 1633.
+Defined at lines 1598 to 1650.
 
 Map ADFLAGS to open() flags.
 
@@ -553,7 +553,7 @@ Called by: [ad_open_df](ad_open.c.md#ad_open_df), [ad_open_hf_ea](ad_open.c.md#a
 static int ad_open_df(const char *path, int adflags, mode_t mode, struct adouble *ad)
 ```
 
-Defined at lines 1677 to 1798.
+Defined at lines 1694 to 1815.
 
 Open the data fork of an AppleDouble.
 
@@ -577,7 +577,7 @@ Called by: [ad_open](ad_open.c.md#ad_open)
 static int ad_open_hf_v2(const char *path, int adflags, mode_t mode, struct adouble *ad)
 ```
 
-Defined at lines 1823 to 1990.
+Defined at lines 1840 to 2007.
 
 Open or create the version 2 metadata file of an AppleDouble.
 
@@ -609,7 +609,7 @@ Calls through [`adouble_fops::ad_path`](../../include/atalk/adouble.h.md#struct-
 static int ad_open_hf_ea(const char *path, int adflags, int mode, struct adouble *ad)
 ```
 
-Defined at lines 2021 to 2161.
+Defined at lines 2038 to 2178.
 
 Open or create the metadata EA of an AppleDouble ea file.
 
@@ -639,7 +639,7 @@ Calls through [`adouble_fops::ad_header_read`](../../include/atalk/adouble.h.md#
 static int ad_open_hf(const char *path, int adflags, int mode, struct adouble *ad)
 ```
 
-Defined at lines 2176 to 2202.
+Defined at lines 2193 to 2219.
 
 Open AppleDouble metadata with the layout that ad_vers selects.
 
@@ -663,7 +663,7 @@ Called by: [ad_open](ad_open.c.md#ad_open)
 off_t ad_reso_size(const char *path, int adflags, struct adouble *ad)
 ```
 
-Defined at lines 2217 to 2261.
+Defined at lines 2234 to 2278.
 
 Size of the resource fork of an AppleDouble ea file.
 
@@ -686,7 +686,7 @@ Called by: [ad_metadata_cached](../../etc/afpd/ad_cache.c.md#ad_metadata_cached)
 static int ad_open_rf_v2(const char *path, int adflags, int mode, struct adouble *ad)
 ```
 
-Defined at lines 2277 to 2299.
+Defined at lines 2294 to 2316.
 
 Take a resource fork reference on a version 2 AppleDouble.
 
@@ -710,7 +710,7 @@ Called by: [ad_open_rf](ad_open.c.md#ad_open_rf)
 static int ad_open_rf_ea(const char *path, int adflags, int mode, struct adouble *ad)
 ```
 
-Defined at lines 2327 to 2522.
+Defined at lines 2344 to 2539.
 
 Open or create the resource fork of an AppleDouble ea file.
 
@@ -738,7 +738,7 @@ Calls through [`adouble_fops::ad_path`](../../include/atalk/adouble.h.md#struct-
 static int ad_open_rf(const char *path, int adflags, int mode, struct adouble *ad)
 ```
 
-Defined at lines 2534 to 2554.
+Defined at lines 2551 to 2571.
 
 Open the resource fork of an AppleDouble with the layout that ad_vers selects.
 
@@ -760,7 +760,7 @@ Called by: [ad_open](ad_open.c.md#ad_open)
 static bool ad_entry_check_size(uint32_t eid, size_t bufsize, uint32_t off, uint32_t got_len)
 ```
 
-Defined at lines 2577 to 2674.
+Defined at lines 2594 to 2691.
 
 Check that entry eid with got_len bytes at off fits the ad_data buffer.
 
@@ -782,7 +782,7 @@ Called by: [ad_entry_fits](ad_open.c.md#ad_entry_fits)
 bool ad_entry_fits(const struct adouble *ad, int eid, uint32_t len)
 ```
 
-Defined at lines 2687 to 2692.
+Defined at lines 2704 to 2709.
 
 Whether entry eid in ad has room for len bytes at its offset.
 
@@ -805,7 +805,7 @@ Called by: [ad_copy_header](ad_flush.c.md#ad_copy_header), [ad_entry](ad_open.c.
 void * ad_entry(const struct adouble *ad, int eid)
 ```
 
-Defined at lines 2702 to 2715.
+Defined at lines 2719 to 2732.
 
 Pointer to entry eid inside the ad_data buffer of ad.
 
@@ -825,7 +825,7 @@ Called by: [ad_addcomment](../../etc/afpd/desktop.c.md#ad_addcomment), [ad_conv_
 off_t ad_getentryoff(const struct adouble *ad, int eid)
 ```
 
-Defined at lines 2729 to 2752.
+Defined at lines 2746 to 2769.
 
 Offset of entry eid in the layout of ad.
 
@@ -847,7 +847,7 @@ Mentioned in the documentation of: [ad_testlock_range](ad_lock.c.md#ad_testlock_
 int ad_fork_fileno(const struct adouble *ad, int eid, off_t *off)
 ```
 
-Defined at lines 2763 to 2771.
+Defined at lines 2780 to 2788.
 
 The descriptor that holds fork eid.
 
@@ -868,7 +868,7 @@ Called by: [ad_recvfile](ad_recvfile.c.md#ad_recvfile), [read_fork](../../etc/af
 const char * ad_path_ea(const char *path, int adflags)
 ```
 
-Defined at lines 2781 to 2784.
+Defined at lines 2798 to 2801.
 
 Return path unchanged, because the Solaris ea layout keeps every fork in EAs of the file.
 
@@ -886,7 +886,7 @@ Called by: [init_null_vol](../../bin/nad/nad_util.c.md#init_null_vol), [initvol_
 const char * ad_path_osx(const char *path, int adflags)
 ```
 
-Defined at lines 2798 to 2838.
+Defined at lines 2815 to 2855.
 
 Sidecar path of the resource fork in the ea layout.
 
@@ -912,7 +912,7 @@ Dispatched via: [ad_adouble_ea](ad_open.c.md#ad_adouble_ea)
 const char * ad_path(const char *path, int adflags)
 ```
 
-Defined at lines 2852 to 2902.
+Defined at lines 2869 to 2919.
 
 Metadata file path of the version 2 layout.
 
@@ -938,7 +938,7 @@ Dispatched via: [ad_adouble](ad_open.c.md#ad_adouble)
 char * ad_dir(const char *path)
 ```
 
-Defined at lines 2914 to 2970.
+Defined at lines 2931 to 2987.
 
 Parent directory of path, for permission inheritance.
 
@@ -957,7 +957,7 @@ Called by: [RF_setdirmode_adouble](../vfs/vfs.c.md#rf_setdirmode_adouble), [RF_s
 int ad_setfuid(const uid_t id)
 ```
 
-Defined at lines 2979 to 2983.
+Defined at lines 2996 to 3000.
 
 Register the user that ad_chown gives to new AppleDouble files.
 
@@ -976,7 +976,7 @@ Uses file-scope variables: `default_uid`
 uid_t ad_getfuid(void)
 ```
 
-Defined at lines 2990 to 2993.
+Defined at lines 3007 to 3010.
 
 The user that ad_setfuid registered.
 
@@ -990,7 +990,7 @@ Uses file-scope variables: `default_uid`
 int ad_stat(const char *path, struct stat *stbuf)
 ```
 
-Defined at lines 3002 to 3012.
+Defined at lines 3019 to 3029.
 
 Stat the parent directory of path.
 
@@ -1010,7 +1010,7 @@ Called by: [ad_mode_st](ad_open.c.md#ad_mode_st)
 int ad_mode(const char *path, mode_t mode)
 ```
 
-Defined at lines 3022 to 3027.
+Defined at lines 3039 to 3044.
 
 Mask a creation mode with the parent directory permissions of path.
 
@@ -1030,7 +1030,7 @@ Called by: [afp_addappl](../../etc/afpd/appl.c.md#afp_addappl), [afp_moveandrena
 int ad_mkdir(const char *path, mode_t mode)
 ```
 
-Defined at lines 3039 to 3055.
+Defined at lines 3056 to 3072.
 
 Create a directory with a mode inherited from its parent.
 
@@ -1052,7 +1052,7 @@ Called by: [ad_mkrf](ad_open.c.md#ad_mkrf), [applopen](../../etc/afpd/appl.c.md#
 static void ad_init_func(struct adouble *ad)
 ```
 
-Defined at lines 3067 to 3092.
+Defined at lines 3084 to 3109.
 
 Select the fork layout of ad from ad_vers.
 
@@ -1071,7 +1071,7 @@ Uses file-scope variables: `ad_adouble`, `ad_adouble_ea`
 void ad_init_old(struct adouble *ad, int flags, int options)
 ```
 
-Defined at lines 3104 to 3110.
+Defined at lines 3121 to 3127.
 
 Initialize an AppleDouble from explicit version and option values.
 
@@ -1092,7 +1092,7 @@ Called by: [ad_conv_v22ea_hf](ad_conv.c.md#ad_conv_v22ea_hf), [ad_conv_v22ea_rf]
 void ad_init(struct adouble *ad, const struct vol *vol)
 ```
 
-Defined at lines 3123 to 3134.
+Defined at lines 3140 to 3151.
 
 Initialize an AppleDouble for the layout and options of a volume.
 
@@ -1114,7 +1114,7 @@ Mentioned in the documentation of: [ad_open](ad_open.c.md#ad_open)
 int ad_open(struct adouble *ad, const char *path, int adflags,...)
 ```
 
-Defined at lines 3210 to 3318.
+Defined at lines 3227 to 3335.
 
 Open data-, metadata(header)- or resource fork.
 
@@ -1185,7 +1185,7 @@ Mentioned in the documentation of: [ad_convert_osx](ad_open.c.md#ad_convert_osx)
 int ad_metadata(const char *name, int flags, struct adouble *adp)
 ```
 
-Defined at lines 3333 to 3349.
+Defined at lines 3350 to 3366.
 
 Open only the metadata of a file or directory read-only, as root when needed.
 
@@ -1210,7 +1210,7 @@ Mentioned in the documentation of: [check_delete_inhibit](../../etc/afpd/file.c.
 int ad_metadataat(int dirfd, const char *name, int flags, struct adouble *adp)
 ```
 
-Defined at lines 3366 to 3430.
+Defined at lines 3383 to 3447.
 
 ad_metadata relative to a directory descriptor
 
@@ -1234,7 +1234,7 @@ Called by: [check_delete_inhibit](../../etc/afpd/file.c.md#check_delete_inhibit)
 int ad_refresh(const char *path, struct adouble *ad)
 ```
 
-Defined at lines 3444 to 3464.
+Defined at lines 3461 to 3481.
 
 Reread the metadata of an open AppleDouble.
 
@@ -1260,7 +1260,7 @@ Mentioned in the documentation of: [ad_refresh_rfork](ad_open.c.md#ad_refresh_rf
 int ad_refresh_rfork(const char *path, struct adouble *ad)
 ```
 
-Defined at lines 3478 to 3503.
+Defined at lines 3495 to 3520.
 
 Re-read what the open resource fork's own file holds.
 
@@ -1282,7 +1282,7 @@ Called by: [ad_refresh](ad_open.c.md#ad_refresh), [of_closefork](../../etc/afpd/
 int ad_refresh_meta(const char *path, struct adouble *ad)
 ```
 
-Defined at lines 3515 to 3522.
+Defined at lines 3532 to 3539.
 
 Re-read the metadata of an open AppleDouble.
 
@@ -1306,7 +1306,7 @@ Calls through [`adouble_fops::ad_header_read`](../../include/atalk/adouble.h.md#
 int ad_openat(struct adouble *ad, int dirfd, const char *path, int adflags,...)
 ```
 
-Defined at lines 3541 to 3620.
+Defined at lines 3558 to 3637.
 
 ad_open relative to a directory descriptor
 
@@ -1331,7 +1331,7 @@ Called by: [copyfile](../../etc/afpd/file.c.md#copyfile), [nad_open](../../bin/n
 mode_t ad_hf_mode(mode_t mode)
 ```
 
-Defined at lines 3631 to 3662.
+Defined at lines 3648 to 3679.
 
 Derive the metadata file mode from a data fork mode.
 
@@ -1348,7 +1348,7 @@ Called by: [RF_setdirmode_adouble](../vfs/vfs.c.md#rf_setdirmode_adouble), [RF_s
 
 ### struct entry
 
-Defined at line 113.
+Defined at line 130.
 * `uint32_t id`
 * `uint32_t offset`
 * `uint32_t len`

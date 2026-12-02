@@ -5,7 +5,7 @@ description: "The master afpd: startup, listeners, session children, and shutdow
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/main.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -42,7 +42,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static void afp_exit(int ret)
 ```
 
-Defined at lines 75 to 78.
+Defined at lines 91 to 94.
 
 Exit the master afpd.
 
@@ -57,7 +57,7 @@ Called by: [main](main.c.md#main), [master_out_of_fds](main.c.md#master_out_of_f
 static bool init_listening_sockets(const AFPObj *dsiconfig, const AFPObj *aspconfig)
 ```
 
-Defined at lines 93 to 127.
+Defined at lines 109 to 143.
 
 Allocate the event set of the master afpd and add the listening sockets.
 
@@ -79,7 +79,7 @@ Called by: [main](main.c.md#main)
 static bool reset_listening_sockets(const AFPObj *dsiconfig, const AFPObj *aspconfig)
 ```
 
-Defined at lines 139 to 161.
+Defined at lines 155 to 177.
 
 Remove the listening sockets from the event set of the master afpd.
 
@@ -101,7 +101,7 @@ Called by: [main](main.c.md#main)
 static void afp_end_sessions(void)
 ```
 
-Defined at lines 166 to 183.
+Defined at lines 182 to 199.
 
 End the master's sessions and remove its stats socket before it exits.
 
@@ -117,7 +117,7 @@ Uses file-scope variables: `afpstats_listen_fd`, `asp_obj`, `server_children`
 static void afp_goaway(int sig)
 ```
 
-Defined at lines 195 to 234.
+Defined at lines 211 to 250.
 
 Signal handler of the master afpd.
 
@@ -138,7 +138,7 @@ Uses file-scope variables: `gotsigchld`, `nologin`, `reloadconfig`, `server_chil
 static void child_handler(void)
 ```
 
-Defined at lines 242 to 277.
+Defined at lines 258 to 293.
 
 Reap every exited session child of the master afpd.
 
@@ -156,7 +156,7 @@ Uses file-scope variables: `server_children`
 static int raise_nofile_to(const char *who, rlim_t target, rlim_t *out)
 ```
 
-Defined at lines 293 to 350.
+Defined at lines 309 to 366.
 
 Raise RLIMIT_NOFILE toward a target, probing down on rejection.
 
@@ -177,7 +177,7 @@ Called by: [setlimits](main.c.md#setlimits)
 static int setlimits(void)
 ```
 
-Defined at lines 360 to 392.
+Defined at lines 376 to 408.
 
 Raise the descriptor limit of the master afpd toward RLIM_MAX.
 
@@ -195,7 +195,7 @@ Called by: [main](main.c.md#main)
 int main(int ac, char **av)
 ```
 
-Defined at lines 416 to 783.
+Defined at lines 432 to 799.
 
 Run the master afpd: read the configuration, open the listeners, and start a session per connection.
 
@@ -223,7 +223,7 @@ Uses file-scope variables: `afpstats_listen_fd`, `asp_obj`, `dsi_obj`, `gotsigch
 static void master_out_of_fds(const server_child_t *children)
 ```
 
-Defined at lines 802 to 827.
+Defined at lines 818 to 843.
 
 Exit for a restart once the master has been out of descriptors too long.
 
@@ -244,7 +244,7 @@ Uses file-scope variables: `fds_starved_last`, `fds_starved_since`
 static afp_child_t * dsi_start(AFPObj *obj, DSI *dsi, server_child_t *server_children)
 ```
 
-Defined at lines 842 to 867.
+Defined at lines 858 to 883.
 
 Accept a [DSI](../../include/atalk/dsi.h.md#struct-dsi) connection and fork its session.
 
@@ -269,7 +269,7 @@ Uses file-scope variables: `fds_starved_last`, `fds_starved_since`, `server_chil
 static afp_child_t * asp_start(AFPObj *obj, server_child_t *active_children)
 ```
 
-Defined at lines 879 to 896.
+Defined at lines 895 to 912.
 
 Accept an [ASP](../../include/atalk/asp.h.md#struct-asp) connection and fork its session.
 
@@ -291,7 +291,7 @@ Called by: [main](main.c.md#main)
 static void asp_cleanup(const AFPObj *obj)
 ```
 
-Defined at lines 903 to 909.
+Defined at lines 919 to 925.
 
 Stop the [ASP](../../include/atalk/asp.h.md#struct-asp) tickle timer and unregister the NBP name of the server.
 

@@ -5,7 +5,7 @@ description: "Open fork table of a session."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/ofork.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -39,7 +39,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static void of_mix_add(struct of_mix *mix, const struct ofork *of)
 ```
 
-Defined at lines 96 to 102.
+Defined at lines 112 to 118.
 
 Count one fork into its fork and access bucket.
 
@@ -55,7 +55,7 @@ Called by: [of_breakdown](ofork.c.md#of_breakdown), [of_close_sweep](ofork.c.md#
 static const char * of_mix_str(const struct of_mix *mix, char *buf, size_t len)
 ```
 
-Defined at lines 113 to 135.
+Defined at lines 129 to 151.
 
 Format the non-empty buckets, e.g.
 
@@ -76,7 +76,7 @@ Called by: [of_breakdown](ofork.c.md#of_breakdown), [of_close_sweep](ofork.c.md#
 const char * of_breakdown(char *buf, size_t len)
 ```
 
-Defined at lines 147 to 158. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 163 to 174. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Format the live forks by fork and access mode.
 
@@ -100,7 +100,7 @@ Uses file-scope variables: `nforks`, `oforks`
 static const char * of_usage_str(char *buf, size_t len)
 ```
 
-Defined at lines 168 to 183.
+Defined at lines 184 to 199.
 
 Format fork-table and descriptor usage for a log line.
 
@@ -122,7 +122,7 @@ Uses file-scope variables: `nforks`, `of_curr_forks`, `of_opens`, `of_peak_forks
 static unsigned long hashfn(const struct file_key *key)
 ```
 
-Defined at lines 193 to 196.
+Defined at lines 209 to 212.
 
 Bucket of the open fork hash table for a file.
 
@@ -141,7 +141,7 @@ Called by: [of_findnameat](ofork.c.md#of_findnameat), [of_hash](ofork.c.md#of_ha
 static void of_hash(struct ofork *of)
 ```
 
-Defined at lines 203 to 214.
+Defined at lines 219 to 230.
 
 Insert an open fork at the head of its hash bucket.
 
@@ -160,7 +160,7 @@ Uses file-scope variables: `ofork_table`
 static void of_unhash(struct ofork *of)
 ```
 
-Defined at lines 223 to 235.
+Defined at lines 239 to 251.
 
 Take an open fork out of its hash bucket.
 
@@ -177,7 +177,7 @@ Called by: [of_closefork](ofork.c.md#of_closefork), [of_dealloc](ofork.c.md#of_d
 void of_rekey(struct ofork *of, const struct stat *st)
 ```
 
-Defined at lines 244 to 250. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 260 to 266. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Give an open fork the device and inode of st, in the hash bucket they select.
 
@@ -195,7 +195,7 @@ Called by: [materialize_virtual_icon](fork.c.md#materialize_virtual_icon)
 static bool of_freeq_empty(void)
 ```
 
-Defined at lines 257 to 260.
+Defined at lines 273 to 276.
 
 Whether the free slot queue holds no slot.
 
@@ -211,7 +211,7 @@ Uses file-scope variables: `of_freeq_head`, `of_freeq_tail`
 static void of_freeq_push(uint16_t slot)
 ```
 
-Defined at lines 270 to 281.
+Defined at lines 286 to 297.
 
 Return a fork slot to the tail of the free slot queue.
 
@@ -232,7 +232,7 @@ Uses file-scope variables: `of_freeq`, `of_freeq_cap`, `of_freeq_tail`
 static int of_freeq_pop(void)
 ```
 
-Defined at lines 288 to 301.
+Defined at lines 304 to 317.
 
 Take the oldest free fork slot from the head of the queue.
 
@@ -250,7 +250,7 @@ Uses file-scope variables: `of_freeq`, `of_freeq_cap`, `of_freeq_head`
 void of_pforkdesc(FILE *)
 ```
 
-Defined at lines 308 to 321. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 324 to 337. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Print the reference number and name of every open fork.
 
@@ -267,7 +267,7 @@ Uses file-scope variables: `nforks`, `oforks`
 int of_flush(const struct vol *)
 ```
 
-Defined at lines 331 to 347. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 347 to 363. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Flush every open fork of a volume through flushfork.
 
@@ -290,7 +290,7 @@ Uses file-scope variables: `nforks`, `oforks`
 static int of_path_holds(const struct ofork *of, const char *path, struct stat *st)
 ```
 
-Defined at lines 358 to 364.
+Defined at lines 374 to 380.
 
 Whether a stat of path, by the volume's symlink rule, finds an open fork's file.
 
@@ -311,7 +311,7 @@ Called by: [of_name_path](ofork.c.md#of_name_path)
 static bstring of_name_path(const struct ofork *of, const struct dir *dir, struct stat *st)
 ```
 
-Defined at lines 377 to 403.
+Defined at lines 393 to 419.
 
 The path of an open fork's name in dir, while it holds the fork's file.
 
@@ -332,7 +332,7 @@ Called by: [of_closefork](ofork.c.md#of_closefork), [of_held_path](ofork.c.md#of
 static int of_name_holds(const struct ofork *of, const struct dir *dir)
 ```
 
-Defined at lines 413 to 424.
+Defined at lines 429 to 440.
 
 Whether an open fork's name on disk still names its file in dir.
 
@@ -352,7 +352,7 @@ Called by: [of_hint_siblings](ofork.c.md#of_hint_siblings), [of_rename](ofork.c.
 bstring of_held_path(const struct ofork *ofork)
 ```
 
-Defined at lines 440 to 466. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 456 to 482. Declared in [etc/afpd/fork.h](fork.h.md).
 
 The path under which an open fork's name holds its file.
 
@@ -375,7 +375,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int of_rename(const struct vol *, struct ofork *, struct dir *, const char *, struct dir *, const char *, const char *)
 ```
 
-Defined at lines 485 to 534. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 501 to 550. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Point the open forks of a renamed file at its new name and directory.
 
@@ -404,7 +404,7 @@ Uses file-scope variables: `ofork_table`
 struct ofork * of_alloc(struct vol *, struct dir *, char *, const char *, uint16_t *, const int, struct adouble *, struct stat *)
 ```
 
-Defined at lines 557 to 693. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 573 to 709. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Allocate an open fork slot and its reference number.
 
@@ -434,7 +434,7 @@ Uses file-scope variables: `nforks`, `of_curr_forks`, `of_fdlimit`, `of_freeq`, 
 struct ofork * of_find(const uint16_t)
 ```
 
-Defined at lines 704 to 725. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 720 to 741. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Open fork with a reference number.
 
@@ -455,7 +455,7 @@ Uses file-scope variables: `nforks`, `oforks`
 int of_stat(const struct vol *vol, struct path *)
 ```
 
-Defined at lines 738 to 751. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 754 to 767. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Stat path->u_name in the working directory and record the outcome in path.
 
@@ -481,7 +481,7 @@ Mentioned in the documentation of: [cwd_step](directory.c.md#cwd_step)
 int of_statdir(struct vol *vol, struct path *)
 ```
 
-Defined at lines 766 to 811. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 782 to 827. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Stat the directory that path names, also when it is the working directory.
 
@@ -507,7 +507,7 @@ Mentioned in the documentation of: [ea_cache_entry](ad_cache.c.md#ea_cache_entry
 struct ofork * of_findname(const struct vol *vol, struct path *)
 ```
 
-Defined at lines 822 to 825. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 838 to 841. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Open fork of the file that path names in the working directory, matched by device and inode.
 
@@ -527,7 +527,7 @@ Called by: [ad_addcomment](desktop.c.md#ad_addcomment), [ad_getcomment](desktop.
 struct ofork * of_findnameat(const struct vol *vol, int dirfd, struct path *path)
 ```
 
-Defined at lines 840 to 869. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 856 to 885. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Open fork of the file that path names relative to dirfd, matched by device and inode.
 
@@ -552,7 +552,7 @@ Uses file-scope variables: `ofork_table`
 int of_delete_blocked(const struct ofork *of, uint16_t *band, int *content)
 ```
 
-Defined at lines 894 to 932. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 910 to 948. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Does this child hold a delete-blocking claim on the fork's file?
 
@@ -577,7 +577,7 @@ Mentioned in the documentation of: [of_close_inode_forks](ofork.c.md#of_close_in
 void of_close_inode_forks(const AFPObj *obj, const struct vol *vol, struct path *path)
 ```
 
-Defined at lines 951 to 996. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 967 to 1012. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Close every fork this child holds on path's inode.
 
@@ -598,7 +598,7 @@ Called by: [afp_delete](filedir.c.md#afp_delete)
 int of_get_locks(const struct vol *vol, int dirfd, struct path *path, int df_get, off_t df_off, off_t df_len, int rf_get, off_t rf_off, off_t rf_len, uint16_t band_request, int try_root, int *df_locked, int *rf_locked, uint16_t *band_held)
 ```
 
-Defined at lines 1037 to 1279. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1053 to 1295. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Conflict GET (F_GETLK only): read another holder's locks on a file.
 
@@ -636,7 +636,7 @@ Mentioned in the documentation of: [replace_blocked](file.c.md#replace_blocked)
 void of_dealloc(struct ofork *)
 ```
 
-Defined at lines 1290 to 1325. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1306 to 1341. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Free an open fork and return its slot to the free slot queue.
 
@@ -657,7 +657,7 @@ Uses file-scope variables: `nforks`, `of_curr_forks`, `of_fork_level`, `oforks`
 void of_log_usage(int level, const char *event)
 ```
 
-Defined at lines 1336 to 1341. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1352 to 1357. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Log fork-table and descriptor usage at a session event.
 
@@ -677,7 +677,7 @@ Called by: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die), [afp_dsi_end](afp_dsi.c.md#a
 void of_log_nfile(const char *call, const char *name, int err)
 ```
 
-Defined at lines 1350 to 1358. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1366 to 1374. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Log an open refused because descriptors ran out.
 
@@ -698,7 +698,7 @@ Uses file-scope variables: `of_nfile_refusals`
 void of_note_fd(int newfd)
 ```
 
-Defined at lines 1368 to 1375. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1384 to 1391. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Warn as descriptor use climbs toward its limit.
 
@@ -719,7 +719,7 @@ Uses file-scope variables: `of_fd_level`, `of_fdlimit`
 void of_note_open(int newfd)
 ```
 
-Defined at lines 1385 to 1396. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1401 to 1412. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Warn as fork or descriptor use climbs toward its limit.
 
@@ -740,7 +740,7 @@ Uses file-scope variables: `nforks`, `of_curr_forks`, `of_fork_level`, `of_opens
 struct dir * of_dircache_entry(const struct ofork *ofork)
 ```
 
-Defined at lines 1408 to 1420. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1424 to 1436. Declared in [etc/afpd/fork.h](fork.h.md).
 
 The dircache entry of an open fork's file, or NULL.
 
@@ -761,7 +761,7 @@ Called by: [fork_modified](fork.c.md#fork_modified), [of_rfork_changed](ofork.c.
 void of_rfork_changed(const struct ofork *ofork)
 ```
 
-Defined at lines 1431 to 1448. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1447 to 1464. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Drop the cached resource fork data of every open fork on ofork's adouble.
 
@@ -782,7 +782,7 @@ Uses file-scope variables: `ofork_table`
 void of_hint_siblings(const AFPObj *obj, const struct ofork *ofork, const struct dir *cached)
 ```
 
-Defined at lines 1462 to 1482. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1478 to 1498. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Tell sibling sessions that an open fork's file has changed.
 
@@ -803,7 +803,7 @@ Called by: [fork_modified](fork.c.md#fork_modified), [of_closefork](ofork.c.md#o
 int of_rfork_held(const struct ofork *ofork, const char *forkpath)
 ```
 
-Defined at lines 1496 to 1514. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1512 to 1530. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Whether the AppleDouble file under a fork's name holds the resource fork the fork's descriptor reads.
 
@@ -825,7 +825,7 @@ Calls through [`adouble_fops::ad_path`](../../include/atalk/adouble.h.md#struct-
 int of_sidecar_fd(const struct vol *vol, const char *name)
 ```
 
-Defined at lines 1532 to 1571. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1548 to 1587. Declared in [etc/afpd/fork.h](fork.h.md).
 
 The descriptor through which this session holds the ._ file name in the working directory.
 
@@ -849,7 +849,7 @@ Uses file-scope variables: `of_curr_forks`, `ofork_table`
 int of_closefork(const AFPObj *obj, struct ofork *ofork)
 ```
 
-Defined at lines 1598 to 1899. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1614 to 1915. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Close an open fork and free it.
 
@@ -875,7 +875,7 @@ Mentioned in the documentation of: [fork_modified](fork.c.md#fork_modified), [of
 struct adouble * of_ad(const struct vol *, struct path *, struct adouble *)
 ```
 
-Defined at lines 1911 to 1925. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1927 to 1941. Declared in [etc/afpd/fork.h](fork.h.md).
 
 AppleDouble to use for a file, shared with an open fork when there is one.
 
@@ -896,7 +896,7 @@ Called by: [afp_copyfile](file.c.md#afp_copyfile), [getfilparams](file.c.md#getf
 static void of_close_sweep(const AFPObj *obj, const struct vol *vol, const char *who)
 ```
 
-Defined at lines 1938 to 1973.
+Defined at lines 1954 to 1989.
 
 Close every fork on `vol`, or every fork when `vol` is NULL.
 
@@ -919,7 +919,7 @@ Uses file-scope variables: `nforks`, `oforks`
 void of_closevol(const AFPObj *obj, const struct vol *vol)
 ```
 
-Defined at lines 1981 to 1984. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 1997 to 2000. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Close every open fork of a volume.
 
@@ -939,7 +939,7 @@ Mentioned in the documentation of: [of_close_inode_forks](ofork.c.md#of_close_in
 void of_close_all_forks(const AFPObj *obj)
 ```
 
-Defined at lines 1991 to 1994. Declared in [etc/afpd/fork.h](fork.h.md).
+Defined at lines 2007 to 2010. Declared in [etc/afpd/fork.h](fork.h.md).
 
 Close every open fork of the session.
 
@@ -954,7 +954,7 @@ Called by: [afp_logout](auth.c.md#afp_logout)
 
 ### struct of_mix
 
-Defined at line 86.
+Defined at line 102.
 * `int n`
 
 # Macros

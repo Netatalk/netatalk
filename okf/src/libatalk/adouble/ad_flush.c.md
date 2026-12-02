@@ -5,7 +5,7 @@ description: "Writing AppleDouble headers to disk and closing the forks."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/adouble/ad_flush.c"
 tags: ["libatalk/adouble"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [libatalk/adouble](../adouble.md) subsystem. Built from the commit r
 int ad_rebuild_adouble_header_v2(struct adouble *ad)
 ```
 
-Defined at lines 67 to 105.
+Defined at lines 83 to 121.
 
 Serialize the header of a version 2 AppleDouble into ad->ad_data.
 
@@ -53,7 +53,7 @@ Mentioned in the documentation of: [ad_rebuild_adouble_header_ea](ad_flush.c.md#
 int ad_rebuild_adouble_header_ea(struct adouble *ad)
 ```
 
-Defined at lines 116 to 154.
+Defined at lines 132 to 170.
 
 Serialize the header of an EA AppleDouble into ad->ad_data.
 
@@ -74,7 +74,7 @@ Dispatched via: [ad_adouble_ea](ad_open.c.md#ad_adouble_ea)
 int ad_rebuild_adouble_header_osx(struct adouble *ad, char *adbuf)
 ```
 
-Defined at lines 166 to 215.
+Defined at lines 182 to 231.
 
 Serialize the header of a macOS native AppleDouble into adbuf.
 
@@ -96,7 +96,7 @@ Called by: [ad_convert_osx](ad_open.c.md#ad_convert_osx), [ad_flush_rf](ad_flush
 static char * ad_copy_header_entry(const struct adouble *add, const struct adouble *ads, uint32_t eid, uint32_t *len)
 ```
 
-Defined at lines 229 to 264.
+Defined at lines 245 to 280.
 
 Source entry to transfer for eid, or NULL to skip it.
 
@@ -120,7 +120,7 @@ Called by: [ad_copy_header](ad_flush.c.md#ad_copy_header)
 int ad_copy_header(struct adouble *add, struct adouble *ads)
 ```
 
-Defined at lines 282 to 338.
+Defined at lines 298 to 354.
 
 Transfer the header entries of one AppleDouble into another.
 
@@ -144,7 +144,7 @@ Called by: [ad_conv_v22ea_hf](ad_conv.c.md#ad_conv_v22ea_hf), [afp_exchangefiles
 static int ad_flush_hf(struct adouble *ad)
 ```
 
-Defined at lines 356 to 514.
+Defined at lines 372 to 530.
 
 Write the header of an AppleDouble to its metadata store.
 
@@ -167,7 +167,7 @@ Calls through [`adouble_fops::ad_rebuild_header`](../../include/atalk/adouble.h.
 static int ad_flush_rf(struct adouble *ad)
 ```
 
-Defined at lines 528 to 563.
+Defined at lines 544 to 579.
 
 Rewrite the ._ sidecar header of an ea AppleDouble with an open resource fork.
 
@@ -188,7 +188,7 @@ Called by: [ad_flush](ad_flush.c.md#ad_flush)
 int ad_flush(struct adouble *ad)
 ```
 
-Defined at lines 575 to 590.
+Defined at lines 591 to 606.
 
 Write the header and the resource fork metadata of an AppleDouble to disk.
 
@@ -209,7 +209,7 @@ Called by: [ad_addcomment](../../etc/afpd/desktop.c.md#ad_addcomment), [ad_conv_
 static int ad_data_closefd(struct adouble *ad)
 ```
 
-Defined at lines 599 to 614.
+Defined at lines 615 to 630.
 
 Close the data fork descriptor of an AppleDouble, or drop the symlink target it stands for.
 
@@ -226,7 +226,7 @@ Called by: [ad_close](ad_flush.c.md#ad_close)
 int ad_close(struct adouble *ad, int adflags)
 ```
 
-Defined at lines 633 to 777.
+Defined at lines 649 to 793.
 
 Close the forks of an AppleDouble that adflags names and release their resources.
 

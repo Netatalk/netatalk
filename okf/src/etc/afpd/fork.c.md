@@ -5,7 +5,7 @@ description: "Fork commands: FPOpenFork, FPRead, FPWrite, FPCloseFork, byte rang
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/fork.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -42,7 +42,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 static struct ad_refs ad_refs_now(const struct adouble *ad)
 ```
 
-Defined at lines 73 to 78.
+Defined at lines 89 to 94.
 
 Snapshot the reference counts of an adouble's forks.
 
@@ -59,7 +59,7 @@ Called by: [afp_openfork](fork.c.md#afp_openfork), [fork_open_rsrc](fork.c.md#fo
 static int ad_refs_taken(const struct adouble *ad, struct ad_refs before)
 ```
 
-Defined at lines 88 to 93.
+Defined at lines 104 to 109.
 
 ADFLAGS_DF, ADFLAGS_HF and ADFLAGS_RF of the forks whose references rose above a snapshot: what an open took, for its close.
 
@@ -77,7 +77,7 @@ Called by: [afp_openfork](fork.c.md#afp_openfork), [fork_open_rsrc](fork.c.md#fo
 static int adf_readonly(const struct ad_fd *adf)
 ```
 
-Defined at lines 101 to 104.
+Defined at lines 117 to 120.
 
 Whether an AppleDouble descriptor is open read-only.
 
@@ -94,7 +94,7 @@ Called by: [materialize_virtual_icon](fork.c.md#materialize_virtual_icon)
 static int materialize_virtual_icon(const AFPObj *obj, struct ofork *ofork, bool is_write)
 ```
 
-Defined at lines 132 to 350.
+Defined at lines 148 to 366.
 
 Turn the virtual Icon file into a real file before a client changes it.
 
@@ -117,7 +117,7 @@ Called by: [afp_setforkparams](fork.c.md#afp_setforkparams), [write_fork](fork.c
 static int getforkparams(const AFPObj *obj, struct ofork *ofork, uint16_t bitmap, char *buf, size_t *buflen)
 ```
 
-Defined at lines 369 to 464.
+Defined at lines 385 to 480.
 
 Pack the file parameters of an open fork.
 
@@ -144,7 +144,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 static off_t get_off_t(char **ibuf, int is64)
 ```
 
-Defined at lines 476 to 494.
+Defined at lines 492 to 510.
 
 Read a fork offset or length from a request.
 
@@ -164,7 +164,7 @@ Called by: [afp_setforkparams](fork.c.md#afp_setforkparams), [byte_lock](fork.c.
 static int set_off_t(off_t offset, char *rbuf, int is64)
 ```
 
-Defined at lines 505 to 523.
+Defined at lines 521 to 539.
 
 Write a fork offset or length into a reply in network order.
 
@@ -183,7 +183,7 @@ Called by: [byte_lock](fork.c.md#byte_lock), [write_fork](fork.c.md#write_fork)
 static int is_neg(int is64, off_t val)
 ```
 
-Defined at lines 536 to 543.
+Defined at lines 552 to 559.
 
 Whether an offset or length is negative in the field width of the request.
 
@@ -203,7 +203,7 @@ Called by: [byte_lock](fork.c.md#byte_lock)
 static int sum_neg(int is64, off_t offset, off_t reqcount, off_t base)
 ```
 
-Defined at lines 557 to 561.
+Defined at lines 573 to 577.
 
 Whether offset plus reqcount passes the largest offset the field width of the request holds, or, in a 64-bit field, passes off_t once the fork's offset in its file is added.
 
@@ -223,7 +223,7 @@ Called by: [write_fork](fork.c.md#write_fork)
 int fork_setmode_deny(int access, int f_rddny, int f_wrdny, int f_nodny)
 ```
 
-Defined at lines 576 to 580.
+Defined at lines 592 to 596.
 
 F_SHARE deny bits for an FPOpenFork access mode.
 
@@ -245,7 +245,7 @@ Called by: [fork_setmode](fork.c.md#fork_setmode)
 static int fork_setmode(const AFPObj *obj, struct adouble *adp, int eid, int access, int ofrefnum)
 ```
 
-Defined at lines 598 to 728.
+Defined at lines 614 to 744.
 
 Apply the access and deny modes of an FPOpenFork through band locks.
 
@@ -270,7 +270,7 @@ Called by: [afp_openfork](fork.c.md#afp_openfork), [materialize_virtual_icon](fo
 static bool rfork_cache_serves(const AFPObj *obj, const struct vol *vol)
 ```
 
-Defined at lines 740 to 745.
+Defined at lines 756 to 761.
 
 Whether the resource fork cache serves a volume.
 
@@ -290,7 +290,7 @@ Called by: [fork_cache_rlen](fork.c.md#fork_cache_rlen), [read_fork](fork.c.md#r
 static off_t fork_cache_rlen(const AFPObj *obj, const struct vol *vol, const struct dir *dir, struct path *path, char fork, uint16_t access, const struct ofork *opened)
 ```
 
-Defined at lines 768 to 789.
+Defined at lines 784 to 805.
 
 The resource fork length an FPOpenFork takes from the file's dircache entry, whose buffer the fork reads instead of the sidecar.
 
@@ -317,7 +317,7 @@ Called by: [afp_openfork](fork.c.md#afp_openfork)
 static bool fork_cached(const struct ofork *ofork)
 ```
 
-Defined at lines 799 to 803.
+Defined at lines 815 to 819.
 
 Whether a fork opened from the resource fork cache reads without a resource fork reference of its own.
 
@@ -334,7 +334,7 @@ Called by: [afp_getforkparams](fork.c.md#afp_getforkparams), [byte_lock](fork.c.
 static bool rfork_buf_holds(const struct dir *entry, off_t len, const struct timespec *stamp)
 ```
 
-Defined at lines 813 to 819.
+Defined at lines 829 to 835.
 
 Whether an entry's buffer holds the resource fork a stat measured.
 
@@ -355,7 +355,7 @@ Called by: [read_fork](fork.c.md#read_fork)
 static void rfork_cache_drop(const struct vol *vol, struct dir *entry)
 ```
 
-Defined at lines 828 to 833.
+Defined at lines 844 to 849.
 
 Drop an entry's cached resource fork and metadata, which the fork on disk no longer matches.
 
@@ -373,7 +373,7 @@ Called by: [read_fork](fork.c.md#read_fork)
 static off_t rfork_size(const struct adouble *ad, struct timespec *stamp)
 ```
 
-Defined at lines 844 to 858.
+Defined at lines 860 to 874.
 
 The length of a resource fork through the descriptor it holds, as [ad_size()](../../libatalk/adouble/ad_size.c.md#ad_size) measures it, with the stamp of the same stat.
 
@@ -393,7 +393,7 @@ Called by: [read_fork](fork.c.md#read_fork)
 static off_t fork_sidecar_measure(const struct ofork *ofork, const char *path, struct timespec *stamp)
 ```
 
-Defined at lines 871 to 892.
+Defined at lines 887 to 908.
 
 The resource fork the sidecar under a path holds, for a fork opened from the cache.
 
@@ -416,7 +416,7 @@ Calls through [`adouble_fops::ad_path`](../../include/atalk/adouble.h.md#struct-
 static int fork_open_rsrc(struct ofork *ofork, bool is_read)
 ```
 
-Defined at lines 914 to 993.
+Defined at lines 930 to 1009.
 
 Take the resource fork reference of a fork opened from the cache, under the fork's name, as [afp_openfork()](fork.c.md#afp_openfork) takes it.
 
@@ -442,7 +442,7 @@ Mentioned in the documentation of: [byte_lock](fork.c.md#byte_lock), [fork_cache
 int afp_openfork(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1027 to 1500.
+Defined at lines 1043 to 1516.
 
 FPOpenFork: open the data or resource fork of a file with access and deny modes.
 
@@ -473,7 +473,7 @@ Mentioned in the documentation of: [fork_open_rsrc](fork.c.md#fork_open_rsrc)
 static void fork_modified(const AFPObj *obj, struct ofork *ofork)
 ```
 
-Defined at lines 1511 to 1524.
+Defined at lines 1527 to 1540.
 
 Mark an open fork changed: its volume is marked, a resource fork's cached content goes under every name the session has the file open by, and the fork's first change sends sibling sessions a refresh hint, [of_closefork()](ofork.c.md#of_closefork) the last.
 
@@ -491,7 +491,7 @@ Called by: [afp_setforkparams](fork.c.md#afp_setforkparams), [write_fork](fork.c
 static int fork_error(const struct ofork *ofork, const char *call, bool is_write)
 ```
 
-Defined at lines 1537 to 1568.
+Defined at lines 1553 to 1584.
 
 Map the errno of a failed fork write, truncate or header flush, or of the virtual Icon file's create or open, to the AFP reply.
 
@@ -512,7 +512,7 @@ Mentioned in the documentation of: [materialize_virtual_icon](fork.c.md#material
 int afp_setforkparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1588 to 1756.
+Defined at lines 1604 to 1772.
 
 FPSetForkParms: change the length of an open fork.
 
@@ -539,7 +539,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int byte_lock(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen, int is64)
 ```
 
-Defined at lines 1787 to 1893.
+Defined at lines 1803 to 1909.
 
 Shared body of FPByteRangeLock and FPByteRangeLockExt.
 
@@ -565,7 +565,7 @@ Called by: [afp_bytelock](fork.c.md#afp_bytelock), [afp_bytelock_ext](fork.c.md#
 int afp_bytelock(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1907 to 1911.
+Defined at lines 1923 to 1927.
 
 FPByteRangeLock: take or release a byte range lock on an open fork with 32-bit fields.
 
@@ -588,7 +588,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_bytelock_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1925 to 1929.
+Defined at lines 1941 to 1945.
 
 FPByteRangeLockExt: take or release a byte range lock on an open fork with 64-bit fields.
 
@@ -611,7 +611,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 static int read_file(const struct ofork *ofork, int eid, off_t offset, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1946 to 1972.
+Defined at lines 1962 to 1988.
 
 Read *rbuflen bytes from fork at offset.
 
@@ -634,7 +634,7 @@ Called by: [read_fork](fork.c.md#read_fork)
 static int rfork_cache_serve_from_buf(DSI *dsi, struct dir *cached_entry, off_t offset, off_t reqcount, int err)
 ```
 
-Defined at lines 1990 to 2033.
+Defined at lines 2006 to 2049.
 
 Serve resource fork data from Tier 2 cache via [DSI](../../include/atalk/dsi.h.md#struct-dsi) framing.
 
@@ -661,7 +661,7 @@ Uses file-scope variables: `rfork_lru` in [etc/afpd/dircache.c](dircache.c.md)
 static int read_fork(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen, int is64)
 ```
 
-Defined at lines 2060 to 2415.
+Defined at lines 2076 to 2431.
 
 Shared body of FPRead and FPReadExt.
 
@@ -691,7 +691,7 @@ Mentioned in the documentation of: [rfork_cache_serve_from_buf](fork.c.md#rfork_
 int afp_read(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2428 to 2432.
+Defined at lines 2444 to 2448.
 
 FPRead: read from an open fork with 32-bit offset and count.
 
@@ -714,7 +714,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_read_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2445 to 2449.
+Defined at lines 2461 to 2465.
 
 FPReadExt: read from an open fork with 64-bit offset and count.
 
@@ -737,7 +737,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 int afp_flush(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2463 to 2478.
+Defined at lines 2479 to 2494.
 
 FPFlush: flush every open fork of a volume to stable storage.
 
@@ -762,7 +762,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_flushfork(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2492 to 2518.
+Defined at lines 2508 to 2534.
 
 FPFlushFork: flush an open fork to stable storage.
 
@@ -787,7 +787,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_syncfork(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2535 to 2563.
+Defined at lines 2551 to 2579.
 
 FPSyncFork: flush an open fork to stable storage.
 
@@ -816,7 +816,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int flushfork(struct ofork *ofork)
 ```
 
-Defined at lines 2577 to 2628.
+Defined at lines 2593 to 2644.
 
 Flush the descriptors of an open fork to stable storage.
 
@@ -837,7 +837,7 @@ Called by: [afp_flushfork](fork.c.md#afp_flushfork), [afp_syncfork](fork.c.md#af
 int afp_closefork(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2644 to 2675.
+Defined at lines 2660 to 2691.
 
 FPCloseFork: close an open fork.
 
@@ -862,7 +862,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int write_file(struct ofork *ofork, int eid, off_t *offset, char *rbuf, size_t rbuflen)
 ```
 
-Defined at lines 2691 to 2716.
+Defined at lines 2707 to 2732.
 
 Write rbuflen bytes into the fork at offset.
 
@@ -887,7 +887,7 @@ Called by: [write_fork](fork.c.md#write_fork)
 static bool write_fits_count(const struct ofork *ofork, size_t len, off_t reqcount)
 ```
 
-Defined at lines 2727 to 2738.
+Defined at lines 2743 to 2754.
 
 Tell whether an FPWrite's payload of len bytes fits its ReqCount, logging the refusal when not.
 
@@ -906,7 +906,7 @@ Called by: [write_fork](fork.c.md#write_fork)
 static int write_fork(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen, int is64)
 ```
 
-Defined at lines 2764 to 3003.
+Defined at lines 2780 to 3019.
 
 Shared body of FPWrite and FPWriteExt.
 
@@ -932,7 +932,7 @@ Called by: [afp_write](fork.c.md#afp_write), [afp_write_ext](fork.c.md#afp_write
 int afp_write(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3016 to 3020.
+Defined at lines 3032 to 3036.
 
 FPWrite: write to an open fork with 32-bit offset and count.
 
@@ -955,7 +955,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_write_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3036 to 3040.
+Defined at lines 3052 to 3056.
 
 FPWriteExt: write to an open fork with 64-bit offset and count.
 
@@ -980,7 +980,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 int afp_getforkparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3059 to 3114.
+Defined at lines 3075 to 3130.
 
 FPGetForkParms: return the parameters of an open fork.
 
@@ -1005,7 +1005,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 
 the reference counts of an adouble's three forks
 
-Defined at line 61.
+Defined at line 77.
 * `int data`
 * `int meta`
 * `int reso`
