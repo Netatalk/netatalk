@@ -37,6 +37,7 @@
 #include <strings.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -526,6 +527,133 @@ int utest_cnid_sqlite_creation_logged(void)
     return 0;
 }
 
+/*!
+ * @brief A sqlite database that does not open is named in the error
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_cnid_sqlite_open_failure_named(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    char page[4096];
+    char logpath[64];
+    char needle[MAXPATHLEN + 64];
+    int found;
+    int result = 0;
+
+    if (cnid_scratch_setup(&s, "garbage", "garbagevol",
+                           "0F0F0F0F-1111-2222-3333-EEEEEEEEEEEE") != 0) {
+        return TEST_SKIP;
+    }
+
+    memset(page, 'x', sizeof(page));
+
+    if (write_disk_file(s.dbfile, page, sizeof(page)) != 0
+            || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        cnid_scratch_cleanup(&s);
+        return TEST_SKIP;
+    }
+
+    snprintf(needle, sizeof(needle), "can't open CNID database '%s'",
+             s.dbfile);
+    setuplog("default:info", logpath, true);
+    cdb = cnid_open(&s.vol, scheme, 0);
+    found = conf_log_contains(logpath, needle);
+    setuplog("default:note", "/dev/stderr", true);
+    unlink(logpath);
+
+    if (cdb != NULL) {
+        cnid_close(cdb);
+        result = 1;
+    } else if (found != 1) {
+        result = 2;
+    }
+
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
+ * @brief An open sqlite database keeps its locks on its shared memory file
+ *
+ * The second open finds the database in WAL mode, so SQLite opens that file
+ * during the open. Only another process sees a lock, so a child probes it.
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_cnid_sqlite_keeps_shm_lock(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    char shm[MAXPATHLEN + 8];
+    char held = 0;
+    int verdict[2];
+    pid_t pid;
+    int result = 0;
+
+    if (cnid_scratch_setup(&s, "shm", "shmvol",
+                           "0F0F0F0F-1111-2222-3333-ABCDABCDABCD") != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) != NULL) {
+        cnid_close(cdb);
+        cdb = cnid_open(&s.vol, scheme, 0);
+    }
+
+    if (cdb == NULL) {
+        cnid_scratch_cleanup(&s);
+        return 1;
+    }
+
+    snprintf(shm, sizeof(shm), "%s-shm", s.dbfile);
+
+    if (pipe(verdict) != 0) {
+        cnid_close(cdb);
+        cnid_scratch_cleanup(&s);
+        return TEST_SKIP;
+    }
+
+    if ((pid = fork()) == 0) {
+        struct flock lock = { .l_type = F_WRLCK, .l_whence = SEEK_SET };
+        int fd = open(shm, O_RDWR);
+        char found = '0';
+
+        /* without WAL mode there is no shared memory file */
+        if (fd < 0 && errno == ENOENT) {
+            found = 'n';
+        } else if (fd >= 0 && fcntl(fd, F_GETLK, &lock) == 0
+                   && lock.l_type != F_UNLCK) {
+            found = '1';
+        }
+
+        _exit(write(verdict[1], &found, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+
+    if (pid < 0 || read(verdict[0], &held, 1) != 1) {
+        result = 2;
+    } else if (held == 'n') {
+        result = TEST_SKIP;
+    } else if (held != '1') {
+        result = 3;
+    }
+
+    close(verdict[0]);
+
+    if (pid > 0) {
+        waitpid(pid, NULL, 0);
+    }
+
+    cnid_close(cdb);
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
 /* Names that tell the search syntax's wildcards from literal characters */
 static const char *const cnid_syntax_names[] = {
     "50% off.pdf", "50 off.pdf", "my_file.doc", "myXfile.doc",
@@ -984,6 +1112,10 @@ static int cnid_scratch_sql(const struct cnid_scratch *s, const char *fmt)
 #define CNID_INDEX_TRIGGERS_SQL \
     "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' " \
     "AND name LIKE '%1$s\\_%%' ESCAPE '\\'"
+/* The volume table's indexes, one per unique key */
+#define CNID_TABLE_INDEXES_SQL \
+    "SELECT count(*) FROM sqlite_master WHERE type = 'index' " \
+    "AND tbl_name = '%1$s'"
 
 /*!
  * @brief Register numbered names in the root of a scratch database, each with
@@ -1537,6 +1669,119 @@ int utest_cnid_find_name_index(void)
 }
 
 /*!
+ * @brief A wipe recreates a damaged volume table as a new, empty one
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_cnid_wipe_recreates_table(void)
+{
+    static char scheme[] = "sqlite";
+    static char name[] = "after wipe";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    const char *names[1] = { name };
+    int result = 0;
+
+    if (cnid_scratch_setup(&s, "recreate", "recreatevol",
+                           "0F0F0F0F-1111-2222-3333-DDDDDDDDDDDD") != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        cnid_scratch_cleanup(&s);
+        return 1;
+    }
+
+    cnid_close(cdb);
+    cdb = NULL;
+
+    if (cnid_scratch_sql(&s, "DROP TABLE \"%1$s\"") != 0
+            || cnid_scratch_sql(&s, "CREATE TABLE \"%1$s\" ("
+                                "Id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                                "Name VARCHAR(255) NOT NULL,"
+                                "Did INTEGER NOT NULL,"
+                                "DevNo INTEGER NOT NULL,"
+                                "InodeNo INTEGER NOT NULL,"
+                                "UNIQUE (Did, Name))") != 0
+            || cnid_scratch_sql(&s, "INSERT INTO \"%1$s\" "
+                                "VALUES (90, 'stale', 2, 4242, 90)") != 0
+            || cnid_scratch_sql(&s, CNID_TABLE_INDEXES_SQL) != 1) {
+        result = 2;
+    } else if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        result = 3;
+    } else if (cnid_wipe(cdb) != 0) {
+        result = 4;
+    } else if (cnid_scratch_sql(&s, CNID_TABLE_INDEXES_SQL) != 2) {
+        result = 5;
+    } else if (cnid_scratch_sql(&s, "SELECT count(*) FROM \"%1$s\"") != 0) {
+        result = 6;
+    } else if (cnid_add_names(cdb, names, 1, 50) != 0
+               || cnid_get(cdb, DIRDID_ROOT, name, strlen(name))
+               != htonl(CNID_START)) {
+        result = 7;
+    }
+
+    if (cdb != NULL) {
+        cnid_close(cdb);
+    }
+
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
+ * @brief A sqlite table whose rows were all deleted hands out no CNID twice
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_cnid_sqlite_emptied_keeps_sequence(void)
+{
+    static char scheme[] = "sqlite";
+    static char first[] = "first";
+    static char second[] = "second";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    const char *names[1] = { first };
+    cnid_t id;
+    int result = 0;
+
+    if (cnid_scratch_setup(&s, "emptied", "emptiedvol",
+                           "0F0F0F0F-1111-2222-3333-BCDEBCDEBCDE") != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        cnid_scratch_cleanup(&s);
+        return 1;
+    }
+
+    if (cnid_add_names(cdb, names, 1, 50) != 0
+            || (id = cnid_get(cdb, DIRDID_ROOT, first, strlen(first)))
+            != htonl(CNID_START)
+            || cnid_delete(cdb, id) != 0) {
+        result = 2;
+    }
+
+    cnid_close(cdb);
+    names[0] = second;
+
+    if (result == 0 && (cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        result = 3;
+    } else if (result == 0) {
+        if (cnid_add_names(cdb, names, 1, 51) != 0
+                || cnid_get(cdb, DIRDID_ROOT, second, strlen(second))
+                != htonl(CNID_START + 1)) {
+            result = 4;
+        }
+
+        cnid_close(cdb);
+    }
+
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
  * @brief The change log moves into the name index once the writes of the
  *        connections that share it reach a batch, a bounded share at a time
  *
@@ -1830,7 +2075,7 @@ int utest_cnid_name_index_kept(void)
  *
  * An index of the database named as the index's change log makes the
  * creation fail, which rolls back to its savepoint and leaves no full-text
- * table behind.
+ * table behind. The index is on the volumes table, which a wipe keeps.
  *
  * @returns 0, or the number of the first failed check
  */
@@ -1866,7 +2111,7 @@ int utest_cnid_name_index_refused(void)
                 || cnid_scratch_sql(&s, "DROP TABLE \"%1$s_changes\"") != 0
                 || cnid_scratch_sql(&s, "DROP TABLE \"%1$s_names1\"") != 0
                 || cnid_scratch_sql(&s, "CREATE INDEX \"%1$s_changes\" "
-                                    "ON \"%1$s\" (Did)") != 0)) {
+                                    "ON volumes (VolPath)") != 0)) {
         result = 11;
     }
 
@@ -3015,6 +3260,9 @@ int utest_cnid_add_depletion_resets(struct vol *vol)
 
     if (CNID_ERRNO() != CNID_ERR_RESET) {
         result = 4;
+    } else if (cnid_peer_get_seq(peer, uuid) != CNID_START - 1) {
+        /* the next CNID is CNID_START again */
+        result = 7;
     }
 
 close_probe:

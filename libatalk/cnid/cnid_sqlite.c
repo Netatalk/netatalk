@@ -268,19 +268,21 @@ static int cnid_sqlite_fchmod_regular(const char *path, mode_t mode,
 /*!
  * @brief Check and set the mode of the -wal and -shm files of a SQLite database
  *
- * The call runs before SQLite opens them, to reject unsafe files, and again
- * after SQLite creates them, to set their mode.
+ * It runs before SQLite opens them, to reject unsafe files, and after, for the
+ * -wal alone: a close of a -shm descriptor would drop SQLite's locks on it.
  *
  * @param[in] dbpath  path of the database file
  * @param[in] mode    permission bits
+ * @param[in] shm     whether to check the -shm file too
  * @returns 0, or -1 for an unsafe companion or a path that is too long
  */
-static int cnid_sqlite_fchmod_companions(const char *dbpath, mode_t mode)
+static int cnid_sqlite_fchmod_companions(const char *dbpath, mode_t mode,
+                                         bool shm)
 {
     static const char *suffixes[] = { "-wal", "-shm" };
     char path[PATH_MAX];
 
-    for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); i++) {
+    for (size_t i = 0; i < (shm ? 2 : 1); i++) {
         if (snprintf(path, sizeof(path), "%s%s", dbpath, suffixes[i])
                 >= sizeof(path)) {
             errno = ENAMETOOLONG;
@@ -801,10 +803,10 @@ static int cnid_sqlite_delete_volumes_row(sqlite3 *con, const char *uuid)
 }
 
 /*!
- * @brief Remove the AUTOINCREMENT high-water mark of a stale volume
+ * @brief Remove the AUTOINCREMENT high-water mark of a volume
  *
  * @param[in] con   SQLite connection
- * @param[in] uuid  UUID of the stale volume
+ * @param[in] uuid  UUID of the volume
  * @returns 0, or -1 with errno classified
  */
 static int cnid_sqlite_delete_sequence_row(sqlite3 *con, const char *uuid)
@@ -923,8 +925,9 @@ static void cnid_sqlite_rollback(sqlite3 *con, int *owned)
 }
 
 /*!
- * @brief Reset the AUTOINCREMENT sequence of the volume to CNID_START - 1
+ * @brief Raise the AUTOINCREMENT sequence of the volume to CNID_START - 1
  *
+ * A higher sequence stays: CNIDs below it can still name deleted objects.
  * The call updates the sequence row and inserts it only when the UPDATE
  * changed no row, because sqlite_sequence has no UNIQUE constraint for an
  * upsert. It runs inside the transaction of the caller, which also owns the
@@ -938,7 +941,8 @@ static int cnid_sqlite_seed_sequence(CNID_sqlite_private *db)
     EC_INIT;
     char *sql = NULL;
     EC_NEG1(asprintf(&sql,
-                     "UPDATE sqlite_sequence SET seq = %d WHERE name = '%s';",
+                     "UPDATE sqlite_sequence SET seq = max(seq, %d) "
+                     "WHERE name = '%s';",
                      CNID_START - 1, db->cnid_sqlite_voluuid_str));
     EC_NEG1(cnid_sqlite_execute(db->cnid_sqlite_con, sql));
     free(sql);
@@ -1425,29 +1429,67 @@ static bool cnid_sqlite_find_narrows(struct _cnid_db *cdb,
 }
 
 /*!
- * @brief Empty the volume's table and restart its CNIDs at CNID_START
- *
- * It runs inside the caller's transaction. The name index goes first, so the
- * delete logs no changes and empties the table at once, and it comes back
- * with the empty table.
+ * @brief Create the volume's table where it is missing
  *
  * @param[in] db  SQLite backend state
  * @returns 0, or -1 with errno classified
  */
-static int cnid_sqlite_empty_table(CNID_sqlite_private *db)
+static int cnid_sqlite_create_table(const CNID_sqlite_private *db)
+{
+    char *sql = NULL;
+    int ret;
+
+    if (asprintf(&sql, "CREATE TABLE IF NOT EXISTS \"%s\" ("
+                       "Id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                       "Name VARCHAR(255) NOT NULL,"
+                       "Did INTEGER NOT NULL,"
+                       "DevNo INTEGER NOT NULL,"
+                       "InodeNo INTEGER NOT NULL,"
+                       "UNIQUE (Did, Name),"
+                       "UNIQUE (DevNo, InodeNo)"
+                       ");", db->cnid_sqlite_voluuid_str) < 0) {
+        errno = CNID_ERR_BUSY;
+        return -1;
+    }
+
+    ret = cnid_sqlite_execute(db->cnid_sqlite_con, sql);
+    free(sql);
+    return ret;
+}
+
+/*!
+ * @brief Empty the volume's table and restart its CNIDs at CNID_START
+ *
+ * It runs inside the caller's transaction. Dropping the name index first keeps
+ * the emptying out of its change log; the index is rebuilt after.
+ *
+ * @param[in] db        SQLite backend state
+ * @param[in] recreate  true to drop the table and create it again, false to
+ *                      delete its rows
+ * @returns 0, or -1 with errno classified
+ */
+static int cnid_sqlite_empty_table(CNID_sqlite_private *db, bool recreate)
 {
     EC_INIT;
     char *sql = NULL;
     EC_NEG1(cnid_sqlite_index_drop(db->cnid_sqlite_con,
                                    db->cnid_sqlite_voluuid_str));
 
-    if (asprintf(&sql, "DELETE FROM \"%s\"", db->cnid_sqlite_voluuid_str) < 0) {
+    if (asprintf(&sql, "%s \"%s\"", recreate ? "DROP TABLE IF EXISTS"
+                 : "DELETE FROM", db->cnid_sqlite_voluuid_str) < 0) {
         sql = NULL;
         errno = CNID_ERR_BUSY;
         EC_FAIL;
     }
 
     EC_NEG1(cnid_sqlite_execute(db->cnid_sqlite_con, sql));
+
+    if (recreate) {
+        EC_NEG1(cnid_sqlite_create_table(db));
+    }
+
+    EC_NEG1(cnid_sqlite_delete_sequence_row(db->cnid_sqlite_con,
+                                            db->cnid_sqlite_voluuid_str));
     EC_NEG1(cnid_sqlite_seed_sequence(db));
     EC_NEG1(cnid_sqlite_index_create(db));
 EC_CLEANUP:
@@ -2447,7 +2489,7 @@ cnid_t cnid_sqlite_add(struct _cnid_db *cdb,
                 free(sql);
                 sql = NULL;
 
-                if (cnid_sqlite_empty_table(db) < 0) {
+                if (cnid_sqlite_empty_table(db, false) < 0) {
                     cnid_sqlite_rollback(db->cnid_sqlite_con, &owned);
                     EC_FAIL;
                 }
@@ -3084,9 +3126,9 @@ EC_CLEANUP:
 }
 
 /*!
- * @brief Empty the SQLite table of a volume and restart its CNIDs at CNID_START
+ * @brief Recreate a volume's SQLite table and restart its CNIDs at CNID_START
  *
- * One transaction clears the depletion mark, removes every row, and reseeds
+ * One transaction clears the depletion mark, recreates the table, and reseeds
  * the sequence. The call then clears the depletion flags of the connection,
  * so a dbd rebuild restores the CNIDs from the metadata, and prepares the
  * statements again. A failed reprepare leaves every statement closed until
@@ -3124,7 +3166,7 @@ int cnid_sqlite_wipe(struct _cnid_db *cdb)
     free(sql);
     sql = NULL;
 
-    if (cnid_sqlite_empty_table(db) < 0) {
+    if (cnid_sqlite_empty_table(db, true) < 0) {
         cnid_sqlite_rollback(db->cnid_sqlite_con, &owned);
         EC_FAIL;
     }
@@ -3345,8 +3387,8 @@ static void cnid_sqlite_report_orphan(const struct vol *vol, const char *dbdir)
  * a 01777 directory that the call creates or checks as root. The directory is
  * opened O_NOFOLLOW, a private one's path first losing the trailing slashes
  * that make the open follow a final link. It opens the database with
- * SQLITE_OPEN_NOFOLLOW and checks the -wal and -shm files before and after it
- * turns on WAL.
+ * SQLITE_OPEN_NOFOLLOW and checks the -wal and -shm files before it turns on
+ * WAL, and the -wal file after.
  *
  * The volumes table maps each volume path to its UUID, stamp, and depletion
  * mark. A UUID that differs only in case takes the spelling on disk, and the
@@ -3588,7 +3630,8 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
     sqlite3_busy_timeout(db->cnid_sqlite_con, CNID_SQLITE_BUSY_TIMEOUT);
     /* Do not let SQLite process an attacker-planted companion entry before
      * it has been verified without following links. */
-    EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, priv ? 0600 : 0666));
+    EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, priv ? 0600 : 0666,
+                                          true));
 
     /* Neither pragma is worth refusing the volume over: a contended
      * journal_mode conversion leaves the database in rollback-journal mode,
@@ -3606,11 +3649,11 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
             vol->v_path);
     }
 
-    /* SQLite creates WAL and SHM files when WAL mode is enabled. They are
-     * shared for a shared volume and owner-only for a private one. Missing
-     * companions are normal, but an entry that exists and cannot be verified
-     * is fatal. */
-    EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, priv ? 0600 : 0666));
+    /* SQLite creates the WAL file when WAL mode is enabled. It is shared for a
+     * shared volume and owner-only for a private one. A missing file is
+     * normal, but one that exists and cannot be verified is fatal. */
+    EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, priv ? 0600 : 0666,
+                                          false));
 
     /* Add volume to volume table */
     if (cnid_sqlite_execute(db->cnid_sqlite_con,
@@ -3881,36 +3924,18 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
             priv ? "private" : "shared", vol->v_path, dbpath_str);
     }
 
-    /* Create volume table */
-    EC_NEG1(asprintf(&sql, "CREATE TABLE IF NOT EXISTS \"%s\" ("
-                           "Id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                           "Name VARCHAR(255) NOT NULL,"
-                           "Did INTEGER NOT NULL,"
-                           "DevNo INTEGER NOT NULL,"
-                           "InodeNo INTEGER NOT NULL,"
-                           "UNIQUE (Did, Name),"
-                           "UNIQUE (DevNo, InodeNo)"
-                           ");",
-                     db->cnid_sqlite_voluuid_str));
-
-    if (cnid_sqlite_execute(db->cnid_sqlite_con, sql)) {
-        EC_FAIL;
-    }
-
-    free(sql);
-    sql = NULL;
-    /* Whether the table was just created. LIMIT 1 answers that: only its
-     * emptiness matters, not the row count. */
+    EC_NEG1(cnid_sqlite_create_table(db));
+    /* Whether the table is empty. LIMIT 1 answers that: only its emptiness
+     * matters, not the row count. */
     int table_is_empty = -1;
     char *check_sql = NULL;
     sqlite3_stmt *check_table_stmt = NULL;
     EC_NEG1(asprintf(&check_sql, "SELECT 1 FROM \"%s\" LIMIT 1;",
                      db->cnid_sqlite_voluuid_str));
 
-    /* The seeding below needs a definite answer: it rewrites a live sequence on
-     * a populated table, and an unseeded empty one hands out the CNIDs AFP
-     * reserves. The prepare is inside the loop because it takes the schema lock
-     * and can itself return SQLITE_BUSY. */
+    /* The seeding below needs a definite answer: an unseeded empty table hands
+     * out the CNIDs AFP reserves. The prepare is inside the loop because it
+     * takes the schema lock and can itself return SQLITE_BUSY. */
     for (int attempt = 0; attempt < CNID_SQLITE_EMPTY_PROBE_TRIES
             && table_is_empty < 0; attempt++) {
         if (sqlite3_prepare_v2(db->cnid_sqlite_con, check_sql, -1, &check_table_stmt,
@@ -3954,7 +3979,7 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
          * https://developer.apple.com/library/archive/documentation/Networking/Conceptual/AFP/Concepts/Concepts.html
          */
         LOG(log_debug, logtype_cnid,
-            "Creating new CNID table for volume '%s' with ID sequence starting at 16",
+            "Seeding the ID sequence of the empty CNID table for volume '%s'",
             vol->v_path);
         /* Seeding is one unit: a partly seeded sequence would hand out CNIDs
          * from the range AFP reserves */
@@ -4011,6 +4036,12 @@ EC_CLEANUP:
     }
 
     if (ret != 0) {
+        if (dbpath_str) {
+            LOG(log_error, logtype_cnid,
+                "cnid_sqlite_open: can't open CNID database '%s' of "
+                "volume '%s'", dbpath_str, vol->v_path);
+        }
+
         if (cdb) {
             free(cdb);
         }

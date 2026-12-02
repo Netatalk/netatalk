@@ -5135,6 +5135,11 @@ int main(int argc, char *argv[])
                      "cnid_open: a sqlite database left in the share root is reported");
     TEST_int_or_skip(utest_cnid_sqlite_creation_logged(), 0,
                      "cnid_open: creating a new sqlite database is logged once");
+    TEST_int_or_skip(utest_cnid_sqlite_open_failure_named(), 0,
+                     "cnid_open: a sqlite database that does not open is "
+                     "named");
+    TEST_int_or_skip(utest_cnid_sqlite_keeps_shm_lock(), 0,
+                     "cnid_open: an open sqlite database keeps its shm lock");
     TEST_int_or_skip(utest_cnid_find_syntax(), 0,
                      "cnid_find: wildcards, literal '%' and '_', and case");
     TEST_int_or_skip(utest_cnid_find_exact_name(), 0,
@@ -5144,6 +5149,11 @@ int main(int argc, char *argv[])
                      "cnid_find: the results are matches of the whole query");
     TEST_int_or_skip(utest_cnid_find_name_index(), 0,
                      "cnid_find: a new sqlite database reads its name index");
+    TEST_int_or_skip(utest_cnid_wipe_recreates_table(), 0,
+                     "cnid_wipe: the sqlite table comes back as a new one");
+    TEST_int_or_skip(utest_cnid_sqlite_emptied_keeps_sequence(), 0,
+                     "cnid_open: an emptied sqlite table hands out no CNID "
+                     "twice");
     TEST_int_or_skip(utest_cnid_name_index_moves(), 0,
                      "cnid_find: the shared change log moves in bounded steps");
     TEST_int_or_skip(utest_cnid_name_index_partial(), 0,

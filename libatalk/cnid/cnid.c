@@ -1027,7 +1027,7 @@ int cnid_update_row(struct _cnid_db *cdb, cnid_t id, cnid_t did,
 }
 
 /*!
- * @brief Empty a CNID database
+ * @brief Drop and recreate the volume's CNID table
  *
  * A backend without a wipe function leaves the database unchanged and
  * reports success.

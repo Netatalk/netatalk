@@ -62,13 +62,13 @@ build and every SQLite library still writes the table. A connection moves
 the lowest 4096 logged Ids into the full-text table once its writes and the
 log it found at its open reach 1024, and a name search reads the full-text
 table for the rows the log does not hold and the table for those it does.
-Only an empty table gets the index; `dbd -f` rebuilds the database of a UTF8
-volume with one, and a database Netatalk creates after its file is deleted
+Only an empty table gets the index; `dbd -f` rebuilds a volume's database
+with one, and a database Netatalk creates after its file is deleted
 starts with one, empty until clients list the files or `dbd` runs.
 Code that writes the table leaves the triggers in place. Code that empties
-it drops the index in one savepoint, deletes the rows, and creates the
-index in another savepoint, inside a transaction of the caller that holds
-the three together.
+it drops the index in one savepoint, deletes the rows (`dbd -f` drops the
+table and creates it again), and creates the index in another savepoint,
+inside a transaction of the caller that holds the three together.
 
 Transaction ownership must remain explicit. Error cleanup should roll back
 only the transaction it owns and preserve the failure being reported.
