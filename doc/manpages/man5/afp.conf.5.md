@@ -507,7 +507,13 @@ cnid mysql host = *MySQL server address* **(G)**
 
 cnid mysql user = *MySQL user* **(G)**
 
-> MySQL user for authentication with the server.
+> MySQL user for authentication with the server. Each time the server
+> opens a volume, it checks the layout of the volume's table, which needs
+> the CREATE TEMPORARY TABLES privilege. If a security policy later
+> removes that privilege, the volume still opens, and the log shows a
+> warning in place of the check. To restore the check, grant the privilege
+> again, for example
+> `GRANT CREATE TEMPORARY TABLES ON netatalk.* TO 'netatalk'@'localhost';`.
 
 cnid mysql pw = *password* **(G)**
 
@@ -830,8 +836,8 @@ Set *0* to remove the limit. The server raises a nonzero value below
 rejects a value above *16000000*, or one that is negative or unparsable,
 logs it, and applies the default.
 >
-> Raise it if the limit truncates searches on large volumes. The limit
-costs memory and query time in proportion to its size.
+> Raise it if the limit truncates searches on large volumes. A higher limit
+costs more query time, and with the *xapian* backend more memory.
 >
 > Before it applied to all backends, this option had the name **sparql
 results limit**. The old name still works and logs a deprecation warning.

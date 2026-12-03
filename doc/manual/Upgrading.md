@@ -16,6 +16,18 @@ share root where **vol dbnest** was set. A **vol dbnest** volume served by
 *sqlite* kept its database in the share root, a *.sqlite* file named after
 the volume with *-wal* and *-shm* companions; delete it too.
 
+### CNID database layout
+
+Netatalk 4.7 changes the layout of its CNID databases: a *sqlite* database
+gains a name index where the SQLite library can build it, and a *mysql*
+table gains folded names, a folder flag and two indexes, which make name
+and folder searches fast. Netatalk does not change the layout of an
+existing database. Each open of a volume whose database has another layout
+logs an ERROR line with the command that rebuilds it, as the
+[Search](Search.html) chapter describes; an open that cannot check the
+layout logs a WARNING instead. Until the rebuild the volume works as
+before, and its searches read more of the database.
+
 ### Home volumes are now private
 
 Every **[Homes]** volume is now private to its owner. Nothing needs doing

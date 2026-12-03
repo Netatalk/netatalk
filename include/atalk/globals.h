@@ -115,8 +115,7 @@ struct afp_volume_name {
 
 /*
  * Upper bound on a nonzero limit. Keeps the value clear of the 32-bit
- * match counts the Xapian API uses, and bounds what one CNID query can
- * allocate: 16M CNIDs is 64 MB. Use 0 for unlimited instead.
+ * match counts the Xapian API uses. Use 0 for unlimited instead.
  */
 #define SPOTLIGHT_RESULTS_LIMIT_MAX     16000000
 

@@ -467,11 +467,17 @@ int utest_cnid_scheme_registered(void)
 /*!
  * @brief Open and close the scratch volume's database, then report whether
  *        that open logged @p needle
+ *
+ * @param[in] s        scratch volume
+ * @param[in] scheme   CNID scheme to open it with
+ * @param[in] logpath  the log the open writes
+ * @param[in] needle   text to find in the log
+ * @returns 1 when the log holds @p needle, 0 when it does not, -1 when the
+ *          open fails or the log is unreadable
  */
-static int cnid_open_logged(struct cnid_scratch *s, const char *logpath,
-                            const char *needle)
+static int cnid_open_logged(struct cnid_scratch *s, char *scheme,
+                            const char *logpath, const char *needle)
 {
-    static char scheme[] = "sqlite";
     struct _cnid_db *cdb;
     conf_log_truncate(logpath);
 
@@ -488,6 +494,7 @@ static int cnid_open_logged(struct cnid_scratch *s, const char *logpath,
  */
 int utest_cnid_sqlite_creation_logged(void)
 {
+    static char scheme[] = "sqlite";
     struct cnid_scratch s;
     char logpath[64];
     char needle[MAXPATHLEN + 64];
@@ -509,8 +516,8 @@ int utest_cnid_sqlite_creation_logged(void)
              " SQLite CNID database for volume '%s' in %s", s.base, s.dbfile);
     setuplog("default:info", logpath, true);
 
-    if ((first = cnid_open_logged(&s, logpath, needle)) == 1) {
-        second = cnid_open_logged(&s, logpath, needle);
+    if ((first = cnid_open_logged(&s, scheme, logpath, needle)) == 1) {
+        second = cnid_open_logged(&s, scheme, logpath, needle);
     }
 
     setuplog("default:note", "/dev/stderr", true);
@@ -766,6 +773,31 @@ int utest_cnid_find_syntax(void)
 }
 
 /*!
+ * @brief Search a folder into a buffer of CNID_FIND_MIN_RESULTS entries
+ *
+ * @param[in]  cdb      CNID database
+ * @param[in]  text     the query
+ * @param[in]  folder   CNID of the folder
+ * @param[out] results  receives the CNIDs
+ * @param[out] more     receives whether more matches exist
+ * @returns the CNIDs, or -1 for a failed search
+ */
+static int cnid_scoped_find(struct _cnid_db *cdb, const char *text,
+                            cnid_t folder, cnid_t *results, bool *more)
+{
+    struct sl_name_query *query = sl_name_query_parse(text, 0, 8);
+    int count = -1;
+
+    if (query != NULL) {
+        count = cnid_find_scoped(cdb, query, folder, results,
+                                 CNID_FIND_MIN_RESULTS * sizeof(cnid_t), more);
+        sl_name_query_free(query);
+    }
+
+    return count;
+}
+
+/*!
  * @brief Count the CNIDs a query answers into a buffer of
  *        CNID_FIND_MIN_RESULTS entries
  *
@@ -778,12 +810,7 @@ static int cnid_query_count(struct _cnid_db *cdb, const char *query,
                             bool *more)
 {
     cnid_t results[CNID_FIND_MIN_RESULTS];
-    struct sl_name_query *q = sl_name_query_parse(query, 0, 8);
-    int count = q == NULL ? -1
-                : cnid_find_scoped(cdb, q, CNID_INVALID, results,
-                                   sizeof(results), more);
-    sl_name_query_free(q);
-    return count;
+    return cnid_scoped_find(cdb, query, CNID_INVALID, results, more);
 }
 
 /*!
@@ -956,24 +983,23 @@ static int cnid_value_checks(struct _cnid_db *cdb)
 }
 
 /*!
- * @brief Steps of the table scan statement during one search
+ * @brief Runs of the table scan statement during one search
  *
  * @param[in] cdb   sqlite CNID database
  * @param[in] term  search term
  * @param[in] want  results the search must answer
- * @returns the steps, or -1 when the search answers another count
+ * @returns the runs, or -1 when the search answers another count
  */
-static int cnid_scan_steps(struct _cnid_db *cdb, const char *term, int want)
+static int cnid_scan_runs(struct _cnid_db *cdb, const char *term, int want)
 {
     const CNID_sqlite_private *db = cdb->cnid_db_private;
-    sqlite3_stmt_status(db->cnid_find_stmt, SQLITE_STMTSTATUS_FULLSCAN_STEP, 1);
+    sqlite3_stmt_status(db->cnid_find_stmt, SQLITE_STMTSTATUS_RUN, 1);
 
     if (cnid_find_count(cdb, term) != want) {
         return -1;
     }
 
-    return sqlite3_stmt_status(db->cnid_find_stmt,
-                               SQLITE_STMTSTATUS_FULLSCAN_STEP, 0);
+    return sqlite3_stmt_status(db->cnid_find_stmt, SQLITE_STMTSTATUS_RUN, 0);
 }
 
 /*!
@@ -982,8 +1008,8 @@ static int cnid_scan_steps(struct _cnid_db *cdb, const char *term, int want)
  *
  * @param[in] cdb   sqlite CNID database
  * @param[in] stmt  a prepared statement of the backend
- * @returns true when no step of the plan scans the table, under its name or
- *          the statements' aliases of it
+ * @returns true when each step on the table or its alias t reads one Id, and
+ *          from SQLite 3.40.1 no step sorts
  */
 static bool cnid_reads_by_id(struct _cnid_db *cdb, sqlite3_stmt *stmt)
 {
@@ -999,16 +1025,30 @@ static bool cnid_reads_by_id(struct _cnid_db *cdb, sqlite3_stmt *stmt)
         const char *step = (const char *)sqlite3_column_text(plan, 3);
         const char *name;
         size_t len;
+        bool scan;
 
-        if (step == NULL || strncmp(step, "SCAN ", 5) != 0) {
+        /* SQLite 3.37 sorts a compound's virtual-table arms, 3.40.1 does not */
+        if (step != NULL && strncmp(step, "USE TEMP B-TREE", 15) == 0
+                && sqlite3_libversion_number() >= 3040001) {
+            by_id = false;
             continue;
         }
 
-        /* SQLite before 3.36 writes SCAN TABLE */
-        name = step + 5 + (strncmp(step + 5, "TABLE ", 6) == 0 ? 6 : 0);
+        if (step == NULL || (!(scan = strncmp(step, "SCAN ", 5) == 0)
+                             && strncmp(step, "SEARCH ", 7) != 0)) {
+            continue;
+        }
+
+        /* SQLite before 3.36 writes SCAN TABLE and SEARCH TABLE */
+        name = step + (scan ? 5 : 7);
+        name += strncmp(name, "TABLE ", 6) == 0 ? 6 : 0;
         len = strcspn(name, " ");
-        by_id = !((len == 1 && (name[0] == 't' || name[0] == 'p'))
-                  || (len == strlen(uuid) && strncmp(name, uuid, len) == 0));
+
+        if ((len == 1 && name[0] == 't')
+                || (len == strlen(uuid) && strncmp(name, uuid, len) == 0)) {
+            by_id = !scan && strcmp(name + len, " USING INTEGER PRIMARY KEY "
+                                                "(rowid=?)") == 0;
+        }
     }
 
     sqlite3_finalize(plan);
@@ -1021,7 +1061,7 @@ static bool cnid_reads_by_id(struct _cnid_db *cdb, sqlite3_stmt *stmt)
  *        volume's table by Id alone, while the scan statement does not
  *
  * @param[in] cdb  sqlite CNID database
- * @returns true when they do, and one at least was prepared
+ * @returns true when they do, and two at least were prepared
  */
 static bool cnid_index_reads_by_id(struct _cnid_db *cdb)
 {
@@ -1029,20 +1069,15 @@ static bool cnid_index_reads_by_id(struct _cnid_db *cdb)
     int prepared = 0;
 
     for (int i = 0; i < CNID_FIND_MAX_SEEDS; i++) {
-        sqlite3_stmt *const stmts[2] = {
-            db->cnid_find_index_stmt[i], db->cnid_find_scoped_index_stmt[i]
-        };
-
-        for (int k = 0; k < 2; k++) {
-            if (stmts[k] != NULL && !cnid_reads_by_id(cdb, stmts[k])) {
-                return false;
-            }
-
-            prepared += stmts[k] != NULL;
+        if (db->cnid_find_index_stmt[i] != NULL
+                && !cnid_reads_by_id(cdb, db->cnid_find_index_stmt[i])) {
+            return false;
         }
+
+        prepared += db->cnid_find_index_stmt[i] != NULL;
     }
 
-    return prepared > 0 && db->cnid_find_stmt != NULL
+    return prepared > 1 && db->cnid_find_stmt != NULL
            && !cnid_reads_by_id(cdb, db->cnid_find_stmt);
 }
 
@@ -1116,6 +1151,13 @@ static int cnid_scratch_sql(const struct cnid_scratch *s, const char *fmt)
 #define CNID_TABLE_INDEXES_SQL \
     "SELECT count(*) FROM sqlite_master WHERE type = 'index' " \
     "AND tbl_name = '%1$s'"
+/* The volume's table without its (DevNo, InodeNo) key */
+#define CNID_KEYLESS_TABLE_SQL \
+    "CREATE TABLE \"%1$s\" (Id INTEGER PRIMARY KEY AUTOINCREMENT, " \
+    "Name VARCHAR(255) NOT NULL, Did INTEGER NOT NULL, " \
+    "DevNo INTEGER NOT NULL, InodeNo INTEGER NOT NULL, UNIQUE (Did, Name))"
+/* What an open logs for a database other than this netatalk creates */
+#define CNID_SCHEMA_DIFFERS " needs a CNID rebuild: "
 
 /*!
  * @brief Register numbered names in the root of a scratch database, each with
@@ -1146,164 +1188,12 @@ static int cnid_add_numbered(struct _cnid_db *cdb, const char *fmt,
 }
 
 /*!
- * @brief Register a folder in the root, a folder in it and a needle two
- *        levels down, and a folder in the root of 20 names and a folder with
- *        a needle
- *
- * @param[in]  cdb  CNID database
- * @param[out] box  receives the outer folder's CNID
- * @param[out] big  receives the CNID of the folder of 22 names
- * @returns 0, or -1 when an add fails
- */
-static int cnid_add_box(struct _cnid_db *cdb, cnid_t *box, cnid_t *big)
-{
-    struct stat st;
-    cnid_t inner;
-    char name[16];
-    memset(&st, 0, sizeof(st));
-    st.st_dev = 4242;
-    st.st_ino = 60;
-
-    if ((*box = cnid_add(cdb, &st, DIRDID_ROOT, "box", 3,
-                         CNID_INVALID)) == CNID_INVALID) {
-        return -1;
-    }
-
-    st.st_ino = 61;
-
-    if ((inner = cnid_add(cdb, &st, *box, "inner", 5, CNID_INVALID))
-            == CNID_INVALID) {
-        return -1;
-    }
-
-    st.st_ino = 62;
-
-    if (cnid_add(cdb, &st, inner, "needle deep.txt", 15, CNID_INVALID)
-            == CNID_INVALID) {
-        return -1;
-    }
-
-    st.st_ino = 63;
-
-    if ((*big = cnid_add(cdb, &st, DIRDID_ROOT, "big", 3,
-                         CNID_INVALID)) == CNID_INVALID) {
-        return -1;
-    }
-
-    for (int i = 0; i < 20; i++) {
-        snprintf(name, sizeof(name), "big %02d.txt", i);
-        st.st_ino = 64 + (ino_t)i;
-
-        if (cnid_add(cdb, &st, *big, name, strlen(name), CNID_INVALID)
-                == CNID_INVALID) {
-            return -1;
-        }
-    }
-
-    st.st_ino = 84;
-
-    if ((inner = cnid_add(cdb, &st, *big, "sub", 3, CNID_INVALID))
-            == CNID_INVALID) {
-        return -1;
-    }
-
-    st.st_ino = 85;
-    return cnid_add(cdb, &st, inner, "needle big.txt", 14, CNID_INVALID)
-           == CNID_INVALID ? -1 : 0;
-}
-
-/* The query of the folder searches that cnid_add_box()'s needles answer */
-#define CNID_NEEDLE_QUERY "kMDItemFSName==\"*needle*\"c"
-
-/*!
- * @brief Search a folder, counting the runs of the scan of the folder's
- *        subtree
- *
- * @param[in]  cdb     sqlite CNID database
- * @param[in]  text    the query
- * @param[in]  folder  CNID of the folder
- * @param[out] scans   receives the runs of the scan statement
- * @returns the CNIDs, or -1 for a failed search
- */
-static int cnid_scoped_count(struct _cnid_db *cdb, const char *text,
-                             cnid_t folder, int *scans)
-{
-    const CNID_sqlite_private *db = cdb->cnid_db_private;
-    struct sl_name_query *query = sl_name_query_parse(text, 0, 8);
-    cnid_t results[CNID_FIND_MIN_RESULTS];
-    bool more = false;
-    int count = -1;
-
-    if (query != NULL) {
-        sqlite3_stmt_status(db->cnid_find_scoped_stmt, SQLITE_STMTSTATUS_RUN,
-                            1);
-        count = cnid_find_scoped(cdb, query, folder, results, sizeof(results),
-                                 &more);
-        *scans = sqlite3_stmt_status(db->cnid_find_scoped_stmt,
-                                     SQLITE_STMTSTATUS_RUN, 0);
-        sl_name_query_free(query);
-    }
-
-    return count;
-}
-
-/*!
- * @brief A search inside a folder answers the names under the folder alone,
- *        walking the name index's few candidates up their folders, of one
- *        seed and of two
- *
- * @param[in] cdb  sqlite CNID database holding cnid_add_box()'s folders and a
- *                 needle in the root
- * @param[in] box  CNID of the outer folder, 3 names
- * @param[in] big  CNID of the folder of 22 names
- * @returns 0, or the number of the first failed check
- */
-static int cnid_scoped_checks(struct _cnid_db *cdb, cnid_t box, cnid_t big)
-{
-    const CNID_sqlite_private *db = cdb->cnid_db_private;
-    int scans = -1;
-
-    if (cnid_scoped_count(cdb, CNID_NEEDLE_QUERY, big, &scans) != 1
-            || scans != 0) {
-        return 1;
-    }
-
-    if (cnid_scoped_count(cdb, CNID_NEEDLE_QUERY, box, &scans) != 1
-            || scans != 0) {
-        return 2;
-    }
-
-    /* two seeds walk up through the folder statement of two arms */
-    return cnid_scoped_count(cdb, CNID_NEEDLE_QUERY
-                             "||kMDItemFSName==\"*big 1*\"c", big, &scans)
-           == 11 && scans == 0 && db->cnid_find_scoped_index_stmt[1] != NULL
-           ? 0 : 3;
-}
-
-/* 17500 needles in the root, more than CNID_SQLITE_WALK_MAX, which a second
- * connection writes in one statement each: the rows, their names in the name
- * index, and their Ids out of its log, as a move leaves them */
-#define CNID_WALK_NEEDLES_SQL \
-    "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n " \
-    "WHERE i < 17499) INSERT INTO \"%1$s\" (Name, Did, DevNo, InodeNo) " \
-    "SELECT printf('needle %%05d.txt', i), 2, 4242, 100000 + i FROM n"
-#define CNID_WALK_INDEXED_SQL \
-    "INSERT INTO \"%1$s_names1\" (rowid, Name) SELECT Id, lower(Name) " \
-    "FROM \"%1$s\" WHERE Name GLOB 'needle [0-9]*'"
-#define CNID_WALK_MOVED_SQL \
-    "DELETE FROM \"%1$s_changes\" WHERE Id IN " \
-    "(SELECT Id FROM \"%1$s\" WHERE Name GLOB 'needle [0-9]*')"
-
-/*!
- * @brief A search whose rows hold an Id outside the CNID range skips it and
- *        still reports the matches past its buffer
- *
- * The row of Id 0 comes first, so the statement's LIMIT counts it, and the
- * 101st valid match lies past the rows the statement returns.
+ * @brief A name search leaves out the rows whose Ids no CNID holds, fills
+ *        its buffer and reports more
  *
  * @returns 0, or the number of the first failed check
  */
-int utest_cnid_find_skipped_more(void)
+int utest_cnid_find_invalid_ids(void)
 {
     static char scheme[] = "sqlite";
     struct cnid_scratch s;
@@ -1312,7 +1202,7 @@ int utest_cnid_find_skipped_more(void)
     bool more = false;
     int result = 0;
 
-    if (cnid_scratch_setup(&s, "skipped", "skippedvol",
+    if (cnid_scratch_setup(&s, "invalid", "invalidvol",
                            "0F0F0F0F-1111-2222-3333-DEDEDEDEDEDE") != 0) {
         return TEST_SKIP;
     }
@@ -1322,17 +1212,22 @@ int utest_cnid_find_skipped_more(void)
         return 1;
     }
 
-    if (cnid_add_numbered(cdb, "skipped %03d.txt", 0, CNID_FIND_MIN_RESULTS + 1,
-                          10000) != 0
+    if (cnid_add_numbered(cdb, "invalid %03d.txt", 0,
+                          CNID_FIND_MIN_RESULTS + 1, 10000) != 0
             || cnid_scratch_sql(&s, "INSERT INTO \"%1$s\" (Id, Name, Did, "
-                                "DevNo, InodeNo) VALUES (0, 'skipped bad.txt', "
-                                "2, 4242, 9999)") != 0) {
+                                "DevNo, InodeNo) VALUES (-1, 'invalid a.txt', "
+                                "2, 4242, 9998), (0, 'invalid b.txt', 2, "
+                                "4242, 9999)") != 0) {
         result = 10;
-    } else if (cnid_find(cdb, "skipped", 7, results, sizeof(results), &more)
-               != CNID_FIND_MIN_RESULTS) {
+    } else if (cnid_find(cdb, "invalid", 7, results, sizeof(results), &more)
+               != CNID_FIND_MIN_RESULTS || !more) {
         result = 1;
-    } else if (!more) {
-        result = 2;
+    }
+
+    for (int i = 0; result == 0 && i < CNID_FIND_MIN_RESULTS; i++) {
+        if (ntohl(results[i]) < CNID_START || ntohl(results[i]) == UINT32_MAX) {
+            result = 2;
+        }
     }
 
     cnid_close(cdb);
@@ -1419,25 +1314,302 @@ int utest_cnid_find_latin1(void)
 }
 
 /*!
- * @brief A search whose LIMIT the rows of Ids outside the CNID range take up
- *        runs again and fills its buffer, without more matches to report
+ * @brief Register a name in a folder
  *
- * The rows of Ids -1 and 0 come first, and exactly a buffer of valid matches
- * follows them.
+ * @param[in] cdb   CNID database
+ * @param[in] did   CNID of the folder
+ * @param[in] name  the name
+ * @param[in] ino   its inode
+ * @returns the CNID, or CNID_INVALID when the add fails
+ */
+static cnid_t cnid_add_in(struct _cnid_db *cdb, cnid_t did, const char *name,
+                          ino_t ino)
+{
+    struct stat st;
+    memset(&st, 0, sizeof(st));
+    st.st_dev = 4242;
+    st.st_ino = ino;
+    st.st_mode = S_IFREG | 0644;
+    return cnid_add(cdb, &st, did, name, strlen(name), CNID_INVALID);
+}
+
+/*!
+ * @brief Register a folder in a folder
+ *
+ * @param[in] cdb   CNID database
+ * @param[in] did   CNID of the parent
+ * @param[in] name  the name
+ * @param[in] ino   its inode
+ * @returns the CNID, or CNID_INVALID when the add fails
+ */
+static cnid_t cnid_add_dir(struct _cnid_db *cdb, cnid_t did, const char *name,
+                           ino_t ino)
+{
+    struct stat st;
+    memset(&st, 0, sizeof(st));
+    st.st_dev = 4242;
+    st.st_ino = ino;
+    st.st_mode = S_IFDIR | 0755;
+    return cnid_add(cdb, &st, did, name, strlen(name), CNID_INVALID);
+}
+
+/*!
+ * @brief Tell whether a folder search answers the CNIDs given, in their
+ *        order, and reports more matches as given
+ *
+ * @param[in] cdb        CNID database
+ * @param[in] text       the query
+ * @param[in] folder     CNID of the folder
+ * @param[in] want       the CNIDs
+ * @param[in] nwant      number of CNIDs, at most CNID_FIND_MIN_RESULTS
+ * @param[in] want_more  whether the search reports more matches
+ * @returns true when it does
+ */
+static bool cnid_scoped_is(struct _cnid_db *cdb, const char *text,
+                           cnid_t folder, const cnid_t *want, int nwant,
+                           bool want_more)
+{
+    cnid_t results[CNID_FIND_MIN_RESULTS];
+    bool more = !want_more;
+    return cnid_scoped_find(cdb, text, folder, results, &more) == nwant
+           && more == want_more
+           && memcmp(results, want, (size_t)nwant * sizeof(cnid_t)) == 0;
+}
+
+/* The fixture's queries: a word start whose seed takes the word inside other
+ * words, a word inside names, and either of two words */
+#define CNID_WORD_QUERY "kMDItemFSName==\"sum*\"cdw"
+#define CNID_REPORT_QUERY "kMDItemFSName==\"*report*\"c"
+#define CNID_EITHER_QUERY \
+    "kMDItemFSName==\"*summary*\"c||kMDItemFSName==\"*report*\"c"
+/* The fixture's name moved in from the root, which the word query matches */
+#define CNID_MOVED_WORD "moved summary.txt"
+/* A needle that no other query of the fixture matches */
+#define CNID_NEEDLE_QUERY "kMDItemFSName==\"*needle*\"c"
+/* The names moved in, more than a buffer, and one made in the folder */
+#define CNID_MOVED_QUERY "kMDItemFSName==\"moved*\"c"
+
+/*! The folders of cnid_scoped_fixture() and the matches its queries answer */
+struct cnid_scoped_set {
+    cnid_t folder;                          /*!< the searches' folder */
+    cnid_t sub;                             /*!< a folder in it */
+    cnid_t other;                           /*!< a folder outside it */
+    cnid_t reports[CNID_FIND_MIN_RESULTS];  /*!< its first reports */
+    cnid_t words[5];                        /*!< its word query's matches */
+};
+
+/*!
+ * @brief Register a folder whose matches lie above its Id and below it
+ *
+ * It holds more names than a buffer that the word's seed takes and its
+ * matcher does not, and more than a buffer moved in from the root; 1100
+ * fills leave its last match in a change log.
+ *
+ * @param[in]  cdb  CNID database
+ * @param[out] f    receives the folders and the matches
+ * @returns 0, or the number of the step that failed, from 10
+ */
+static int cnid_scoped_fixture(struct _cnid_db *cdb, struct cnid_scoped_set *f)
+{
+    static char moved_word[] = CNID_MOVED_WORD;
+    static char moved_report[] = "moved report.txt";
+    char *const moved_names[2] = { moved_word, moved_report };
+    struct stat st;
+    char name[32];
+    cnid_t moved[2];
+    cnid_t many[CNID_FIND_MIN_RESULTS];
+
+    for (int i = 0; i < 2; i++) {
+        if ((moved[i] = cnid_add_in(cdb, DIRDID_ROOT, moved_names[i],
+                                    300 + (ino_t)i)) == CNID_INVALID) {
+            return 10;
+        }
+    }
+
+    for (int i = 0; i < CNID_FIND_MIN_RESULTS; i++) {
+        snprintf(name, sizeof(name), "moved %03d.txt", i);
+
+        if ((many[i] = cnid_add_in(cdb, DIRDID_ROOT, name, 800 + (ino_t)i))
+                == CNID_INVALID) {
+            return 10;
+        }
+    }
+
+    if ((f->folder = cnid_add_dir(cdb, DIRDID_ROOT, "summary folder", 302))
+            == CNID_INVALID) {
+        return 10;
+    }
+
+    for (int i = 0; i < CNID_FIND_MIN_RESULTS + 5; i++) {
+        cnid_t id;
+        snprintf(name, sizeof(name), "report %03d.txt", i);
+
+        if ((id = cnid_add_in(cdb, f->folder, name, 400 + (ino_t)i))
+                == CNID_INVALID) {
+            return 10;
+        }
+
+        if (i < CNID_FIND_MIN_RESULTS) {
+            f->reports[i] = id;
+        }
+    }
+
+    for (int i = 0; i <= CNID_FIND_MIN_RESULTS; i++) {
+        snprintf(name, sizeof(name), "consumer %03d.txt", i);
+
+        if (cnid_add_in(cdb, f->folder, name, 600 + (ino_t)i)
+                == CNID_INVALID) {
+            return 10;
+        }
+    }
+
+    if ((f->sub = cnid_add_dir(cdb, f->folder, "sub", 303)) == CNID_INVALID
+            || (f->words[0] = cnid_add_in(cdb, f->folder, "summary a.txt",
+                                          304)) == CNID_INVALID
+            || (f->words[1] = cnid_add_in(cdb, f->sub, "summary b.txt", 305))
+            == CNID_INVALID
+            || (f->words[2] = cnid_add_in(cdb, f->sub, "summary report.txt",
+                                          306)) == CNID_INVALID
+            || (f->other = cnid_add_dir(cdb, DIRDID_ROOT, "other", 307))
+            == CNID_INVALID
+            || cnid_add_in(cdb, f->other, "summary outside.txt", 308)
+            == CNID_INVALID
+            || cnid_add_in(cdb, DIRDID_ROOT, "summary root.txt", 309)
+            == CNID_INVALID
+            || cnid_add_in(cdb, f->folder, "moved here.txt", 900)
+            == CNID_INVALID) {
+        return 11;
+    }
+
+    memset(&st, 0, sizeof(st));
+    st.st_dev = 4242;
+
+    for (int i = 0; i < 2; i++) {
+        st.st_ino = 300 + (ino_t)i;
+
+        if (cnid_update(cdb, moved[i], &st, f->folder, moved_names[i],
+                        strlen(moved_names[i])) != 0) {
+            return 12;
+        }
+    }
+
+    for (int i = 0; i < CNID_FIND_MIN_RESULTS; i++) {
+        snprintf(name, sizeof(name), "moved %03d.txt", i);
+        st.st_ino = 800 + (ino_t)i;
+
+        if (cnid_update(cdb, many[i], &st, f->folder, name, strlen(name))
+                != 0) {
+            return 12;
+        }
+    }
+
+    if (cnid_add_numbered(cdb, "fill %04d.txt", 0, 1100, 10000) != 0
+            || (f->words[3] = cnid_add_in(cdb, f->folder, "summary log.txt",
+                                          310)) == CNID_INVALID) {
+        return 13;
+    }
+
+    f->words[4] = moved[0];
+    return 0;
+}
+
+/*!
+ * @brief Tell whether a folder search in batches of CNID_FIND_MIN_RESULTS
+ *        answers what one search answers, in its order
+ *
+ * @param[in] cdb     CNID database
+ * @param[in] text    the query
+ * @param[in] folder  CNID of the folder
+ * @param[in] nwant   the matches, more than a batch and fewer than four
+ * @returns true when the batches hold the one search's CNIDs
+ */
+static bool cnid_batches_same(struct _cnid_db *cdb, const char *text,
+                              cnid_t folder, int nwant)
+{
+    struct sl_name_query *query = sl_name_query_parse(text, 0, 8);
+    struct cnid_find_cursor *cursor = NULL;
+    cnid_t all[4 * CNID_FIND_MIN_RESULTS];
+    cnid_t batch[CNID_FIND_MIN_RESULTS];
+    bool more = false;
+    bool same = query != NULL
+                && cnid_find_scoped(cdb, query, folder, all, sizeof(all),
+                                    &more) == nwant && !more;
+    int n = 0;
+
+    for (more = true; same && more;) {
+        const int got = cnid_find_next(cdb, query, folder, &cursor, batch,
+                                       sizeof(batch), &more);
+        same = got > 0 && n + got <= nwant
+               && memcmp(batch, all + n, (size_t)got * sizeof(cnid_t)) == 0;
+        n += got;
+    }
+
+    cnid_find_end(cursor);
+    sl_name_query_free(query);
+    return same && n == nwant;
+}
+
+/*!
+ * @brief Run the fixture's folder searches, at once and in batches
+ *
+ * @param[in] cdb  CNID database holding cnid_scoped_fixture()'s folders
+ * @param[in] f    the folders and the matches
+ * @returns 0, or the number of the search that answered otherwise, from 1
+ */
+static int cnid_scoped_checks(struct _cnid_db *cdb,
+                              const struct cnid_scoped_set *f)
+{
+    if (!cnid_scoped_is(cdb, CNID_WORD_QUERY, f->folder, f->words, 5, false)) {
+        return 1;
+    }
+
+    if (!cnid_scoped_is(cdb, CNID_REPORT_QUERY, f->folder, f->reports,
+                        CNID_FIND_MIN_RESULTS, true)) {
+        return 2;
+    }
+
+    if (!cnid_scoped_is(cdb, CNID_EITHER_QUERY, f->sub, f->words + 1, 2,
+                        false)) {
+        return 3;
+    }
+
+    /* a batch ends in the first pass, in the second, and in the volume's */
+    if (!cnid_batches_same(cdb, CNID_REPORT_QUERY, f->folder,
+                           CNID_FIND_MIN_RESULTS + 7)) {
+        return 4;
+    }
+
+    if (!cnid_batches_same(cdb, CNID_MOVED_QUERY, f->folder,
+                           CNID_FIND_MIN_RESULTS + 3)) {
+        return 5;
+    }
+
+    return cnid_batches_same(cdb, CNID_REPORT_QUERY, CNID_INVALID,
+                             CNID_FIND_MIN_RESULTS + 7) ? 0 : 6;
+}
+
+/*!
+ * @brief A sqlite folder search answers the folder's matches alone, those
+ *        above the folder's Id first, at once and in batches, with the name
+ *        index and without it
  *
  * @returns 0, or the number of the first failed check
  */
-int utest_cnid_find_skipped_fills(void)
+int utest_cnid_find_scoped_order(void)
 {
     static char scheme[] = "sqlite";
     struct cnid_scratch s;
     struct _cnid_db *cdb;
-    cnid_t results[CNID_FIND_MIN_RESULTS];
-    bool more = true;
-    int result = 0;
+    struct cnid_scoped_set f;
+    const CNID_sqlite_private *db;
+    int result;
 
-    if (cnid_scratch_setup(&s, "fills", "fillsvol",
-                           "0F0F0F0F-1111-2222-3333-DFDFDFDFDFDF") != 0) {
+    if (!cnid_fts5_trigram()) {
+        return TEST_SKIP;
+    }
+
+    if (cnid_scratch_setup(&s, "order", "ordervol",
+                           "0F0F0F0F-1111-2222-3333-A0A0A0A0A0A0") != 0) {
         return TEST_SKIP;
     }
 
@@ -1446,17 +1618,124 @@ int utest_cnid_find_skipped_fills(void)
         return 1;
     }
 
-    if (cnid_add_numbered(cdb, "fills %03d.txt", 0, CNID_FIND_MIN_RESULTS,
-                          10000) != 0
-            || cnid_scratch_sql(&s, "INSERT INTO \"%1$s\" (Id, Name, Did, "
-                                "DevNo, InodeNo) VALUES (-1, 'fills bad.txt', "
-                                "2, 4242, 9998), (0, 'fills worse.txt', 2, "
-                                "4242, 9999)") != 0) {
-        result = 10;
-    } else if (cnid_find(cdb, "fills", 5, results, sizeof(results), &more)
-               != CNID_FIND_MIN_RESULTS) {
+    /* the index holds the names before the fills, the log the last match */
+    if ((result = cnid_scoped_fixture(cdb, &f)) == 0
+            && (cnid_scratch_sql(&s, "SELECT count(*) FROM \"%1$s_names1\" "
+                                 "WHERE Name GLOB '*summary a.txt*'") != 1
+                || cnid_scratch_sql(&s, "SELECT count(*) FROM \"%1$s_names1\" "
+                                    "WHERE Name GLOB '*summary log*'") != 0)) {
+        result = 14;
+    }
+
+    db = cdb->cnid_db_private;
+    sqlite3_stmt_status(db->cnid_find_stmt, SQLITE_STMTSTATUS_RUN, 1);
+
+    if (result == 0
+            && ((result = cnid_scoped_checks(cdb, &f)) == 0
+                && sqlite3_stmt_status(db->cnid_find_stmt,
+                                       SQLITE_STMTSTATUS_RUN, 0) != 0)) {
+        result = 7;
+    }
+
+    if (result == 0) {
+        cnid_close(cdb);
+        cnid_scratch_sql(&s, "DROP TRIGGER \"%1$s_added\"");
+        cnid_scratch_sql(&s, "DROP TRIGGER \"%1$s_renamed\"");
+        cnid_scratch_sql(&s, "DROP TRIGGER \"%1$s_deleted\"");
+        cnid_scratch_sql(&s, "DROP TABLE \"%1$s_changes\"");
+        cnid_scratch_sql(&s, "DROP TABLE \"%1$s_names1\"");
+
+        if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL
+                || cnid_scratch_sql(&s, CNID_INDEX_OBJECTS_SQL) != 0) {
+            result = 15;
+        } else if ((result = cnid_scoped_checks(cdb, &f)) != 0) {
+            result += 15;
+        }
+    }
+
+    if (cdb != NULL) {
+        cnid_close(cdb);
+    }
+
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/* Whether cnid_match_once() has failed */
+static bool match_failed;
+
+/*!
+ * @brief netatalk_match() that fails once, on CNID_MOVED_WORD
+ *
+ * @param[in,out] ctx   receives the result or the error
+ * @param[in]     argc  2
+ * @param[in]     argv  the name and the query
+ */
+static void cnid_match_once(sqlite3_context *ctx, int argc _U_,
+                            sqlite3_value **argv)
+{
+    const struct sl_name_query *query =
+        sqlite3_value_pointer(argv[1], "sl_name_query");
+    const char *name = (const char *)sqlite3_value_text(argv[0]);
+
+    if (name != NULL && !match_failed && strcmp(name, CNID_MOVED_WORD) == 0) {
+        match_failed = true;
+        sqlite3_result_error(ctx, "the matcher fails once", -1);
+        return;
+    }
+
+    sqlite3_result_int(ctx, query != NULL && name != NULL
+                       && sl_name_query_match(query, name,
+                                              (size_t)sqlite3_value_bytes(argv[0])));
+}
+
+/*!
+ * @brief A sqlite folder search whose name index fails in its second pass
+ *        answers the folder's matches from the table
+ *
+ * The matcher fails once on a name moved into the folder, whose Id lies
+ * below the folder's own.
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_cnid_find_scoped_abandon(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    struct cnid_scoped_set f;
+    CNID_sqlite_private *db;
+    int result;
+
+    if (!cnid_fts5_trigram()) {
+        return TEST_SKIP;
+    }
+
+    if (cnid_scratch_setup(&s, "abandon", "abandonvol",
+                           "0F0F0F0F-1111-2222-3333-A1A1A1A1A1A1") != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        cnid_scratch_cleanup(&s);
+        return 1;
+    }
+
+    db = cdb->cnid_db_private;
+    match_failed = false;
+
+    if ((result = cnid_scoped_fixture(cdb, &f)) == 0
+            && sqlite3_create_function(db->cnid_sqlite_con, "netatalk_match",
+                                       2, SQLITE_UTF8 | SQLITE_DETERMINISTIC,
+                                       NULL, cnid_match_once, NULL, NULL)
+            != SQLITE_OK) {
+        result = 14;
+    } else if (result == 0
+               && !cnid_scoped_is(cdb, CNID_WORD_QUERY, f.folder, f.words, 5,
+                                  false)) {
         result = 1;
-    } else if (more) {
+    } else if (result == 0
+               && (!match_failed || db->cnid_find_index_stmt[0] != NULL)) {
         result = 2;
     }
 
@@ -1465,32 +1744,37 @@ int utest_cnid_find_skipped_fills(void)
     return result;
 }
 
+/* A needle's parent row damaged, a needle whose folder Id wraps past 32 bits
+ * to the folder's own, and a folder row named "." */
+#define CNID_CORRUPT_PARENT_SQL "UPDATE \"%%1$s\" SET Did = Did + 4294967296 " \
+    "WHERE Id = %" PRIu32
+#define CNID_WRAPPED_NEEDLE_SQL "INSERT INTO \"%%1$s\" (Name, Did, DevNo, " \
+    "InodeNo) VALUES ('needle wrapped.txt', %" PRIu32 " + 4294967296, 4242, " \
+    "504)"
+#define CNID_DOT_NAME_SQL "UPDATE \"%%1$s\" SET Name = '.' WHERE Id = %" PRIu32
+
 /*!
- * @brief A search inside a folder scans the folder when the name index holds
- *        more than CNID_SQLITE_WALK_MAX candidates, or its change log more
- *        Ids, and answers alike
- *
- * The needles wait in the log first, none of them in the full-text table,
- * then move into the table.
+ * @brief A sqlite folder search leaves out the entries under a damaged or "."
+ *        folder row or of a folder Id no CNID holds, and answers the rest
  *
  * @returns 0, or the number of the first failed check
  */
-int utest_cnid_find_walk_max(void)
+int utest_cnid_find_scoped_corrupt(void)
 {
     static char scheme[] = "sqlite";
     struct cnid_scratch s;
     struct _cnid_db *cdb;
-    cnid_t box = CNID_INVALID;
-    cnid_t big = CNID_INVALID;
-    int scans = -1;
+    cnid_t results[CNID_FIND_MIN_RESULTS];
+    char sql[3][160];
+    cnid_t folder = CNID_INVALID;
+    cnid_t damaged = CNID_INVALID;
+    cnid_t dotted = CNID_INVALID;
+    cnid_t fine = CNID_INVALID;
+    bool more = true;
     int result = 0;
 
-    if (!cnid_fts5_trigram()) {
-        return TEST_SKIP;
-    }
-
-    if (cnid_scratch_setup(&s, "walkmax", "walkmaxvol",
-                           "0F0F0F0F-1111-2222-3333-BCBCBCBCBCBC") != 0) {
+    if (cnid_scratch_setup(&s, "corrupt", "corruptvol",
+                           "0F0F0F0F-1111-2222-3333-A2A2A2A2A2A2") != 0) {
         return TEST_SKIP;
     }
 
@@ -1499,21 +1783,38 @@ int utest_cnid_find_walk_max(void)
         return 1;
     }
 
-    if (cnid_add_box(cdb, &box, &big) != 0
-            || cnid_scratch_sql(&s, CNID_WALK_NEEDLES_SQL) != 0) {
+    if ((folder = cnid_add_dir(cdb, DIRDID_ROOT, "folder", 500))
+            == CNID_INVALID
+            || (damaged = cnid_add_dir(cdb, folder, "damaged", 501))
+            == CNID_INVALID
+            || cnid_add_in(cdb, damaged, "needle under damaged.txt", 502)
+            == CNID_INVALID
+            || (dotted = cnid_add_dir(cdb, folder, "dotted", 505))
+            == CNID_INVALID
+            || cnid_add_in(cdb, dotted, "needle under dot.txt", 506)
+            == CNID_INVALID
+            || (fine = cnid_add_in(cdb, folder, "needle fine.txt", 503))
+            == CNID_INVALID) {
         result = 10;
-    } else if (cnid_scoped_count(cdb, CNID_NEEDLE_QUERY, box, &scans) != 1
-               || scans == 0) {
-        result = 3;
-    } else if (cnid_scratch_sql(&s, CNID_WALK_INDEXED_SQL) != 0
-               || cnid_scratch_sql(&s, CNID_WALK_MOVED_SQL) != 0) {
-        result = 10;
-    } else if (cnid_scoped_count(cdb, CNID_NEEDLE_QUERY, box, &scans) != 1
-               || scans == 0) {
+    } else {
+        snprintf(sql[0], sizeof(sql[0]), CNID_CORRUPT_PARENT_SQL,
+                 ntohl(damaged));
+        snprintf(sql[1], sizeof(sql[1]), CNID_WRAPPED_NEEDLE_SQL,
+                 ntohl(folder));
+        snprintf(sql[2], sizeof(sql[2]), CNID_DOT_NAME_SQL, ntohl(dotted));
+
+        if (cnid_scratch_sql(&s, sql[0]) != 0
+                || cnid_scratch_sql(&s, sql[1]) != 0
+                || cnid_scratch_sql(&s, sql[2]) != 0) {
+            result = 10;
+        }
+    }
+
+    if (result == 0
+            && (cnid_scoped_find(cdb, CNID_NEEDLE_QUERY, folder, results,
+                                 &more) != 1
+                || results[0] != fine || more)) {
         result = 1;
-    } else if (cnid_scoped_count(cdb, CNID_NEEDLE_QUERY, big, &scans) != 1
-               || scans == 0) {
-        result = 2;
     }
 
     cnid_close(cdb);
@@ -1526,11 +1827,7 @@ int utest_cnid_find_walk_max(void)
  *        older database reads the table, and both answer alike
  *
  * The names before the 1024th write move into the index's full-text table,
- * and those after it answer from the log. A search inside either of
- * cnid_add_box()'s folders walks its needle up through the index, whose
- * statements read the table by Id alone. A rename and a delete answer at
- * once. With the index's objects dropped, the reopened database scans, and a
- * wipe gives the emptied table its index back.
+ * and those after it answer from the log.
  *
  * @returns 0, or the number of the first failed check
  */
@@ -1547,9 +1844,8 @@ int utest_cnid_find_name_index(void)
     struct stat st;
     const char *names[1] = { needle };
     const char *latins[1] = { latin };
-    cnid_t box = CNID_INVALID;
-    cnid_t big = CNID_INVALID;
     cnid_t id;
+    bool more = false;
     int logged;
     int result = 0;
 
@@ -1574,7 +1870,7 @@ int utest_cnid_find_name_index(void)
                               / sizeof(cnid_syntax_names[0]), 100) != 0
                || cnid_add_names(cdb, names, 1, 50) != 0
                || cnid_add_names(cdb, latins, 1, 51) != 0
-               || cnid_add_box(cdb, &box, &big) != 0
+               || cnid_add_numbered(cdb, "needle %d.txt", 0, 2, 60) != 0
                || cnid_add_numbered(cdb, "fill %04d.txt", 0, 1100, 10000)
                != 0) {
         result = 11;
@@ -1582,7 +1878,7 @@ int utest_cnid_find_name_index(void)
 
     logged = cnid_scratch_sql(&s, CNID_INDEX_LOGGED_SQL);
 
-    if (result == 0 && cnid_scan_steps(cdb, "needle", 3) != 0) {
+    if (result == 0 && cnid_scan_runs(cdb, "needle", 3) != 0) {
         result = 2;
     } else if (result == 0 && (logged < 1 || logged >= 1100)) {
         result = 3;
@@ -1593,11 +1889,12 @@ int utest_cnid_find_name_index(void)
     } else if (result == 0 && (cnid_syntax_checks(cdb) != 0
                                || cnid_value_checks(cdb) != 0)) {
         result = 4;
-    } else if (result == 0 && cnid_scoped_checks(cdb, box, big) != 0) {
-        result = 15;
-    } else if (result == 0 && cnid_scan_steps(cdb, "\xe9sum\xe9", 1) != 0) {
+    } else if (result == 0 && cnid_scan_runs(cdb, "\xe9sum\xe9", 1) != 0) {
         result = 16;
-    } else if (result == 0 && !cnid_index_reads_by_id(cdb)) {
+    } else if (result == 0
+               && (cnid_query_count(cdb, CNID_NEEDLE_QUERY "||"
+                                    CNID_REPORT_QUERY, &more) != 4
+                   || !cnid_index_reads_by_id(cdb))) {
         result = 17;
     }
 
@@ -1640,7 +1937,7 @@ int utest_cnid_find_name_index(void)
     }
 
     if (result == 0
-            && (cdb == NULL || cnid_scan_steps(cdb, "haystack", 1) < 1100
+            && (cdb == NULL || cnid_scan_runs(cdb, "haystack", 1) < 1
                 || cnid_syntax_checks(cdb) != 0
                 || cnid_value_checks(cdb) != 0)) {
         result = 8;
@@ -1656,7 +1953,7 @@ int utest_cnid_find_name_index(void)
                 || cnid_scratch_sql(&s, CNID_INDEX_OBJECTS_SQL) != 5
                 || cnid_add_names(cdb, names, 1, 50) != 0
                 || cnid_add_numbered(cdb, "after %04d.txt", 0, 30, 30000) != 0
-                || cnid_scan_steps(cdb, "needle", 1) != 0)) {
+                || cnid_scan_runs(cdb, "needle", 1) != 0)) {
         result = 14;
     }
 
@@ -1696,13 +1993,7 @@ int utest_cnid_wipe_recreates_table(void)
     cdb = NULL;
 
     if (cnid_scratch_sql(&s, "DROP TABLE \"%1$s\"") != 0
-            || cnid_scratch_sql(&s, "CREATE TABLE \"%1$s\" ("
-                                "Id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                                "Name VARCHAR(255) NOT NULL,"
-                                "Did INTEGER NOT NULL,"
-                                "DevNo INTEGER NOT NULL,"
-                                "InodeNo INTEGER NOT NULL,"
-                                "UNIQUE (Did, Name))") != 0
+            || cnid_scratch_sql(&s, CNID_KEYLESS_TABLE_SQL) != 0
             || cnid_scratch_sql(&s, "INSERT INTO \"%1$s\" "
                                 "VALUES (90, 'stale', 2, 4242, 90)") != 0
             || cnid_scratch_sql(&s, CNID_TABLE_INDEXES_SQL) != 1) {
@@ -1725,6 +2016,96 @@ int utest_cnid_wipe_recreates_table(void)
         cnid_close(cdb);
     }
 
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
+ * @brief A sqlite open logs the rebuild command for a damaged name index or
+ *        table, and none after a wipe
+ *
+ * The config file's name holds a quote, which the command quotes for a shell.
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_cnid_sqlite_schema_check(void)
+{
+    static char scheme[] = "sqlite";
+    static char conf[] = "/etc/netatalk/it's afp.conf";
+    static char name[] = "schema row";
+    const char *names[1] = { name };
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    AFPObj obj;
+    char logpath[64];
+    char command[MAXPATHLEN + 256];
+    int result = 0;
+
+    if (cnid_scratch_setup(&s, "schema", "schemavol",
+                           "0F0F0F0F-1111-2222-3333-ABABABABABAB") != 0) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        cnid_scratch_cleanup(&s);
+        return TEST_SKIP;
+    }
+
+    memset(&obj, 0, sizeof(obj));
+    obj.options.configfile = conf;
+    s.vol.v_obj = &obj;
+    snprintf(command, sizeof(command),
+             "Volume 'schemavol'" CNID_SCHEMA_DIFFERS
+             "missing unique index (DevNo, InodeNo), origin u. Run: dbd -f "
+             "-F '/etc/netatalk/it'\\''s afp.conf' '%s'", s.base);
+    setuplog("default:info", logpath, true);
+    conf_log_truncate(logpath);
+
+    /* the open rebuilds an empty table's name index, not one with a row */
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        result = 1;
+    } else if (conf_log_contains(logpath, CNID_SCHEMA_DIFFERS) != 0
+               || cnid_add_names(cdb, names, 1, 50) != 0) {
+        cnid_close(cdb);
+        result = 1;
+    } else {
+        cnid_close(cdb);
+    }
+
+    if (result == 0 && cnid_fts5_trigram()
+            && (cnid_scratch_sql(&s, "DROP TRIGGER \"%1$s_renamed\"") != 0
+                || cnid_open_logged(&s, scheme, logpath, CNID_SCHEMA_DIFFERS
+                                    "damaged name index: 4 of 5 objects")
+                != 1)) {
+        result = 2;
+    }
+
+    if (result == 0
+            && (cnid_scratch_sql(&s, "DROP TABLE \"%1$s\"") != 0
+                || cnid_scratch_sql(&s, CNID_KEYLESS_TABLE_SQL) != 0
+                || cnid_open_logged(&s, scheme, logpath, command) != 1)) {
+        result = 3;
+    }
+
+    if (result == 0) {
+        if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+            result = 4;
+        } else {
+            if (cnid_wipe(cdb) != 0 || cnid_add_names(cdb, names, 1, 50) != 0) {
+                result = 4;
+            }
+
+            cnid_close(cdb);
+        }
+    }
+
+    if (result == 0
+            && cnid_open_logged(&s, scheme, logpath, CNID_SCHEMA_DIFFERS) != 0) {
+        result = 5;
+    }
+
+    setuplog("default:note", "/dev/stderr", true);
+    unlink(logpath);
     cnid_scratch_cleanup(&s);
     return result;
 }
@@ -2006,10 +2387,10 @@ int utest_cnid_name_index_kept(void)
 
     setuplog("default:info", logpath, true);
 
-    if (cnid_open_logged(&s, logpath, "has no name index") == 0
+    if (cnid_open_logged(&s, scheme, logpath, "has no name index") == 0
             && cnid_scratch_sql(&s, "INSERT INTO \"%1$s_changes\" "
                                 "VALUES (999)") == 0) {
-        quiet = cnid_open_logged(&s, logpath, "has no name index");
+        quiet = cnid_open_logged(&s, scheme, logpath, "has no name index");
     }
 
     setuplog("default:note", "/dev/stderr", true);
@@ -2034,7 +2415,7 @@ int utest_cnid_name_index_kept(void)
 
         sqlite3_progress_handler(db->cnid_sqlite_con, 0, NULL, NULL);
 
-        if (result == 0 && cnid_scan_steps(cdb, "needle", 1) != 0) {
+        if (result == 0 && cnid_scan_runs(cdb, "needle", 1) != 0) {
             result = 3;
         }
 
@@ -2051,7 +2432,7 @@ int utest_cnid_name_index_kept(void)
         if (result == 0
                 && (db->cnid_find_index_stmt[0] == NULL
                     || cnid_scratch_sql(&s, CNID_INDEX_LOGGED_SQL) < 1100
-                    || cnid_scan_steps(cdb, "more 1099", 1) != 0)) {
+                    || cnid_scan_runs(cdb, "more 1099", 1) != 0)) {
             result = 7;
         }
     }
@@ -2121,7 +2502,7 @@ int utest_cnid_name_index_refused(void)
     } else if (result == 0
                && (cnid_add_numbered(cdb, "fill %04d.txt", 0, 20, 10000) != 0
                    || cnid_add_names(cdb, names, 1, 50) != 0
-                   || cnid_scan_steps(cdb, "needle", 1) < 10)) {
+                   || cnid_scan_runs(cdb, "needle", 1) < 1)) {
         result = 2;
     } else if (result == 0
                && (cnid_wipe(cdb) != 0
@@ -2504,11 +2885,8 @@ int utest_cnid_stale_names_kept(void)
  * @brief A search by two seeds through the name index takes each match once,
  *        the renamed names its change log holds included, up to its limit
  *
- * Names that both comparisons match come through both seeds' arms, and
- * renames log names whose Ids come before the indexed ones; their old names
- * match neither seed, so the log's arm alone takes them. The UNION of the
- * arms keeps one of each, the first matches in Id order, and the table is
- * not scanned.
+ * Names both seeds match come through both seeds' arms, and renamed names,
+ * whose old names match neither seed, through the log's arm alone.
  *
  * @returns 0, or the number of the first failed check
  */
@@ -2617,10 +2995,11 @@ int utest_cnid_find_seeds_once(void)
 static int cnid_orphan_logged(struct cnid_scratch *s, const char *logpath,
                               const char *orphan)
 {
+    static char scheme[] = "sqlite";
     char needle[MAXPATHLEN + 64];
     snprintf(needle, sizeof(needle),
              "CNID database %s in the share root is not used", orphan);
-    return cnid_open_logged(s, logpath, needle);
+    return cnid_open_logged(s, scheme, logpath, needle);
 }
 
 /*!
@@ -3424,7 +3803,6 @@ static struct {
     int nseeds;             /*!< seeds the last search took */
     size_t literals;        /*!< literal bytes of its first seed */
     bool narrows;           /*!< what fake_cnid_find_narrows() answers */
-    cnid_t scope_did;       /*!< the folder fake_cnid_find_narrows() saw */
 } fake_seeds;
 
 /*!
@@ -3436,6 +3814,7 @@ static struct {
  * @param[in]  seeds           the seeds, or NULL
  * @param[in]  nseeds          number of seeds
  * @param[in]  scope_did       unused
+ * @param[in]  cursor          unused
  * @param[out] buffer          receives CNIDs 17 onwards
  * @param[in]  buflen          size of buffer
  * @param[out] more_available  receives whether more matches exist
@@ -3444,7 +3823,8 @@ static struct {
 static int fake_seeds_find(struct _cnid_db *cdb _U_,
                            const struct sl_name_query *query _U_,
                            const struct sl_name_pattern *const *seeds,
-                           int nseeds, cnid_t scope_did _U_, void *buffer,
+                           int nseeds, cnid_t scope_did _U_,
+                           struct cnid_find_cursor *cursor _U_, void *buffer,
                            size_t buflen, bool *more_available)
 {
     cnid_t *cnids = buffer;
@@ -3468,19 +3848,15 @@ static int fake_seeds_find(struct _cnid_db *cdb _U_,
 }
 
 /*!
- * @brief Backend cnid_find_narrows that answers as fake_seeds says, and notes
- *        the search's folder
+ * @brief Backend cnid_find_narrows that answers as fake_seeds says
  *
- * @param[in] cdb        unused
- * @param[in] seed       unused
- * @param[in] scope_did  the search's folder
+ * @param[in] cdb   unused
+ * @param[in] seed  unused
  * @returns fake_seeds.narrows
  */
 static bool fake_cnid_find_narrows(struct _cnid_db *cdb _U_,
-                                   const struct sl_name_pattern *seed _U_,
-                                   cnid_t scope_did)
+                                   const struct sl_name_pattern *seed _U_)
 {
-    fake_seeds.scope_did = scope_did;
     return fake_seeds.narrows;
 }
 
@@ -3539,8 +3915,8 @@ int utest_cnid_find_name_bound(void)
 /*!
  * @brief A query's seeds reach the backend in one search
  *
- * None go when the backend does not narrow by them, the backend's test sees
- * the search's folder, and a failed search leaves more_available false.
+ * None go when the backend does not narrow by them, and a failed search leaves
+ * more_available false.
  *
  * @returns 0, or the number of the first failed check
  */
@@ -3577,15 +3953,6 @@ int utest_cnid_find_seeds_together(void)
                                          sizeof(results), &more) != 3 || more
                         || fake_seeds.runs != 1 || fake_seeds.nseeds != 0)) {
         result = 3;
-    }
-
-    memset(&fake_seeds, 0, sizeof(fake_seeds));
-    fake_seeds.narrows = true;
-
-    if (result == 0 && (cnid_find_scoped(&cdb, q, htonl(17), results,
-                                         sizeof(results), &more) != 0
-                        || fake_seeds.scope_did != htonl(17))) {
-        result = 5;
     }
 
     memset(&fake_seeds, 0, sizeof(fake_seeds));
@@ -4497,6 +4864,14 @@ out:
     return ret;
 }
 
+/* Has the server end the session once it idles for a second, and marks it */
+#define CNID_MYSQL_DROP_SQL "SET SESSION wait_timeout = 1, @fi_drop = 1"
+/* Runs only on a session other than the marked one, whose mark gives the
+ * subquery a second row; SET reports that error, which MariaDB's DO drops */
+#define CNID_MYSQL_RENEWED_SQL \
+    "SET @fi_seen = (SELECT 1 UNION ALL SELECT 2 FROM DUAL WHERE " \
+    "@fi_drop IS NOT NULL)"
+
 /*!
  * @brief Run a statement on a volume's MySQL connection ahead of a stamp read
  *
@@ -4567,9 +4942,7 @@ int utest_cnid_update_row_after_reconnect(struct vol *vol)
         goto out;
     }
 
-    /* the server drops the connection once it idles for a second */
-    if ((dropping = reconnect_step(vol, "SET SESSION wait_timeout = 1, "
-                                        "@fi_drop = 1")) != 1) {
+    if ((dropping = reconnect_step(vol, CNID_MYSQL_DROP_SQL)) != 1) {
         goto out;
     }
 
@@ -4577,10 +4950,7 @@ int utest_cnid_update_row_after_reconnect(struct vol *vol)
     changed = cnid_update_row(vol->v_cdb, id, DIRDID_ROOT, name, strlen(name),
                               cnid_row_dev(vol->v_cdb, &st),
                               (uint64_t)st.st_ino, &ost, NULL, NULL);
-    /* the subquery has a second row while the old session's variable
-     * lives, and SET reports that error, which MariaDB's DO drops */
-    renewed = reconnect_step(vol, "SET @fi_seen = (SELECT 1 UNION ALL SELECT "
-                                  "2 FROM DUAL WHERE @fi_drop IS NOT NULL)");
+    renewed = reconnect_step(vol, CNID_MYSQL_RENEWED_SQL);
     probe = id;
     holds = cnid_resolve_row(vol->v_cdb, &probe, buf, sizeof(buf), &now_dev,
                              &now_ino) != NULL
@@ -4611,6 +4981,602 @@ out:
     unlink(path);
     unlink(opath);
     return ret;
+}
+
+/*!
+ * @brief A lookup on a dropped MySQL session finds its row, after a folder
+ *        search that answers on that session, or first
+ *
+ * @param[in] vol  the harness's open volume
+ *
+ * @returns 0, the failed round (1 after a search, 2 lookup first), -1 for a
+ *          fixture failure, or TEST_SKIP without MySQL or the shim
+ */
+int utest_cnid_mysql_lookup_after_drop(struct vol *vol)
+{
+    static char folder_name[] = "drop folder";
+    static char name[] = "drop needle.txt";
+    const bool mysql = vol->v_cnidscheme != NULL
+                       && strcasecmp(vol->v_cnidscheme, "mysql") == 0;
+    cnid_t results[CNID_FIND_MIN_RESULTS];
+    cnid_t folder = CNID_INVALID;
+    cnid_t id = CNID_INVALID;
+    bool more = false;
+    int dropping = -1;
+    int renewed = -1;
+    int ret = -1;
+
+    if (!mysql || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if ((folder = cnid_add_dir(vol->v_cdb, DIRDID_ROOT, folder_name, 320))
+            == CNID_INVALID
+            || (id = cnid_add_in(vol->v_cdb, folder, name, 321))
+            == CNID_INVALID) {
+        goto out;
+    }
+
+    for (int round = 1; round <= 2; round++) {
+        int found = -2;
+        cnid_t got;
+
+        if ((dropping = reconnect_step(vol, CNID_MYSQL_DROP_SQL)) != 1) {
+            goto out;
+        }
+
+        sleep(2);
+
+        if (round == 1) {
+            found = cnid_scoped_find(vol->v_cdb, CNID_NEEDLE_QUERY, folder,
+                                     results, &more);
+        }
+
+        got = cnid_get(vol->v_cdb, folder, name, strlen(name));
+        renewed = reconnect_step(vol, CNID_MYSQL_RENEWED_SQL);
+
+        if (got != id || renewed != 1
+                || (round == 1 && (found != 1 || results[0] != id || more))) {
+            fprintf(stderr, "a lookup on a dropped MySQL session, round %d: "
+                            "%u for the row's %u, the search %d, the session "
+                            "%s\n", round, ntohl(got), ntohl(id), found,
+                    renewed == 1 ? "new" : renewed == 0 ? "the old one"
+                    : "unread");
+            ret = round;
+            goto out;
+        }
+    }
+
+    ret = 0;
+out:
+
+    /* a session the server kept keeps its timeout */
+    if (dropping == 1 && renewed != 1) {
+        (void)reconnect_step(vol, "SET SESSION wait_timeout = DEFAULT");
+    }
+
+    if (id != CNID_INVALID) {
+        cnid_delete(vol->v_cdb, id);
+    }
+
+    if (folder != CNID_INVALID) {
+        cnid_delete(vol->v_cdb, folder);
+    }
+
+    return ret;
+}
+
+/* Marks the row of the given table and CNID as a folder's */
+#define CNID_MYSQL_FLAG_SQL "UPDATE `%s` SET IsDir = 1 WHERE Id = %" PRIu32
+/* Fails unless the row of the given table and CNID holds folder flag `flag`:
+ * a second row of the subquery fails the SET */
+#define CNID_MYSQL_ISDIR_SQL(flag) \
+    "SET @fi_isdir = (SELECT 1 UNION ALL SELECT 2 FROM DUAL WHERE COALESCE(" \
+    "(SELECT IsDir FROM `%s` WHERE Id = %" PRIu32 "), -1) <> " #flag ")"
+
+/*!
+ * @brief Run one of this file's SQL templates on a MySQL volume's
+ *        connection, given a volume's table and a CNID
+ *
+ * @param[in] vol   the harness's open volume
+ * @param[in] uuid  the UUID of the volume whose table the SQL names
+ * @param[in] fmt   the SQL, the table its first conversion and the CNID its
+ *                  second, if it names one
+ * @param[in] id    the CNID
+ * @returns as reconnect_step(), or -1 when the SQL cannot be built
+ */
+static int cnid_mysql_table_step(struct vol *vol, const char *uuid,
+                                 const char *fmt, cnid_t id)
+{
+    char *table = uuid_strip_dashes(uuid);
+    char *sql = NULL;
+    int ran = -1;
+
+    if (table != NULL && asprintf(&sql, fmt, table, ntohl(id)) >= 0) { //NOSONAR c:S5281: fmt is one of this file's SQL templates
+        ran = reconnect_step(vol, sql);
+        free(sql);
+    }
+
+    free(table);
+    return ran;
+}
+
+/*!
+ * @brief cnid_add() of a file in the volume's root, @p sql run ahead of its
+ *        first statement that starts with @p verb, the table and @p tail
+ *
+ * @param[in] vol   the harness's open volume
+ * @param[in] ino   inode of the file
+ * @param[in] name  its name
+ * @param[in] verb  the statement's start, up to the table
+ * @param[in] tail  what follows the table
+ * @param[in] sql   what runs ahead of it
+ * @param[in] fail  whether that statement then fails unrun
+ * @returns the add's answer; hook_fired tells whether such a statement ran
+ */
+static cnid_t cnid_mysql_add_armed(struct vol *vol, ino_t ino,
+                                   const char *name, const char *verb,
+                                   const char *tail, const char *sql,
+                                   int fail)
+{
+    char *table = uuid_strip_dashes(vol->v_uuid);
+    char prefix[128];
+    cnid_t got;
+
+    if (table == NULL) {
+        return CNID_INVALID;
+    }
+
+    snprintf(prefix, sizeof(prefix), "%s`%s`%s", verb, table, tail);
+    free(table);
+    fault_inject_reset();
+    hook_sql = sql;
+    hook_fired = 0;
+    hook_ran = 0;
+    fi.sql.hook = run_hook_sql;
+    fi.sql.prefix = prefix;
+    fi.sql.fail = fail;
+    got = cnid_add_in(vol->v_cdb, DIRDID_ROOT, name, ino);
+    fault_inject_reset();
+    return got;
+}
+
+/*!
+ * @brief A file's lookup clears its row's folder flag without an insert,
+ *        answers while that update fails, and the next lookup clears it
+ *
+ * @param[in] vol   the harness's open volume
+ * @param[in] ino   inode of the file
+ * @param[in] name  its name in the volume's root
+ * @param[in] id    the CNID its row holds
+ * @returns 0, or the number of the first failed check, from 5
+ */
+static int cnid_mysql_flag_repairs(struct vol *vol, ino_t ino,
+                                   const char *name, cnid_t id)
+{
+    /* every insert into the table starts so, with or without an Id */
+    if (cnid_mysql_add_armed(vol, ino, name, "INSERT INTO ", " (", "DO 0", 0)
+            != id || hook_fired
+            || cnid_mysql_table_step(vol, vol->v_uuid, CNID_MYSQL_ISDIR_SQL(0),
+                                     id) != 1) {
+        return 5;
+    }
+
+    if (cnid_mysql_table_step(vol, vol->v_uuid, CNID_MYSQL_FLAG_SQL, id) != 1
+            || cnid_mysql_add_armed(vol, ino, name, "UPDATE ", " SET IsDir=",
+                                    "DO 0", 1) != id
+            || cnid_mysql_table_step(vol, vol->v_uuid, CNID_MYSQL_ISDIR_SQL(1),
+                                     id) != 1) {
+        return 6;
+    }
+
+    if (cnid_add_in(vol->v_cdb, DIRDID_ROOT, name, ino) != id
+            || cnid_mysql_table_step(vol, vol->v_uuid, CNID_MYSQL_ISDIR_SQL(0),
+                                     id) != 1) {
+        return 7;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief A MySQL folder flag holds 1 for a directory and 0 for a file, on a
+ *        row a directory takes over from a file and the file takes back
+ *
+ * @param[in] vol  the harness's open volume
+ *
+ * @returns 0, the number of the first failed check, -1 for a fixture
+ *          failure, or TEST_SKIP without MySQL or the fault-injection shim
+ */
+int utest_cnid_mysql_isdir(struct vol *vol)
+{
+    static char dir_name[] = "isdir folder";
+    static char file_name[] = "isdir file";
+    const bool mysql = vol->v_cnidscheme != NULL
+                       && strcasecmp(vol->v_cnidscheme, "mysql") == 0;
+    cnid_t dir = CNID_INVALID;
+    cnid_t file = CNID_INVALID;
+    int ret = -1;
+
+    if (!mysql || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if ((dir = cnid_add_dir(vol->v_cdb, DIRDID_ROOT, dir_name, 340))
+            == CNID_INVALID
+            || (file = cnid_add_in(vol->v_cdb, DIRDID_ROOT, file_name, 341))
+            == CNID_INVALID) {
+        goto out;
+    }
+
+    if (cnid_mysql_table_step(vol, vol->v_uuid, CNID_MYSQL_ISDIR_SQL(1), dir)
+            != 1) {
+        ret = 1;
+    } else if (cnid_mysql_table_step(vol, vol->v_uuid, CNID_MYSQL_ISDIR_SQL(0),
+                                     file) != 1) {
+        ret = 2;
+    } else {
+        /* a directory of the file's name and inode, which its lookup finds */
+        if (cnid_add_dir(vol->v_cdb, DIRDID_ROOT, file_name, 341) != file) {
+            ret = 3;
+        } else if (cnid_mysql_table_step(vol, vol->v_uuid,
+                                         CNID_MYSQL_ISDIR_SQL(1), file) != 1) {
+            ret = 4;
+        } else {
+            ret = cnid_mysql_flag_repairs(vol, 341, file_name, file);
+        }
+    }
+
+out:
+
+    if (dir != CNID_INVALID) {
+        cnid_delete(vol->v_cdb, dir);
+    }
+
+    if (file != CNID_INVALID) {
+        cnid_delete(vol->v_cdb, file);
+    }
+
+    return ret;
+}
+
+/* Drops the folder flag and keys DirKids and IdFolded of the given table */
+#define CNID_MYSQL_NO_FLAG_SQL \
+    "ALTER TABLE `%s` DROP KEY IdFolded, DROP KEY DirKids, DROP COLUMN IsDir"
+
+/*!
+ * @brief Set up a scratch volume whose table goes to the harness volume's
+ *        MySQL server
+ *
+ * Its path is its own: an open drops another volume's table at its path.
+ *
+ * @param[in]  vol        the harness's open volume
+ * @param[out] s          the scratch volume
+ * @param[in]  tag        a name for its directory
+ * @param[in]  localname  the volume's name
+ * @param[in]  uuid       its UUID, which names its table
+ * @returns 0, or -1 when the directory cannot be made
+ */
+static int cnid_mysql_scratch_setup(const struct vol *vol,
+                                    struct cnid_scratch *s, const char *tag,
+                                    char *localname, const char *uuid)
+{
+    if (cnid_scratch_setup(s, tag, localname, uuid) != 0) {
+        return -1;
+    }
+
+    s->vol.v_obj = vol->v_obj;
+    s->vol.v_volcharset = vol->v_volcharset;
+    return 0;
+}
+
+/*!
+ * @brief Remove a scratch volume's MySQL table, its volumes row and its
+ *        directories
+ *
+ * @param[in] vol  the harness's open volume
+ * @param[in] s    the scratch volume
+ */
+static void cnid_mysql_scratch_cleanup(struct vol *vol,
+                                       const struct cnid_scratch *s)
+{
+    char desktop[MAXPATHLEN];
+    (void)cnid_mysql_table_step(vol, s->vol.v_uuid,
+                                "DROP TABLE IF EXISTS `%s`", CNID_INVALID);
+    (void)cnid_mysql_table_step(vol, s->vol.v_uuid,
+                                "DELETE FROM volumes WHERE VolUUID = '%s'",
+                                CNID_INVALID);
+    snprintf(desktop, sizeof(desktop), "%sCNID/%s", _PATH_STATEDIR,
+             s->vol.v_localname);
+    rmdir(desktop);
+    cnid_scratch_cleanup(s);
+}
+
+/*!
+ * @brief A MySQL open logs the rebuild command for a table other than this
+ *        netatalk creates, and none after a wipe
+ *
+ * @param[in] vol  the harness's open volume, on the server of the scratch
+ *                 volume's table
+ *
+ * @returns 0, the number of the first failed check, -1 for a fixture
+ *          failure, or TEST_SKIP without MySQL or the fault-injection shim
+ */
+int utest_cnid_mysql_schema_check(struct vol *vol)
+{
+    static char scheme[] = "mysql";
+    const bool mysql = vol->v_cnidscheme != NULL
+                       && strcasecmp(vol->v_cnidscheme, "mysql") == 0;
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    char logpath[64];
+    char command[2 * MAXPATHLEN + 64];
+    int result = 0;
+
+    if (!mysql || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if (vol->v_obj == NULL || vol->v_obj->options.configfile == NULL
+            || cnid_mysql_scratch_setup(vol, &s, "myschema", "myschemavol",
+                                        "0F0F0F0F-1111-2222-3333-ACACACACACAC")
+            != 0) {
+        return -1;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        cnid_scratch_cleanup(&s);
+        return -1;
+    }
+
+    snprintf(command, sizeof(command),
+             ". Run: dbd -f -F '%s' '%s'",
+             vol->v_obj->options.configfile, s.base);
+    setuplog("default:info", logpath, true);
+
+    if (cnid_open_logged(&s, scheme, logpath, CNID_SCHEMA_DIFFERS) != 0) {
+        result = 1;
+    } else if (cnid_mysql_table_step(vol, s.vol.v_uuid,
+                                     CNID_MYSQL_NO_FLAG_SQL, CNID_INVALID) != 1
+               || cnid_open_logged(&s, scheme, logpath, CNID_SCHEMA_DIFFERS
+                                   "missing column IsDir ") != 1
+               || conf_log_contains(logpath, command) != 1) {
+        result = 2;
+    } else if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        result = 3;
+    } else {
+        result = cnid_wipe(cdb) != 0 ? 3 : 0;
+        cnid_close(cdb);
+    }
+
+    if (result == 0
+            && cnid_open_logged(&s, scheme, logpath, CNID_SCHEMA_DIFFERS) != 0) {
+        result = 4;
+    } else if (result == 0
+               && (cnid_mysql_table_step(vol, s.vol.v_uuid, "ALTER TABLE `%s` "
+                                         "MODIFY Name VARCHAR(200) NOT NULL",
+                                         CNID_INVALID) != 1
+                   || cnid_open_logged(&s, scheme, logpath, CNID_SCHEMA_DIFFERS
+                                       "unexpected column Name varchar(200)")
+                   != 1)) {
+        result = 5;
+    }
+
+    setuplog("default:note", "/dev/stderr", true);
+    unlink(logpath);
+    cnid_mysql_scratch_cleanup(vol, &s);
+    return result;
+}
+
+/*!
+ * @brief Run hook_sql, then idle past a one-second session timeout
+ *
+ * @param[in] con  the connection
+ */
+static void run_hook_sql_idle(void *con)
+{
+    run_hook_sql(con);
+    sleep(2);
+}
+
+/*!
+ * @brief A MySQL folder search whose session the server drops ahead of the
+ *        folder listing
+ *
+ * @param[in] svol    the scratch volume whose table it reads
+ * @param[in] cdb     its CNID database
+ * @param[in] folder  the search's folder
+ * @param[in] needle  the search's only match
+ * @returns true when the search answered the needle on a new session
+ */
+static bool cnid_mysql_find_dropped(struct vol *svol, struct _cnid_db *cdb,
+                                    cnid_t folder, cnid_t *needle)
+{
+    struct _cnid_db *was = svol->v_cdb;
+    char *table = uuid_strip_dashes(svol->v_uuid);
+    char prefix[96];
+    bool found;
+
+    if (table == NULL) {
+        return false;
+    }
+
+    snprintf(prefix, sizeof(prefix),
+             "SELECT Id FROM `%s` WHERE IsDir = 1 AND Did IN (", table);
+    free(table);
+    fault_inject_reset();
+    hook_sql = CNID_MYSQL_DROP_SQL;
+    hook_fired = 0;
+    hook_ran = 0;
+    fi.sql.hook = run_hook_sql_idle;
+    fi.sql.prefix = prefix;
+    found = cnid_scoped_is(cdb, CNID_NEEDLE_QUERY, folder, needle, 1, false)
+            && hook_ran;
+    fault_inject_reset();
+    svol->v_cdb = cdb;
+    found = found && reconnect_step(svol, CNID_MYSQL_RENEWED_SQL) == 1;
+    svol->v_cdb = was;
+    return found;
+}
+
+/*!
+ * @brief A MySQL folder search lists the folders at its first batch alone
+ *
+ * @param[in] svol  the scratch volume whose table it reads
+ * @param[in] cdb   its CNID database
+ * @param[in] f     cnid_scoped_fixture()'s folders
+ * @returns true when the second batch sends no listing and a new search does
+ */
+static bool cnid_mysql_lists_once(const struct vol *svol, struct _cnid_db *cdb,
+                                  const struct cnid_scoped_set *f)
+{
+    struct sl_name_query *query = sl_name_query_parse(CNID_REPORT_QUERY, 0, 8);
+    struct cnid_find_cursor *cursor = NULL;
+    char *table = uuid_strip_dashes(svol->v_uuid);
+    cnid_t batch[CNID_FIND_MIN_RESULTS];
+    char prefix[96];
+    bool more = false;
+    bool once = false;
+
+    if (query != NULL && table != NULL
+            && cnid_find_next(cdb, query, f->folder, &cursor, batch,
+                              sizeof(batch), &more) == CNID_FIND_MIN_RESULTS
+            && more) {
+        snprintf(prefix, sizeof(prefix),
+                 "SELECT Id FROM `%s` WHERE IsDir = 1 AND Did IN (", table);
+        fault_inject_reset();
+        hook_sql = "DO 0";
+        hook_fired = 0;
+        fi.sql.hook = run_hook_sql;
+        fi.sql.prefix = prefix;
+        once = cnid_find_next(cdb, query, f->folder, &cursor, batch,
+                              sizeof(batch), &more) == 7 && !hook_fired
+               && cnid_find_scoped(cdb, query, f->folder, batch, sizeof(batch),
+                                   &more) == CNID_FIND_MIN_RESULTS
+               && hook_fired;
+        fault_inject_reset();
+    }
+
+    cnid_find_end(cursor);
+    sl_name_query_free(query);
+    free(table);
+    return once;
+}
+
+/* The layouts a MySQL folder search meets in turn, given the table: without
+ * key IdFolded, without the folder flag, and without the folded names */
+static const char *const cnid_mysql_layouts[] = {
+    "ALTER TABLE `%s` DROP KEY IdFolded",
+    "ALTER TABLE `%s` DROP KEY DirKids, DROP COLUMN IsDir",
+    "ALTER TABLE `%s` DROP COLUMN Folded1"
+};
+
+/*!
+ * @brief A MySQL folder search answers the folder's matches on every table
+ *        layout, in batches that list the folders once, past a level of 1000
+ *        folders and after a dropped session
+ *
+ * Rows without a folded name and a folder row whose Id no CNID holds join
+ * the fixture.
+ *
+ * @param[in] vol  the harness's open volume, on the server of the scratch
+ *                 volume's table
+ *
+ * @returns 0, the failed check as 10 times the layout plus the check, -1 for
+ *          a fixture failure, or TEST_SKIP without MySQL or the shim
+ */
+int utest_cnid_mysql_find_scoped(struct vol *vol)
+{
+    static char scheme[] = "mysql";
+    const bool mysql = vol->v_cnidscheme != NULL
+                       && strcasecmp(vol->v_cnidscheme, "mysql") == 0;
+    struct cnid_scratch s;
+    struct _cnid_db *cdb = NULL;
+    struct cnid_scoped_set f = {0};
+    char name[32];
+    char sql[192];
+    cnid_t needle = CNID_INVALID;
+    cnid_t dir = CNID_INVALID;
+    int result = 0;
+
+    if (!mysql || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if (vol->v_obj == NULL
+            || cnid_mysql_scratch_setup(vol, &s, "myfind", "myfindvol",
+                                        "0F0F0F0F-1111-2222-3333-ADADADADADAD")
+            != 0) {
+        return -1;
+    }
+
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL
+            || cnid_scoped_fixture(cdb, &f) != 0) {
+        result = -1;
+    }
+
+    for (int i = 0; result == 0 && i < 1000; i++) {
+        snprintf(name, sizeof(name), "dir %04d", i);
+
+        if ((dir = cnid_add_dir(cdb, f.folder, name, 20000 + (ino_t)i))
+                == CNID_INVALID) {
+            result = -1;
+        }
+    }
+
+    /* the wrapped folder's Id holds the other folder's in its low 32 bits */
+    snprintf(sql, sizeof(sql),
+             "INSERT INTO `%%s` (Id, Name, Did, DevNo, InodeNo, IsDir) VALUES "
+             "(4294967296 + %" PRIu32 ", 'wrapped', %" PRIu32 ", 4242, 22000, "
+             "1)", ntohl(f.other), ntohl(f.folder));
+
+    /* the needle's folder lists only from the level's second IN list */
+    if (result == 0
+            && ((dir = cnid_add_dir(cdb, dir, "inner", 21001)) == CNID_INVALID
+                || (needle = cnid_add_in(cdb, dir, "needle deep.txt", 21000))
+                == CNID_INVALID
+                || cnid_mysql_table_step(vol, s.vol.v_uuid, sql,
+                                         CNID_INVALID) != 1
+                || cnid_mysql_table_step(vol, s.vol.v_uuid, "UPDATE `%s` SET "
+                                         "Folded1 = NULL WHERE Name LIKE "
+                                         "'summary%%'", CNID_INVALID) != 1)) {
+        result = -1;
+    }
+
+    for (int layout = 0; result == 0 && layout <= 3; layout++) {
+        if (layout > 0) {
+            cnid_close(cdb);
+            cdb = NULL;
+
+            if (cnid_mysql_table_step(vol, s.vol.v_uuid,
+                                      cnid_mysql_layouts[layout - 1],
+                                      CNID_INVALID) != 1
+                    || (cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+                result = -1;
+                break;
+            }
+        }
+
+        if ((result = cnid_scoped_checks(cdb, &f)) != 0) {
+            result += 10 * layout;
+        } else if (!cnid_scoped_is(cdb, CNID_NEEDLE_QUERY, f.folder, &needle,
+                                   1, false)) {
+            result = 10 * layout + 7;
+        } else if (layout == 0
+                   && !cnid_mysql_find_dropped(&s.vol, cdb, f.folder,
+                                               &needle)) {
+            result = 8;
+        } else if (layout == 0 && !cnid_mysql_lists_once(&s.vol, cdb, &f)) {
+            result = 9;
+        }
+    }
+
+    if (cdb != NULL) {
+        cnid_close(cdb);
+    }
+
+    cnid_mysql_scratch_cleanup(vol, &s);
+    return result;
 }
 
 /*!
@@ -4691,9 +5657,7 @@ static int replace_drops_connection(void *arg _U_)
 {
     char buf[CNID_MAX_PATH_LEN];
     cnid_t probe = replace_id;
-    replace_dropping = reconnect_step(replace_vol,
-                                      "SET SESSION wait_timeout = 1, "
-                                      "@fi_drop = 1");
+    replace_dropping = reconnect_step(replace_vol, CNID_MYSQL_DROP_SQL);
     sleep(2);
     (void)cnid_resolve(replace_vol->v_cdb, &probe, buf, sizeof(buf));
     return 0;
@@ -4753,9 +5717,7 @@ int utest_cnid_update_row_dropped_in_hold(struct vol *vol)
     kept = cnid_resolve_row(vol->v_cdb, &probe, buf, sizeof(buf), &now_dev,
                             &now_ino) != NULL
            && cnid_row_holds(vol->v_cdb, now_dev, now_ino, &st);
-    /* the subquery has a second row while the dropped session lives */
-    renewed = reconnect_step(vol, "SET @fi_seen = (SELECT 1 UNION ALL SELECT "
-                                  "2 FROM DUAL WHERE @fi_drop IS NOT NULL)");
+    renewed = reconnect_step(vol, CNID_MYSQL_RENEWED_SQL);
 
     if (replace_dropping != 1) {
         fprintf(stderr, "cnid_update_row, its connection dropped in the "
