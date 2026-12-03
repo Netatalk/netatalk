@@ -12,7 +12,7 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 
 # Build
 
-* [Build record](build.md) - Netatalk commit fecfbb5a647e rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
+* [Build record](build.md) - Netatalk commit 088449b9b793 rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
 
 # Subsystems
 
@@ -40,7 +40,7 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 * [libatalk/atp](src/libatalk/atp.md) - 10 files, 20 functions.
 * [libatalk/cnid](src/libatalk/cnid.md) - 4 files, 148 functions.
 * [libatalk/compat](src/libatalk/compat.md) - 4 files, 6 functions.
-* [libatalk/dalloc](src/libatalk/dalloc.md) - 1 file, 5 functions.
+* [libatalk/dalloc](src/libatalk/dalloc.md) - 1 file, 6 functions.
 * [libatalk/dsi](src/libatalk/dsi.md) - 12 files, 52 functions.
 * [libatalk/nbp](src/libatalk/nbp.md) - 5 files, 7 functions.
 * [libatalk/netddp](src/libatalk/netddp.md) - 1 file, 1 function.

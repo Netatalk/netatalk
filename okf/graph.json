@@ -1,5 +1,5 @@
 {
-"commit": "fecfbb5a647e13963778f9f202f1091732f0ca79",
+"commit": "088449b9b7939e2d38724491e4e3d42e8383e8a6",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -21300,6 +21300,16 @@
 "from": "libatalk/util/logger.c#log_reopen",
 "kind": "doc",
 "to": "libatalk/util/unix.c#daemonize"
+},
+{
+"from": "libatalk/dalloc/dalloc.c#dalloc_get",
+"kind": "call",
+"to": "libatalk/dalloc/dalloc.c#dalloc_descend"
+},
+{
+"from": "libatalk/dalloc/dalloc.c#dalloc_value_for_key",
+"kind": "call",
+"to": "libatalk/dalloc/dalloc.c#dalloc_descend"
 },
 {
 "from": "bin/dbd/cmd_dbd.c#dbd_log",
@@ -53834,9 +53844,17 @@
 {
 "documented": true,
 "file": "libatalk/dalloc/dalloc.c",
+"id": "libatalk/dalloc/dalloc.c#dalloc_descend",
+"kind": "function",
+"line": 220,
+"static": true
+},
+{
+"documented": true,
+"file": "libatalk/dalloc/dalloc.c",
 "id": "libatalk/dalloc/dalloc.c#dalloc_get",
 "kind": "function",
-"line": 221,
+"line": 266,
 "static": false
 },
 {
@@ -53844,7 +53862,7 @@
 "file": "libatalk/dalloc/dalloc.c",
 "id": "libatalk/dalloc/dalloc.c#dalloc_strdup",
 "kind": "function",
-"line": 340,
+"line": 385,
 "static": false
 },
 {
@@ -53852,7 +53870,7 @@
 "file": "libatalk/dalloc/dalloc.c",
 "id": "libatalk/dalloc/dalloc.c#dalloc_strndup",
 "kind": "function",
-"line": 370,
+"line": 415,
 "static": false
 },
 {
@@ -53860,7 +53878,7 @@
 "file": "libatalk/dalloc/dalloc.c",
 "id": "libatalk/dalloc/dalloc.c#dalloc_value_for_key",
 "kind": "function",
-"line": 281,
+"line": 323,
 "static": false
 },
 {

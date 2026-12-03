@@ -5,7 +5,7 @@ description: "Typesafe, dynamic object store based on talloc."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/dalloc/dalloc.c"
 tags: ["libatalk/dalloc"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T20:34:17+01:00 }
 ---
 
 Part of the [libatalk/dalloc](../dalloc.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -40,13 +40,33 @@ Parameters:
 
 Returns: 0
 
+### dalloc_descend
+
+```c
+static const DALLOC_CTX * dalloc_descend(const DALLOC_CTX *d, int elem)
+```
+
+Defined at lines 220 to 251.
+
+Select a nested dalloc container by index.
+
+A path component may descend only into a real dalloc container. The accepted Spotlight types are aliases of [DALLOC_CTX](../../include/atalk/dalloc.h.md#struct-dalloc_ctx) with distinct talloc names.
+
+Parameters:
+* `d`: current dalloc container
+* `elem`: index of the child container
+
+Returns: the nested container, or NULL if the index is invalid or the child is not a container
+
+Called by: [dalloc_get](dalloc.c.md#dalloc_get), [dalloc_value_for_key](dalloc.c.md#dalloc_value_for_key)
+
 ### dalloc_get
 
 ```c
 void * dalloc_get(const DALLOC_CTX *d,...)
 ```
 
-Defined at lines 221 to 265.
+Defined at lines 266 to 307.
 
 Return an element of a dalloc tree by a path of indexes and a type name.
 
@@ -58,6 +78,8 @@ Parameters:
 
 Returns: the element, or NULL for an index out of range or a type mismatch
 
+Calls: [dalloc_descend](dalloc.c.md#dalloc_descend)
+
 Called by: [afp_spotlight_rpc](../../etc/afpd/spotlight.c.md#afp_spotlight_rpc), [sl_rpc_closeQueryForContext](../../etc/afpd/spotlight.c.md#sl_rpc_closequeryforcontext), [sl_rpc_fetchAttributeNamesForOIDArray](../../etc/afpd/spotlight.c.md#sl_rpc_fetchattributenamesforoidarray), [sl_rpc_fetchAttributesForOIDArray](../../etc/afpd/spotlight.c.md#sl_rpc_fetchattributesforoidarray), [sl_rpc_fetchQueryResultsForContext](../../etc/afpd/spotlight.c.md#sl_rpc_fetchqueryresultsforcontext), [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery), [sl_rpc_storeAttributesForOIDArray](../../etc/afpd/spotlight.c.md#sl_rpc_storeattributesforoidarray)
 
 ### dalloc_value_for_key
@@ -66,7 +88,7 @@ Called by: [afp_spotlight_rpc](../../etc/afpd/spotlight.c.md#afp_spotlight_rpc),
 void * dalloc_value_for_key(const DALLOC_CTX *d,...)
 ```
 
-Defined at lines 281 to 329.
+Defined at lines 323 to 374.
 
 Return the value for a name in a dalloc dictionary, reached by a path of indexes.
 
@@ -78,6 +100,8 @@ Parameters:
 
 Returns: the value, or NULL for a missing name, a name that is not a string, or a type mismatch
 
+Calls: [dalloc_descend](dalloc.c.md#dalloc_descend)
+
 Called by: [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery), [sl_rpc_storeAttributesForOIDArray](../../etc/afpd/spotlight.c.md#sl_rpc_storeattributesforoidarray)
 
 ### dalloc_strdup
@@ -86,7 +110,7 @@ Called by: [sl_rpc_openQuery](../../etc/afpd/spotlight.c.md#sl_rpc_openquery), [
 char * dalloc_strdup(const void *ctx, const char *string)
 ```
 
-Defined at lines 340 to 357.
+Defined at lines 385 to 402.
 
 Duplicate a string in talloc memory under the "char *" type name.
 
@@ -106,7 +130,7 @@ Called by: [add_filemeta](../../etc/afpd/spotlight.c.md#add_filemeta), [sl_rpc_f
 char * dalloc_strndup(const void *ctx, const char *string, size_t n)
 ```
 
-Defined at lines 370 to 387.
+Defined at lines 415 to 432.
 
 Duplicate up to n bytes of a string in talloc memory under the "char *" type name.
 

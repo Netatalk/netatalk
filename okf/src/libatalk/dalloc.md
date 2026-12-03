@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "libatalk/dalloc"
-description: "1 file, 5 functions."
+description: "1 file, 6 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/dalloc"
 tags: ["libatalk/dalloc"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-08T21:56:42+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T20:34:17+01:00 }
 ---
 
 # Files
@@ -24,6 +24,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-10-08T21:56:42+02:00 }
 
 * [dalloc_get](dalloc/dalloc.c.md#dalloc_get): 7 callers
 * [dalloc_strdup](dalloc/dalloc.c.md#dalloc_strdup): 4 callers
+* [dalloc_descend](dalloc/dalloc.c.md#dalloc_descend): 2 callers
 * [dalloc_value_for_key](dalloc/dalloc.c.md#dalloc_value_for_key): 2 callers
 * [dalloc_strndup](dalloc/dalloc.c.md#dalloc_strndup): 1 callers
 

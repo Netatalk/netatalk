@@ -1,16 +1,16 @@
 ---
 type: Build Record
 title: "Build record"
-description: "Netatalk commit fecfbb5a647e rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0."
-resource: "https://github.com/Netatalk/netatalk/commit/fecfbb5a647e13963778f9f202f1091732f0ca79"
+description: "Netatalk commit 088449b9b793 rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0."
+resource: "https://github.com/Netatalk/netatalk/commit/088449b9b7939e2d38724491e4e3d42e8383e8a6"
 tags: ["build"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T20:34:17+01:00 }
 ---
 
 # Source
 
-* Commit: [fecfbb5a647e13963778f9f202f1091732f0ca79](https://github.com/Netatalk/netatalk/commit/fecfbb5a647e13963778f9f202f1091732f0ca79), committed 2026-12-03T08:50:15+11:00
+* Commit: [088449b9b7939e2d38724491e4e3d42e8383e8a6](https://github.com/Netatalk/netatalk/commit/088449b9b7939e2d38724491e4e3d42e8383e8a6), committed 2026-12-03T20:34:17+01:00
 * Scanned directories: `bin`, `etc`, `include`, `libatalk`, `sys`
 * Doxygen: 1.15.0, configured from `doc/Doxyfile.in` with XML output and reference relations
 
@@ -24,17 +24,17 @@ Conditional code is included as if these macros were defined, so the graph refle
 
 * Files: 357
 * Subsystems: 32
-* Functions: 2385
-* Documented functions: 2335
+* Functions: 2386
+* Documented functions: 2336
 * Types: 173
 * Function tables: 55
-* Call edges: 5200
+* Call edges: 5202
 * Variable-use edges: 1697
 * Table edges: 252
 * Dispatch edges: 187
 * Fields called through: 57
 * Documented-reference edges: 210
-* Graph edges: 9090
+* Graph edges: 9092
 
 # Edge kinds
 

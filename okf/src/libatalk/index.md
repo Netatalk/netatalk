@@ -6,7 +6,7 @@
 * [atp](atp.md) - 10 files, 20 functions. Files in [atp/](atp/).
 * [cnid](cnid.md) - 4 files, 148 functions. Files in [cnid/](cnid/).
 * [compat](compat.md) - 4 files, 6 functions. Files in [compat/](compat/).
-* [dalloc](dalloc.md) - 1 file, 5 functions. Files in [dalloc/](dalloc/).
+* [dalloc](dalloc.md) - 1 file, 6 functions. Files in [dalloc/](dalloc/).
 * [dsi](dsi.md) - 12 files, 52 functions. Files in [dsi/](dsi/).
 * [nbp](nbp.md) - 5 files, 7 functions. Files in [nbp/](nbp/).
 * [netddp](netddp.md) - 1 file, 1 function. Files in [netddp/](netddp/).
