@@ -21,6 +21,7 @@
 #include "config.h"
 #endif
 
+#ifdef WITH_SPOTLIGHT
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -122,3 +123,9 @@ int main(void)
 
     return failures != 0;
 }
+#else
+int main(void)
+{
+    return 77;
+}
+#endif /* WITH_SPOTLIGHT */
