@@ -5142,6 +5142,9 @@ int main(int argc, char *argv[])
                      "cnid_find: a new sqlite database reads its name index");
     TEST_int_or_skip(utest_cnid_wipe_recreates_table(), 0,
                      "cnid_wipe: the sqlite table comes back as a new one");
+    TEST_int_or_skip(utest_cnid_sqlite_schema_check(), 0,
+                     "cnid_open: a sqlite table or name index unlike "
+                     "netatalk's logs the dbd command that rebuilds it");
     TEST_int_or_skip(utest_cnid_sqlite_emptied_keeps_sequence(), 0,
                      "cnid_open: an emptied sqlite table hands out no CNID "
                      "twice");
@@ -5171,15 +5174,20 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_cnid_stale_names_kept(), 0,
                      "cnid_open: a stale volume keeps its row while its "
                      "full-text table stays, and goes once the table does");
-    TEST_int_or_skip(utest_cnid_find_walk_max(), 0,
-                     "cnid_find: a folder search of more than 16384 candidates "
-                     "scans the folder");
-    TEST_int_or_skip(utest_cnid_find_skipped_more(), 0,
-                     "cnid_find: a skipped out-of-range row keeps more matches "
-                     "reported");
-    TEST_int_or_skip(utest_cnid_find_skipped_fills(), 0,
-                     "cnid_find: skipped out-of-range rows leave the buffer "
-                     "full of matches");
+    TEST_int_or_skip(utest_cnid_find_scoped_order(), 0,
+                     "cnid_find: a folder search answers the folder's matches, "
+                     "those above its Id first, at once and in batches, with "
+                     "and without the name index");
+    TEST_int_or_skip(utest_cnid_find_scoped_abandon(), 0,
+                     "cnid_find: a folder search whose name index fails in "
+                     "its second pass answers from the table");
+    TEST_int_or_skip(utest_cnid_find_scoped_corrupt(), 0,
+                     "cnid_find: a folder search leaves out entries under a "
+                     "damaged or dot-named folder row or of a folder Id no "
+                     "CNID holds");
+    TEST_int_or_skip(utest_cnid_find_invalid_ids(), 0,
+                     "cnid_find: rows whose Ids no CNID holds leave the "
+                     "buffer full and more matches reported");
     TEST_int_or_skip(utest_cnid_find_latin1(), 0,
                      "cnid_find: a volume of Latin-1 names folds their "
                      "letters' case and matches no other letter");
@@ -5260,6 +5268,20 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_cnid_update_row_after_reconnect(vol), 0,
                      "cnid_update_row: a connection the server dropped "
                      "reconnects and prepares its statements again");
+    TEST_int_or_skip(utest_cnid_mysql_lookup_after_drop(vol), 0,
+                     "cnid_get: a lookup on a dropped MySQL session finds its "
+                     "row, after a folder search that answers, or first");
+    TEST_int_or_skip(utest_cnid_mysql_isdir(vol), 0,
+                     "cnid_add: a MySQL table's folder flag follows the "
+                     "object; its repair inserts no row and fails no "
+                     "lookup");
+    TEST_int_or_skip(utest_cnid_mysql_schema_check(vol), 0,
+                     "cnid_open: a MySQL table unlike netatalk's logs the "
+                     "dbd command that rebuilds it");
+    TEST_int_or_skip(utest_cnid_mysql_find_scoped(vol), 0,
+                     "cnid_find: a MySQL folder search answers the folder's "
+                     "matches on every table layout, in batches that list "
+                     "the folders once, and after a dropped session");
     TEST_int_or_skip(utest_cnid_mysql_failed_open_closes(vol), 0,
                      "cnid_open: a MySQL open that fails after its connect "
                      "closes the connection");

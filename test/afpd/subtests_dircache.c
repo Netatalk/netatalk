@@ -4125,7 +4125,8 @@ out:
 static int (*search_real_find)(struct _cnid_db *,
                                const struct sl_name_query *,
                                const struct sl_name_pattern *const *, int,
-                               cnid_t, void *, size_t, bool *);
+                               cnid_t, struct cnid_find_cursor *, void *,
+                               size_t, bool *);
 static int search_find_calls;
 
 /*!
@@ -4136,12 +4137,12 @@ static int search_find_calls;
 static int find_counted(struct _cnid_db *cdb,
                         const struct sl_name_query *query,
                         const struct sl_name_pattern *const *seeds, int nseeds,
-                        cnid_t scope_did, void *buffer, size_t buflen,
-                        bool *more_available)
+                        cnid_t scope_did, struct cnid_find_cursor *cursor,
+                        void *buffer, size_t buflen, bool *more_available)
 {
     search_find_calls++;
-    return search_real_find(cdb, query, seeds, nseeds, scope_did, buffer,
-                            buflen, more_available);
+    return search_real_find(cdb, query, seeds, nseeds, scope_did, cursor,
+                            buffer, buflen, more_available);
 }
 
 /*!

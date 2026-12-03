@@ -41,6 +41,8 @@
 #include <unistd.h>
 
 #include <atalk/cnid.h>
+#include <atalk/cnid_private.h>
+#include <atalk/globals.h>
 #include <atalk/logger.h>
 #include <atalk/sl_names.h>
 #include <atalk/util.h>
@@ -710,25 +712,17 @@ cnid_t cnid_lookup(struct _cnid_db *cdb, const struct stat *st,
 }
 
 /* --------------- */
-/* A search's database and folder, for cnid_find_narrows() */
-struct cnid_find_search {
-    struct _cnid_db *cdb;
-    cnid_t scope_did;
-};
-
 /*!
  * @brief sl_name_query_seeds() test: whether the backend narrows by a seed
  *
  * @param[in] seed  the seed
- * @param[in] ctx   the search, a struct cnid_find_search
+ * @param[in] ctx   the CNID database
  * @returns the backend's answer, false for a backend without the test
  */
 static bool cnid_find_narrows(const struct sl_name_pattern *seed, void *ctx)
 {
-    const struct cnid_find_search *search = ctx;
-    struct _cnid_db *cdb = search->cdb;
-    return cdb->cnid_find_narrows != NULL
-           && cdb->cnid_find_narrows(cdb, seed, search->scope_did);
+    struct _cnid_db *cdb = ctx;
+    return cdb->cnid_find_narrows != NULL && cdb->cnid_find_narrows(cdb, seed);
 }
 
 /*!
@@ -739,7 +733,8 @@ static bool cnid_find_narrows(const struct sl_name_pattern *seed, void *ctx)
  * their candidates in one search, otherwise every name. The results are the
  * first matches of the whole query in CNID order, each once, so the buffer's
  * room counts matches. With @p scope_did other than CNID_INVALID only entries
- * beneath that directory match, the directory itself excluded.
+ * beneath that directory match, the directory itself excluded, those above
+ * its CNID first.
  *
  * @p more_available, when non-NULL, is false after any failure, the
  * wrapper's included, and true when more matches exist than fit.
@@ -761,15 +756,47 @@ int cnid_find_scoped(struct _cnid_db *cdb, const struct sl_name_query *query,
                      cnid_t scope_did, void *buffer, size_t buflen,
                      bool *more_available)
 {
+    struct cnid_find_cursor *cursor = NULL;
+    int ret = cnid_find_next(cdb, query, scope_did, &cursor, buffer, buflen,
+                             more_available);
+    cnid_find_end(cursor);
+    return ret;
+}
+
+/*!
+ * @brief cnid_find_scoped() in batches: each call returns the matches that
+ *        follow the last call's
+ *
+ * The batches together hold the results of one cnid_find_scoped() call with
+ * a buffer of their sum, in the same order. No statement or transaction stays
+ * open between the calls.
+ *
+ * @param[in]     cdb            CNID database handle
+ * @param[in]     query          the name comparisons, the same each call
+ * @param[in]     scope_did      as for cnid_find_scoped(), the same each call
+ * @param[in,out] cursor         where the search goes on, NULL before the
+ *                               first call; cnid_find_end() frees it
+ * @param[out]    buffer         receives the CNIDs in network byte order
+ * @param[in]     buflen         capacity of @p buffer in bytes, at least
+ *                               CNID_FIND_MIN_BUFLEN
+ * @param[out]    more_available set to true when more matches follow, NULL to
+ *                               opt out
+ * @returns as cnid_find_scoped()
+ */
+int cnid_find_next(struct _cnid_db *cdb, const struct sl_name_query *query,
+                   cnid_t scope_did, struct cnid_find_cursor **cursor,
+                   void *buffer, size_t buflen, bool *more_available)
+{
     const struct sl_name_pattern *seeds[CNID_FIND_MAX_SEEDS];
-    struct cnid_find_search search = { cdb, scope_did };
     int nseeds;
+    int ret;
 
     if (more_available) {
         *more_available = false;
     }
 
-    if (cdb == NULL || cdb->cnid_find == NULL || query == NULL) {
+    if (cdb == NULL || cdb->cnid_find == NULL || query == NULL
+            || cursor == NULL) {
         LOG(log_error, logtype_cnid,
             "cnid_find: backend does not support cnid_find");
         errno = CNID_ERR_PARAM;
@@ -784,11 +811,202 @@ int cnid_find_scoped(struct _cnid_db *cdb, const struct sl_name_query *query,
         return -1;
     }
 
+    if (*cursor == NULL && (*cursor = calloc(1, sizeof(**cursor))) == NULL) {
+        LOG(log_error, logtype_cnid, "cnid_find: out of memory");
+        return -1;
+    }
+
     nseeds = sl_name_query_seeds(query, seeds, CNID_FIND_MAX_SEEDS,
-                                 cnid_find_narrows, &search);
+                                 cnid_find_narrows, cdb);
     errno = 0;
-    return cdb->cnid_find(cdb, query, nseeds > 0 ? seeds : NULL, nseeds,
-                          scope_did, buffer, buflen, more_available);
+    ret = cdb->cnid_find(cdb, query, nseeds > 0 ? seeds : NULL, nseeds,
+                         scope_did, *cursor, buffer, buflen, more_available);
+
+    if (ret > 0) {
+        (*cursor)->after = ((const cnid_t *)buffer)[ret - 1];
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief Free what a name search kept between its batches
+ *
+ * @param[in] cursor  the search's cursor, or NULL
+ */
+void cnid_find_end(struct cnid_find_cursor *cursor)
+{
+    if (cursor != NULL) {
+        free(cursor->sc);
+        free(cursor->dirs);
+        free(cursor);
+    }
+}
+
+/*!
+ * @brief The Id range a pass of a name search reads after a cursor's CNID
+ *
+ * A folder search reads the Ids above its folder's first, then the rest, so
+ * the CNID a batch ends on tells its pass.
+ *
+ * @param[in]  scope_did  the search's folder, or CNID_INVALID
+ * @param[in]  after      the cursor's CNID, CNID_INVALID before the first
+ * @param[in]  pass       0 or 1
+ * @param[out] lo         receives the Id the range's rows lie above
+ * @param[out] hi         receives the Id they reach at most
+ * @returns true when the search reads the pass from the cursor on
+ */
+bool cnid_find_range(cnid_t scope_did, cnid_t after, int pass, uint32_t *lo,
+                     uint32_t *hi)
+{
+    const uint32_t scope = ntohl(scope_did);
+    const uint32_t from = ntohl(after);
+
+    if (scope_did == CNID_INVALID) {
+        *lo = from;
+        *hi = UINT32_MAX;
+        return pass == 0;
+    }
+
+    if (pass == 0) {
+        *lo = MAX(scope, from);
+        *hi = UINT32_MAX;
+        return from == 0 || from > scope;
+    }
+
+    *lo = from <= scope ? from : 0;
+    *hi = scope;
+    return pass == 1;
+}
+
+/*!
+ * @brief Tell whether an entry's folder is the search's folder or under it
+ *
+ * The walk climbs to the search's folder, the root or a kept verdict; a
+ * missing or corrupt row, or a loop, leaves the entry outside.
+ *
+ * @param[in]     cdb  CNID database
+ * @param[in,out] sc   the search's folder and the verdicts, zeroed but for
+ *                     the folder before the first call
+ * @param[in]     did  CNID of the entry's folder, in network order
+ * @returns 1 when the entry lies under the search's folder, 0 when outside,
+ *          -1 when a resolve fails otherwise, errno classified
+ */
+int cnid_find_under(struct _cnid_db *cdb, struct cnid_find_scope *sc,
+                    cnid_t did)
+{
+    cnid_t path[MAXPATHLEN / 2];
+    char name[12 + MAXPATHLEN + 1];
+    size_t n = 0;
+    bool under = false;
+    bool known = false;
+
+    /* a loop in the table ends at the deepest path MAXPATHLEN holds */
+    while (!known && n < MAXPATHLEN / 2) {
+        const size_t slot = ntohl(did) % CNID_FIND_SCOPE_CACHE;
+
+        if (did == sc->scope || ntohl(did) < CNID_START) {
+            under = did == sc->scope;
+            known = true;
+        } else if (sc->seen[slot].did == did) {
+            under = sc->seen[slot].under;
+            known = true;
+        } else {
+            path[n++] = did;
+
+            /* a rename deletes a row before it adds one: no verdict kept */
+            if (cnid_resolve(cdb, &did, name, sizeof(name)) == NULL) {
+                return CNID_ERRNO() == CNID_ERR_NOTFOUND
+                       || CNID_ERRNO() == CNID_ERR_CORRUPT ? 0 : -1;
+            }
+        }
+    }
+
+    for (size_t i = 0; i < n; i++) {
+        const size_t slot = ntohl(path[i]) % CNID_FIND_SCOPE_CACHE;
+        sc->seen[slot].did = path[i];
+        sc->seen[slot].under = under;
+    }
+
+    return under;
+}
+
+/*!
+ * @brief Order two lines of a schema description
+ *
+ * @param[in] a  a line
+ * @param[in] b  another
+ * @returns as strcmp()
+ */
+static int cnid_schema_order(const void *a, const void *b)
+{
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/*!
+ * @brief Tell whether a table's schema differs from the wanted one, and how
+ *
+ * The order of the lines does not count; both arrays are sorted in place.
+ *
+ * @param[in,out] live   the volume's table's lines
+ * @param[in]     nlive  their number
+ * @param[in,out] want   the lines of the table this netatalk creates
+ * @param[in]     nwant  their number
+ * @param[out]    what   receives the first difference, for the log
+ * @param[in]     size   room in what
+ * @returns true when the descriptions differ
+ */
+bool cnid_schema_differ(char **live, int nlive, char **want, int nwant,
+                        char *what, size_t size)
+{
+    qsort(live, (size_t)nlive, sizeof(*live), cnid_schema_order);
+    qsort(want, (size_t)nwant, sizeof(*want), cnid_schema_order);
+
+    for (int i = 0; i < nlive || i < nwant; i++) {
+        int order;
+
+        if (i == nlive) {
+            order = 1;
+        } else if (i == nwant) {
+            order = -1;
+        } else {
+            order = strcmp(live[i], want[i]);
+        }
+
+        if (order > 0) {
+            snprintf(what, size, "missing %s", want[i]);
+            return true;
+        }
+
+        if (order < 0) {
+            snprintf(what, size, "unexpected %s", live[i]);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/*!
+ * @brief Log that a volume's CNID database needs a rebuild, and the command
+ *
+ * The command names the config file that afpd or dbd read, quoted for a shell.
+ *
+ * @param[in] vol   the volume
+ * @param[in] what  the reason, for the log
+ */
+void cnid_log_rebuild(const struct vol *vol, const char *what)
+{
+    const char *conf = vol->v_obj != NULL ? vol->v_obj->options.configfile
+                       : NULL;
+    char *qconf = conf != NULL ? shell_quote(conf) : NULL;
+    char *qpath = shell_quote(vol->v_path);
+    LOG(log_error, logtype_cnid,
+        "Volume '%s' needs a CNID rebuild: %s. Run: dbd -f%s%s %s",
+        vol->v_localname, what, qconf != NULL ? " -F " : "",
+        qconf != NULL ? qconf : "", qpath != NULL ? qpath : vol->v_path);
+    free(qconf);
+    free(qpath);
 }
 
 /*!

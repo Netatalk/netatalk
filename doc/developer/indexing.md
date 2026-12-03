@@ -107,13 +107,9 @@ identically, and `0` removes the limit. A nonzero value below
 accepts) is raised to it
 at parse time, and one above `SPOTLIGHT_RESULTS_LIMIT_MAX` falls back to
 the default, so every backend sees a usable value. The maximum keeps the
-limit clear of the 32-bit match counts the Xapian API uses and bounds the
-CNID candidate buffer at 64 MB. LocalSearch maps it to a SPARQL
-`LIMIT`, Xapian to the requested match count, and the CNID backend to the
-size of its candidate buffer — which, when unlimited, starts at 10000 CNIDs
-and grows eight times over until `cnid_find()` reports no further matches.
-The capacity is at least `CNID_FIND_MIN_RESULTS`, the smallest buffer
-`cnid_find()` accepts.
+limit clear of the 32-bit match counts the Xapian API uses. LocalSearch maps
+it to a SPARQL `LIMIT`, Xapian to the requested match count, and the CNID
+backend to the CNIDs its search returns before it stops.
 
 ## Query flow
 
@@ -141,8 +137,12 @@ not UTF-8 it converts the query's values and each name to UTF-8 first. macOS
 sends one predicate per word of a multi-word search, joined with `||`, and a
 quoted phrase as one value.
 
-It searches the Netatalk CNID database with cnid_find_scoped(), which hands
-the database backend the whole query: the sqlite scheme narrows by its name
+It searches the Netatalk CNID database with cnid_find_next(), a batch of
+`CNID_FIND_MIN_RESULTS` CNIDs at a time: `sbo_open_query` fills the first
+page from the first batch, and each `sbo_fetch_results` runs the search on
+when its batch runs out, so the first page waits for the first batch alone.
+The call hands the database backend the whole query: the sqlite scheme
+narrows by its name
 index, the mysql scheme by LIKE patterns over its names, both described in
 [CNID Persistent File Identity](cnid.md). A backend that narrows the search
 by the query's seeds, positive comparisons that every match satisfies one
@@ -150,15 +150,16 @@ of, reads the candidates of all of them in one statement; otherwise one
 statement reads every name. Of the two sides of an `&&` the seeds come from
 the one the backend narrows by, the left one where it narrows by both, and
 the search reads every candidate of that side. Either way the results are
-the first matches of the whole query in CNID order, each once, so a result
-limit counts matches and a term with many matches leaves the others no less
+the first matches of the whole query in CNID order, each once, those
+above the folder's CNID first in a folder search, so a result limit
+counts matches and a term with many matches leaves the others no less
 room than a search of every name would. A repeated comparison counts once
 toward the eight a query keeps, and is read once in an `&&` or an `||` of
 its own kind, and a query of more than 32 name comparisons, repeats
 included, or of parentheses nested more than 64 deep, matches no name. When
 the query carries a folder scope, the scope path is resolved to its
-directory CNID with cnid_for_path() and the subtree restriction is applied
-inside the database: a recursive CTE for the sqlite and mysql schemes.
+directory CNID with cnid_for_path(), and the backend keeps the matches under
+that directory, as [CNID Persistent File Identity](cnid.md) describes.
 Resolved paths are still checked against the scope afterwards, for renames
 that race the query.
 
