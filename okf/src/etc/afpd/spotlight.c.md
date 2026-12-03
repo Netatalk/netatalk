@@ -5,7 +5,7 @@ description: "FPSpotlightRPC: Spotlight queries and attribute requests over the 
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/spotlight.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T20:34:55+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -467,7 +467,7 @@ Calls through [`sl_backend_ops::sbo_fetch_results`](../../include/atalk/spotligh
 static int sl_rpc_storeAttributesForOIDArray(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 ```
 
-Defined at lines 1426 to 1484.
+Defined at lines 1426 to 1486.
 
 Spotlight RPC storeAttributes:forOIDArray:context: set the dates of an object.
 
@@ -479,7 +479,7 @@ Parameters:
 * `reply`: reply that receives status 0
 * `vol`: volume of the object
 
-Returns: 0, or -1 when the CNID does not resolve
+Returns: 0, or -1 when the CNID does not resolve or a date write fails
 
 Calls: [cnid_resolve](../../libatalk/cnid/cnid.c.md#cnid_resolve), [dalloc_get](../../libatalk/dalloc/dalloc.c.md#dalloc_get), [dalloc_value_for_key](../../libatalk/dalloc/dalloc.c.md#dalloc_value_for_key), [dirlookup](directory.c.md#dirlookup), [movecwd](directory.c.md#movecwd), [sl_cnids_get_first](spotlight.c.md#sl_cnids_get_first)
 
@@ -491,7 +491,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_fetchAttributeNamesForOIDArray(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 ```
 
-Defined at lines 1500 to 1544.
+Defined at lines 1502 to 1546.
 
 Spotlight RPC fetchAttributeNamesForOIDArray:context: list the attributes of an object.
 
@@ -515,7 +515,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_fetchAttributesForOIDArray(AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 ```
 
-Defined at lines 1560 to 1633.
+Defined at lines 1562 to 1635.
 
 Spotlight RPC fetchAttributes:forOIDArray:context: return the metadata of an object.
 
@@ -539,7 +539,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 static int sl_rpc_closeQueryForContext(const AFPObj *obj, const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *v)
 ```
 
-Defined at lines 1647 to 1692.
+Defined at lines 1649 to 1694.
 
 Spotlight RPC closeQueryForContext: end a query.
 
@@ -563,7 +563,7 @@ Called by: [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc)
 int afp_spotlight_rpc(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1715 to 1863.
+Defined at lines 1718 to 1871.
 
 FPSpotlightRPC: answer the Spotlight commands of a client.
 
@@ -576,7 +576,7 @@ Parameters:
 * `rbuf`: reply block
 * `rbuflen`: reply length on return
 
-Returns: AFP_OK, AFPERR_NOOP without Spotlight, AFPERR_PARAM for a request under 2 bytes, or AFPERR_MISC for every later failure
+Returns: AFP_OK, AFPERR_NOOP without Spotlight, AFPERR_PARAM for a request under 2 bytes, AFPERR_VLOCK for a read-only attribute write, or AFPERR_MISC for other later failures
 
 Calls: [dalloc_get](../../libatalk/dalloc/dalloc.c.md#dalloc_get), [dd_dump](spotlight.c.md#dd_dump), [getvolbyvid](../../libatalk/util/netatalk_conf.c.md#getvolbyvid), [localsearch_backend_active](spotlight.c.md#localsearch_backend_active), [sl_pack](spotlight_marshalling.c.md#sl_pack), [sl_rpc_closeQueryForContext](spotlight.c.md#sl_rpc_closequeryforcontext), [sl_rpc_fetchAttributeNamesForOIDArray](spotlight.c.md#sl_rpc_fetchattributenamesforoidarray), [sl_rpc_fetchAttributesForOIDArray](spotlight.c.md#sl_rpc_fetchattributesforoidarray), [sl_rpc_fetchPropertiesForContext](spotlight.c.md#sl_rpc_fetchpropertiesforcontext), [sl_rpc_fetchQueryResultsForContext](spotlight.c.md#sl_rpc_fetchqueryresultsforcontext), [sl_rpc_openQuery](spotlight.c.md#sl_rpc_openquery), [sl_rpc_storeAttributesForOIDArray](spotlight.c.md#sl_rpc_storeattributesforoidarray), [sl_unpack_len](spotlight_marshalling.c.md#sl_unpack_len), [slq_cancelled_cleanup](spotlight_queries.c.md#slq_cancelled_cleanup), [slq_dump](spotlight_queries.c.md#slq_dump), [slq_idle_cleanup](spotlight_queries.c.md#slq_idle_cleanup), [spotlight_get_be32](spotlight.c.md#spotlight_get_be32), [spotlight_put_be32](spotlight.c.md#spotlight_put_be32), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy)
 

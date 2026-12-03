@@ -1,5 +1,5 @@
 {
-"commit": "088449b9b7939e2d38724491e4e3d42e8383e8a6",
+"commit": "cd70457aecc72c21cf24ede993c0c7945c110a9b",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -49998,7 +49998,7 @@
 "file": "etc/afpd/spotlight.c",
 "id": "etc/afpd/spotlight.c#afp_spotlight_rpc",
 "kind": "function",
-"line": 1715,
+"line": 1718,
 "static": false
 },
 {
@@ -63694,7 +63694,7 @@
 "file": "etc/afpd/spotlight.c",
 "id": "etc/afpd/spotlight.c#sl_rpc_closeQueryForContext",
 "kind": "function",
-"line": 1647,
+"line": 1649,
 "static": true
 },
 {
@@ -63702,7 +63702,7 @@
 "file": "etc/afpd/spotlight.c",
 "id": "etc/afpd/spotlight.c#sl_rpc_fetchAttributeNamesForOIDArray",
 "kind": "function",
-"line": 1500,
+"line": 1502,
 "static": true
 },
 {
@@ -63710,7 +63710,7 @@
 "file": "etc/afpd/spotlight.c",
 "id": "etc/afpd/spotlight.c#sl_rpc_fetchAttributesForOIDArray",
 "kind": "function",
-"line": 1560,
+"line": 1562,
 "static": true
 },
 {
