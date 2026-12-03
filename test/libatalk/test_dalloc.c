@@ -21,6 +21,7 @@
 #include "config.h"
 #endif
 
+#ifdef WITH_SPOTLIGHT
 #include <stdint.h>
 #include <stdio.h>
 #include <talloc.h>
@@ -153,3 +154,9 @@ int main(void)
     talloc_free(root);
     return failures != 0;
 }
+#else
+int main(void)
+{
+    return 77;
+}
+#endif /* WITH_SPOTLIGHT */
