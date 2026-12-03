@@ -84,6 +84,7 @@ typedef int (*cnid_dirlist_fn)(void *ctx, uint64_t id, const char *name,
                                size_t len, uint64_t dev, uint64_t ino);
 
 struct cnid_dirtab;
+struct cnid_find_cursor;
 struct sl_name_pattern;
 struct sl_name_query;
 
@@ -125,11 +126,10 @@ typedef struct _cnid_db {
     int (*cnid_getstamp)(struct _cnid_db *cdb, void *buffer, const size_t len);
     int (*cnid_find)(struct _cnid_db *cdb, const struct sl_name_query *query,
                      const struct sl_name_pattern *const *seeds, int nseeds,
-                     cnid_t scope_did, void *buffer, size_t buflen,
-                     bool *more_available);
+                     cnid_t scope_did, struct cnid_find_cursor *cursor,
+                     void *buffer, size_t buflen, bool *more_available);
     bool (*cnid_find_narrows)(struct _cnid_db *cdb,
-                              const struct sl_name_pattern *seed,
-                              cnid_t scope_did);
+                              const struct sl_name_pattern *seed);
     int (*cnid_wipe)(struct _cnid_db *cdb);
     int (*cnid_dirlist)(struct _cnid_db *cdb, cnid_t did, size_t max,
                         cnid_dirlist_fn fn, void *ctx);
@@ -198,6 +198,10 @@ int    cnid_find_scoped(struct _cnid_db *cdb,
                         const struct sl_name_query *query,
                         cnid_t scope_did, void *buffer, size_t buflen,
                         bool *more_available);
+int    cnid_find_next(struct _cnid_db *cdb, const struct sl_name_query *query,
+                      cnid_t scope_did, struct cnid_find_cursor **cursor,
+                      void *buffer, size_t buflen, bool *more_available);
+void   cnid_find_end(struct cnid_find_cursor *cursor);
 int    cnid_find_exact(struct _cnid_db *cdb, const char *name,
                        size_t namelen, void *buffer, size_t buflen,
                        bool *more_available);

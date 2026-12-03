@@ -55,6 +55,7 @@
 #include <sqlite3.h>
 
 #include <atalk/adouble.h>
+#include <atalk/cnid_private.h>
 #include <atalk/cnid_sqlite_private.h>
 #include <atalk/errchk.h>
 #include <atalk/globals.h>
@@ -95,15 +96,11 @@
  * write lock */
 #define CNID_SQLITE_INDEX_MOVE      4096
 
-/* Most candidates a folder search walks up from, else it scans the folder.
- * Each folder walks once, some 1.2 us a level: 16384 candidates 30 levels
- * deep take 35 ms at 16 a folder, 0.7 s one to a folder */
-#define CNID_SQLITE_WALK_MAX        16384
-/* The query, the limit and the scope directory, the parameters after the
- * seeds' ?1 to ?CNID_FIND_MAX_SEEDS, as plain numbers for the SQL text */
+/* The parameters after the seeds' ?1 to ?CNID_FIND_MAX_SEEDS: the query, and
+ * the Ids the matches lie above and at most */
 #define CNID_SQLITE_FIND_MATCH      9
-#define CNID_SQLITE_FIND_LIMIT      10
-#define CNID_SQLITE_FIND_SCOPE      11
+#define CNID_SQLITE_FIND_AFTER      10
+#define CNID_SQLITE_FIND_UPTO       11
 _Static_assert(CNID_SQLITE_FIND_MATCH == CNID_FIND_MAX_SEEDS + 1,
                "the query's parameter follows the seeds'");
 
@@ -141,6 +138,18 @@ _Static_assert(CNID_SQLITE_FIND_MATCH == CNID_FIND_MAX_SEEDS + 1,
     "'%1$s_changes')) " \
     "OR (type = 'trigger' AND name COLLATE NOCASE IN ('%1$s_added', " \
     "'%1$s_renamed', '%1$s_deleted'))"
+/* The index's objects of the expected types: the FTS5 table, a plain log
+ * table and the triggers on the volume's table */
+#define CNID_SQLITE_INDEX_SOUND_SQL \
+    "SELECT (SELECT count(*) FROM sqlite_master WHERE type = 'table' " \
+    "AND name COLLATE NOCASE = '%1$s" CNID_SQLITE_NAMES "' " \
+    "AND sql LIKE 'CREATE VIRTUAL TABLE %% USING fts5(%%') " \
+    "+ (SELECT count(*) FROM sqlite_master WHERE type = 'table' " \
+    "AND name COLLATE NOCASE = '%1$s_changes' " \
+    "AND sql NOT LIKE 'CREATE VIRTUAL %%') " \
+    "+ (SELECT count(*) FROM sqlite_master WHERE type = 'trigger' " \
+    "AND tbl_name COLLATE NOCASE = '%1$s' AND name COLLATE NOCASE IN " \
+    "('%1$s_added', '%1$s_renamed', '%1$s_deleted'))"
 /* The logged changes up to a batch: a move starts at a batch, so a count
  * past it reads the log for nothing */
 #define CNID_SQLITE_INDEX_LOGGED_SQL \
@@ -162,43 +171,28 @@ _Static_assert(CNID_SQLITE_FIND_MATCH == CNID_FIND_MAX_SEEDS + 1,
     "ORDER BY Id;" \
     "DELETE FROM \"%1$s_changes\" WHERE Id IN " \
     "(SELECT Id FROM \"%1$s_changes\" ORDER BY Id LIMIT %2$d);"
-/* One seed's arm of an index search, given the columns after the Id, the
- * table twice, the seed's parameter and the table: the index's candidates
- * the log does not hold, in rowid order, each decided by the query */
+/* A WHERE term that holds column id to the search's Id range */
+#define CNID_SQLITE_FIND_RANGE(id) \
+    id " > ?" CNID_SQLITE_STR(CNID_SQLITE_FIND_AFTER) " AND " id " <= ?" \
+    CNID_SQLITE_STR(CNID_SQLITE_FIND_UPTO)
+/* One seed's arm, given the table twice, the seed's parameter and the table:
+ * the Id and folder of each index candidate the log does not hold */
 #define CNID_SQLITE_FIND_ARM_SQL \
-    "SELECT n.rowid%s FROM \"%s" CNID_SQLITE_NAMES "\" n " \
+    "SELECT n.rowid, t.Did FROM \"%s" CNID_SQLITE_NAMES "\" n " \
     "CROSS JOIN \"%s\" t ON t.Id = n.rowid WHERE n.Name GLOB ?%d " \
+    "AND " CNID_SQLITE_FIND_RANGE("n.rowid") " " \
     "AND n.rowid NOT IN (SELECT Id FROM \"%s_changes\") " \
     "AND netatalk_match(t.Name, ?" CNID_SQLITE_STR(CNID_SQLITE_FIND_MATCH) \
-    ") UNION "
-/* The last arm, given the columns after the Id and the table twice: the
- * table's rows whose Ids the log holds */
+    ") UNION ALL "
+/* The last arm, given the table twice: the rows whose Ids the log holds in
+ * the range, which reads the table by Id alone */
 #define CNID_SQLITE_FIND_LOG_SQL \
-    "SELECT Id%s FROM \"%s\" WHERE Id IN (SELECT Id FROM \"%s_changes\") " \
+    "SELECT Id, Did FROM \"%s\" WHERE Id IN (SELECT Id FROM \"%s_changes\" " \
+    "WHERE " CNID_SQLITE_FIND_RANGE("Id") ") " \
     "AND netatalk_match(Name, ?" CNID_SQLITE_STR(CNID_SQLITE_FIND_MATCH) ")"
-/* The arms' matches in Id order, the limit of them: the arms select only the
- * Id, so SQLite merges them in rowid order and the limit stops every arm */
-#define CNID_SQLITE_FIND_INDEX_SQL \
-    "%s ORDER BY 1 LIMIT ?" CNID_SQLITE_STR(CNID_SQLITE_FIND_LIMIT)
-/* The arms' matches under the scope directory, given the arms with their
- * folders and the table: each folder walks up once, to the directory or the
- * root, by UNION so that a loop in a corrupt table ends */
-#define CNID_SQLITE_FIND_SCOPED_INDEX_SQL \
-    "WITH RECURSIVE cand(Id, Did) AS (%s), " \
-    "up(Start, Did) AS (SELECT DISTINCT Did, Did FROM cand " \
-    "UNION SELECT up.Start, p.Did FROM up JOIN \"%s\" p ON p.Id = up.Did " \
-    "WHERE up.Did <> ?" CNID_SQLITE_STR(CNID_SQLITE_FIND_SCOPE) ") " \
-    "SELECT Id FROM cand WHERE Did IN (SELECT Start FROM up WHERE Did = ?" \
-    CNID_SQLITE_STR(CNID_SQLITE_FIND_SCOPE) ") ORDER BY Id LIMIT ?" \
-    CNID_SQLITE_STR(CNID_SQLITE_FIND_LIMIT)
-/* The logged Ids up to CNID_SQLITE_WALK_MAX + 1 */
-#define CNID_SQLITE_WALK_LOGGED_SQL \
-    "SELECT count(*) FROM (SELECT 1 FROM \"%1$s_changes\" LIMIT " \
-    CNID_SQLITE_STR(CNID_SQLITE_WALK_MAX) " + 1)"
-/* The candidates of the index for the pattern ?1, ?2 at most */
-#define CNID_SQLITE_INDEX_CANDIDATES_SQL \
-    "SELECT count(*) FROM (SELECT 1 FROM \"%1$s" CNID_SQLITE_NAMES "\" " \
-    "WHERE Name GLOB ?1 LIMIT ?2)"
+/* SQLite merges the arms in rowid order, where UNION would sort each arm
+ * first */
+#define CNID_SQLITE_FIND_INDEX_SQL "%s ORDER BY 1"
 
 static void cnid_sqlite_set_errno(int sqlite_return);
 static void cnid_sqlite_index_prepare(CNID_sqlite_private *db);
@@ -350,39 +344,6 @@ static void cnid_sqlite_fold(sqlite3_context *ctx, int argc _U_,
 }
 
 /*!
- * @brief Prepare one statement of the volume; the caller reports a failure
- *
- * @param[in,out] db       SQLite backend state
- * @param[in,out] stmt     statement to finalize and prepare again
- * @param[in]     tag      statement name for the log
- * @param[in]     sql_fmt  SQL with %s for the table name of the volume, or
- *                         without one
- * @returns the SQLite result, SQLITE_NOMEM when the SQL cannot be built
- */
-static int cnid_sqlite_prepare_one(CNID_sqlite_private *db,
-                                   sqlite3_stmt **stmt, const char *tag,
-                                   const char *sql_fmt)
-{
-    char *sql = NULL;
-    int prepare_return;
-
-    if (*stmt) {
-        sqlite3_finalize(*stmt);
-        *stmt = NULL;
-    }
-
-    if (asprintf(&sql, sql_fmt, db->cnid_sqlite_voluuid_str) < 0) { //NOSONAR: sql_fmt is one of this file's SQL templates
-        return SQLITE_NOMEM;
-    }
-
-    LOG(log_maxdebug, logtype_cnid, "init_prepared_stmt_%s: SQL: %s", tag, sql);
-    prepare_return = sqlite3_prepare_v2(db->cnid_sqlite_con, sql,
-                                        (int) strlen(sql), stmt, NULL);
-    free(sql);
-    return prepare_return;
-}
-
-/*!
  * @brief Prepare one statement of the volume, finalizing the previous one
  *
  * Preparing loads the schema, so a corrupt or read-only database fails here,
@@ -399,7 +360,21 @@ static int init_prepared_stmt_one(CNID_sqlite_private *db,
                                   sqlite3_stmt **stmt,
                                   const char *tag, const char *sql_fmt)
 {
-    int prepare_return = cnid_sqlite_prepare_one(db, stmt, tag, sql_fmt);
+    char *sql = NULL;
+    int prepare_return = SQLITE_NOMEM;
+
+    if (*stmt) {
+        sqlite3_finalize(*stmt);
+        *stmt = NULL;
+    }
+
+    if (asprintf(&sql, sql_fmt, db->cnid_sqlite_voluuid_str) >= 0) { //NOSONAR: sql_fmt is one of this file's SQL templates
+        LOG(log_maxdebug, logtype_cnid, "init_prepared_stmt_%s: SQL: %s", tag,
+            sql);
+        prepare_return = sqlite3_prepare_v2(db->cnid_sqlite_con, sql,
+                                            (int) strlen(sql), stmt, NULL);
+        free(sql);
+    }
 
     if (prepare_return != SQLITE_OK) {
         LOG(log_error, logtype_cnid, "init_prepared_stmt_%s: prepare failed: %s",
@@ -414,11 +389,8 @@ static int init_prepared_stmt_one(CNID_sqlite_private *db,
 /*!
  * @brief Prepare the volume's statements, at open and after a wipe
  *
- * The searches through the name index prepare last, where the table has one,
- * and a failure of theirs leaves name searches to the scans. A failure of the
- * 17 leaves the later statements NULL, which cnid_sqlite_stmt_ready then
- * refuses. The scoped find walks the subtree with a recursive CTE, which
- * needs SQLite 3.8.3 or later.
+ * A failure leaves the later statements NULL, which cnid_sqlite_stmt_ready
+ * refuses; the name index's searches prepare last and fail over to the scans.
  *
  * @param[in,out] db  SQLite backend state
  * @returns 0, or -1 with errno classified
@@ -443,30 +415,11 @@ static int init_prepared_stmt(CNID_sqlite_private * db)
     EC_ZERO(init_prepared_stmt_one(db, &db->cnid_getstamp_stmt, "getstamp",
                                    "SELECT Stamp FROM volumes WHERE VolPath = ?"));
     EC_ZERO(init_prepared_stmt_one(db, &db->cnid_find_stmt, "find",
-                                   "SELECT Id FROM \"%s\" "
-                                   "WHERE netatalk_match(Name, ?"
+                                   "SELECT Id, Did FROM \"%s\" "
+                                   "WHERE " CNID_SQLITE_FIND_RANGE("Id") " "
+                                   "AND netatalk_match(Name, ?"
                                    CNID_SQLITE_STR(CNID_SQLITE_FIND_MATCH) ") "
-                                   "ORDER BY Id LIMIT ?"
-                                   CNID_SQLITE_STR(CNID_SQLITE_FIND_LIMIT)));
-    /* Subtree-scoped variant: the recursive CTE enumerates the scope
-     * directory's transitive contents via the (Did, Name) unique index, and
-     * the CROSS JOIN pins the scope set as the outer loop so cost is
-     * proportional to the subtree, not the volume. Recursive CTEs are a hard
-     * requirement (SQLite >= 3.8.3). The table name appears twice, hence the
-     * positional %1$s. */
-    EC_ZERO(init_prepared_stmt_one(db, &db->cnid_find_scoped_stmt, "find_scoped",
-                                   "WITH RECURSIVE scope(Id) AS ("
-                                   "  VALUES(?"
-                                   CNID_SQLITE_STR(CNID_SQLITE_FIND_SCOPE) ")"
-                                   "  UNION"
-                                   "  SELECT t.Id FROM \"%1$s\" t JOIN scope s ON t.Did = s.Id"
-                                   ") "
-                                   "SELECT t.Id FROM scope s CROSS JOIN \"%1$s\" t "
-                                   "ON t.Did = s.Id "
-                                   "WHERE netatalk_match(t.Name, ?"
-                                   CNID_SQLITE_STR(CNID_SQLITE_FIND_MATCH) ") "
-                                   "ORDER BY t.Id LIMIT ?"
-                                   CNID_SQLITE_STR(CNID_SQLITE_FIND_LIMIT)));
+                                   "ORDER BY Id"));
     EC_ZERO(init_prepared_stmt_one(db, &db->cnid_update_stmt, "update",
                                    "UPDATE \"%s\" SET Name = ?, Did = ?, DevNo = ?, InodeNo = ? WHERE Id = ?"));
     EC_ZERO(init_prepared_stmt_one(db, &db->cnid_del_didname_stmt, "del_didname",
@@ -506,30 +459,24 @@ static void cnid_sqlite_index_retire(CNID_sqlite_private *db)
 {
     for (int i = 0; i < CNID_FIND_MAX_SEEDS; i++) {
         sqlite3_finalize(db->cnid_find_index_stmt[i]);
-        sqlite3_finalize(db->cnid_find_scoped_index_stmt[i]);
         db->cnid_find_index_stmt[i] = NULL;
-        db->cnid_find_scoped_index_stmt[i] = NULL;
     }
-
-    sqlite3_finalize(db->cnid_find_candidates_stmt);
-    db->cnid_find_candidates_stmt = NULL;
 }
 
 /*!
  * @brief Prepare the search through the name index for a number of seeds
  *
  * Each seed takes an arm of the index's candidates, a last arm the rows whose
- * Ids the log holds, and the arms join by UNION.
+ * Ids the log holds, and the arms join by UNION ALL.
  *
  * @param[in] db      SQLite backend state
  * @param[in] nseeds  number of seeds, 1 to CNID_FIND_MAX_SEEDS
- * @param[in] scoped  whether the search walks its matches up to a directory
  * @param[out] stmt   receives the statement
  * @returns the result of the prepare, SQLITE_NOMEM when the SQL cannot be
  *          built
  */
 static int cnid_sqlite_index_stmt(const CNID_sqlite_private *db, int nseeds,
-                                  bool scoped, sqlite3_stmt **stmt)
+                                  sqlite3_stmt **stmt)
 {
     const char *uuid = db->cnid_sqlite_voluuid_str;
     const size_t size = (size_t)(nseeds + 1)
@@ -546,20 +493,16 @@ static int cnid_sqlite_index_stmt(const CNID_sqlite_private *db, int nseeds,
 
     for (int i = 0; i < nseeds && n < size; i++) {
         n += (size_t)snprintf(arms + n, size - n, CNID_SQLITE_FIND_ARM_SQL,
-                              scoped ? ", t.Did" : "", uuid, uuid, i + 1,
-                              uuid);
+                              uuid, uuid, i + 1, uuid);
     }
 
     if (n < size) {
         n += (size_t)snprintf(arms + n, size - n, CNID_SQLITE_FIND_LOG_SQL,
-                              scoped ? ", Did" : "", uuid, uuid);
+                              uuid, uuid);
     }
 
     /* the size fits every arm, and a truncated one prepares no statement */
-    if (n < size
-            && (scoped ? asprintf(&sql, CNID_SQLITE_FIND_SCOPED_INDEX_SQL,
-                                  arms, uuid)
-                : asprintf(&sql, CNID_SQLITE_FIND_INDEX_SQL, arms)) >= 0) {
+    if (n < size && asprintf(&sql, CNID_SQLITE_FIND_INDEX_SQL, arms) >= 0) {
         rc = sqlite3_prepare_v2(db->cnid_sqlite_con, sql, -1, stmt, NULL);
         free(sql);
     }
@@ -583,7 +526,6 @@ static void close_prepared_stmt(CNID_sqlite_private * db)
     sqlite3_finalize(db->cnid_delete_stmt);
     sqlite3_finalize(db->cnid_getstamp_stmt);
     sqlite3_finalize(db->cnid_find_stmt);
-    sqlite3_finalize(db->cnid_find_scoped_stmt);
     sqlite3_finalize(db->cnid_update_stmt);
     sqlite3_finalize(db->cnid_del_didname_stmt);
     sqlite3_finalize(db->cnid_del_devino_stmt);
@@ -601,7 +543,6 @@ static void close_prepared_stmt(CNID_sqlite_private * db)
     db->cnid_delete_stmt = NULL;
     db->cnid_getstamp_stmt = NULL;
     db->cnid_find_stmt = NULL;
-    db->cnid_find_scoped_stmt = NULL;
     db->cnid_update_stmt = NULL;
     db->cnid_del_didname_stmt = NULL;
     db->cnid_del_devino_stmt = NULL;
@@ -1180,10 +1121,6 @@ static bool cnid_sqlite_index_broken(int rc)
     return (rc & 0xff) == SQLITE_ERROR || (rc & 0xff) == SQLITE_CORRUPT;
 }
 
-/* The remedy the log names when a failure stops this connection's use of
- * the index */
-#define CNID_SQLITE_INDEX_REBUILT "deleting the CNID database recreates it"
-
 /*!
  * @brief Stop using the name index on this connection, and log why
  *
@@ -1192,15 +1129,22 @@ static bool cnid_sqlite_index_broken(int rc)
  *
  * @param[in,out] db      SQLite backend state
  * @param[in]     reason  why, for the log
- * @param[in]     remedy  what serves the index again, for the log
+ * @param[in]     remedy  what serves the index again, for the log, or NULL to
+ *                        log the command that rebuilds the database
  */
 static void cnid_sqlite_index_abandon(CNID_sqlite_private *db,
                                       const char *reason, const char *remedy)
 {
     LOG(log_warning, logtype_cnid,
         "CNID table %s stops using its name index, which %s, so name searches "
-        "read every row; %s: %s", db->cnid_sqlite_voluuid_str, reason, remedy,
+        "read every row%s%s: %s", db->cnid_sqlite_voluuid_str, reason,
+        remedy != NULL ? "; " : "", remedy != NULL ? remedy : "",
         sqlite3_errmsg(db->cnid_sqlite_con));
+
+    if (remedy == NULL) {
+        cnid_log_rebuild(db->vol, "name index error");
+    }
+
     cnid_sqlite_index_retire(db);
 }
 
@@ -1236,23 +1180,11 @@ static void cnid_sqlite_index_prepare(CNID_sqlite_private *db)
     if (objects != CNID_SQLITE_INDEX_OBJECTS) {
         LOG(log_warning, logtype_cnid,
             "CNID table %s holds an incomplete name index, so name searches "
-            "read every row; deleting the CNID database recreates it",
-            db->cnid_sqlite_voluuid_str);
+            "read every row", db->cnid_sqlite_voluuid_str);
         return;
     }
 
-    rc = cnid_sqlite_index_stmt(db, 1, false, &db->cnid_find_index_stmt[0]);
-
-    if (rc == SQLITE_OK) {
-        rc = cnid_sqlite_index_stmt(db, 1, true,
-                                    &db->cnid_find_scoped_index_stmt[0]);
-    }
-
-    if (rc == SQLITE_OK) {
-        rc = cnid_sqlite_prepare_one(db, &db->cnid_find_candidates_stmt,
-                                     "candidates",
-                                     CNID_SQLITE_INDEX_CANDIDATES_SQL);
-    }
+    rc = cnid_sqlite_index_stmt(db, 1, &db->cnid_find_index_stmt[0]);
 
     if (rc != SQLITE_OK) {
         if (cnid_sqlite_index_broken(rc)) {
@@ -1311,8 +1243,7 @@ static void cnid_sqlite_index_changed(CNID_sqlite_private *db)
 
     /* log sqlite3_errmsg() before the rollback replaces it */
     if (cnid_sqlite_index_broken(rc)) {
-        cnid_sqlite_index_abandon(db, "a move of its changes failed on",
-                                  CNID_SQLITE_INDEX_REBUILT);
+        cnid_sqlite_index_abandon(db, "a move of its changes failed on", NULL);
     } else if (rc != SQLITE_OK) {
         LOG(log_warning, logtype_cnid,
             "the name index of CNID table %s falls behind its writes: %s",
@@ -1369,77 +1300,38 @@ static bool cnid_sqlite_indexable(const CNID_sqlite_private *db,
 }
 
 /*!
- * @brief Count the seeds' index candidates and the logged Ids, up to a limit
- *
- * A candidate of two seeds counts twice and a logged Id whether it matches or
- * not, so the count bounds the walk from above.
- *
- * @param[in] db      SQLite backend state
- * @param[in] seeds   the seeds
- * @param[in] nseeds  number of seeds
- * @param[in] limit   the count to stop at, at most CNID_SQLITE_WALK_MAX + 1
- * @returns the count, limit when it reaches it or cannot be read
- */
-static unsigned int cnid_sqlite_candidates(const CNID_sqlite_private *db,
-                                           const struct sl_name_pattern
-                                           *const *seeds, int nseeds,
-                                           unsigned int limit)
-{
-    sqlite3_stmt *stmt = db->cnid_find_candidates_stmt;
-    int logged = cnid_sqlite_count(db, CNID_SQLITE_WALK_LOGGED_SQL);
-    unsigned int count = logged < 0 ? limit : MIN((unsigned int)logged, limit);
-
-    for (int i = 0; i < nseeds && count < limit; i++) {
-        sqlite3_reset(stmt);
-
-        if (sqlite3_bind_text(stmt, 1, sl_name_pattern_index_glob(seeds[i]),
-                              -1, SQLITE_STATIC) != SQLITE_OK
-                || sqlite3_bind_int64(stmt, 2, limit - count) != SQLITE_OK
-                || sqlite3_step(stmt) != SQLITE_ROW) {
-            count = limit;
-            break;
-        }
-
-        count += (unsigned int)sqlite3_column_int64(stmt, 0);
-    }
-
-    sqlite3_reset(stmt);
-    sqlite3_clear_bindings(stmt);
-    return count;
-}
-
-/*!
  * @brief cnid_find_narrows: whether the name index narrows a search by a seed
  *
- * A folder search takes the same seeds as a search of the volume.
- *
- * @param[in] cdb        CNID database
- * @param[in] seed       the seed
- * @param[in] scope_did  unused
+ * @param[in] cdb   CNID database
+ * @param[in] seed  the seed
  * @returns true when the connection reads the index and
  *          cnid_sqlite_indexable() takes the seed
  */
 static bool cnid_sqlite_find_narrows(struct _cnid_db *cdb,
-                                     const struct sl_name_pattern *seed,
-                                     cnid_t scope_did _U_)
+                                     const struct sl_name_pattern *seed)
 {
     const CNID_sqlite_private *db = cdb->cnid_db_private;
     return db->cnid_find_index_stmt[0] != NULL
            && cnid_sqlite_indexable(db, seed);
 }
 
+/* The schema check's database: a TEMP copy's AUTOINCREMENT would leave a
+ * temp.sqlite_sequence that the unqualified sqlite_sequence then names */
+#define CNID_SQLITE_CHECK_DB "netatalk_check"
+
 /*!
- * @brief Create the volume's table where it is missing
+ * @brief Create the volume's table where missing, or the schema check's copy
  *
- * @param[in] db  SQLite backend state
+ * @param[in] db    SQLite backend state
+ * @param[in] copy  whether to create the copy, in CNID_SQLITE_CHECK_DB
  * @returns 0, or -1 with errno classified
  */
-static int cnid_sqlite_create_table(const CNID_sqlite_private *db)
+static int cnid_sqlite_create_table(const CNID_sqlite_private *db, bool copy)
 {
     char *sql = NULL;
     int ret;
 
-    if (asprintf(&sql, "CREATE TABLE IF NOT EXISTS \"%s\" ("
+    if (asprintf(&sql, "CREATE TABLE IF NOT EXISTS %s\"%s\" ("
                        "Id INTEGER PRIMARY KEY AUTOINCREMENT,"
                        "Name VARCHAR(255) NOT NULL,"
                        "Did INTEGER NOT NULL,"
@@ -1447,7 +1339,8 @@ static int cnid_sqlite_create_table(const CNID_sqlite_private *db)
                        "InodeNo INTEGER NOT NULL,"
                        "UNIQUE (Did, Name),"
                        "UNIQUE (DevNo, InodeNo)"
-                       ");", db->cnid_sqlite_voluuid_str) < 0) {
+                       ");", copy ? CNID_SQLITE_CHECK_DB "." : "",
+                 db->cnid_sqlite_voluuid_str) < 0) {
         errno = CNID_ERR_BUSY;
         return -1;
     }
@@ -1455,6 +1348,216 @@ static int cnid_sqlite_create_table(const CNID_sqlite_private *db)
     ret = cnid_sqlite_execute(db->cnid_sqlite_con, sql);
     free(sql);
     return ret;
+}
+
+/*!
+ * @brief Name an index's columns in order
+ *
+ * @param[in] db      SQLite backend state
+ * @param[in] schema  the index's schema, "main" or CNID_SQLITE_CHECK_DB
+ * @param[in] index   the index
+ * @returns the names, comma-separated, to sqlite3_free(), or NULL when the
+ *          pragma fails or memory runs out
+ */
+static char *cnid_sqlite_index_columns(const CNID_sqlite_private *db,
+                                       const char *schema, const char *index)
+{
+    char *sql = sqlite3_mprintf("PRAGMA %s.index_info(%Q)", schema, index);
+    char *cols = sqlite3_mprintf("%s", "");
+    sqlite3_stmt *stmt = NULL;
+    int rc = SQLITE_ERROR;
+
+    if (sql != NULL && cols != NULL
+            && sqlite3_prepare_v2(db->cnid_sqlite_con, sql, -1, &stmt, NULL)
+            == SQLITE_OK) {
+        /* seqno, cid, name */
+        while (cols != NULL && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+            cols = sqlite3_mprintf("%z%s%s", cols, cols[0] != '\0' ? ", " : "",
+                                   (const char *)sqlite3_column_text(stmt, 2));
+        }
+    }
+
+    sqlite3_finalize(stmt);
+    sqlite3_free(sql);
+
+    if (rc != SQLITE_DONE) {
+        sqlite3_free(cols);
+        return NULL;
+    }
+
+    return cols;
+}
+
+/*!
+ * @brief Describe a table's columns or its indexes in SQLite's words
+ *
+ * An index's name does not count: SQLite names a constraint's index after
+ * its table.
+ *
+ * @param[in]  db       SQLite backend state
+ * @param[in]  indexes  whether the lines describe the indexes
+ * @param[in]  schema   "main" or CNID_SQLITE_CHECK_DB
+ * @param[out] lines    receives CNID_SCHEMA_LINES lines at most, each to
+ *                      sqlite3_free()
+ * @returns the number of lines, or -1 when a pragma fails or memory runs out
+ */
+static int cnid_sqlite_schema_lines(const CNID_sqlite_private *db,
+                                    bool indexes, const char *schema,
+                                    char **lines)
+{
+    char *sql = sqlite3_mprintf("PRAGMA %s.%s(\"%w\")", schema,
+                                indexes ? "index_list" : "table_xinfo",
+                                db->cnid_sqlite_voluuid_str);
+    sqlite3_stmt *stmt = NULL;
+    int rc = SQLITE_ERROR;
+    int n = 0;
+
+    if (sql == NULL
+            || sqlite3_prepare_v2(db->cnid_sqlite_con, sql, -1, &stmt, NULL)
+            != SQLITE_OK) {
+        n = -1;
+    }
+
+    while (n >= 0 && n < CNID_SCHEMA_LINES
+            && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        if (indexes) {
+            /* seq, name, unique, origin, partial */
+            const char *index = (const char *)sqlite3_column_text(stmt, 1);
+            const char *kind = sqlite3_column_int(stmt, 2) ? "unique"
+                               : "plain";
+            const char *part = sqlite3_column_int(stmt, 4) ? ", partial" : "";
+            char *cols = cnid_sqlite_index_columns(db, schema, index);
+            lines[n] = NULL;
+
+            if (cols != NULL) {
+                lines[n] = sqlite3_mprintf("%s index (%s), origin %s%s", kind,
+                                           cols,
+                                           (const char *)
+                                           sqlite3_column_text(stmt, 3), part);
+                sqlite3_free(cols);
+            }
+        } else {
+            /* cid, name, type, notnull, dflt_value, pk, hidden */
+            lines[n] = sqlite3_mprintf("column %s %s%s, default %Q%s",
+                                       (const char *)sqlite3_column_text(stmt, 1),
+                                       (const char *)sqlite3_column_text(stmt, 2),
+                                       sqlite3_column_int(stmt, 3)
+                                       ? " NOT NULL" : "",
+                                       (const char *)sqlite3_column_text(stmt, 4),
+                                       sqlite3_column_int(stmt, 5) > 0
+                                       ? ", in the primary key" : "");
+        }
+
+        if (lines[n] == NULL) {
+            break;
+        }
+
+        n++;
+    }
+
+    if (n >= 0 && n < CNID_SCHEMA_LINES && rc != SQLITE_DONE) {
+        while (n > 0) {
+            sqlite3_free(lines[--n]);
+        }
+
+        n = -1;
+    }
+
+    sqlite3_finalize(stmt);
+    sqlite3_free(sql);
+    return n;
+}
+
+/*!
+ * @brief Tell whether this SQLite library makes a trigram full-text table
+ *
+ * @param[in] db  SQLite backend state, the schema check's database attached
+ * @returns true when a trigram table creates there
+ */
+static bool cnid_sqlite_trigram(const CNID_sqlite_private *db)
+{
+    return sqlite3_exec(db->cnid_sqlite_con,
+                        "CREATE VIRTUAL TABLE " CNID_SQLITE_CHECK_DB ".probe "
+                        "USING fts5(n, tokenize='trigram');"
+                        "DROP TABLE " CNID_SQLITE_CHECK_DB ".probe;", NULL,
+                        NULL, NULL) == SQLITE_OK;
+}
+
+/*!
+ * @brief Check the volume's table and name index, and log the rebuild where
+ *        they differ from the wanted ones
+ *
+ * The name index is missing when none of its objects exists on a library that
+ * makes it, and damaged when only some exist or one is of the wrong kind.
+ *
+ * @param[in] db  SQLite backend state
+ */
+static void cnid_sqlite_check_schema(const CNID_sqlite_private *db)
+{
+    char *live[CNID_SCHEMA_LINES];
+    char *want[CNID_SCHEMA_LINES];
+    char what[512];
+    bool differs = false;
+    const bool attached = sqlite3_exec(db->cnid_sqlite_con,
+                                       "ATTACH DATABASE ':memory:' AS "
+                                       CNID_SQLITE_CHECK_DB, NULL, NULL,
+                                       NULL) == SQLITE_OK;
+    bool ran = attached && cnid_sqlite_create_table(db, true) == 0;
+
+    for (int indexes = 0; ran && !differs && indexes < 2; indexes++) {
+        const int nlive = cnid_sqlite_schema_lines(db, indexes, "main", live);
+        const int nwant = nlive < 0 ? -1
+                          : cnid_sqlite_schema_lines(db, indexes,
+                                                     CNID_SQLITE_CHECK_DB, want);
+
+        if (nlive < 0 || nwant < 0) {
+            ran = false;
+        } else {
+            differs = cnid_schema_differ(live, nlive, want, nwant, what,
+                                         sizeof(what));
+        }
+
+        for (int i = 0; i < nlive; i++) {
+            sqlite3_free(live[i]);
+        }
+
+        for (int i = 0; i < nwant; i++) {
+            sqlite3_free(want[i]);
+        }
+    }
+
+    if (ran && !differs) {
+        const int objects = cnid_sqlite_count(db,
+                                              CNID_SQLITE_INDEX_OBJECTS_SQL);
+        const int sound = cnid_sqlite_count(db, CNID_SQLITE_INDEX_SOUND_SQL);
+
+        if (objects < 0 || sound < 0) {
+            ran = false;
+        } else if (objects == 0 && cnid_sqlite_trigram(db)) {
+            snprintf(what, sizeof(what), "missing name index");
+            differs = true;
+        } else if (objects > 0 && (objects != CNID_SQLITE_INDEX_OBJECTS
+                                   || sound != CNID_SQLITE_INDEX_OBJECTS)) {
+            snprintf(what, sizeof(what),
+                     "damaged name index: %d of %d objects, %d valid", objects,
+                     CNID_SQLITE_INDEX_OBJECTS, sound);
+            differs = true;
+        }
+    }
+
+    if (!ran) {
+        LOG(log_warning, logtype_cnid,
+            "CNID schema check failed on volume '%s': %s",
+            db->vol->v_localname, sqlite3_errmsg(db->cnid_sqlite_con));
+    } else if (differs) {
+        cnid_log_rebuild(db->vol, what);
+    }
+
+    if (attached) {
+        (void)sqlite3_exec(db->cnid_sqlite_con,
+                           "DETACH DATABASE " CNID_SQLITE_CHECK_DB, NULL, NULL,
+                           NULL);
+    }
 }
 
 /*!
@@ -1485,7 +1588,7 @@ static int cnid_sqlite_empty_table(CNID_sqlite_private *db, bool recreate)
     EC_NEG1(cnid_sqlite_execute(db->cnid_sqlite_con, sql));
 
     if (recreate) {
-        EC_NEG1(cnid_sqlite_create_table(db));
+        EC_NEG1(cnid_sqlite_create_table(db, false));
     }
 
     EC_NEG1(cnid_sqlite_delete_sequence_row(db->cnid_sqlite_con,
@@ -2875,24 +2978,21 @@ EC_CLEANUP:
 /*!
  * @brief Bind a name search's parameters
  *
- * @param[in] stmt       the statement
- * @param[in] indexed    whether it searches through the index
- * @param[in] query      the name comparisons
- * @param[in] seeds      the seeds
- * @param[in] nseeds     number of seeds
- * @param[in] scope_did  CNID of the scope directory, or CNID_INVALID
- * @param[in] limit      rows the statement returns at most
+ * @param[in] stmt     the statement
+ * @param[in] indexed  whether it searches through the index
+ * @param[in] query    the name comparisons
+ * @param[in] seeds    the seeds
+ * @param[in] nseeds   number of seeds
+ * @param[in] after    the Id the matches lie above, in host order
+ * @param[in] upto     the Id the matches lie at or below, in host order
  * @returns SQLITE_OK, or the result of the bind that failed
  */
 static int cnid_sqlite_find_bind(sqlite3_stmt *stmt, bool indexed,
                                  const struct sl_name_query *query,
                                  const struct sl_name_pattern *const *seeds,
-                                 int nseeds, cnid_t scope_did,
-                                 sqlite3_int64 limit)
+                                 int nseeds, sqlite3_int64 after,
+                                 sqlite3_int64 upto)
 {
-    /* The table stores host-order integers; the API traffics in network
-     * order */
-    const sqlite3_int64 scope = (sqlite3_int64)ntohl(scope_did);
     int rc = SQLITE_OK;
 
     for (int i = 0; indexed && i < nseeds && rc == SQLITE_OK; i++) {
@@ -2901,8 +3001,12 @@ static int cnid_sqlite_find_bind(sqlite3_stmt *stmt, bool indexed,
                                SQLITE_STATIC);
     }
 
-    if (rc == SQLITE_OK && scope_did != CNID_INVALID) {
-        rc = sqlite3_bind_int64(stmt, CNID_SQLITE_FIND_SCOPE, scope);
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_bind_int64(stmt, CNID_SQLITE_FIND_AFTER, after);
+    }
+
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_bind_int64(stmt, CNID_SQLITE_FIND_UPTO, upto);
     }
 
     if (rc == SQLITE_OK) {
@@ -2910,40 +3014,33 @@ static int cnid_sqlite_find_bind(sqlite3_stmt *stmt, bool indexed,
                                   "sl_name_query", NULL);
     }
 
-    return rc == SQLITE_OK
-           ? sqlite3_bind_int64(stmt, CNID_SQLITE_FIND_LIMIT, limit) : rc;
+    return rc;
 }
 
 /*!
  * @brief Find the CNIDs whose names match a query, for cnid_find
  *
- * The cnid_find wrapper validates the arguments. The statements decide each
- * name through netatalk_match(), the query bound as a pointer, so the LIMIT
- * counts matches. The statement asks for 1 row more than buffer holds, which
- * sets more_available. A row with an ID outside the CNID range
- * drops out, and the search runs again with room for the rows it skipped.
- * The seeds read the candidates of the name index in one statement; a folder
- * search walks them up its folders for CNID_SQLITE_WALK_MAX candidates at
- * most, the change log's Ids counted with them, and scans the folder
- * otherwise, counting and walking in one transaction. A failure that says
- * the index is unusable ends the connection's use of it and repeats the
- * search as a scan.
+ * The search reads on after the cursor's CNID. A folder search reads the Ids
+ * above the folder's first, as an entry takes a later Id than its folder; a
+ * broken name index turns the search into a scan.
  *
- * @param[in]  cdb             CNID database
- * @param[in]  query           the name comparisons
- * @param[in]  seeds           the query's seeds, or NULL for every name
- * @param[in]  nseeds          number of seeds
- * @param[in]  scope_did       CNID of the scope directory, or CNID_INVALID for
- *                             an unscoped search
- * @param[out] buffer          receives the CNIDs in network order
- * @param[in]  buflen          size of buffer
- * @param[out] more_available  receives true when more matches exist, or NULL
+ * @param[in]     cdb             CNID database
+ * @param[in]     query           the name comparisons
+ * @param[in]     seeds           the query's seeds, or NULL for every name
+ * @param[in]     nseeds          number of seeds
+ * @param[in]     scope_did       CNID of the scope directory, or CNID_INVALID
+ *                                for an unscoped search
+ * @param[in,out] cursor          where the search goes on
+ * @param[out]    buffer          receives the CNIDs in network order
+ * @param[in]     buflen          size of buffer
+ * @param[out]    more_available  receives true when more matches exist, or
+ *                                NULL
  * @returns the number of CNIDs, or -1 with errno classified
  */
 int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
                      const struct sl_name_pattern *const *seeds, int nseeds,
-                     cnid_t scope_did, void *buffer, size_t buflen,
-                     bool *more_available)
+                     cnid_t scope_did, struct cnid_find_cursor *cursor,
+                     void *buffer, size_t buflen, bool *more_available)
 {
     EC_INIT;
     CNID_sqlite_private *db = NULL;
@@ -2952,8 +3049,9 @@ int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
     bool indexed;
     int owned = 0;
     int count = 0;
-    int rows = 0;
+    int pass = 0;
     int find_return;
+    uint64_t last = 0;
     cnid_t *cnids = (cnid_t *)buffer;
     unsigned long max_results = buflen / sizeof(cnid_t);
     LOG(log_maxdebug, logtype_cnid, "cnid_sqlite_find(): BEGIN");
@@ -2967,32 +3065,15 @@ int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
     indexed = seeds != NULL && nseeds > 0 && nseeds <= CNID_FIND_MAX_SEEDS
               && db->cnid_find_index_stmt[0] != NULL;
 
-    /* The walk takes the candidates the count read, in one snapshot */
-    if (indexed && scoped && sqlite3_get_autocommit(db->cnid_sqlite_con)
-            && cnid_sqlite_begin(db->cnid_sqlite_con, &owned) != 0) {
-        LOG(log_debug, logtype_cnid,
-            "cnid_sqlite_find: the folder search reads without a "
-            "transaction: %s", sqlite3_errmsg(db->cnid_sqlite_con));
-    }
-
-    indexed = indexed
-              && (!scoped
-                  || cnid_sqlite_candidates(db, seeds, nseeds,
-                                            CNID_SQLITE_WALK_MAX + 1)
-                  <= CNID_SQLITE_WALK_MAX);
-
     if (indexed) {
-        sqlite3_stmt **slot = scoped
-                              ? &db->cnid_find_scoped_index_stmt[nseeds - 1]
-                              : &db->cnid_find_index_stmt[nseeds - 1];
+        sqlite3_stmt **slot = &db->cnid_find_index_stmt[nseeds - 1];
         int rc;
 
         if (*slot == NULL
-                && (rc = cnid_sqlite_index_stmt(db, nseeds, scoped, slot))
+                && (rc = cnid_sqlite_index_stmt(db, nseeds, slot))
                 != SQLITE_OK) {
             if (cnid_sqlite_index_broken(rc)) {
-                cnid_sqlite_index_abandon(db, "a search failed on",
-                                          CNID_SQLITE_INDEX_REBUILT);
+                cnid_sqlite_index_abandon(db, "a search failed on", NULL);
             } else {
                 LOG(log_error, logtype_cnid,
                     "cnid_sqlite_find: a search through the name index does "
@@ -3006,7 +3087,7 @@ int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
     }
 
     if (!indexed) {
-        stmt = scoped ? db->cnid_find_scoped_stmt : db->cnid_find_stmt;
+        stmt = db->cnid_find_stmt;
     }
 
     if (!cnid_sqlite_stmt_ready(stmt, "cnid_sqlite_find")) {
@@ -3022,17 +3103,34 @@ int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
         *more_available = false;
     }
 
-    /* LIMIT max_results + 1: peek for an extra row to detect "more results
-     * exist" without a second query. A run that hits the LIMIT after skipping
-     * rows runs again with room for them. */
-    for (sqlite3_int64 limit = (sqlite3_int64)max_results + 1;;) {
-        int skipped = 0;
-        count = 0;
-        rows = 0;
+    if (scoped) {
+        if (cursor->sc == NULL) {
+            EC_NULL(cursor->sc = calloc(1, sizeof(*cursor->sc)));
+            cursor->sc->scope = scope_did;
+        }
+
+        /* The passes and the walks read one snapshot */
+        if (sqlite3_get_autocommit(db->cnid_sqlite_con)
+                && cnid_sqlite_begin(db->cnid_sqlite_con, &owned) != 0) {
+            LOG(log_debug, logtype_cnid,
+                "cnid_sqlite_find: the folder search reads without a "
+                "transaction: %s", sqlite3_errmsg(db->cnid_sqlite_con));
+        }
+    }
+
+    while (pass < 2) {
+        uint32_t after;
+        uint32_t upto;
+
+        if (!cnid_find_range(scope_did, cursor->after, pass, &after, &upto)) {
+            pass++;
+            continue;
+        }
+
         sqlite3_reset(stmt);
         sqlite3_clear_bindings(stmt);
         find_return = cnid_sqlite_find_bind(stmt, indexed, query, seeds,
-                                            nseeds, scope_did, limit);
+                                            nseeds, after, upto);
 
         if (find_return != SQLITE_OK) {
             LOG(log_error, logtype_cnid,
@@ -3048,38 +3146,54 @@ int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
          * the connection, so a SQLITE_CONSTRAINT that cnid_sqlite_add()
          * handled and moved on from would make this successful search look
          * failed. */
-        while ((find_return = sqlite3_step(stmt)) == SQLITE_ROW
-                && count <= (int)max_results) {
-            uint64_t rowid = sqlite3_column_int64(stmt, 0);
-            rows++;
+        while (count <= (int)max_results
+                && (find_return = sqlite3_step(stmt)) == SQLITE_ROW) {
+            const uint64_t rowid = sqlite3_column_int64(stmt, 0);
+            const uint64_t did = sqlite3_column_int64(stmt, 1);
+            int under = 1;
 
-            /* A corrupt row is skipped, not fatal: the remaining matches are
-             * sound */
-            if (!cnid_sqlite_rowid_ok(rowid)) {
-                LOG(log_error, logtype_cnid,
-                    "cnid_sqlite_find: out of range id %" PRIu64
-                    " in a name search, skipped", rowid);
-                skipped++;
+            /* the arms return a name two seeds match twice in a row */
+            if (rowid == last) {
                 continue;
             }
 
-            if (count < (int)max_results) {
-                cnids[count] = htonl((uint32_t) rowid);
+            last = rowid;
+
+            if (scoped && !cnid_sqlite_rowid_ok(did)) {
+                LOG(log_error, logtype_cnid,
+                    "cnid_sqlite_find: id %" PRIu64 " skipped, folder id %"
+                    PRIu64 " out of range", rowid, did);
+                under = 0;
+            } else if (scoped
+                       && (under = cnid_find_under(cdb, cursor->sc,
+                                                   htonl((uint32_t)did))) < 0) {
+                EC_FAIL;
             }
 
-            count++;
+            if (under) {
+                if (count < (int)max_results) {
+                    cnids[count] = htonl((uint32_t)rowid);
+                }
+
+                count++;
+            }
+        }
+
+        if (count > (int)max_results) {
+            break;
         }
 
         if (indexed && cnid_sqlite_index_broken(find_return)) {
-            cnid_sqlite_index_abandon(db, "a search failed on",
-                                      CNID_SQLITE_INDEX_REBUILT);
-            stmt = scoped ? db->cnid_find_scoped_stmt : db->cnid_find_stmt;
+            cnid_sqlite_index_abandon(db, "a search failed on", NULL);
+            stmt = db->cnid_find_stmt;
             indexed = false;
-            limit = (sqlite3_int64)max_results + 1;
+            count = 0;
+            pass = 0;
+            last = 0;
             continue;
         }
 
-        if (find_return != SQLITE_ROW && find_return != SQLITE_DONE) {
+        if (find_return != SQLITE_DONE) {
             LOG(log_error, logtype_cnid,
                 "cnid_sqlite_find: sqlite query error: %s",
                 sqlite3_errmsg(db->cnid_sqlite_con));
@@ -3087,13 +3201,7 @@ int cnid_sqlite_find(struct _cnid_db *cdb, const struct sl_name_query *query,
             EC_FAIL;
         }
 
-        if (count > (int)max_results || skipped == 0 || rows < limit) {
-            break;
-        }
-
-        /* each run skips more rows than the one before allowed for, so the
-         * runs end */
-        limit = (sqlite3_int64)max_results + 1 + skipped;
+        pass++;
     }
 
     if (count > (int)max_results) {
@@ -3419,6 +3527,7 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
                 (CNID_sqlite_private *) calloc(1,
                                                sizeof(CNID_sqlite_private)));
     cdb->cnid_db_private = db;
+    db->vol = vol;
 
     if (vol->v_dbpath) {
         if (snprintf(dirpath, sizeof(dirpath), "%s", vol->v_dbpath)
@@ -3924,7 +4033,7 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
             priv ? "private" : "shared", vol->v_path, dbpath_str);
     }
 
-    EC_NEG1(cnid_sqlite_create_table(db));
+    EC_NEG1(cnid_sqlite_create_table(db, false));
     /* Whether the table is empty. LIMIT 1 answers that: only its emptiness
      * matters, not the row count. */
     int table_is_empty = -1;
@@ -4021,6 +4130,7 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
             "CNID table for volume '%s' is already initialized", vol->v_path);
     }
 
+    cnid_sqlite_check_schema(db);
     EC_ZERO(init_prepared_stmt(db));
     LOG(log_debug, logtype_cnid,
         "Finished initializing sqlite CNID module for volume '%s'",

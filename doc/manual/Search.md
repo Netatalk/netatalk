@@ -51,36 +51,7 @@ Available Spotlight backends:
 - **cnid**
   Uses *cnid_find()* against the CNID database for filename-oriented searches.
   It has no extra runtime dependencies beyond the *talloc* library and Netatalk's CNID database.
-  It reads the name comparisons of a query (*kMDItemFSName*,
-  *kMDItemDisplayName*, *_kMDItemFileName* and the any-attribute `*`, with
-  `==` or `!=`, joined by `&&` and `||`) in Apple's syntax: `*` matches any
-  run of characters, `?` one character, a backslash makes the next character
-  literal, and a value without wildcards matches the whole name. The `c`
-  modifier ignores case, `d` diacritics, and `w` anchors the value at word
-  boundaries rather than at the ends of the name; in text written without
-  spaces, such as Chinese, Japanese or Thai, every character starts a word.
-  On a volume whose **vol charset** is not UTF-8, the query and each name
-  convert to UTF-8 before they compare.
-  A *sqlite* CNID database that Netatalk creates holds a name index that
-  answers these searches without reading every row, when the SQLite library
-  has FTS5 and its trigram tokenizer (SQLite 3.34 or later); a search needs
-  3 characters in a row for it, so a two-character word of Chinese or
-  Japanese reads every row. A database without the index, as an older
-  Netatalk created it, answers them by reading its table. A *mysql* CNID
-  table that Netatalk creates holds each name folded for case and
-  diacritics, and in a search of the whole volume the server keeps the
-  names that hold the search's characters; a search inside a folder, and
-  every search of a table without folded names, keeps the names that hold
-  its digits and punctuation, whatever the table's collation, and Netatalk
-  matches each of them. To give an existing *sqlite* volume the index, or
-  an existing *mysql* table its folded names, run `dbd -f` on it, which
-  builds the database again from the files on the volume. A file keeps its
-  CNID only where its metadata stores it; any other file gets a new CNID, which
-  breaks the Mac aliases and saved references that point to it, so back up
-  the database first, and run `dbd` with the volume's clients
-  disconnected, as dbd(1) says. The index and `Folded1` hold the names as
-  the volume's charset read them, so a change of `vol charset` takes the
-  same rebuild.
+  The section *The cnid backend* below describes its searches.
 
 - **localsearch**
   Uses the LocalSearch/Tracker SPARQL backend for broader file contents and metadata indexing/search.
@@ -99,6 +70,45 @@ plain-text-like, and below the backend's text size limit. Files readable to
 a specific AFP user but not world-readable can still match filename and type
 queries, but may not match content queries such as `kMDItemTextContent`.
 
+### The cnid backend
+
+The **cnid** backend searches the names of files and folders in Apple's
+query syntax. `*` matches any run of characters, `?` one character, and a
+backslash makes the next character literal. A value without wildcards
+must match all of a name. The `c` modifier ignores case, `d` diacritics,
+and `w` anchors the value at word boundaries. In text without spaces, such
+as Chinese, Japanese, or Thai, every character starts a word. On a volume
+whose **vol charset** is not UTF-8, the query and each name convert to
+UTF-8 before they compare.
+
+A *sqlite* database that Netatalk creates has a name index when the SQLite
+library has FTS5 and its trigram tokenizer (SQLite 3.34 or later). The
+index needs 3 characters in a row, so a two-character Chinese or Japanese
+word reads every row. So does every search of a database without the
+index. A *mysql* table that Netatalk creates holds each name folded for
+case and diacritics.
+
+A search inside a folder reads the volume's matching names and keeps those
+inside the folder. It can take as long as a search of the volume or
+longer. With *mysql*, Netatalk first lists the folders inside the folder.
+The Finder shows each page of results as Netatalk finds it.
+
+Netatalk does not change the layout of an existing CNID database. When a
+volume's database has another layout, as an older or damaged one does,
+each open of the volume logs an ERROR line. The line gives the command
+that rebuilds the database, for example
+`dbd -f -F '/usr/local/etc/afp.conf' '/srv/archive'`. Back up the
+database, disconnect the volume's clients, and run the command for each
+volume the log names, as dbd(1) says. The command logs the same line once
+before it rebuilds.
+
+A file keeps its CNID only where its metadata stores it. Any other file
+gets a new CNID, which breaks the Mac aliases and saved references that
+point to it. A change of **vol charset** needs the same rebuild, though no
+log line asks for it. An open that cannot check the layout logs a WARNING
+instead, as on a MySQL account without the CREATE TEMPORARY TABLES
+privilege.
+
 ### Searching for phrases and multiple words
 
 - A multi-word search (`two words`) is split into individual words by
@@ -111,11 +121,7 @@ queries, but may not match content queries such as `kMDItemTextContent`.
   the comparison carries `w`, and anywhere in a name when it stands
   between `*` wildcards.
 - Searching within a folder returns only results from that folder and
-  its subfolders. With the **cnid** backend the restriction is applied
-  inside the CNID database. With the *mysql* CNID scheme the server walks
-  the folder, which takes MySQL 8.0 or MariaDB 10.2; an older server, or
-  a walk that fails or that MariaDB's `max_recursive_iterations` cuts
-  short, searches the volume and keeps the matches inside the folder.
+  its subfolders.
 
 The **localsearch** and **xapian** backends do not yet support quoted
 phrase searches.

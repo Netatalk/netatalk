@@ -47,6 +47,7 @@
 
 #include <atalk/adouble.h>
 #include <atalk/cnid_mysql_private.h>
+#include <atalk/cnid_private.h>
 #include <atalk/errchk.h>
 #include <atalk/globals.h>
 #include <atalk/logger.h>
@@ -67,7 +68,7 @@
  * race that keeps repeating would otherwise spin the session forever */
 #define CNID_MYSQL_ADD_ATTEMPTS 16
 
-/* Bound on CR_SERVER_LOST recovery: a server that reconnects but keeps dropping
+/* Bound on lost-session recovery: a server that reconnects but keeps dropping
  * the execute would otherwise hold the child inside cnid_add() indefinitely,
  * out of reach of the deferred-die path */
 #define CNID_MYSQL_RECONNECT_ATTEMPTS 2
@@ -83,17 +84,24 @@
 #define CNID_MYSQL_FOLDED       CNID_MYSQL_FOLDED_NAME " VARBINARY(1020) NULL"
 /* Bytes of a folded name the column holds; a longer one is NULL */
 #define CNID_MYSQL_FOLDED_MAX   1020
-/* A volume's CNID table, after its name in a CREATE TABLE */
+
+/* The folder flag: a row written without it counts as a possible folder, and
+ * key DirKids lists a folder's folders */
+#define CNID_MYSQL_ISDIR        "IsDir TINYINT NOT NULL DEFAULT 1"
+/* A volume's CNID table, after its name in a CREATE TABLE;
+ * cnid_mysql_key_idfolded() adds key IdFolded */
 #define CNID_MYSQL_TABLE "(Id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT," \
     "Name VARCHAR(255) NOT NULL," \
     "Did INT UNSIGNED NOT NULL," \
     "DevNo BIGINT UNSIGNED NOT NULL," \
     "InodeNo BIGINT UNSIGNED NOT NULL," CNID_MYSQL_FOLDED "," \
-    "UNIQUE DidName(Did, Name), UNIQUE DevIno(DevNo, InodeNo)) " \
+    CNID_MYSQL_ISDIR "," \
+    "UNIQUE DidName(Did, Name), UNIQUE DevIno(DevNo, InodeNo)," \
+    "KEY DirKids(Did, IsDir)) " \
     "ENGINE=InnoDB AUTO_INCREMENT=17"
 
-static MYSQL_BIND lookup_param[4], lookup_result[5];
-static MYSQL_BIND add_param[5], put_param[6];
+static MYSQL_BIND lookup_param[4], lookup_result[6];
+static MYSQL_BIND add_param[6], put_param[7];
 static MYSQL_BIND get_param[2], get_result[1];
 static MYSQL_BIND delete_param[1];
 static MYSQL_BIND delete_row_param[5];
@@ -117,6 +125,7 @@ static unsigned long      stmt_param_name_len;
 /* the folded name, 0 bytes for none */
 static char               stmt_param_folded[CNID_MYSQL_FOLDED_MAX];
 static unsigned long      stmt_param_folded_len;
+static signed char        stmt_param_isdir;
 static unsigned long long stmt_param_id;
 static unsigned long long stmt_param_did;
 static unsigned long long stmt_param_dev;
@@ -134,6 +143,7 @@ static char               lookup_result_name[MAXPATHLEN];
 static unsigned long      lookup_result_name_len;
 static unsigned long long lookup_result_dev;
 static unsigned long long lookup_result_ino;
+static signed char        lookup_result_isdir;
 static unsigned long long get_result_id;
 static unsigned long long resolve_result_did;
 static char               resolve_result_name[MAXPATHLEN];
@@ -161,8 +171,8 @@ static bool cnid_mysql_hint_usable(cnid_t hint)
 /*!
  * @brief Prepare the lookup statement of a MySQL CNID table
  *
- * The statement selects the rows that match the name and parent, or the
- * device and inode, of an object.
+ * The statement selects the rows that match an object's name and parent, or
+ * its device and inode, and their folder flag where the table has it.
  *
  * @param[in,out] db  MySQL backend state with the connection and the table name
  * @returns 0, or -1 when preparing or binding fails
@@ -200,10 +210,13 @@ static int init_prepared_stmt_lookup(CNID_mysql_private *db)
     lookup_result[4].buffer_type   = MYSQL_TYPE_LONGLONG;
     lookup_result[4].buffer        = &lookup_result_ino;
     lookup_result[4].is_unsigned   = true;
+    lookup_result[5].buffer_type   = MYSQL_TYPE_TINY;
+    lookup_result[5].buffer        = &lookup_result_isdir;
     EC_NULL(db->cnid_lookup_stmt = mysql_stmt_init(db->cnid_mysql_con));
     EC_NEG1(asprintf(&sql,
-                     "SELECT Id,Did,Name,DevNo,InodeNo FROM `%s` "
+                     "SELECT Id,Did,Name,DevNo,InodeNo%s FROM `%s` "
                      "WHERE (Name=? AND Did=?) OR (DevNo=? AND InodeNo=?)",
+                     db->cnid_mysql_isdir ? ",IsDir" : "",
                      db->cnid_mysql_voluuid_str));
     EC_ZERO_LOG(mysql_stmt_prepare(db->cnid_lookup_stmt, sql, strlen(sql)));
     EC_ZERO_LOG(mysql_stmt_bind_param(db->cnid_lookup_stmt, lookup_param));
@@ -260,8 +273,8 @@ static void cnid_mysql_fold_param(const char *name, size_t len,
  * @brief Prepare the insert statement for a new entry, numbered by
  * AUTO_INCREMENT
  *
- * The prepare tells whether the table has the column of folded names: a
- * table an older netatalk made has none.
+ * A table with the folder flag holds folded names; on another, the prepare
+ * tells whether it has them.
  *
  * @param[in,out] db  MySQL backend state with the connection and the table name
  * @returns 0, or -1 when preparing or binding fails
@@ -273,19 +286,20 @@ static int init_prepared_stmt_add(CNID_mysql_private *db)
     EC_NULL(db->cnid_add_stmt = mysql_stmt_init(db->cnid_mysql_con));
     EC_NEG1(asprintf(&sql,
                      "INSERT INTO `%s` (Name,Did,DevNo,InodeNo,"
-                     CNID_MYSQL_FOLDED_NAME ") VALUES(?,?,?,?,NULLIF(?,''))",
-                     db->cnid_mysql_voluuid_str));
+                     CNID_MYSQL_FOLDED_NAME "%s) VALUES(?,?,?,?,NULLIF(?,'')%s)",
+                     db->cnid_mysql_voluuid_str,
+                     db->cnid_mysql_isdir ? ",IsDir" : "",
+                     db->cnid_mysql_isdir ? ",?" : ""));
     db->cnid_mysql_folded = false;
 
     if (mysql_stmt_prepare(db->cnid_add_stmt, sql, strlen(sql)) == 0) {
         db->cnid_mysql_folded = true;
+    } else if (db->cnid_mysql_isdir
+               || mysql_stmt_errno(db->cnid_add_stmt) != ER_BAD_FIELD_ERROR) {
+        LOG(log_error, logtype_cnid, "init_prepared_stmt_add: %s",
+            mysql_stmt_error(db->cnid_add_stmt));
+        EC_FAIL;
     } else {
-        if (mysql_stmt_errno(db->cnid_add_stmt) != ER_BAD_FIELD_ERROR) {
-            LOG(log_error, logtype_cnid, "init_prepared_stmt_add: %s",
-                mysql_stmt_error(db->cnid_add_stmt));
-            EC_FAIL;
-        }
-
         free(sql);
         sql = NULL;
         EC_NEG1(asprintf(&sql,
@@ -308,6 +322,8 @@ static int init_prepared_stmt_add(CNID_mysql_private *db)
     add_param[3].buffer         = &stmt_param_ino;
     add_param[3].is_unsigned    = true;
     cnid_mysql_folded_param(&add_param[4]);
+    add_param[5].buffer_type    = MYSQL_TYPE_TINY;
+    add_param[5].buffer         = &stmt_param_isdir;
     EC_ZERO_LOG(mysql_stmt_bind_param(db->cnid_add_stmt, add_param));
 EC_CLEANUP:
 
@@ -322,7 +338,7 @@ EC_CLEANUP:
  * @brief Prepare the insert statement for an entry with an explicit CNID
  *
  * The statement writes the folded name where init_prepared_stmt_add() found
- * the column.
+ * the column, and the folder flag where the table has it.
  *
  * @param[in,out] db  MySQL backend state with the connection and the table name
  * @returns 0, or -1 when preparing or binding fails
@@ -336,8 +352,11 @@ static int init_prepared_stmt_put(CNID_mysql_private *db)
     if (db->cnid_mysql_folded) {
         EC_NEG1(asprintf(&sql,
                          "INSERT INTO `%s` (Id,Name,Did,DevNo,InodeNo,"
-                         CNID_MYSQL_FOLDED_NAME ") VALUES(?,?,?,?,?,NULLIF(?,''))",
-                         db->cnid_mysql_voluuid_str));
+                         CNID_MYSQL_FOLDED_NAME "%s) "
+                         "VALUES(?,?,?,?,?,NULLIF(?,'')%s)",
+                         db->cnid_mysql_voluuid_str,
+                         db->cnid_mysql_isdir ? ",IsDir" : "",
+                         db->cnid_mysql_isdir ? ",?" : ""));
     } else {
         EC_NEG1(asprintf(&sql,
                          "INSERT INTO `%s` (Id,Name,Did,DevNo,InodeNo) "
@@ -361,6 +380,8 @@ static int init_prepared_stmt_put(CNID_mysql_private *db)
     put_param[4].buffer         = &stmt_param_ino;
     put_param[4].is_unsigned    = true;
     cnid_mysql_folded_param(&put_param[5]);
+    put_param[6].buffer_type    = MYSQL_TYPE_TINY;
+    put_param[6].buffer         = &stmt_param_isdir;
     EC_ZERO_LOG(mysql_stmt_prepare(db->cnid_put_stmt, sql, strlen(sql)));
     EC_ZERO_LOG(mysql_stmt_bind_param(db->cnid_put_stmt, put_param));
 EC_CLEANUP:
@@ -981,7 +1002,41 @@ EC_CLEANUP:
 }
 
 /*!
- * @brief Read how the volume's table compares names and holds its rows
+ * @brief Give a table that a CREATE just made key IdFolded
+ *
+ * COMPACT and REDUNDANT rows cap a key at 767 bytes, below the 1020-byte
+ * Folded1 part; the table works without the key.
+ *
+ * @param[in] db      MySQL backend state with the connection and the table
+ *                    name
+ * @param[in] suffix  the suffix to the volume's table name: "", "_new" or
+ *                    "_check"
+ * @param[in] warn    whether a refused key logs a warning
+ */
+static void cnid_mysql_key_idfolded(const CNID_mysql_private *db,
+                                    const char *suffix, bool warn)
+{
+    char *sql = NULL;
+
+    if (asprintf(&sql, "ALTER TABLE `%s%s` ADD KEY IdFolded(Id, "
+                 CNID_MYSQL_FOLDED_NAME ", Did)", db->cnid_mysql_voluuid_str,
+                 suffix) < 0) {
+        return;
+    }
+
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql) != 0 && warn) {
+        LOG(log_warning, logtype_cnid,
+            "CNID table %s%s for volume '%s' has no key IdFolded: %s",
+            db->cnid_mysql_voluuid_str, suffix, db->vol->v_localname,
+            mysql_error(db->cnid_mysql_con));
+    }
+
+    free(sql);
+}
+
+/*!
+ * @brief Read how the volume's table compares names, holds its rows and
+ *        flags its folders
  *
  * @param[in,out] db  MySQL backend state with the connection and the table
  *                    name
@@ -997,7 +1052,10 @@ static int cnid_mysql_read_table(CNID_mysql_private *db)
      * existing table keeps, decides how a conditional update holds a row */
     EC_NEG1(asprintf(&sql, "SELECT @@character_set_results, "
                            "(SELECT ENGINE FROM information_schema.TABLES "
-                           "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='%s')",
+                           "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='%1$s'), "
+                           "(SELECT COUNT(*) FROM information_schema.COLUMNS "
+                           "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='%1$s' "
+                           "AND COLUMN_NAME='IsDir')",
                      db->cnid_mysql_voluuid_str));
 
     if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
@@ -1021,6 +1079,7 @@ static int cnid_mysql_read_table(CNID_mysql_private *db)
         db->cnid_mysql_hold_kind = CNID_MYSQL_HOLD_ROW;
     }
 
+    db->cnid_mysql_isdir = row[2] != NULL && strcmp(row[2], "0") != 0;
 EC_CLEANUP:
 
     if (result) {
@@ -1031,14 +1090,158 @@ EC_CLEANUP:
     EC_EXIT;
 }
 
+/* A SHOW field, SQL NULL as the word */
+#define CNID_MYSQL_FIELD(f) ((f) != NULL ? (f) : "NULL")
+
 /*!
- * @brief Execute a prepared statement and reprepare after CR_SERVER_LOST
+ * @brief Describe a table's columns or its keys in the server's words
  *
- * The stmtp argument must point at the field in db, because a reprepare
- * replaces every statement and the retry runs the new one. A reprepare also
- * drops the stored result of any other statement. CR_SERVER_LOST on
- * CNID_MYSQL_RECONNECT_ATTEMPTS executes in a row ends the retries. A NULL
- * statement from an earlier failed reprepare gets prepared first.
+ * @param[in]  db      MySQL backend state with the connection and the table
+ *                     name
+ * @param[in]  keys    whether the lines describe the keys
+ * @param[in]  suffix  the suffix to the volume's table name: "" or "_check"
+ * @param[out] lines   receives CNID_SCHEMA_LINES lines at most, each to
+ *                     free()
+ * @returns the number of lines, or -1 when the statement fails or memory
+ *          runs out
+ */
+static int cnid_mysql_schema_lines(const CNID_mysql_private *db, bool keys,
+                                   const char *suffix, char **lines)
+{
+    MYSQL_RES *res = NULL;
+    MYSQL_ROW row;
+    char *sql = NULL;
+    int n = 0;
+
+    if (asprintf(&sql, "SHOW %s FROM `%s%s`", keys ? "INDEX" : "COLUMNS",
+                 db->cnid_mysql_voluuid_str, suffix) < 0) {
+        return -1;
+    }
+
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql) != 0
+            || (res = mysql_store_result(db->cnid_mysql_con)) == NULL
+            || mysql_num_fields(res) < (keys ? 8U : 6U)) {
+        n = -1;
+    }
+
+    while (n >= 0 && n < CNID_SCHEMA_LINES
+            && (row = mysql_fetch_row(res)) != NULL) {
+        int len;
+
+        if (keys) {
+            /* 1 Non_unique, 2 Key_name, 3 Seq_in_index, 4 Column_name,
+             * 7 Sub_part */
+            len = asprintf(&lines[n], "key %s, part %s: %s(%s), %s",
+                           CNID_MYSQL_FIELD(row[2]), CNID_MYSQL_FIELD(row[3]),
+                           CNID_MYSQL_FIELD(row[4]),
+                           row[7] != NULL ? row[7] : "whole",
+                           strcmp(CNID_MYSQL_FIELD(row[1]), "0") == 0
+                           ? "unique" : "not unique");
+        } else {
+            /* 0 Field, 1 Type, 2 Null, 4 Default, 5 Extra */
+            const char *extra = row[5] != NULL ? row[5] : "";
+            len = asprintf(&lines[n], "column %s %s%s, default %s%s%s",
+                           CNID_MYSQL_FIELD(row[0]), CNID_MYSQL_FIELD(row[1]),
+                           strcmp(CNID_MYSQL_FIELD(row[2]), "NO") == 0
+                           ? " NOT NULL" : "", CNID_MYSQL_FIELD(row[4]),
+                           extra[0] != '\0' ? ", " : "", extra);
+        }
+
+        if (len < 0) {
+            while (n > 0) {
+                free(lines[--n]);
+            }
+
+            n = -1;
+        } else {
+            n++;
+        }
+    }
+
+    if (res != NULL) {
+        mysql_free_result(res);
+    }
+
+    free(sql);
+    return n;
+}
+
+/*!
+ * @brief Check the volume's table against the table this netatalk creates,
+ *        and log the command that rebuilds it where they differ
+ *
+ * A temporary copy of the definition shows how this server spells it;
+ * without the CREATE TEMPORARY TABLES privilege the check only warns.
+ *
+ * @param[in] db  MySQL backend state with the connection and the table name
+ */
+static void cnid_mysql_check_schema(const CNID_mysql_private *db)
+{
+    char *live[CNID_SCHEMA_LINES];
+    char *want[CNID_SCHEMA_LINES];
+    char what[512];
+    char *sql = NULL;
+    bool differs = false;
+    bool ran = true;
+
+    if (asprintf(&sql, "CREATE TEMPORARY TABLE `%s_check`" CNID_MYSQL_TABLE,
+                 db->cnid_mysql_voluuid_str) < 0) {
+        return;
+    }
+
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql) != 0) {
+        LOG(log_warning, logtype_cnid,
+            "CNID schema check failed on volume '%s': %s",
+            db->vol->v_localname, mysql_error(db->cnid_mysql_con));
+        free(sql);
+        return;
+    }
+
+    free(sql);
+    sql = NULL;
+    cnid_mysql_key_idfolded(db, "_check", false);
+
+    for (int keys = 0; keys < 2 && ran && !differs; keys++) {
+        const int nlive = cnid_mysql_schema_lines(db, keys, "", live);
+        const int nwant = nlive < 0 ? -1
+                          : cnid_mysql_schema_lines(db, keys, "_check", want);
+
+        if (nlive < 0 || nwant < 0) {
+            ran = false;
+        } else {
+            differs = cnid_schema_differ(live, nlive, want, nwant, what,
+                                         sizeof(what));
+        }
+
+        for (int i = 0; i < nlive; i++) {
+            free(live[i]);
+        }
+
+        for (int i = 0; i < nwant; i++) {
+            free(want[i]);
+        }
+    }
+
+    if (!ran) {
+        LOG(log_warning, logtype_cnid,
+            "CNID schema check failed on volume '%s': %s",
+            db->vol->v_localname, mysql_error(db->cnid_mysql_con));
+    } else if (differs) {
+        cnid_log_rebuild(db->vol, what);
+    }
+
+    if (asprintf(&sql, "DROP TEMPORARY TABLE `%s_check`",
+                 db->cnid_mysql_voluuid_str) >= 0) {
+        (void)cnid_mysql_execute(db->cnid_mysql_con, sql);
+        free(sql);
+    }
+}
+
+/*!
+ * @brief Execute a prepared statement and reprepare after a lost session
+ *
+ * stmtp must point into db: a reprepare replaces every statement and drops
+ * the stored result of any other.
  *
  * @param[in,out] db     MySQL backend state
  * @param[in,out] stmtp  address of the statement field in db
@@ -1063,11 +1266,14 @@ static int cnid_mysql_stmt_execute(CNID_mysql_private *db, MYSQL_STMT **stmtp)
         if (mysql_stmt_execute(*stmtp)) {
             switch (mysql_stmt_errno(*stmtp)) {
             case CR_SERVER_LOST:
+            case CR_COMMANDS_OUT_OF_SYNC:
+            case ER_UNKNOWN_STMT_HANDLER:
                 if (++reconnects >= CNID_MYSQL_RECONNECT_ATTEMPTS) {
                     LOG(log_error, logtype_cnid,
-                        "cnid_mysql_stmt_execute: server lost on %d successive "
-                        "executes, giving up", reconnects);
-                    stmt_errno = CR_SERVER_LOST;
+                        "cnid_mysql_stmt_execute: session lost on %d "
+                        "successive executes, giving up: %s", reconnects,
+                        mysql_stmt_error(*stmtp));
+                    stmt_errno = mysql_stmt_errno(*stmtp);
                     EC_FAIL;
                 }
 
@@ -1628,6 +1834,8 @@ int cnid_mysql_update(struct _cnid_db *cdb,
             cnid_mysql_fold_param(name, len, cdb->cnid_db_vol->v_volcharset);
         }
 
+        stmt_param_isdir = S_ISDIR(st->st_mode) ? 1 : 0;
+
         if (mysql_stmt_execute(db->cnid_put_stmt)) {
             switch (mysql_stmt_errno(db->cnid_put_stmt)) {
             case ER_DUP_ENTRY:
@@ -1665,6 +1873,35 @@ int cnid_mysql_update(struct _cnid_db *cdb,
 
 EC_CLEANUP:
     EC_EXIT;
+}
+
+/*!
+ * @brief Set the folder flag of a row that still holds the object
+ *
+ * @param[in] db     MySQL backend state
+ * @param[in] id     the row's CNID, in network order
+ * @param[in] dev    the object's device
+ * @param[in] ino    the object's inode
+ * @param[in] isdir  whether the object is a folder
+ * @returns 0, or -1 with errno classified
+ */
+static int cnid_mysql_set_isdir(const CNID_mysql_private *db, cnid_t id,
+                                uint64_t dev, uint64_t ino, bool isdir)
+{
+    char *sql;
+    int rc;
+
+    if (asprintf(&sql, "UPDATE `%s` SET IsDir=%d WHERE Id=%" PRIu32
+                 " AND DevNo=%" PRIu64 " AND InodeNo=%" PRIu64,
+                 db->cnid_mysql_voluuid_str, isdir ? 1 : 0, ntohl(id), dev,
+                 ino) < 0) {
+        errno = CNID_ERR_DB;
+        return -1;
+    }
+
+    rc = cnid_mysql_execute(db->cnid_mysql_con, sql);
+    free(sql);
+    return rc;
 }
 
 /*!
@@ -1875,6 +2112,18 @@ cnid_t cnid_mysql_lookup(struct _cnid_db *cdb,
 
         errno = CNID_ERR_NOTFOUND;
         EC_FAIL;
+    } else if (db->cnid_mysql_isdir
+               && lookup_result_isdir != (S_ISDIR(st->st_mode) ? 1 : 0)) {
+        /* folder searches list only the rows flagged as folders; a refused
+         * update leaves the row for the next lookup */
+        if (cnid_mysql_set_isdir(db, retid, dev, ino, S_ISDIR(st->st_mode))
+                != 0) {
+            LOG(log_warning, logtype_cnid,
+                "cnid_mysql_lookup: id %" PRIu32 ": folder flag not set: %s",
+                ntohl(retid), mysql_error(db->cnid_mysql_con));
+        }
+
+        id = retid;
     } else {
         /* everythings good */
         id = retid;
@@ -2014,6 +2263,8 @@ cnid_t cnid_mysql_add(struct _cnid_db *cdb,
                 cnid_mysql_fold_param(name, len,
                                       cdb->cnid_db_vol->v_volcharset);
             }
+
+            stmt_param_isdir = S_ISDIR(st->st_mode) ? 1 : 0;
 
             if (mysql_stmt_execute(stmt)) {
                 switch (mysql_stmt_errno(stmt)) {
@@ -2351,8 +2602,11 @@ EC_CLEANUP:
     EC_EXIT;
 }
 
-/* Rows one batch of a volume search fetches at most */
+/* Rows one batch of a name search fetches at most */
 #define CNID_MYSQL_FIND_BATCH 65536
+/* Values an IN list holds at most: MariaDB turns a list of 1000 or more into
+ * a subquery, which can read the whole table */
+#define CNID_MYSQL_IN_MAX 999
 
 /*!
  * @brief The LIKE pattern a name search sends the server for a seed
@@ -2373,55 +2627,17 @@ static const char *cnid_mysql_like(const struct sl_name_pattern *seed,
 }
 
 /*!
- * @brief Tell whether a name search compares the folded names
- *
- * A folder search compares Name, which its walk reads from the DidName
- * index, where the folded names would cost a read of each row of the folder.
- *
- * @param[in] db         MySQL backend state
- * @param[in] scope_did  the search's folder, or CNID_INVALID for the volume
- * @returns true when the table holds folded names and the search covers the
- *          volume, as every search does on a server without recursive CTEs
- */
-static bool cnid_mysql_find_folded(const CNID_mysql_private *db,
-                                   cnid_t scope_did)
-{
-    return db->cnid_mysql_folded
-           && (scope_did == CNID_INVALID || db->cnid_find_scoped_unsupported);
-}
-
-/*!
  * @brief Tell whether a seed's LIKE pattern narrows a name search
  *
- * @param[in] cdb        CNID database
- * @param[in] seed       the seed
- * @param[in] scope_did  the search's folder, or CNID_INVALID for the volume
+ * @param[in] cdb   CNID database
+ * @param[in] seed  the seed
  * @returns true when the pattern holds a character other than '%'
  */
 static bool cnid_mysql_find_narrows(struct _cnid_db *cdb,
-                                    const struct sl_name_pattern *seed,
-                                    cnid_t scope_did)
+                                    const struct sl_name_pattern *seed)
 {
     const CNID_mysql_private *db = cdb->cnid_db_private;
-    const char *like = cnid_mysql_like(seed,
-                                       cnid_mysql_find_folded(db, scope_did));
-    return like[strspn(like, "%")] != '\0';
-}
-
-/*!
- * @brief Tell whether a seed's folded-name pattern narrows a volume search
- *
- * For the volume search a folder search falls back to.
- *
- * @param[in] seed  the seed
- * @param[in] ctx   unused
- * @returns true when the pattern holds a character other than '%'
- */
-static bool cnid_mysql_folded_narrows(const struct sl_name_pattern *seed,
-                                      void *ctx)
-{
-    const char *like = sl_name_pattern_index_like(seed);
-    (void)ctx;
+    const char *like = cnid_mysql_like(seed, db->cnid_mysql_folded);
     return like[strspn(like, "%")] != '\0';
 }
 
@@ -2463,82 +2679,30 @@ static bool cnid_mysql_find_cond(bool folded, int npat, char *cond,
 }
 
 /*!
- * @brief Prepare a name search: a batch of the volume, or a folder's subtree
+ * @brief Prepare a name search's batch: the rows of an Id range whose names
+ *        a LIKE pattern keeps, in Id order, with their folders
  *
- * A volume search takes the rows after an Id whose names a LIKE pattern
- * keeps. A folder search walks its subtree with a recursive CTE once and
- * streams the rows unordered: a batch after the last Id would walk and sort
- * the whole subtree again for every batch. A server that cannot parse the
- * CTE latches the unscoped search for the connection.
- *
- * @param[in,out] db      MySQL backend state
- * @param[in]     stmt    the statement
- * @param[in]     npat    LIKE patterns, 0 for every name
- * @param[in]     folded  whether the patterns compare the folded names
- * @param[in,out] scoped  whether the search is scoped, cleared on a fallback
+ * @param[in] db      MySQL backend state
+ * @param[in] stmt    the statement
+ * @param[in] npat    LIKE patterns, 0 for every name
+ * @param[in] folded  whether the patterns compare the folded names
+ * @param[in] names   whether the rows carry their names
  * @returns 0, or -1 when the prepare fails
  */
-static int cnid_mysql_find_prepare(CNID_mysql_private *db, MYSQL_STMT *stmt,
-                                   int npat, bool folded, bool *scoped)
+static int cnid_mysql_find_prepare(const CNID_mysql_private *db,
+                                   MYSQL_STMT *stmt, int npat, bool folded,
+                                   bool names)
 {
     char cond[CNID_FIND_MAX_SEEDS * 48 + 32];
     char *sql = NULL;
     int ret = -1;
 
     /* cond has room for CNID_FIND_MAX_SEEDS patterns */
-    if (!cnid_mysql_find_cond(folded, npat, cond, sizeof(cond))) {
-        return -1;
-    }
-
-    if (*scoped) {
-        /* STRAIGHT_JOIN keeps the scope the outer loop, so the cost follows
-         * the subtree, not the volume; the CTE needs MySQL 8.0 or MariaDB
-         * 10.2 */
-        if (asprintf(&sql,
-                     "WITH RECURSIVE scope (Id) AS ("
-                     "  SELECT CAST(? AS UNSIGNED)"
-                     "  UNION"
-                     "  SELECT t.Id FROM `%s` t JOIN scope s ON t.Did = s.Id"
-                     ") "
-                     "SELECT t.Id, t.Name FROM scope s "
-                     "STRAIGHT_JOIN `%s` t ON t.Did = s.Id WHERE %s",
-                     db->cnid_mysql_voluuid_str,
-                     db->cnid_mysql_voluuid_str, cond) < 0) {
-            return -1;
-        }
-
-        LOG(log_maxdebug, logtype_cnid, "cnid_mysql_find: SQL query: %s", sql);
-        ret = mysql_stmt_prepare(stmt, sql, strlen(sql));
-        free(sql);
-        sql = NULL;
-
-        if (ret == 0) {
-            return 0;
-        }
-
-        /*
-         * Only a parse rejection means the server lacks recursive CTEs;
-         * latch the fallback for that alone.
-         */
-        if (mysql_stmt_errno(stmt) != 1064 /* ER_PARSE_ERROR */) {
-            LOG(log_error, logtype_cnid, "cnid_mysql_find: prepare failed: %s",
-                mysql_stmt_error(stmt));
-            return -1;
-        }
-
-        LOG(log_warning, logtype_cnid,
-            "cnid_mysql_find: server lacks recursive-CTE support (%s); "
-            "falling back to unscoped searches for this connection",
-            mysql_stmt_error(stmt));
-        db->cnid_find_scoped_unsupported = true;
-        *scoped = false;
-        ret = -1;
-    }
-
-    if (asprintf(&sql,
-                 "SELECT t.Id, t.Name FROM `%s` t WHERE %s AND t.Id > ? "
-                 "ORDER BY t.Id LIMIT ?", db->cnid_mysql_voluuid_str,
-                 cond) < 0) {
+    if (!cnid_mysql_find_cond(folded, npat, cond, sizeof(cond))
+            || asprintf(&sql, "SELECT t.Id, t.Did%s FROM `%s` t "
+                        "WHERE %s AND t.Id > ? AND t.Id <= ? ORDER BY t.Id "
+                        "LIMIT ?", names ? ", t.Name" : "",
+                        db->cnid_mysql_voluuid_str, cond) < 0) {
         return -1;
     }
 
@@ -2556,79 +2720,26 @@ static int cnid_mysql_find_prepare(CNID_mysql_private *db, MYSQL_STMT *stmt,
 }
 
 /*!
- * @brief Tell whether a folder search's walk stopped short of its subtree
- *
- * MariaDB ends a recursion past max_recursive_iterations with the rows so far
- * and warning 1931, which the client library does not count for a prepared
- * statement, so SHOW WARNINGS tells. A server that keeps fewer warnings than
- * it counts, under max_error_count, may have dropped it.
- *
- * @param[in] con  MySQL connection
- * @returns true when the walk stopped short or may have, or its warnings do
- *          not read
- */
-static bool cnid_mysql_cut_short(MYSQL *con)
-{
-    MYSQL_RES *res;
-    MYSQL_ROW row;
-    unsigned long long kept;
-    bool cut = false;
-
-    if (mysql_query(con, "SHOW WARNINGS") != 0
-            || (res = mysql_store_result(con)) == NULL) {
-        return true;
-    }
-
-    kept = mysql_num_rows(res);
-
-    while (!cut && (row = mysql_fetch_row(res)) != NULL) {
-        cut = row[1] != NULL && strcmp(row[1], "1931") == 0;
-    }
-
-    mysql_free_result(res);
-
-    if (cut || mysql_query(con, "SHOW COUNT(*) WARNINGS") != 0
-            || (res = mysql_store_result(con)) == NULL) {
-        return true;
-    }
-
-    row = mysql_fetch_row(res);
-    cut = row == NULL || row[0] == NULL || strtoull(row[0], NULL, 10) > kept;
-    mysql_free_result(res);
-    return cut;
-}
-
-/*!
  * @brief Bind a name search's parameters and its result columns
  *
  * @param[in] stmt    the prepared search
- * @param[in] scoped  whether the search takes a scope, and no batches
- * @param[in] scope   CNID of the scope directory in host order
  * @param[in] binary  whether the patterns compare bytes of folded names
  * @param[in] likes   the LIKE patterns
  * @param[in] lens    bytes of each pattern
  * @param[in] npat    number of patterns
- * @param[in] after   Id the rows of a batch follow
- * @param[in] batch   rows one batch fetches
- * @param[in] result  the Id and the name of a row
+ * @param[in] bounds  the Id the rows of a batch follow, the Id they reach at
+ *                    most, and the rows one batch fetches
+ * @param[in] result  the Id, the folder and the name of a row
  * @returns 0, or -1 when a bind fails
  */
-static int cnid_mysql_find_bind(MYSQL_STMT *stmt, bool scoped,
-                                unsigned long long *scope, bool binary,
+static int cnid_mysql_find_bind(MYSQL_STMT *stmt, bool binary,
                                 const char *const *likes, unsigned long *lens,
-                                int npat,
-                                unsigned long long *after,
-                                unsigned long long *batch, MYSQL_BIND *result)
+                                int npat, unsigned long long *bounds,
+                                MYSQL_BIND *result)
 {
     MYSQL_BIND param[CNID_FIND_MAX_SEEDS + 3];
     int i = 0;
     memset(param, 0, sizeof(param));
-
-    if (scoped) {
-        param[i].buffer_type = MYSQL_TYPE_LONGLONG;
-        param[i].buffer = scope;
-        param[i++].is_unsigned = true;
-    }
 
     for (int k = 0; k < npat; k++, i++) {
         param[i].buffer_type = binary ? MYSQL_TYPE_BLOB : MYSQL_TYPE_STRING;
@@ -2637,12 +2748,9 @@ static int cnid_mysql_find_bind(MYSQL_STMT *stmt, bool scoped,
         param[i].length = &lens[k];
     }
 
-    if (!scoped) {
+    for (int k = 0; k < 3; k++, i++) {
         param[i].buffer_type = MYSQL_TYPE_LONGLONG;
-        param[i].buffer = after;
-        param[i++].is_unsigned = true;
-        param[i].buffer_type = MYSQL_TYPE_LONGLONG;
-        param[i].buffer = batch;
+        param[i].buffer = &bounds[k];
         param[i].is_unsigned = true;
     }
 
@@ -2654,74 +2762,6 @@ static int cnid_mysql_find_bind(MYSQL_STMT *stmt, bool scoped,
     }
 
     return 0;
-}
-
-/*!
- * @brief Tell whether a row's Id is a CNID, logging one that is not
- *
- * A corrupt row's match drops out of the search.
- *
- * @param[in] id  the Id
- * @returns true for 1 to UINT32_MAX
- */
-static bool cnid_mysql_id_ok(unsigned long long id)
-{
-    if (id != 0 && id <= UINT32_MAX) {
-        return true;
-    }
-
-    LOG(log_error, logtype_cnid,
-        "cnid_mysql_find: out of range id %llu in a name search, skipped", id);
-    return false;
-}
-
-/*!
- * @brief Keep the lowest Ids of an unordered stream of matches, in a max-heap
- *
- * @param[in,out] heap  the Ids kept, the largest first
- * @param[in,out] n     Ids in heap
- * @param[in]     cap   room in heap
- * @param[in]     id    the Id of a match
- * @returns true when heap was full, so the search holds more matches than it
- *          keeps
- */
-static bool cnid_mysql_lowest(uint32_t *heap, int *n, int cap, uint32_t id)
-{
-    int i;
-
-    if (*n < cap) {
-        for (i = (*n)++; i > 0 && heap[(i - 1) / 2] < id; i = (i - 1) / 2) {
-            heap[i] = heap[(i - 1) / 2];
-        }
-
-        heap[i] = id;
-        return false;
-    }
-
-    if (id < heap[0]) {
-        for (i = 0;;) {
-            int c = 2 * i + 1;
-
-            if (c >= cap) {
-                break;
-            }
-
-            if (c + 1 < cap && heap[c + 1] > heap[c]) {
-                c++;
-            }
-
-            if (heap[c] <= id) {
-                break;
-            }
-
-            heap[i] = heap[c];
-            i = c;
-        }
-
-        heap[i] = id;
-    }
-
-    return true;
 }
 
 /*!
@@ -2738,136 +2778,226 @@ static int cnid_mysql_id_order(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* Folder verdicts a folder search over the volume keeps, by CNID; a
- * collision costs only another walk */
-#define CNID_MYSQL_SCOPE_CACHE 1024
+/*!
+ * @brief List a folder search's folder and the folders under it
+ *
+ * Each level takes a statement through key DirKids per CNID_MYSQL_IN_MAX
+ * folders; a loop in the table ends at MAXPATHLEN / 2 levels.
+ *
+ * @param[in]  db     MySQL backend state
+ * @param[in]  scope  CNID of the search's folder, in host order
+ * @param[out] dirs   receives the folders in Id order, to free()
+ * @param[out] ndirs  receives their number
+ * @returns 0, or -1 when a statement fails or memory runs out
+ */
+static int cnid_mysql_folders(const CNID_mysql_private *db, uint32_t scope,
+                              uint32_t **dirs, size_t *ndirs)
+{
+    EC_INIT;
+    const size_t size = 64 + strlen(db->cnid_mysql_voluuid_str)
+                        + CNID_MYSQL_IN_MAX * 11;
+    char *sql = NULL;
+    MYSQL_RES *res = NULL;
+    MYSQL_ROW row;
+    uint32_t *d = NULL;
+    size_t cap = 1024;
+    size_t n = 0;
+    size_t from = 0;
+    int level = 0;
+    EC_NULL(d = malloc(cap * sizeof(*d)));
+    EC_NULL(sql = malloc(size));
+    d[n++] = scope;
 
-/* A folder search the server cannot walk: its folder and the verdicts its
- * walks keep */
-struct cnid_mysql_scope {
-    cnid_t scope;
-    struct {
-        cnid_t did;
-        bool under;
-    } seen[CNID_MYSQL_SCOPE_CACHE];
-};
+    for (; from < n && level < MAXPATHLEN / 2; level++) {
+        const size_t to = n;
+
+        for (size_t at = from; at < to; at += CNID_MYSQL_IN_MAX) {
+            size_t len = (size_t)snprintf(sql, size,
+                                          "SELECT Id FROM `%s` WHERE IsDir = 1 "
+                                          "AND Did IN (",
+                                          db->cnid_mysql_voluuid_str);
+
+            for (size_t i = at; i < to && i < at + CNID_MYSQL_IN_MAX; i++) {
+                len += (size_t)snprintf(sql + len, size - len,
+                                        i == at ? "%" PRIu32 : ",%" PRIu32,
+                                        d[i]);
+            }
+
+            snprintf(sql + len, size - len, ")");
+            EC_NEG1(cnid_mysql_execute(db->cnid_mysql_con, sql));
+
+            if ((res = mysql_store_result(db->cnid_mysql_con)) == NULL) {
+                cnid_mysql_set_errno(mysql_errno(db->cnid_mysql_con));
+                EC_FAIL;
+            }
+
+            while ((row = mysql_fetch_row(res)) != NULL) {
+                /* no entry's Did, an INT UNSIGNED, names a folder past it */
+                const unsigned long long id = strtoull(row[0], NULL, 10);
+
+                if (id > UINT32_MAX) {
+                    continue;
+                }
+
+                if (n == cap) {
+                    uint32_t *more;
+                    EC_NULL(more = realloc(d, 2 * cap * sizeof(*d)));
+                    d = more;
+                    cap *= 2;
+                }
+
+                d[n++] = (uint32_t)id;
+            }
+
+            mysql_free_result(res);
+            res = NULL;
+        }
+
+        from = to;
+    }
+
+    if (from < n) {
+        LOG(log_info, logtype_cnid,
+            "cnid_mysql_find: CNID loop under folder %" PRIu32
+            ", stopped at %d levels", scope, level);
+    }
+
+    qsort(d, n, sizeof(*d), cnid_mysql_id_order);
+    *dirs = d;
+    *ndirs = n;
+    d = NULL;
+EC_CLEANUP:
+
+    if (res != NULL) {
+        mysql_free_result(res);
+    }
+
+    free(sql);
+    free(d);
+    EC_EXIT;
+}
 
 /*!
- * @brief Tell whether an entry lies under a folder search's folder
+ * @brief Read the names of a folder search batch's kept candidates and keep
+ *        the matches
  *
- * The walk ends at the folder, at the root, at a folder whose verdict a walk
- * kept, or past MAXPATHLEN / 2 folders, as many as a path of MAXPATHLEN bytes
- * holds, which only a loop in the table makes and which leaves the entry
- * outside. Each folder it passed then keeps the verdict, so a loop costs one
- * walk a search. An entry whose walk meets a missing row is outside and
- * keeps no verdict, as a rename deletes a row before it adds it.
+ * In Id order, CNID_MYSQL_IN_MAX Ids a statement, until count passes max.
  *
- * @param[in]     cdb  CNID database
- * @param[in,out] sc   the folder and the verdicts
- * @param[in]     id   CNID of the entry, in network order
- * @returns 1 when the entry lies under the folder, the folder itself not, 0
- *          when it lies outside, -1 when a resolve fails otherwise than for a
- *          missing row, errno classified
+ * @param[in]     db     MySQL backend state
+ * @param[in]     query  the name comparisons
+ * @param[in]     kept   the candidates' Ids in Id order, host order
+ * @param[in]     nkept  their number
+ * @param[out]    cnids  receives the matches in network order, max at most
+ * @param[in,out] count  the matches so far
+ * @param[in]     max    room in cnids
+ * @returns 0, or -1 when a statement fails or memory runs out
  */
-static int cnid_mysql_under(struct _cnid_db *cdb, struct cnid_mysql_scope *sc,
-                            cnid_t id)
+static int cnid_mysql_kept_names(const CNID_mysql_private *db,
+                                 const struct sl_name_query *query,
+                                 const uint32_t *kept, size_t nkept,
+                                 cnid_t *cnids, int *count, int max)
 {
-    cnid_t path[MAXPATHLEN / 2];
-    char name[12 + MAXPATHLEN + 1];
-    size_t n = 0;
-    bool under = false;
-    bool known = false;
-    cnid_t did = id;
-    uint64_t dev;
-    uint64_t ino;
+    EC_INIT;
+    const size_t size = 64 + strlen(db->cnid_mysql_voluuid_str)
+                        + CNID_MYSQL_IN_MAX * 11;
+    char *sql = NULL;
+    MYSQL_RES *res = NULL;
+    MYSQL_ROW row;
+    EC_NULL(sql = malloc(size));
 
-    while (!known && n < MAXPATHLEN / 2) {
-        size_t slot;
+    for (size_t at = 0; at < nkept && *count <= max;
+            at += CNID_MYSQL_IN_MAX) {
+        size_t len = (size_t)snprintf(sql, size,
+                                      "SELECT Id, Name FROM `%s` WHERE Id IN (",
+                                      db->cnid_mysql_voluuid_str);
 
-        if (cnid_mysql_resolve(cdb, &did, name, sizeof(name), &dev, &ino)
-                == NULL) {
-            return errno == CNID_ERR_NOTFOUND ? 0 : -1;
+        for (size_t i = at; i < nkept && i < at + CNID_MYSQL_IN_MAX; i++) {
+            len += (size_t)snprintf(sql + len, size - len,
+                                    i == at ? "%" PRIu32 : ",%" PRIu32,
+                                    kept[i]);
         }
 
-        slot = ntohl(did) % CNID_MYSQL_SCOPE_CACHE;
+        snprintf(sql + len, size - len, ") ORDER BY Id");
+        EC_NEG1(cnid_mysql_execute(db->cnid_mysql_con, sql));
 
-        if (did == sc->scope || ntohl(did) < CNID_START) {
-            under = did == sc->scope;
-            known = true;
-        } else if (sc->seen[slot].did == did) {
-            under = sc->seen[slot].under;
-            known = true;
-        } else {
-            path[n++] = did;
+        if ((res = mysql_store_result(db->cnid_mysql_con)) == NULL) {
+            cnid_mysql_set_errno(mysql_errno(db->cnid_mysql_con));
+            EC_FAIL;
         }
+
+        while (*count <= max && (row = mysql_fetch_row(res)) != NULL) {
+            const unsigned long *lens = mysql_fetch_lengths(res);
+
+            if (row[1] == NULL
+                    || !sl_name_query_match(query, row[1], lens[1])) {
+                continue;
+            }
+
+            if (*count < max) {
+                cnids[*count] = htonl((uint32_t)strtoul(row[0], NULL, 10));
+            }
+
+            (*count)++;
+        }
+
+        mysql_free_result(res);
+        res = NULL;
     }
 
-    for (size_t i = 0; i < n; i++) {
-        const size_t slot = ntohl(path[i]) % CNID_MYSQL_SCOPE_CACHE;
-        sc->seen[slot].did = path[i];
-        sc->seen[slot].under = under;
+EC_CLEANUP:
+
+    if (res != NULL) {
+        mysql_free_result(res);
     }
 
-    return under;
+    free(sql);
+    EC_EXIT;
 }
 
 /*!
  * @brief Find the CNIDs whose names match a query, for cnid_find
  *
- * The cnid_find wrapper validates the arguments. One statement takes the rows
- * whose names one of the seeds' LIKE patterns keeps, every row without seeds,
- * and the query decides each name; the patterns bind as statement
- * parameters, never as SQL text. A volume search reads the rows after the
- * last Id the previous batch read, the first batch 1 more than buffer holds
- * and each next eight times larger, CNID_MYSQL_FIND_BATCH at most, until a
- * match past buffer sets more_available. A folder search walks its subtree
- * with a recursive CTE once and streams the rows unordered, keeping the
- * lowest Ids that match, the matches a volume search finds; it compares Name,
- * as cnid_mysql_find_folded() says. A server without CTE support, a failed
- * scoped execute, or a walk cut short with a warning, as MariaDB's past
- * max_recursive_iterations, makes it a volume search that keeps the matches
- * cnid_mysql_under() places under the folder, before they take room in
- * buffer. That search compares the folded names where the table holds them,
- * except on the search that finds the server without CTEs.
+ * The search reads on after the cursor's CNID. A folder search reads the Ids
+ * above its folder's Id first, and keeps the candidates under the folder by
+ * the cursor's cnid_mysql_folders() list or cnid_find_under().
  *
- * @param[in]  cdb             CNID database
- * @param[in]  query           the name comparisons
- * @param[in]  seeds           the query's seeds, or NULL for every name
- * @param[in]  nseeds          number of seeds
- * @param[in]  scope_did       CNID of the scope directory, or CNID_INVALID for
- *                             all of the volume
- * @param[out] buffer          receives the CNIDs in network order
- * @param[in]  buflen          size of buffer
- * @param[out] more_available  receives true when more matches exist, or NULL
+ * @param[in]     cdb             CNID database
+ * @param[in]     query           the name comparisons
+ * @param[in]     seeds           the query's seeds, or NULL for every name
+ * @param[in]     nseeds          number of seeds
+ * @param[in]     scope_did       CNID of the scope directory, or CNID_INVALID
+ *                                for all of the volume
+ * @param[in,out] cursor          where the search goes on
+ * @param[out]    buffer          receives the CNIDs in network order
+ * @param[in]     buflen          size of buffer
+ * @param[out]    more_available  receives true when more matches exist, or
+ *                                NULL
  * @returns the number of CNIDs, or -1 on error
  */
 int cnid_mysql_find(struct _cnid_db *cdb, const struct sl_name_query *query,
                     const struct sl_name_pattern *const *seeds, int nseeds,
-                    cnid_t scope_did, void *buffer, size_t buflen,
-                    bool *more_available)
+                    cnid_t scope_did, struct cnid_find_cursor *cursor,
+                    void *buffer, size_t buflen, bool *more_available)
 {
     EC_INIT;
     CNID_mysql_private *db = cdb->cnid_db_private;
-    const struct sl_name_pattern *folded_seeds[CNID_FIND_MAX_SEEDS];
     const char *likes[CNID_FIND_MAX_SEEDS];
     unsigned long lens[CNID_FIND_MAX_SEEDS];
     MYSQL_STMT *stmt = NULL;
-    MYSQL_BIND result[2];
-    struct cnid_mysql_scope *sc = NULL;
-    int under = 0;
+    MYSQL_BIND result[3];
+    uint32_t *kept = NULL;
+    size_t nkept = 0;
     char name[MAXPATHLEN + 1];
     unsigned long name_len = 0;
     unsigned long long result_id = 0;
-    unsigned long long scope = ntohl(scope_did);
-    unsigned long long after = 0;
-    unsigned long long batch;
+    unsigned long long result_did = 0;
+    /* the Id a batch's rows follow, the Id they reach at most, its rows */
+    unsigned long long bounds[3] = { 0, 0, 0 };
+    const uint32_t scope = ntohl(scope_did);
     cnid_t *cnids = (cnid_t *)buffer;
     unsigned long max_results = buflen / sizeof(cnid_t);
-    bool scoped = (scope_did != CNID_INVALID
-                   && !db->cnid_find_scoped_unsupported);
-    bool folded = cnid_mysql_find_folded(db, scope_did);
-    bool more = false;
-    bool walked = false;
+    const bool scoped = scope_did != CNID_INVALID;
+    const bool folded = db->cnid_mysql_folded;
     int npat = seeds != NULL ? nseeds : 0;
     int fetch_ret = 0;
     int count = 0;
@@ -2888,84 +3018,46 @@ int cnid_mysql_find(struct _cnid_db *cdb, const struct sl_name_query *query,
             likes[i]);
     }
 
-    batch = MIN(max_results + 1, CNID_MYSQL_FIND_BATCH);
     memset(result, 0, sizeof(result));
     result[0].buffer_type = MYSQL_TYPE_LONGLONG;
     result[0].buffer = &result_id;
     result[0].is_unsigned = true;
-    result[1].buffer_type = MYSQL_TYPE_STRING;
-    result[1].buffer = name;
-    result[1].buffer_length = sizeof(name);
-    result[1].length = &name_len;
-    EC_NULL(stmt = mysql_stmt_init(db->cnid_mysql_con));
-    EC_ZERO(cnid_mysql_find_prepare(db, stmt, npat, folded, &scoped));
-    EC_ZERO(cnid_mysql_find_bind(stmt, scoped, &scope, folded, likes, lens,
-                                 npat, &after, &batch, result));
+    result[1].buffer_type = MYSQL_TYPE_LONGLONG;
+    result[1].buffer = &result_did;
+    result[1].is_unsigned = true;
+    result[2].buffer_type = MYSQL_TYPE_STRING;
+    result[2].buffer = name;
+    result[2].buffer_length = sizeof(name);
+    result[2].length = &name_len;
 
-    if (scoped && mysql_stmt_execute(stmt) == 0) {
-        /* Unbuffered, so the rows come as the fetches read them */
-        while ((fetch_ret = mysql_stmt_fetch(stmt)) == 0) {
-            if (cnid_mysql_id_ok(result_id)
-                    && sl_name_query_match(query, name, name_len)
-                    && cnid_mysql_lowest((uint32_t *)cnids, &count,
-                                         (int)max_results,
-                                         (uint32_t)result_id)) {
-                more = true;
-            }
-        }
-
-        if (fetch_ret != MYSQL_NO_DATA) {
-            LOG(log_error, logtype_cnid,
-                "cnid_mysql_find: MySQL error after fetch: %s",
-                mysql_stmt_error(stmt));
-            mysql_stmt_free_result(stmt);
-            EC_FAIL;
-        }
-
-        mysql_stmt_free_result(stmt);
-        walked = !cnid_mysql_cut_short(db->cnid_mysql_con);
+    if (scoped) {
+        EC_NULL(kept = malloc(CNID_MYSQL_FIND_BATCH * sizeof(*kept)));
     }
 
-    if (walked) {
-        qsort(cnids, (size_t)count, sizeof(cnids[0]), cnid_mysql_id_order);
+    if (scoped && db->cnid_mysql_isdir && cursor->dirs == NULL) {
+        EC_ZERO(cnid_mysql_folders(db, scope, &cursor->dirs, &cursor->ndirs));
+    } else if (scoped && !db->cnid_mysql_isdir && cursor->sc == NULL) {
+        EC_NULL(cursor->sc = calloc(1, sizeof(*cursor->sc)));
+        cursor->sc->scope = scope_did;
+    }
 
-        for (int i = 0; i < count; i++) {
-            cnids[i] = htonl(cnids[i]);
-        }
-    } else {
-        if (scoped) {
-            /* e.g. the server's CTE recursion-depth cap on an unusually
-             * deep subtree */
-            LOG(log_warning, logtype_cnid,
-                "cnid_mysql_find: scoped query failed or stopped short (%s); "
-                "retrying unscoped", mysql_stmt_error(stmt));
-            scoped = false;
-            count = 0;
-            more = false;
+    EC_NULL(stmt = mysql_stmt_init(db->cnid_mysql_con));
+    /* a folder search reads the names of the candidates it keeps after */
+    EC_ZERO(cnid_mysql_find_prepare(db, stmt, npat, folded, !scoped));
+    EC_ZERO(cnid_mysql_find_bind(stmt, folded, likes, lens, npat, bounds,
+                                 result));
 
-            /* the folded patterns pick the seeds again: they can narrow the
-             * volume where Name's could not */
-            if (db->cnid_mysql_folded) {
-                folded = true;
-                npat = sl_name_query_seeds(query, folded_seeds,
-                                           CNID_FIND_MAX_SEEDS,
-                                           cnid_mysql_folded_narrows, NULL);
+    for (int pass = 0; pass < 2 && count <= (int)max_results; pass++) {
+        uint32_t lo;
+        uint32_t hi;
 
-                for (int i = 0; i < npat; i++) {
-                    likes[i] = sl_name_pattern_index_like(folded_seeds[i]);
-                    lens[i] = strlen(likes[i]);
-                }
-            }
-
-            EC_ZERO(cnid_mysql_find_prepare(db, stmt, npat, folded, &scoped));
-            EC_ZERO(cnid_mysql_find_bind(stmt, scoped, &scope, folded, likes,
-                                         lens, npat, &after, &batch, result));
+        if (!cnid_find_range(scope_did, cursor->after, pass, &lo, &hi)) {
+            continue;
         }
 
-        if (scope_did != CNID_INVALID) {
-            EC_NULL(sc = calloc(1, sizeof(*sc)));
-            sc->scope = scope_did;
-        }
+        bounds[0] = lo;
+        bounds[1] = hi;
+        bounds[2] = MIN(max_results + 1, CNID_MYSQL_FIND_BATCH);
 
         while (count <= (int)max_results) {
             unsigned long long rows = 0;
@@ -2980,23 +3072,32 @@ int cnid_mysql_find(struct _cnid_db *cdb, const struct sl_name_query *query,
             EC_ZERO_LOG(mysql_stmt_store_result(stmt));
 
             while ((fetch_ret = mysql_stmt_fetch(stmt)) == 0) {
+                const uint32_t did = (uint32_t)result_did;
+                int under = 1;
                 rows++;
-                after = result_id;
+                bounds[0] = result_id;
 
-                if (!cnid_mysql_id_ok(result_id)
-                        || !sl_name_query_match(query, name, name_len)) {
+                if (!scoped && !sl_name_query_match(query, name, name_len)) {
                     continue;
                 }
 
-                if (sc != NULL
-                        && (under = cnid_mysql_under(cdb, sc,
-                                                     htonl((uint32_t)result_id)))
-                        != 1) {
-                    if (under < 0) {
-                        mysql_stmt_free_result(stmt);
-                        EC_FAIL;
-                    }
+                if (cursor->dirs != NULL) {
+                    under = bsearch(&did, cursor->dirs, cursor->ndirs,
+                                    sizeof(*cursor->dirs),
+                                    cnid_mysql_id_order) != NULL;
+                } else if (cursor->sc != NULL
+                           && (under = cnid_find_under(cdb, cursor->sc,
+                                                       htonl(did))) < 0) {
+                    mysql_stmt_free_result(stmt);
+                    EC_FAIL;
+                }
 
+                if (!under) {
+                    continue;
+                }
+
+                if (scoped) {
+                    kept[nkept++] = (uint32_t)result_id;
                     continue;
                 }
 
@@ -3019,26 +3120,31 @@ int cnid_mysql_find(struct _cnid_db *cdb, const struct sl_name_query *query,
 
             mysql_stmt_free_result(stmt);
 
-            if (rows < batch) {
+            if (nkept > 0) {
+                EC_ZERO(cnid_mysql_kept_names(db, query, kept, nkept, cnids,
+                                              &count, (int)max_results));
+                nkept = 0;
+            }
+
+            if (rows < bounds[2]) {
                 break;
             }
 
-            batch = MIN(batch * 8, CNID_MYSQL_FIND_BATCH);
-        }
-
-        if (count > (int)max_results) {
-            more = true;
-            count = (int)max_results;
+            bounds[2] = MIN(bounds[2] * 8, CNID_MYSQL_FIND_BATCH);
         }
     }
 
-    if (more && more_available) {
-        *more_available = true;
+    if (count > (int)max_results) {
+        count = (int)max_results;
+
+        if (more_available) {
+            *more_available = true;
+        }
     }
 
     LOG(log_debug, logtype_cnid, "cnid_mysql_find: returning %d matches", count);
 EC_CLEANUP:
-    free(sc);
+    free(kept);
 
     if (stmt) {
         mysql_stmt_close(stmt);
@@ -3081,13 +3187,25 @@ int cnid_mysql_wipe(struct _cnid_db *cdb)
      * RENAME would swap it in */
     EC_NEG1(asprintf(&sql, "DROP TABLE IF EXISTS `%1$s_new`, `%1$s_old`;"
                            "CREATE TABLE `%1$s_new`" CNID_MYSQL_TABLE
-                           "%2$s%3$s;"
-                           "RENAME TABLE `%1$s` TO `%1$s_old`,"
+                           "%2$s%3$s;",
+                     db->cnid_mysql_voluuid_str, collation ? " COLLATE=" : "",
+                     collation ? collation : ""));
+
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
+        LOG(log_error, logtype_cnid, "MySQL query error: %s",
+            mysql_error(db->cnid_mysql_con));
+        EC_FAIL;
+    }
+
+    EC_NEG1(cnid_mysql_drain_results(db->cnid_mysql_con));
+    cnid_mysql_key_idfolded(db, "_new", true);
+    free(sql);
+    sql = NULL;
+    EC_NEG1(asprintf(&sql, "RENAME TABLE `%1$s` TO `%1$s_old`,"
                            " `%1$s_new` TO `%1$s`;"
                            "UPDATE volumes SET Depleted=0 WHERE VolUUID='%1$s';"
                            "DROP TABLE `%1$s_old`;",
-                     db->cnid_mysql_voluuid_str, collation ? " COLLATE=" : "",
-                     collation ? collation : ""));
+                     db->cnid_mysql_voluuid_str));
 
     /* Before the latch is cleared: a caller told the wipe succeeded rebuilds
      * against a table that still holds its rows, with explicit-Id hint inserts
@@ -3251,6 +3369,7 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
     EC_NULL(cdb = cnid_mysql_new(vol));
     EC_NULL(db = (CNID_mysql_private *)calloc(1, sizeof(CNID_mysql_private)));
     cdb->cnid_db_private = db;
+    db->vol = vol;
     EC_NULL(db->cnid_mysql_voluuid_str = uuid_strip_dashes(vol->v_uuid));
     /* Initialize and connect to MySQL server */
     EC_NULL(db->cnid_mysql_con = mysql_init(NULL));
@@ -3506,24 +3625,23 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
 
     mysql_free_result(result);
     result = NULL;
-    /* Create CNID table for this volume */
-    EC_NEG1(asprintf(&sql, "CREATE TABLE IF NOT EXISTS `%s`" CNID_MYSQL_TABLE,
+    /* Create CNID table for this volume, unless it is there */
+    EC_NEG1(asprintf(&sql, "CREATE TABLE `%s`" CNID_MYSQL_TABLE,
                      db->cnid_mysql_voluuid_str));
 
-    if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql) == 0) {
+        LOG(log_info, logtype_cnid, "Created CNID table for volume '%s'",
+            vol->v_localname);
+        cnid_mysql_key_idfolded(db, "", true);
+    } else if (mysql_errno(db->cnid_mysql_con) != ER_TABLE_EXISTS_ERROR) {
         LOG(log_error, logtype_cnid, "MySQL query error: %s",
             mysql_error(db->cnid_mysql_con));
         EC_FAIL;
     }
 
-    /* If no warnings, table was just created (not already existing) */
-    if (mysql_warning_count(db->cnid_mysql_con) == 0) {
-        LOG(log_info, logtype_cnid, "Created CNID table for volume '%s'",
-            vol->v_localname);
-    }
-
     free(sql);
     sql = NULL;
+    cnid_mysql_check_schema(db);
     EC_ZERO(cnid_mysql_read_table(db));
     EC_ZERO(init_prepared_stmt(db));
     LOG(log_debug, logtype_cnid,
