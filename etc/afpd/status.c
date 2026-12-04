@@ -783,13 +783,14 @@ server_signature_auto:
         if ((fp = fopen(options->sigconffile, "r")) != NULL) {
             /* scan in the conf file */
             while (fgets(buf, sizeof(buf), fp) != NULL) {
+                const char *line_end = buf + strlen(buf);
                 p = buf;
 
-                while (p && isblank((unsigned char) * p)) {
+                while (p < line_end && isblank((unsigned char) * p)) {
                     p++;
                 }
 
-                if (!p || (*p == '#') || (*p == '\n')) {
+                if (p == line_end || (*p == '#') || (*p == '\n')) {
                     /* invalid line */
                     continue;
                 }
@@ -809,6 +810,12 @@ server_signature_auto:
                 }
 
                 p = strchr(p, '\0');
+
+                if (p == line_end) {
+                    /* no separator before the end of the line */
+                    continue;
+                }
+
                 p++;
 
                 if (*p == '\0') {
@@ -821,8 +828,13 @@ server_signature_auto:
                     continue;
                 }
 
-                while (p && isblank((unsigned char) * p)) {
+                while (p < line_end && isblank((unsigned char) * p)) {
                     p++;
+                }
+
+                if (p == line_end) {
+                    /* syntax error: missing signature */
+                    continue;
                 }
 
                 if (16 == sscanf(p,
@@ -851,9 +863,22 @@ server_signature_auto:
                     header = 1;
                     goto server_signature_random;
                 } else {
+                    int last_char;
                     fseek(fp, -1L, SEEK_END);
+                    last_char = fgetc(fp);
 
-                    if (fgetc(fp) != '\n') {
+                    /* Seek between reading and writing on an update stream. */
+                    if (fseek(fp, 0L, SEEK_END) != 0) {
+                        LOG(log_error, logtype_afpd,
+                            "ERROR: Cannot seek in %s (%s). "
+                            "Using one-time signature.",
+                            options->sigconffile, strerror(errno));
+                        fclose(fp);
+                        fp = NULL;
+                        goto server_signature_random;
+                    }
+
+                    if (last_char != '\n') {
                         /* last char is \n? */
                         fputc('\n', fp);
                     }

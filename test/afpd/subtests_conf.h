@@ -51,5 +51,7 @@ extern int utest_conf_open_volume_reload(void);
 extern int utest_conf_reload_follows_sections(void);
 extern int utest_conf_singleuser_state_paths(void);
 extern int utest_conf_listen_skips_failed_address(void);
+extern int utest_signature_rejects_stale_line_bytes(void);
+extern int utest_signature_skips_full_buffer_lines(void);
 
 #endif /* SUBTESTS_CONF_H */
