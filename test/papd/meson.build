@@ -11,6 +11,15 @@ papd_lp_bounds_test = executable(
 
 test('papd authentication path and hostname bounds', papd_lp_bounds_test)
 
+papd_session_font_reply_test = executable(
+    'papd_session_font_reply_test',
+    'test_session_font_reply.c',
+    include_directories: root_includes,
+    install: false,
+)
+
+test('papd oversized font-query reply', papd_session_font_reply_test)
+
 if have_cups
     cups_name_test = executable(
         'cups_name_test',
