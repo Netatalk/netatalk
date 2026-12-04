@@ -4,10 +4,17 @@ Netatalk Changelog
 Changes in 4.6.1
 ----------------
 
-* FIX: afpd: protect against veto file cleanup symlink traversal
+* CVE-2026-142083: papd: fix crash when reading printer status
+* CVE-2026-142084: papd: prevent font query stack buffer overflow
+* CVE-2026-142085: pap: validate status response length
+* CVE-2026-142086: afpd: protect against veto file cleanup symlink traversal
+* CVE-2026-142087: libatalk: protect against symlink attacks with SQLite CNID database files
+* CVE-2026-142088: atalkd: validate AppleTalk zone lengths
+* CVE-2026-142089: libatalk: harden NBP tuple length validation
+* CVE-2026-142090: macipgw: harden MacIP ZIP zone list parsing
+* CVE-2026-143955: libatalk: reject oversized fds in socket helpers
 * FIX: afpd: harden legacy FinderInfo symlink handling, GitHub #3327
 * FIX: afpd: check dirfd before vetoed-file operations, GitHub #3345
-* FIX: atalkd: validate AppleTalk zone lengths
 * FIX: dbd: make directory descriptor validation explicit in scanvol, GitHub #3342
 * UPD: doc: programmatically generate TOC index for manpages, GitHub #3322
 * FIX: doc: Japanese localization of the fce_ev_script.8 man page, GitHub #3325
@@ -15,20 +22,13 @@ Changes in 4.6.1
 * UPD: distrib: overhaul SELinux policy and confine SQLite CNID deployment, GitHub #3324
 * UPD: distrib: update Webmin version to v2.670, GitHub #3332
 * FIX: libatalk: reject oversized fds in dsi and adouble modules
-* FIX: libatalk: reject oversized fds in socket helpers
-* FIX: libatalk: harden NBP tuple length validation
-* FIX: libatalk: protect against symlink attacks with SQLite CNID database files
 * FIX: libatalk: validate OS X adouble sidecar conversion bounds
 * FIX: libatalk: reject response packets shorter than the ATP header
 * FIX: libatalk: reject short write-continue ASP fragments and set EMSGSIZE
 * FIX: libatalk: guard against non-native EA on macOS, GitHub #3339
 * FIX: libatalk: add header so strlcpy is defined on platforms with older glibc, GitHub #3318
-* FIX: macipgw: harden MacIP ZIP zone list parsing
 * FIX: nbp: guard against invalid NBP request numbers
 * FIX: nbplkup: safely handle charset conversion failures
-* FIX: pap: validate status response length
-* FIX: papd: fix crash when reading printer status
-* FIX: papd: prevent font query stack buffer overflow
 * FIX: papd: reject short PAP response fragments before stripping the header
 * UPD: test: regression tests for NBP input validation in libatalk
 * UPD: test: afpd unit test for veto file symlink traversal
@@ -167,14 +167,16 @@ great protocol fade away. Get Netatalk 4.6.0 and Netatalk Client 1.0 at
 Changes in 4.6.0
 ----------------
 
-* BREAKING: afppasswd/SRP: replace the shared *afppasswd.srp* file with a
-  root-owned verifier directory at the same path and one mode-0600 file per
-  numeric uid. Active verifiers are user-owned; disabled placeholders remain
-  root-owned until root sets a password with `afppasswd -a`.
+* CVE-2026-142059: dbd: harden file system path traversal validation
+* CVE-2026-142060: BREAKING: afppasswd/SRP: replace the shared *afppasswd.srp*
+  file with a root-owned verifier directory at the same path and one mode-0600
+  file per numeric uid. Active verifiers are user-owned; disabled placeholders
+  remain root-owned until root sets a password with `afppasswd -a`.
   This removes the need to install **afppasswd** setuid-root.
   After stopping **afpd**, migrate an existing flat
   file without resetting passwords by running `afppasswd -m`.
   The new `srp verifier path` option replaces `srp passwd file`.
+* CVE-2026-142061: libatalk: reserve space for Unicode decomposition terminator
 * BREAKING: afppasswd/Randnum: legacy Randnum password management is now
   root-only. Randnum and 2-Way Randnum authentication remain available as
   an opt-in configuration for legacy clients.

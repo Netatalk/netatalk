@@ -48,6 +48,18 @@ That said, we will try to take action on your report as soon as possible!
 
 | CVE ID | Subject | Disclosure Date | Affected Versions | Severity |
 |--------|---------|-----------------|-------------------|----------|
+| [CVE-2026-143955](https://netatalk.io/security/CVE-2026-143955.html) | Out-of-bounds FD_SET write in the privileged afpd parent | 2026/12/04 | 2.2.0 - 4.6.0 | High |
+| [CVE-2026-142090](https://netatalk.io/security/CVE-2026-142090.html) | Stack buffer overflow in MacIP ZIP zone-list reply handling | 2026/12/04 | 4.0.0 - 4.6.0 | Medium |
+| [CVE-2026-142089](https://netatalk.io/security/CVE-2026-142089.html) | Out-of-bounds read in NBP lookup reply handling | 2026/12/04 | 1.3 - 2.4.10, 4.0.0 - 4.6.0 | Low |
+| [CVE-2026-142088](https://netatalk.io/security/CVE-2026-142088.html) | Stack buffer overflow in atalkd ZIP GetNetInfo reply handling | 2026/12/04 | 1.3 - 2.4.10, 4.0.0 - 4.6.0 | Medium |
+| [CVE-2026-142087](https://netatalk.io/security/CVE-2026-142087.html) | Root file permission change via symlinked SQLite CNID database | 2026/12/04 | 4.5.0 - 4.6.0 | High |
+| [CVE-2026-142086](https://netatalk.io/security/CVE-2026-142086.html) | File deletion outside an AFP volume via vetoed directory symlink | 2026/12/04 | 3.1.2 - 4.6.0 | Medium |
+| [CVE-2026-142085](https://netatalk.io/security/CVE-2026-142085.html) | Stack buffer overflow in PAP client status handling | 2026/12/04 | 1.3 - 2.4.10, 4.0.0 - 4.6.0 | High |
+| [CVE-2026-142084](https://netatalk.io/security/CVE-2026-142084.html) | One-byte stack buffer overflow in PAP font query handling | 2026/12/04 | 1.3 - 2.4.10, 4.0.0 - 4.6.0 | Medium |
+| [CVE-2026-142083](https://netatalk.io/security/CVE-2026-142083.html) | NULL pointer dereference in non-CUPS PAP printer status handling | 2026/12/04 | 2.3.0 - 2.4.10, 4.0.0 - 4.6.0 | High |
+| [CVE-2026-142061](https://netatalk.io/security/CVE-2026-142061.html) | Two-byte out-of-bounds write in Unicode path decomposition | 2026/12/01 | 3.1.0 - 4.5.2 | Medium |
+| [CVE-2026-142060](https://netatalk.io/security/CVE-2026-142060.html) | Root-privileged file tampering through afppasswd | 2026/12/01 | 1.5.0 - 4.5.2 | Medium |
+| [CVE-2026-142059](https://netatalk.io/security/CVE-2026-142059.html) | Root-privileged file deletion through a symlinked .AppleDouble directory | 2026/12/01 | 2.1.0 - 4.5.2 | Medium |
 | [CVE-2026-110780](https://netatalk.io/security/CVE-2026-110780.html) | NULL-pointer dereference in Spotlight CNID array handling | 2026/10/15 | 3.1.0 - 4.5.1 | Medium |
 | [CVE-2026-110779](https://netatalk.io/security/CVE-2026-110779.html) | Heap out-of-bounds read in Spotlight CNID array handling | 2026/10/15 | 3.1.0 - 4.5.1 | Medium |
 | [CVE-2026-103933](https://netatalk.io/security/CVE-2026-103933.html) | Out-of-bounds write in AppleDouble sidecar reads | 2026/10/15 | 2.1.0 - 4.5.1 | High |
