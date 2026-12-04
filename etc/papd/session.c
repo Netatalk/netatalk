@@ -331,6 +331,12 @@ int session(ATP atp, struct sockaddr_at *sat)
                         ((char *)niov[i].iov_base)[3] = 0;
                     cc = linelength + lflength;
 
+                    /* A reply line may come from client-supplied query data.
+                     * Send an overlong line across multiple PAP packets. */
+                    if (cc > PAP_MAXDATA) {
+                        cc = PAP_MAXDATA;
+                    }
+
                     if (cc - outfile.pf_datalen == 0) {
                         /* eof */
                         ((char *)niov[0].iov_base)[2] = 1;
