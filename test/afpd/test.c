@@ -4995,6 +4995,10 @@ int main(int argc, char *argv[])
      * lock/fork tests. */
     TEST_int_or_skip(utest_conf_parse_bool(), 0,
                      "conf_parse_bool: strict boolean spellings, invalid values warn");
+    TEST_int(utest_signature_rejects_stale_line_bytes(), 0,
+             "signature: a line without a separator cannot reuse previous buffer bytes");
+    TEST_int(utest_signature_skips_full_buffer_lines(), 0,
+             "signature: full-buffer plain and quoted lines do not hide a valid signature");
     TEST_int_or_skip(utest_conf_singleuser_state_paths(), 0,
                      "single-user: signature and volume uuid files live under vol dbpath, created 0700");
     TEST_int_or_skip(utest_conf_singleuser_dbpath_volume_root(), 0,

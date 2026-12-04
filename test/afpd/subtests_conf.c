@@ -16,10 +16,9 @@
  */
 
 /*
- * Config-resolution unit tests: the strict boolean parser, the ea (G)/(V)
- * fallback, the strict locking rename, and the multi protocol coherency
- * defaults.  Each test is self-contained: it writes its own afp.conf to a
- * temp file, parses it into a local AFPObj, asserts, and tears down.
+ * Configuration and signature-file unit tests. Each test is self-contained:
+ * it writes its own fixture, checks the resulting options or signature, and
+ * tears down.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -56,6 +55,7 @@
 #include "afp_config.h"
 #include "dircache.h"
 #include "peer_lock.h"
+#include "status.h"
 #include "subtests_conf.h"
 #include "test.h"
 
@@ -3408,4 +3408,105 @@ int utest_conf_listen_skips_failed_address(void)
     configfree(&obj, NULL);
     conf_teardown(&obj, logpath);
     return failed;
+}
+
+/* An unterminated line without a separator must not borrow a signature left
+ * in the fgets buffer by the previous, longer line. The parser should append
+ * a new signature for the current host instead. */
+int utest_signature_rejects_stale_line_bytes(void)
+{
+    static const char contents[] =
+        "otherxx\t00112233445566778899AABBCCDDEEFF\n"
+        "target";
+    struct afp_options options = { 0 };
+    char *path = conf_write_tmp(contents);
+    char *got;
+    int failed = 1;
+
+    if (path == NULL) {
+        return -1;
+    }
+
+    options.hostname = "target";
+    options.signatureopt = "";
+    options.sigconffile = path;
+    set_signature(&options);
+    got = conf_slurp(path);
+
+    if (got != NULL && strncmp(got, contents, sizeof(contents) - 1) == 0
+            && strncmp(got + sizeof(contents) - 1, "\n\"target\"\t",
+                       sizeof("\n\"target\"\t") - 1) == 0) {
+        failed = 0;
+    } else {
+        fprintf(test_stream(),
+                "# signature: malformed target line reused prior buffer bytes\n");
+    }
+
+    free(got);
+    unlink(path);
+    free(path);
+    return failed;
+}
+
+/* fgets fills the buffer before seeing the newline. A missing separator (or
+ * closing quote) must not advance past buf, and a later valid line must still
+ * supply the signature. */
+int utest_signature_skips_full_buffer_lines(void)
+{
+    static const char valid_plain[] =
+        "target \t\n"
+        "target\t00112233445566778899AABBCCDDEEFF\n";
+    static const char valid_quoted[] =
+        "target \t\n"
+        "\"target\"\t00112233445566778899AABBCCDDEEFF\n";
+    static const unsigned char expected[16] = {
+        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+        0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff
+    };
+    char contents[1024 + sizeof(valid_quoted)];
+
+    for (int quoted = 0; quoted < 2; quoted++) {
+        struct afp_options options = { 0 };
+        const char *valid = quoted ? valid_quoted : valid_plain;
+        size_t valid_size = quoted ? sizeof(valid_quoted) : sizeof(valid_plain);
+        char *path;
+        struct stat st;
+        int failed;
+        memset(contents, 'A', 1023);
+
+        if (quoted) {
+            contents[0] = '"';
+        }
+
+        contents[1023] = '\n';
+        memcpy(contents + 1024, valid, valid_size);
+        path = conf_write_tmp(contents);
+
+        if (path == NULL) {
+            return -1;
+        }
+
+        options.hostname = "target";
+        options.signatureopt = "";
+        options.sigconffile = path;
+        set_signature(&options);
+        failed = memcmp(options.signature, expected, sizeof(expected)) != 0
+                 || stat(path, &st) != 0
+                 || st.st_size != (off_t)strlen(contents);
+
+        if (failed) {
+            fprintf(test_stream(),
+                    "# signature: full-buffer %s line hid a later valid signature\n",
+                    quoted ? "quoted" : "plain");
+        }
+
+        unlink(path);
+        free(path);
+
+        if (failed) {
+            return 1;
+        }
+    }
+
+    return 0;
 }
