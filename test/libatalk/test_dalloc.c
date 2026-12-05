@@ -46,7 +46,7 @@ int main(void)
     DALLOC_CTX *dict;
     DALLOC_CTX *filemeta;
     uint64_t number = 42;
-    uint64_t *value;
+    const uint64_t *value;
     char *key;
 
     if (root == NULL) {
