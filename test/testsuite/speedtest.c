@@ -1,6 +1,8 @@
 /*
+ * The Netatalk Test-Suite
+ * Copyright (C) 2004 Didier Gautheron <dgautheron@magic.fr>
+ * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2026 Andy Lemin (andylemin)
- * Credits; Based on work by Netatalk contributors
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
