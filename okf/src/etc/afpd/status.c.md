@@ -5,7 +5,7 @@ description: "The FPGetSrvrInfo status block."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/status.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-05T14:56:13+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -259,7 +259,7 @@ Uses file-scope variables: `daemon_icon` in [etc/afpd/icon.c](icon.c.md), `declo
 void set_signature(struct afp_options *options)
 ```
 
-Defined at lines 743 to 937.
+Defined at lines 743 to 962.
 
 Set the 16-byte server signature.
 
@@ -278,7 +278,7 @@ Called by: [configinit](afp_config.c.md#configinit)
 int afp_getsrvrinfo(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 951 to 968.
+Defined at lines 976 to 993.
 
 FPGetSrvrInfo: return the status block of the session transport.
 
