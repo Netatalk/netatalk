@@ -5,9 +5,39 @@
  * Copyright (C) 2023, 2025, 2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2026 Andy Lemin (andylemin)
  *
- * I believe libatalk is released under the L/GPL licence.
- * Just incase, it is, thats the licence I'm applying to this file.
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * The original permission notice is included below for reference.
+ * It does not apply to this file, where the license has been changed
+ * to the GNU GPL v2 or later.
  */
+
+/* =========================================================================
+
+       logger.c is part of the utils section in the libatalk library,
+        which is part of the netatalk project.
+
+       logger.c was written by Simon Bazley (sibaz@sibaz.com)
+
+       I believe libatalk is released under the L/GPL licence.
+
+       Just incase, it is, thats the licence I'm applying to this file.
+
+       Netatalk 2001 (c)
+
+   ==========================================================================
+*/
 
 /*!
  * @file
