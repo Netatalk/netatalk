@@ -446,6 +446,155 @@ cleanup:
     talloc_free(tmp);
     return result;
 }
+
+/* Send storeAttributes through the AFP dispatcher with the volume root CNID. */
+static int spotlight_test_store_date(struct vol *vol, const char *key,
+                                     time_t date, size_t *reply_len)
+{
+    static const char method[] = "storeAttributes:forOIDArray:context:";
+    TALLOC_CTX *tmp = talloc_new(NULL);
+    DALLOC_CTX *outer = talloc_zero(tmp, DALLOC_CTX);
+    sl_array_t *request = talloc_zero(outer, sl_array_t);
+    sl_array_t *rpc_args = talloc_zero(request, sl_array_t);
+    sl_array_t *attrs = talloc_zero(request, sl_array_t);
+    sl_dict_t *dates = talloc_zero(attrs, sl_dict_t);
+    sl_cnids_t *cnids = talloc_zero(request, sl_cnids_t);
+    sl_time_t when = { .tv_sec = date };
+    uint64_t root_cnid = 2;
+    uint64_t unused = 0;
+    char rpc[DSI_DATASIZ - 64];
+    char reply[DSI_DATASIZ];
+    char *request_buf = NULL;
+    size_t request_len;
+    int rpc_len;
+    int result = -1;
+
+    if (!tmp || !outer || !request || !rpc_args || !attrs || !dates || !cnids) {
+        goto cleanup;
+    }
+
+    cnids->ca_cnids = talloc_zero(cnids, DALLOC_CTX);
+
+    if (!cnids->ca_cnids
+            || dalloc_add(rpc_args, dalloc_strdup(rpc_args, method), char *) < 0
+            || dalloc_add_copy(attrs, &unused, uint64_t) < 0
+            || dalloc_add(dates, dalloc_strdup(dates, key), char *) < 0
+            || dalloc_add_copy(dates, &when, sl_time_t) < 0
+            || dalloc_add(attrs, dates, sl_dict_t) < 0
+            || dalloc_add_copy(cnids->ca_cnids, &root_cnid, uint64_t) < 0
+            || dalloc_add(request, rpc_args, sl_array_t) < 0
+            || dalloc_add(request, attrs, sl_array_t) < 0
+            || dalloc_add(request, cnids, sl_cnids_t) < 0
+            || dalloc_add(outer, request, sl_array_t) < 0) {
+        goto cleanup;
+    }
+
+    rpc_len = sl_pack(outer, rpc);
+
+    if (rpc_len < 0) {
+        goto cleanup;
+    }
+
+    request_len = (size_t)rpc_len + 24;
+    request_buf = talloc_zero_array(tmp, char, request_len);
+
+    if (request_buf == NULL) {
+        goto cleanup;
+    }
+
+    request_buf[0] = AFP_SPOTLIGHT_PRIVATE;
+    memcpy(request_buf + 2, &vol->v_vid, sizeof(vol->v_vid));
+    request_buf[11] = SPOTLIGHT_CMD_RPC;
+    memcpy(request_buf + 24, rpc, (size_t)rpc_len);
+    *reply_len = sizeof(reply);
+    result = afp_spotlight_rpc(&obj, request_buf, request_len, reply, reply_len);
+cleanup:
+    talloc_free(tmp);
+    return result;
+}
+
+static int utest_spotlight_store_date_respects_readonly(struct vol *vol)
+{
+    static const char last_used_key[] = "kMDItemLastUsedDate";
+    const time_t content_change_date = 1000000000;
+    const struct {
+        const char *key;
+        time_t date;
+    } updates[] = {
+        { "kMDItemFSContentChangeDate", content_change_date },
+        { last_used_key, 1000000100 },
+    };
+    struct stat before;
+    struct stat after;
+    struct timespec original[2];
+    char missing[MAXPATHLEN + 1];
+    char *original_path = vol->v_path;
+    int original_flags = vol->v_flags;
+    int original_options = obj.options.flags;
+    size_t reply_len = 0;
+    int length;
+    int result = -1;
+
+    if (stat(original_path, &before) < 0) {
+        return -1;
+    }
+
+    original[0] = atalk_stat_atime_timespec(&before);
+    original[1] = atalk_stat_mtime_timespec(&before);
+    obj.options.flags |= OPTION_SPOTLIGHT;
+    vol->v_flags |= AFPVOL_RO;
+
+    for (size_t i = 0; i < sizeof(updates) / sizeof(updates[0]); i++) {
+        if (spotlight_test_store_date(vol, updates[i].key, content_change_date,
+                                      &reply_len) != AFPERR_VLOCK
+                || reply_len != 0
+                || stat(original_path, &after) < 0
+                || after.st_mtime != before.st_mtime
+                || after.st_atime != before.st_atime) {
+            goto cleanup;
+        }
+    }
+
+    vol->v_flags &= ~AFPVOL_RO;
+
+    for (size_t i = 0; i < sizeof(updates) / sizeof(updates[0]); i++) {
+        if (spotlight_test_store_date(vol, updates[i].key, updates[i].date,
+                                      &reply_len) != AFP_OK
+                || stat(original_path, &after) < 0
+                || after.st_mtime != content_change_date
+                || after.st_atime != updates[i].date) {
+            goto cleanup;
+        }
+    }
+
+    /* A missing target must fail rather than report success. */
+    length = snprintf(missing, sizeof(missing), "%s/spotlight-missing-target",
+                      original_path);
+
+    if (length < 0 || (size_t)length >= sizeof(missing)) {
+        goto cleanup;
+    }
+
+    vol->v_path = missing;
+
+    if (spotlight_test_store_date(vol, last_used_key, content_change_date,
+                                  &reply_len) != AFPERR_MISC
+            || reply_len != 0) {
+        goto cleanup;
+    }
+
+    result = 0;
+cleanup:
+    vol->v_path = original_path;
+    vol->v_flags = original_flags;
+    obj.options.flags = original_options;
+
+    if (utimensat(AT_FDCWD, original_path, original, 0) < 0) {
+        result = -1;
+    }
+
+    return result;
+}
 #endif
 
 static void dsi_test_header(uint8_t *block, uint8_t command,
@@ -999,6 +1148,10 @@ int main(int argc, char *argv[])
               "open the afpd_test volume");
     TEST_expr(vol = getvolbyvid(vid), vol != NULL,
               "resolve volume by volume id");
+#ifdef WITH_SPOTLIGHT
+    TEST_int(utest_spotlight_store_date_respects_readonly(vol), 0,
+             "Spotlight date writes honor read-only volumes and report failures");
+#endif
     /* Second volume on the ea=sys backend (metadata in EAs, not a ._ sidecar), so
      * the backend-specific tests can run both legs in-process — but only where the
      * filesystem actually supports user xattrs.  openvol() does not write-probe, so
