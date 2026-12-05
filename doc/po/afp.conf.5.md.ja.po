@@ -8,7 +8,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Netatalk 4.5.0\n"
-"POT-Creation-Date: 2026-09-14 22:40+0200\n"
+"POT-Creation-Date: 2026-12-05 22:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Daniel Markstedt <daniel@mindani.net>\n"
 "Language-Team: none\n"
@@ -33,9 +33,9 @@ msgstr ""
 #: manpages/man5/papd.conf.5.md:1 manpages/man8/a2boot.8.md:1
 #: manpages/man8/afpd.8.md:1 manpages/man8/atalkd.8.md:1
 #: manpages/man8/cnid_dbd.8.md:1 manpages/man8/cnid_metad.8.md:1
-#: manpages/man8/macipgw.8.md:1 manpages/man8/netatalk.8.md:1
-#: manpages/man8/papd.8.md:1 manpages/man8/papstatus.8.md:1
-#: manpages/man8/timelord.8.md:1
+#: manpages/man8/fce_ev_script.8.md:1 manpages/man8/macipgw.8.md:1
+#: manpages/man8/netatalk.8.md:1 manpages/man8/papd.8.md:1
+#: manpages/man8/papstatus.8.md:1 manpages/man8/timelord.8.md:1
 #, no-wrap
 msgid "Name"
 msgstr "名前"
@@ -53,9 +53,10 @@ msgstr "名前"
 #: manpages/man1/rtmpqry.1.md:5 manpages/man5/afp.conf.5.md:5
 #: manpages/man8/a2boot.8.md:5 manpages/man8/afpd.8.md:5
 #: manpages/man8/atalkd.8.md:5 manpages/man8/cnid_dbd.8.md:5
-#: manpages/man8/cnid_metad.8.md:5 manpages/man8/macipgw.8.md:5
-#: manpages/man8/netatalk.8.md:5 manpages/man8/papd.8.md:5
-#: manpages/man8/papstatus.8.md:5 manpages/man8/timelord.8.md:5
+#: manpages/man8/cnid_metad.8.md:5 manpages/man8/fce_ev_script.8.md:5
+#: manpages/man8/macipgw.8.md:5 manpages/man8/netatalk.8.md:5
+#: manpages/man8/papd.8.md:5 manpages/man8/papstatus.8.md:5
+#: manpages/man8/timelord.8.md:5
 #, no-wrap
 msgid "Synopsis"
 msgstr "概要"
@@ -65,15 +66,15 @@ msgstr "概要"
 #: manpages/man1/afp_lantest.1.md:370 manpages/man1/afp_logintest.1.md:156
 #: manpages/man1/afp_spectest.1.md:268 manpages/man1/afp_speedtest.1.md:246
 #: manpages/man1/afparg.1.md:147 manpages/man1/afpldaptest.1.md:34
-#: manpages/man1/afppasswd.1.md:242 manpages/man1/afpstats.1.md:56
+#: manpages/man1/afppasswd.1.md:237 manpages/man1/afpstats.1.md:56
 #: manpages/man1/fce_listen.1.md:48 manpages/man1/getzones.1.md:84
 #: manpages/man1/pap.1.md:93 manpages/man1/rtmpqry.1.md:52
-#: manpages/man5/afp.conf.5.md:1564 manpages/man5/atalkd.conf.5.md:98
+#: manpages/man5/afp.conf.5.md:1587 manpages/man5/atalkd.conf.5.md:98
 #: manpages/man5/extmap.conf.5.md:28 manpages/man5/papd.conf.5.md:171
 #: manpages/man8/afpd.8.md:139 manpages/man8/atalkd.8.md:79
 #: manpages/man8/cnid_dbd.8.md:148 manpages/man8/cnid_metad.8.md:47
-#: manpages/man8/macipgw.8.md:110 manpages/man8/netatalk.8.md:57
-#: manpages/man8/papstatus.8.md:49
+#: manpages/man8/fce_ev_script.8.md:95 manpages/man8/macipgw.8.md:110
+#: manpages/man8/netatalk.8.md:57 manpages/man8/papstatus.8.md:49
 #, no-wrap
 msgid "See Also"
 msgstr "関連項目"
@@ -81,13 +82,13 @@ msgstr "関連項目"
 #. type: Title #
 #: manpages/man1/addump.1.md:73 manpages/man1/aecho.1.md:50
 #: manpages/man1/afp_logintest.1.md:161 manpages/man1/afpldaptest.1.md:38
-#: manpages/man1/afppasswd.1.md:246 manpages/man1/afpstats.1.md:60
+#: manpages/man1/afppasswd.1.md:241 manpages/man1/afpstats.1.md:60
 #: manpages/man1/asip-status.1.md:106 manpages/man1/dbd.1.md:81
 #: manpages/man1/getzones.1.md:88 manpages/man1/nad.1.md:597
 #: manpages/man1/nbplkup.1.md:105 manpages/man1/nbprgstr.1.md:59
 #: manpages/man1/pap.1.md:97 manpages/man1/rtmpqry.1.md:56
 #: manpages/man5/afp_signature.conf.5.md:48
-#: manpages/man5/afp_voluuid.conf.5.md:44 manpages/man5/afp.conf.5.md:1569
+#: manpages/man5/afp_voluuid.conf.5.md:44 manpages/man5/afp.conf.5.md:1592
 #: manpages/man5/atalkd.conf.5.md:102 manpages/man5/extmap.conf.5.md:32
 #: manpages/man5/papd.conf.5.md:175 manpages/man8/a2boot.8.md:46
 #: manpages/man8/afpd.8.md:145 manpages/man8/atalkd.8.md:83
@@ -102,13 +103,13 @@ msgstr "著者"
 #. type: Plain text
 #: manpages/man1/addump.1.md:75 manpages/man1/aecho.1.md:52
 #: manpages/man1/afp_logintest.1.md:163 manpages/man1/afpldaptest.1.md:40
-#: manpages/man1/afppasswd.1.md:248 manpages/man1/afpstats.1.md:62
+#: manpages/man1/afppasswd.1.md:243 manpages/man1/afpstats.1.md:62
 #: manpages/man1/asip-status.1.md:108 manpages/man1/dbd.1.md:83
 #: manpages/man1/getzones.1.md:90 manpages/man1/nad.1.md:599
 #: manpages/man1/nbplkup.1.md:107 manpages/man1/nbprgstr.1.md:61
 #: manpages/man1/pap.1.md:99 manpages/man1/rtmpqry.1.md:58
 #: manpages/man5/afp_signature.conf.5.md:50
-#: manpages/man5/afp_voluuid.conf.5.md:46 manpages/man5/afp.conf.5.md:1571
+#: manpages/man5/afp_voluuid.conf.5.md:46 manpages/man5/afp.conf.5.md:1594
 #: manpages/man5/atalkd.conf.5.md:104 manpages/man5/extmap.conf.5.md:34
 #: manpages/man5/papd.conf.5.md:177 manpages/man8/a2boot.8.md:48
 #: manpages/man8/afpd.8.md:147 manpages/man8/atalkd.8.md:85
@@ -123,14 +124,15 @@ msgstr "[CONTRIBUTORS](https://netatalk.io/contributors) を参照"
 #: manpages/man1/aecho.1.md:24 manpages/man1/afp_lantest.1.md:207
 #: manpages/man1/afp_logintest.1.md:108 manpages/man1/afp_spectest.1.md:210
 #: manpages/man1/afp_speedtest.1.md:178 manpages/man1/afparg.1.md:80
-#: manpages/man1/afppasswd.1.md:112 manpages/man1/afpstats.1.md:47
+#: manpages/man1/afppasswd.1.md:110 manpages/man1/afpstats.1.md:47
 #: manpages/man1/asip-status.1.md:54 manpages/man1/fce_listen.1.md:25
 #: manpages/man1/getzones.1.md:57 manpages/man1/nad.1.md:521
 #: manpages/man1/nbplkup.1.md:77 manpages/man1/nbprgstr.1.md:40
 #: manpages/man1/rtmpqry.1.md:34 manpages/man5/afp_signature.conf.5.md:37
-#: manpages/man5/afp_voluuid.conf.5.md:31 manpages/man5/afp.conf.5.md:1518
+#: manpages/man5/afp_voluuid.conf.5.md:31 manpages/man5/afp.conf.5.md:1541
 #: manpages/man5/atalkd.conf.5.md:80 manpages/man5/extmap.conf.5.md:18
-#: manpages/man5/papd.conf.5.md:98 manpages/man8/macipgw.8.md:90
+#: manpages/man5/papd.conf.5.md:98 manpages/man8/fce_ev_script.8.md:76
+#: manpages/man8/macipgw.8.md:90
 #, no-wrap
 msgid "Examples"
 msgstr "例"
@@ -3534,29 +3536,75 @@ msgid "preexec = *command* **(V)**"
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1381
+#: manpages/man5/afp.conf.5.md:1403
 #, no-wrap
-msgid "> Command to be run when the volume is mounted\n"
-msgstr "> ボリュームがマウントされる時に実行されるコマンド\n"
+msgid ""
+"> Shell command the server runs through /bin/sh when a client mounts the\n"
+"volume.\n"
+">\n"
+"> Variable substitutions such as **$u**, **$f**, **$d**, and **$v** are passed\n"
+"as literal shell words. They may be unquoted, single-quoted, or double-quoted\n"
+"in the command; spaces and shell metacharacters in their values remain data.\n"
+"An empty value remains an empty argument. A backslash-escaped dollar sign\n"
+"is not substituted. In a hook containing substitutions, **$$** produces a\n"
+"literal dollar sign.\n"
+"Overlong variable values are rejected; expanded hook commands are never\n"
+"truncated.\n"
+">\n"
+"> Hooks containing substitutions support simple commands, command lists,\n"
+"and pipelines. Parentheses, braces, backticks, **#**, **<<**, **$[**, shell\n"
+"**$'...'** or **$\"...\"** quoting, backslash-newline continuations, and\n"
+"unbalanced quotes are rejected and the volume is skipped. Hooks without\n"
+"substitutions retain their shell syntax. Move complex shell logic into a\n"
+"separate script and pass values as arguments, for example:\n"
+">\n"
+">     preexec = /usr/local/bin/volume-hook $u $d \"$f\"\n"
+">\n"
+"> The script must also treat its arguments as data; do not pass them to\n"
+"**eval** or use them as shell command text.\n"
+msgstr ""
+"> クライアントがボリュームをマウントしたときに、サーバーが /bin/sh を介して実行するシェルコマンド。\n"
+">\n"
+"> **$u**、**$f**、**$d**、および **$v** のような変数置換は、リテラルのシェルワードとして渡される。\n"
+"コマンド内で引用符なし、シングルクォート、またはダブルクォートで囲むことができる。\n"
+"値内のスペースやシェルのメタ文字はデータのままである。\n"
+"空の値は空の引数のままである。バックスラッシュでエスケープされたドル記号は置換されない。\n"
+"置換を含むフックでは、**$$** はリテラルのドル記号を生成する。\n"
+"長すぎる変数値は拒否される。展開されたフックコマンドは決して切り捨てられない。\n"
+">\n"
+"> 置換を含むフックは、単純なコマンド、コマンドリスト、およびパイプラインをサポートする。\n"
+"括弧、波括弧、バッククォート、**#**、**<<**、**$[**、シェル **$'...'** または **$\"...\"** の引用、\n"
+"バックスラッシュ改行の継続、および不均衡な引用符は拒否され、ボリュームはスキップされる。\n"
+"置換のないフックは、シェル構文を保持する。複雑なシェルロジックを別のスクリプトに移動し、値を引数として渡す。\n"
+"例えば:\n"
+">\n"
+">     preexec = /usr/local/bin/volume-hook $u $d \"$f\"\n"
+">\n"
+"> スクリプトは引数をデータとして扱う必要がある。**eval** に渡したり、\n"
+"シェルコマンドテキストとして使用したりしないでください。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1383
+#: manpages/man5/afp.conf.5.md:1405
 msgid "postexec = *command* **(V)**"
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1385
+#: manpages/man5/afp.conf.5.md:1408
 #, no-wrap
-msgid "> Command to be run when the volume is closed\n"
-msgstr "> ボリュームが閉じられる時に実行されるコマンド\n"
+msgid ""
+"> Shell command the server runs through /bin/sh when the volume closes.\n"
+"Variable substitution follows the same rules as **preexec**.\n"
+msgstr ""
+"> ボリュームが閉じるときに、サーバーが /bin/sh を介して実行するシェルコマンド。\n"
+"変数置換は **preexec** と同じルールに従う。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1387
+#: manpages/man5/afp.conf.5.md:1410
 msgid "rolist = *users/groups* **(V)**"
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1390
+#: manpages/man5/afp.conf.5.md:1413
 #, no-wrap
 msgid ""
 "> Allows certain users and groups to have read-only access to a share.\n"
@@ -3566,12 +3614,12 @@ msgstr ""
 "allow オプションに準ずる。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1392
+#: manpages/man5/afp.conf.5.md:1415
 msgid "rwlist = *users/groups* **(V)**"
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1395
+#: manpages/man5/afp.conf.5.md:1418
 #, no-wrap
 msgid ""
 "> Allows certain users and groups to have read/write access to a share.\n"
@@ -3581,12 +3629,12 @@ msgstr ""
 "allow オプションに準ずる。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1397
+#: manpages/man5/afp.conf.5.md:1420
 msgid "veto files = *vetoed names* **(V)**"
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1401
+#: manpages/man5/afp.conf.5.md:1424
 #, no-wrap
 msgid ""
 "> Hide files and directories,where the path matches one of the '/'\n"
@@ -3599,12 +3647,12 @@ msgstr ""
 "= veto1/veto2/\"。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1403
+#: manpages/man5/afp.conf.5.md:1426
 msgid "volume uuid = *UUID* **(V)**"
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1412
+#: manpages/man5/afp.conf.5.md:1435
 #, no-wrap
 msgid ""
 "> Specify a custom UUID for the volume. The UUID must be in the standard\n"
@@ -3623,23 +3671,23 @@ msgstr ""
 "> ほとんどの状況では、このオプションを設定する必要はなく、むしろ netatalk に管理させるべきである。\n"
 
 #. type: Title ##
-#: manpages/man5/afp.conf.5.md:1413
+#: manpages/man5/afp.conf.5.md:1436
 #, no-wrap
 msgid "Volume options"
 msgstr "ボリュームオプション"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1416
+#: manpages/man5/afp.conf.5.md:1439
 msgid "Boolean volume options."
 msgstr "ブーリアン型のボリュームオプション。"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1418
+#: manpages/man5/afp.conf.5.md:1441
 msgid "acls = *BOOLEAN* (default: *yes*) **(V)**"
 msgstr "acls = *BOOLEAN* (デフォルト: *yes*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1421
+#: manpages/man5/afp.conf.5.md:1444
 #, no-wrap
 msgid ""
 "> Whether to flag volumes as supporting ACLs. If ACL support is compiled\n"
@@ -3649,12 +3697,12 @@ msgstr ""
 "サポートでコンパイルしていれば、これはデフォルトで yes。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1423
+#: manpages/man5/afp.conf.5.md:1446
 msgid "case sensitive = *BOOLEAN* (default: *yes*) **(V)**"
 msgstr "case sensitive = *BOOLEAN* (デフォルト: *yes*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1426
+#: manpages/man5/afp.conf.5.md:1449
 #, no-wrap
 msgid ""
 "> Whether to advertise volumes as supporting case-sensitive filenames.\n"
@@ -3664,12 +3712,12 @@ msgstr ""
 "ホストファイルシステムが大文字小文字を区別しない場合は、no に設定する。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1428
+#: manpages/man5/afp.conf.5.md:1451
 msgid "cnid dev = *BOOLEAN* (default: *yes*) **(V)**"
 msgstr "cnid dev = *BOOLEAN* (デフォルト: *yes*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1436
+#: manpages/man5/afp.conf.5.md:1459
 #, no-wrap
 msgid ""
 "> Whether to store the unique device number for each file or directory in the CNID backend.\n"
@@ -3688,12 +3736,12 @@ msgstr ""
 "そうしないと、CNID データベースが毎回の再起動で常に再構築されることになり、理想的ではない。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1438
+#: manpages/man5/afp.conf.5.md:1461
 msgid "convert appledouble = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "convert appledouble = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1446
+#: manpages/man5/afp.conf.5.md:1469
 #, no-wrap
 msgid ""
 "> Perform automatic conversion of AppleDouble v2 metadata files to filesystem Extended Attributes\n"
@@ -3709,12 +3757,12 @@ msgstr ""
 "> これは Netatalk v2 から後のバージョンへのアップグレードの際に有用であるが、すべてのファイルシステムアクセスに対して小さなパフォーマンスコストがかかる。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1448
+#: manpages/man5/afp.conf.5.md:1471
 msgid "delete veto files = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "delete veto files = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1457
+#: manpages/man5/afp.conf.5.md:1480
 #, no-wrap
 msgid ""
 "> This option is used when Netatalk is attempting to delete a directory\n"
@@ -3736,12 +3784,12 @@ msgstr ""
 "含めあらゆるファイル、ディレクトリを再帰的に削除しようとするであろう。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1459
+#: manpages/man5/afp.conf.5.md:1482
 msgid "follow symlinks = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "follow symlinks = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1473
+#: manpages/man5/afp.conf.5.md:1496
 #, no-wrap
 msgid ""
 "> The default setting is false thus symlinks are not followed on the\n"
@@ -3771,12 +3819,12 @@ msgstr ""
 "影響を理解している場合にのみ有効にするべきである。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1475
+#: manpages/man5/afp.conf.5.md:1498
 msgid "invisible dots = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "invisible dots = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1485
+#: manpages/man5/afp.conf.5.md:1508
 #, no-wrap
 msgid ""
 "> Make dot files invisible.\n"
@@ -3800,12 +3848,12 @@ msgstr ""
 "隠しファイルなので、完全に無駄である。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1487
+#: manpages/man5/afp.conf.5.md:1510
 msgid "network ids = *BOOLEAN* (default: *yes*) **(V)**"
 msgstr "network ids = *BOOLEAN* (デフォルト: *yes*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1490
+#: manpages/man5/afp.conf.5.md:1513
 #, no-wrap
 msgid ""
 "> Whether the server support network ids. Setting this to *no* will result\n"
@@ -3815,12 +3863,12 @@ msgstr ""
 "に設定すると結果としてクライアントは ACL AFP 機能を使わなくなる。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1492
+#: manpages/man5/afp.conf.5.md:1515
 msgid "preexec close = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "preexec close = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1495
+#: manpages/man5/afp.conf.5.md:1518
 #, no-wrap
 msgid ""
 "> A non-zero return code from preexec close the volume being immediately,\n"
@@ -3830,12 +3878,12 @@ msgstr ""
 "クライアントがボリュームをマウントする／見ることを防ぐために当該ボリュームを即座に閉じる。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1497
+#: manpages/man5/afp.conf.5.md:1520
 msgid "read only = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "read only = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1500
+#: manpages/man5/afp.conf.5.md:1523
 #, no-wrap
 msgid ""
 "> Specifies the share as being read only for all users.\n"
@@ -3843,12 +3891,12 @@ msgid ""
 msgstr "> その共有を全てのユーザーに対して読み込み専用と指定する。強制的に **ea = sys** となる。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1502
+#: manpages/man5/afp.conf.5.md:1525
 msgid "stat vol = *BOOLEAN* (default: *yes*) **(V)**"
 msgstr "stat vol = *BOOLEAN* (デフォルト: *yes*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1505
+#: manpages/man5/afp.conf.5.md:1528
 #, no-wrap
 msgid ""
 "> Whether to stat volume path when enumerating volumes list, useful for\n"
@@ -3859,12 +3907,12 @@ msgstr ""
 "スクリプトで作成されたボリュームに有用である。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1507
+#: manpages/man5/afp.conf.5.md:1530
 msgid "time machine = *BOOLEAN* (default: *no*) **(V)**"
 msgstr "time machine = *BOOLEAN* (デフォルト: *no*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1512
+#: manpages/man5/afp.conf.5.md:1535
 #, no-wrap
 msgid ""
 "> Whether to enable Time Machine support for this volume.\n"
@@ -3878,12 +3926,12 @@ msgstr ""
 "ボリュームは Time Machine クライアントに広告されない。\n"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1514
+#: manpages/man5/afp.conf.5.md:1537
 msgid "unix priv = *BOOLEAN* (default: *yes*) **(V)**"
 msgstr "unix priv = *BOOLEAN* (デフォルト: *yes*) **(V)**"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1517
+#: manpages/man5/afp.conf.5.md:1540
 #, no-wrap
 msgid ""
 "> Whether to use AFP3 UNIX privileges. This should be set for OS X\n"
@@ -3894,13 +3942,13 @@ msgstr ""
 "及び **umask** も参照。\n"
 
 #. type: Title ##
-#: manpages/man5/afp.conf.5.md:1520
+#: manpages/man5/afp.conf.5.md:1543
 #, no-wrap
 msgid "Example: Modern Mac clients"
 msgstr "【例】 現代の Mac クライアント"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1525
+#: manpages/man5/afp.conf.5.md:1548
 msgid ""
 "This enables Spotlight (Finder search) and AFP stats if Netatalk was built "
 "with Spotlight and AFP stats support. The **mimic model** option is used to "
@@ -3911,12 +3959,12 @@ msgstr ""
 "るために使われる。"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1527
+#: manpages/man5/afp.conf.5.md:1550
 msgid "The home directory is mounted on */home/{user}/afp-data*."
 msgstr "ホームディレクトリは */home/{user}/afp-data* にマウントされる。"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1533
+#: manpages/man5/afp.conf.5.md:1556
 #, no-wrap
 msgid ""
 "    [Global]\n"
@@ -3927,7 +3975,7 @@ msgid ""
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1537
+#: manpages/man5/afp.conf.5.md:1560
 #, no-wrap
 msgid ""
 "    [Home]\n"
@@ -3936,13 +3984,13 @@ msgid ""
 msgstr ""
 
 #. type: Title ##
-#: manpages/man5/afp.conf.5.md:1538
+#: manpages/man5/afp.conf.5.md:1561
 #, no-wrap
 msgid "Example: Classic Mac clients"
 msgstr "【例】 レトロ Mac クライアント"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1544
+#: manpages/man5/afp.conf.5.md:1567
 msgid ""
 "This enables AppleTalk if Netatalk was built with AppleTalk support.  The "
 "Random Number and ClearTxt authentication modules are used to support older "
@@ -3955,7 +4003,7 @@ msgstr ""
 "トでマウントされた時にボリュームにカスタムアイコンを与えるために使われる。"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1548
+#: manpages/man5/afp.conf.5.md:1571
 msgid ""
 "With **legacy volume size** the reported volume size is limited to 2 GB for "
 "very old Macs, while **prodos** is used to enable Apple II ProDOS boot flags "
@@ -3968,7 +4016,7 @@ msgstr ""
 "に使われる。"
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1553
+#: manpages/man5/afp.conf.5.md:1576
 #, no-wrap
 msgid ""
 "    [Global]\n"
@@ -3978,7 +4026,7 @@ msgid ""
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1558
+#: manpages/man5/afp.conf.5.md:1581
 #, no-wrap
 msgid ""
 "    [mac]\n"
@@ -3988,7 +4036,7 @@ msgid ""
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1563
+#: manpages/man5/afp.conf.5.md:1586
 #, no-wrap
 msgid ""
 "    [apple2]\n"
@@ -3998,7 +4046,7 @@ msgid ""
 msgstr ""
 
 #. type: Plain text
-#: manpages/man5/afp.conf.5.md:1568
+#: manpages/man5/afp.conf.5.md:1591
 msgid ""
 "afpd(8), afppasswd(5), afp_signature.conf(5), extmap.conf(5), cnid_metad(8)"
 msgstr ""
