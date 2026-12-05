@@ -1339,6 +1339,15 @@ EC_CLEANUP:
     EC_EXIT;
 }
 
+/*!
+ * @brief Set object dates from a Spotlight storeAttributes RPC
+ *
+ * @param[in]  obj    session object, unused
+ * @param[in]  query  unpacked request
+ * @param[out] reply  reply that receives status 0
+ * @param[in]  vol    volume of the object
+ * @returns 0, or -1 when the CNID does not resolve or a date write fails
+ */
 static int sl_rpc_storeAttributesForOIDArray(const AFPObj *obj _U_,
                                              const DALLOC_CTX *query,
                                              DALLOC_CTX *reply,
@@ -1352,6 +1361,7 @@ static int sl_rpc_storeAttributesForOIDArray(const AFPObj *obj _U_,
     cnid_t id;
     const char *path;
     struct dir *dir;
+    char buffer[12 + MAXPATHLEN + 1];
     EC_NULL_LOG(cnids = dalloc_get(query, "DALLOC_CTX", 0, "sl_cnids_t", 2));
 
     if (!sl_cnids_get_first(cnids, &uint64)) {
@@ -1367,7 +1377,6 @@ static int sl_rpc_storeAttributesForOIDArray(const AFPObj *obj _U_,
         EC_FAIL;
     } else {
         cnid_t did;
-        char buffer[12 + MAXPATHLEN + 1];
         did = htonl(id);
         EC_NULL_LOG(path = cnid_resolve(vol->v_cdb, &did, buffer, sizeof(buffer)));
         EC_NULL_LOG(dir = dirlookup(vol, did));
@@ -1381,14 +1390,16 @@ static int sl_rpc_storeAttributesForOIDArray(const AFPObj *obj _U_,
         ts[0].tv_sec  = sl_time->tv_sec;
         ts[0].tv_nsec = sl_time->tv_usec * 1000;
         ts[1] = ts[0];
-        utimensat(AT_FDCWD, path, ts, 0);
+        EC_NEG1_LOG(utimensat(AT_FDCWD, path, ts,
+                              vol_syml_opt(vol) ? AT_SYMLINK_NOFOLLOW : 0));
     } else if ((sl_time = dalloc_value_for_key(query, "DALLOC_CTX", 0, "DALLOC_CTX",
                                                1, "DALLOC_CTX", 1, "kMDItemLastUsedDate", "sl_time_t"))) {
         struct timespec ts[2] = {{0}};
         ts[0].tv_sec  = sl_time->tv_sec;
         ts[0].tv_nsec = sl_time->tv_usec * 1000;
         ts[1].tv_nsec = UTIME_OMIT;
-        utimensat(AT_FDCWD, path, ts, 0);
+        EC_NEG1_LOG(utimensat(AT_FDCWD, path, ts,
+                              vol_syml_opt(vol) ? AT_SYMLINK_NOFOLLOW : 0));
     }
 
     array = talloc_zero(reply, sl_array_t);
@@ -1591,6 +1602,18 @@ EC_CLEANUP:
  * AFP functions
  ******************************************************************************/
 
+/*!
+ * @brief Answer an FPSpotlightRPC request
+ *
+ * @param[in]  obj      session object
+ * @param[in]  ibuf     request block
+ * @param[in]  ibuflen  request block length
+ * @param[out] rbuf     reply block
+ * @param[out] rbuflen  reply length on return
+ * @returns AFP_OK, AFPERR_NOOP without Spotlight, AFPERR_PARAM for a request
+ *          under 2 bytes, AFPERR_VLOCK for a read-only attribute write,
+ *          or AFPERR_MISC for other later failures
+ */
 int afp_spotlight_rpc(AFPObj *obj, char *ibuf, size_t ibuflen,
                       char *rbuf, size_t *rbuflen)
 {
@@ -1703,6 +1726,11 @@ int afp_spotlight_rpc(AFPObj *obj, char *ibuf, size_t ibuflen,
         } else if (STRCMP(rpccmd, ==, "fetchQueryResultsForContext:")) {
             EC_ZERO_LOG(sl_rpc_fetchQueryResultsForContext(obj, query, reply, vol));
         } else if (STRCMP(rpccmd, ==, "storeAttributes:forOIDArray:context:")) {
+            if (vol->v_flags & AFPVOL_RO) {
+                ret = AFPERR_VLOCK;
+                goto EC_CLEANUP;
+            }
+
             EC_ZERO_LOG(sl_rpc_storeAttributesForOIDArray(obj, query, reply, vol));
         } else if (STRCMP(rpccmd, ==, "fetchAttributeNamesForOIDArray:context:")) {
             EC_ZERO_LOG(sl_rpc_fetchAttributeNamesForOIDArray(obj, query, reply, vol));
@@ -1735,7 +1763,7 @@ EC_CLEANUP:
 
     if (ret != AFP_OK) {
         *rbuflen = 0;
-        return AFPERR_MISC;
+        return ret == AFPERR_VLOCK ? ret : AFPERR_MISC;
     }
 
     EC_EXIT;
