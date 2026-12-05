@@ -1,6 +1,18 @@
 Netatalk Changelog
 ==================
 
+Changes in 4.6.2
+----------------
+
+* FIX: afpd: preserve Linux POSIX ACLs across FPExchangeFiles, GitHub #3500
+* FIX: libatalk: protect preexec and postexec against command interpolation, GitHub #3499
+* FIX: libatalk: improved copying of files with bad metadata, GitHub #3508
+* FIX: papd: protect against buffer overflow in font list, GitHub #3539
+* FIX: papd: free session buffers on every exit path, GitHub #3540
+* UPD: distrib: update Webmin version to v2.680 in the container, GitHub #3503
+* UPD: test: add FPExchangeFiles unit tests
+* UPD: test: add papd font list regression tests
+
 Changes in 4.6.1
 ----------------
 
