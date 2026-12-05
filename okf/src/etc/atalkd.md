@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "etc/atalkd"
-description: "18 files, 50 functions."
+description: "20 files, 51 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/etc/atalkd"
 tags: ["etc/atalkd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-05T13:17:17+01:00 }
 ---
 
 # Files
@@ -22,6 +22,8 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
 * [etc/atalkd/multicast.h](atalkd/multicast.h.md): AppleTalk multicast membership and zone broadcast interface.
 * [etc/atalkd/nbp.c](atalkd/nbp.c.md): NBP packet processing of atalkd.
 * [etc/atalkd/nbp.h](atalkd/nbp.h.md): NBP registration table and packet handler interface for atalkd.
+* [etc/atalkd/parseline.c](atalkd/parseline.c.md): Split atalkd.conf lines into words and release parsed lines.
+* [etc/atalkd/parseline.h](atalkd/parseline.h.md): Status and ownership interface for atalkd.conf line parsing.
 * [etc/atalkd/route.c](atalkd/route.c.md): Kernel route changes of atalkd through the route socket.
 * [etc/atalkd/route.h](atalkd/route.h.md): Kernel AppleTalk route update interface for atalkd.
 * [etc/atalkd/rtmp.c](atalkd/rtmp.c.md): RTMP routing table maintenance of atalkd.

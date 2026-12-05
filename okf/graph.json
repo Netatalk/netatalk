@@ -1,5 +1,5 @@
 {
-"commit": "3af4fecd6d686f6d1d91548916be65aa19afed0e",
+"commit": "1d37c757677b93ead4811500d604c90144a58e5a",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -3944,6 +3944,11 @@
 {
 "from": "etc/atalkd/config.c",
 "kind": "include",
+"to": "etc/atalkd/parseline.h"
+},
+{
+"from": "etc/atalkd/config.c",
+"kind": "include",
 "to": "etc/atalkd/rtmp.h"
 },
 {
@@ -4135,6 +4140,11 @@
 "from": "etc/atalkd/nbp.c",
 "kind": "include",
 "to": "etc/atalkd/zip.h"
+},
+{
+"from": "etc/atalkd/parseline.c",
+"kind": "include",
+"to": "etc/atalkd/parseline.h"
 },
 {
 "from": "etc/atalkd/route.c",
@@ -36555,7 +36565,12 @@
 {
 "from": "etc/atalkd/config.c#readconf",
 "kind": "call",
-"to": "etc/atalkd/config.c#at_parseline"
+"to": "etc/atalkd/parseline.c#atalkd_freeline"
+},
+{
+"from": "etc/atalkd/config.c#readconf",
+"kind": "call",
+"to": "etc/atalkd/parseline.c#atalkd_parseline"
 },
 {
 "from": "etc/atalkd/config.c#readconf",
@@ -44251,17 +44266,22 @@
 {
 "from": "etc/atalkd/config.c#writeconf",
 "kind": "call",
-"to": "etc/atalkd/config.c#at_parseline"
+"to": "etc/atalkd/parseline.c#atalkd_freeline"
+},
+{
+"from": "etc/atalkd/config.c#writeconf",
+"kind": "call",
+"to": "etc/atalkd/parseline.c#atalkd_parseline"
+},
+{
+"from": "etc/atalkd/config.c#writeconf",
+"kind": "call",
+"to": "etc/atalkd/parseline.c#atalkd_write_quoted"
 },
 {
 "from": "etc/atalkd/config.c#writeconf",
 "kind": "call",
 "to": "libatalk/unicode/charcnv.c#convert_string_allocate"
-},
-{
-"from": "etc/atalkd/config.c#writeconf",
-"kind": "call",
-"to": "etc/atalkd/config.c#freeline"
 },
 {
 "from": "etc/atalkd/config.c#writeconf",
@@ -46402,6 +46422,16 @@
 },
 {
 "id": "etc/atalkd/nbp.h",
+"kind": "file",
+"subsystem": "etc/atalkd"
+},
+{
+"id": "etc/atalkd/parseline.c",
+"kind": "file",
+"subsystem": "etc/atalkd"
+},
+{
+"id": "etc/atalkd/parseline.h",
 "kind": "file",
 "subsystem": "etc/atalkd"
 },
@@ -49022,7 +49052,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#addr",
 "kind": "function",
-"line": 745,
+"line": 706,
 "static": false
 },
 {
@@ -50603,14 +50633,6 @@
 },
 {
 "documented": true,
-"file": "etc/atalkd/config.c",
-"id": "etc/atalkd/config.c#at_parseline",
-"kind": "function",
-"line": 87,
-"static": true
-},
-{
-"documented": true,
 "file": "sys/netatalk/ddp_usrreq.c",
 "id": "sys/netatalk/ddp_usrreq.c#at_pcballoc",
 "kind": "function",
@@ -50816,6 +50838,30 @@
 "kind": "function",
 "line": 119,
 "static": true
+},
+{
+"documented": true,
+"file": "etc/atalkd/parseline.c",
+"id": "etc/atalkd/parseline.c#atalkd_freeline",
+"kind": "function",
+"line": 230,
+"static": false
+},
+{
+"documented": true,
+"file": "etc/atalkd/parseline.c",
+"id": "etc/atalkd/parseline.c#atalkd_parseline",
+"kind": "function",
+"line": 57,
+"static": false
+},
+{
+"documented": true,
+"file": "etc/atalkd/parseline.c",
+"id": "etc/atalkd/parseline.c#atalkd_write_quoted",
+"kind": "function",
+"line": 190,
+"static": false
 },
 {
 "documented": true,
@@ -54926,7 +54972,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#dontroute",
 "kind": "function",
-"line": 574,
+"line": 535,
 "static": false
 },
 {
@@ -55963,14 +56009,6 @@
 },
 {
 "documented": true,
-"file": "etc/atalkd/config.c",
-"id": "etc/atalkd/config.c#freeline",
-"kind": "function",
-"line": 181,
-"static": true
-},
-{
-"documented": true,
 "file": "libatalk/dsi/dsi_stream.c",
 "id": "libatalk/dsi/dsi_stream.c#from_buf",
 "kind": "function",
@@ -56350,7 +56388,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#getifconf",
 "kind": "function",
-"line": 849,
+"line": 810,
 "static": false
 },
 {
@@ -59438,7 +59476,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#net",
 "kind": "function",
-"line": 656,
+"line": 617,
 "static": false
 },
 {
@@ -59558,7 +59596,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#newiface",
 "kind": "function",
-"line": 943,
+"line": 904,
 "static": false
 },
 {
@@ -60686,7 +60724,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#phase",
 "kind": "function",
-"line": 617,
+"line": 578,
 "static": false
 },
 {
@@ -61366,7 +61404,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#readconf",
 "kind": "function",
-"line": 377,
+"line": 323,
 "static": false
 },
 {
@@ -61790,7 +61828,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#router",
 "kind": "function",
-"line": 545,
+"line": 506,
 "static": false
 },
 {
@@ -62062,7 +62100,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#seed",
 "kind": "function",
-"line": 594,
+"line": 555,
 "static": false
 },
 {
@@ -66550,7 +66588,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#writeconf",
 "kind": "function",
-"line": 211,
+"line": 112,
 "static": false
 },
 {
@@ -66654,7 +66692,7 @@
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#zone",
 "kind": "function",
-"line": 793,
+"line": 754,
 "static": false
 },
 {

@@ -5,7 +5,7 @@ description: "Reading and writing atalkd.conf, with the kernel interface list as
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/atalkd/config.c"
 tags: ["etc/atalkd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-05T13:17:17+01:00 }
 ---
 
 Part of the [etc/atalkd](../atalkd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -21,51 +21,18 @@ Part of the [etc/atalkd](../atalkd.md) subsystem. Built from the commit recorded
 * [main.h](main.h.md)
 * [multicast.h](multicast.h.md)
 * [netatalk/at.h](../../sys/netatalk/at.h.md)
+* [parseline.h](parseline.h.md)
 * [rtmp.h](rtmp.h.md)
 * [zip.h](zip.h.md)
-* System headers: `arpa/inet.h`, `assert.h`, `ctype.h`, `errno.h`, `fcntl.h`, `net/if.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/ioctl.h`, `sys/param.h`, `sys/socket.h`, `sys/stat.h`, `sys/types.h`
+* System headers: `arpa/inet.h`, `assert.h`, `ctype.h`, `errno.h`, `fcntl.h`, `net/if.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/ioctl.h`, `sys/param.h`, `sys/socket.h`, `sys/stat.h`, `sys/types.h`, `unistd.h`
 
 # Function tables
 
 ### params
 
-Initialized at line 72. Dispatches to: [addr](config.c.md#addr), [dontroute](config.c.md#dontroute), [net](config.c.md#net), [phase](config.c.md#phase), [router](config.c.md#router), [seed](config.c.md#seed), [zone](config.c.md#zone)
+Initialized at line 92. Dispatches to: [addr](config.c.md#addr), [dontroute](config.c.md#dontroute), [net](config.c.md#net), [phase](config.c.md#phase), [router](config.c.md#router), [seed](config.c.md#seed), [zone](config.c.md#zone)
 
 # Functions
-
-### at_parseline
-
-```c
-static char ** at_parseline(const char *line)
-```
-
-Defined at lines 87 to 173.
-
-Split an atalkd.conf line into words.
-
-White space separates the words, and a word in double quotes keeps its spaces. The array ends with NULL, and the slot after it holds the line buffer for freeline.
-
-Parameters:
-* `line`: configuration line
-
-Returns: the word array, or NULL for a blank line, a comment, or a failed allocation
-
-Called by: [readconf](config.c.md#readconf), [writeconf](config.c.md#writeconf)
-
-### freeline
-
-```c
-static void freeline(char **argv)
-```
-
-Defined at lines 181 to 193.
-
-Free a word array from at_parseline and the line buffer stored after its NULL.
-
-Parameters:
-* `argv`: word array, or NULL
-
-Called by: [writeconf](config.c.md#writeconf)
 
 ### writeconf
 
@@ -73,7 +40,7 @@ Called by: [writeconf](config.c.md#writeconf)
 int writeconf(char *)
 ```
 
-Defined at lines 211 to 343. Declared in [etc/atalkd/main.c](main.c.md).
+Defined at lines 112 to 289. Declared in [etc/atalkd/main.c](main.c.md).
 
 Rewrite atalkd.conf with the configuration that atalkd settled on.
 
@@ -84,9 +51,9 @@ The call writes a temporary file beside the old one and renames it into place. T
 Parameters:
 * `cf`: configuration file, or NULL for _PATH_ATALKDCONF
 
-Returns: 0, or -1 when the file lacks the owner write bit or an open, write, or rename fails
+Returns: 0, or -1 when the file lacks the owner write bit or an allocation, open, write, or rename fails
 
-Calls: [at_parseline](config.c.md#at_parseline), [convert_string_allocate](../../libatalk/unicode/charcnv.c.md#convert_string_allocate), [freeline](config.c.md#freeline)
+Calls: [atalkd_freeline](parseline.c.md#atalkd_freeline), [atalkd_parseline](parseline.c.md#atalkd_parseline), [atalkd_write_quoted](parseline.c.md#atalkd_write_quoted), [convert_string_allocate](../../libatalk/unicode/charcnv.c.md#convert_string_allocate)
 
 Uses file-scope variables: `interfaces` in [etc/atalkd/main.c](main.c.md)
 
@@ -96,7 +63,7 @@ Uses file-scope variables: `interfaces` in [etc/atalkd/main.c](main.c.md)
 int readconf(char *)
 ```
 
-Defined at lines 377 to 532. Declared in [etc/atalkd/main.c](main.c.md).
+Defined at lines 323 to 493. Declared in [etc/atalkd/main.c](main.c.md).
 
 Read the interfaces of atalkd.conf into the interface list.
 
@@ -121,7 +88,7 @@ Parameters:
 
 Returns: 0 with at least IFBASE interfaces, loopback included, or -1 for a missing file, an error, or fewer interfaces
 
-Calls: [addmulti](multicast.c.md#addmulti), [at_parseline](config.c.md#at_parseline), [newiface](config.c.md#newiface), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy)
+Calls: [addmulti](multicast.c.md#addmulti), [atalkd_freeline](parseline.c.md#atalkd_freeline), [atalkd_parseline](parseline.c.md#atalkd_parseline), [newiface](config.c.md#newiface), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy)
 
 Called by: [main](main.c.md#main)
 
@@ -133,7 +100,7 @@ Uses file-scope variables: `interfaces` in [etc/atalkd/main.c](main.c.md), `para
 int router(struct interface *iface, char **av)
 ```
 
-Defined at lines 545 to 564.
+Defined at lines 506 to 525.
 
 Apply the -router option, which also makes the interface a seed.
 
@@ -153,7 +120,7 @@ Dispatched via: [params](config.c.md#params)
 int dontroute(struct interface *iface, char **av)
 ```
 
-Defined at lines 574 to 584.
+Defined at lines 535 to 545.
 
 Apply the -dontroute option, which excludes -router.
 
@@ -171,7 +138,7 @@ Dispatched via: [params](config.c.md#params)
 int seed(struct interface *iface, char **av)
 ```
 
-Defined at lines 594 to 608.
+Defined at lines 555 to 569.
 
 Apply the -seed option, which has to come before -zone.
 
@@ -189,7 +156,7 @@ Dispatched via: [params](config.c.md#params)
 int phase(struct interface *iface, char **av)
 ```
 
-Defined at lines 617 to 642.
+Defined at lines 578 to 603.
 
 Apply the -phase option, AppleTalk phase 1 or 2.
 
@@ -207,7 +174,7 @@ Dispatched via: [params](config.c.md#params)
 int net(struct interface *iface, char **av)
 ```
 
-Defined at lines 656 to 732.
+Defined at lines 617 to 693.
 
 Apply the -net option, a network number or, in phase 2, a range like 8043-8044.
 
@@ -229,7 +196,7 @@ Dispatched via: [params](config.c.md#params)
 int addr(struct interface *iface, char **av)
 ```
 
-Defined at lines 745 to 779.
+Defined at lines 706 to 740.
 
 Apply the -addr option, a net.node address of the interface.
 
@@ -251,7 +218,7 @@ Dispatched via: [params](config.c.md#params)
 int zone(struct interface *iface, char **av)
 ```
 
-Defined at lines 793 to 837.
+Defined at lines 754 to 798.
 
 Apply the -zone option, which counts only on a seed interface.
 
@@ -275,7 +242,7 @@ Mentioned in the documentation of: [main](../../bin/nbp/nbplkup.c.md#main), [nbp
 int getifconf(void)
 ```
 
-Defined at lines 849 to 934. Declared in [etc/atalkd/main.c](main.c.md).
+Defined at lines 810 to 895. Declared in [etc/atalkd/main.c](main.c.md).
 
 Add the AppleTalk interfaces of the kernel that the interface list lacks.
 
@@ -295,7 +262,7 @@ Uses file-scope variables: `interfaces` in [etc/atalkd/main.c](main.c.md)
 struct interface * newiface(const char *name)
 ```
 
-Defined at lines 943 to 960.
+Defined at lines 904 to 921.
 
 Allocate a zeroed interface structure with its name and the AppleTalk family on both addresses.
 
@@ -312,10 +279,10 @@ Called by: [getifconf](config.c.md#getifconf), [main](main.c.md#main), [readconf
 
 ### struct param
 
-Defined at line 61.
+Defined at line 81.
 * `char * p_name`
 * `int(* p_func`
 
 # Macros
 
-* Undocumented: `ARGV_CHUNK_SIZE`, `IFF_SLAVE`, `MAXLINELEN`
+* Undocumented: `IFF_SLAVE`, `MAXLINELEN`
