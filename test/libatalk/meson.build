@@ -83,3 +83,31 @@ test(
     env: adouble_convert_env,
     depends: adouble_convert_depends,
 )
+
+dalloc_test = executable(
+    'dalloc_test',
+    'test_dalloc.c',
+    include_directories: root_includes,
+    dependencies: [bstring, iniparser] + (have_spotlight ? [talloc] : []),
+    link_with: libatalk,
+    install: false,
+)
+
+test('libatalk dalloc path validation', dalloc_test)
+
+spotlight_dalloc_sources = ['test_spotlight_dalloc.c']
+
+if have_spotlight
+    spotlight_dalloc_sources += ['../../etc/afpd/spotlight_marshalling.c']
+endif
+
+spotlight_dalloc_test = executable(
+    'spotlight_dalloc_test',
+    spotlight_dalloc_sources,
+    include_directories: root_includes,
+    dependencies: [bstring, iniparser] + (have_spotlight ? [talloc] : []),
+    link_with: libatalk,
+    install: false,
+)
+
+test('Spotlight malformed dalloc paths', spotlight_dalloc_test)
