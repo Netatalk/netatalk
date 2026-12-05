@@ -568,8 +568,9 @@ static int snapshot_requests(pthread_mutex_t *mutex, const uint64_t *requests,
   bare `@file` and explicit `@brief`. Describe the interface in the header
   and the implementation in the source. Keep extended prose, conventions,
   and diagrams in the source file.
-- Document functions at their definitions, including inline functions
-  defined in headers. For most functions, use `@brief`, `@param` and
+- Put Doxygen function comments on implementations in `.c` files, not on
+  declarations in `.h` files. Document inline functions at their definitions
+  in headers. For most functions, use `@brief`, `@param` and
   `@returns` where applicable. Mark parameters with `[in]`, `[out]`, or
   `[in,out]`, and explain constraints, ownership, and return values.
   Describe side effects and concurrency requirements where relevant.
