@@ -1,6 +1,9 @@
 /*
+ * The Netatalk Test-Suite
+ * Copyright (C) 2003 Rafal Lewczuk <rlewczuk@pronet.pl>
+ * Copyright (C) 2003 Didier Gautheron <dgautheron@magic.fr>
+ * Copyright (C) 2024-2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
- * Based on work by Rafal Lewczuk, Didier Gautheron, and Frank Lahm
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
