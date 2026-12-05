@@ -78,7 +78,7 @@ int main(void)
         size_t length = strlen(hex) / 2;
         unsigned char bytes[128];
         DALLOC_CTX *query = talloc_zero(NULL, DALLOC_CTX);
-        void *result;
+        const void *result;
 
         if (query == NULL || strlen(hex) % 2 != 0 || length > sizeof(bytes)) {
             talloc_free(query);
@@ -94,7 +94,7 @@ int main(void)
                 return 1;
             }
 
-            bytes[j] = (hi << 4) | lo;
+            bytes[j] = (unsigned char)((hi << 4) | lo);
         }
 
         if (sl_unpack_len(query, (const char *)bytes, length) != 0) {

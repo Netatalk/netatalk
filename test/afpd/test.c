@@ -4088,10 +4088,11 @@ cleanup:
 static int spotlight_test_store_date(struct vol *vol, const char *key,
                                      time_t date, size_t *reply_len)
 {
+    static const char method[] = "storeAttributes:forOIDArray:context:";
     TALLOC_CTX *tmp = talloc_new(NULL);
     DALLOC_CTX *outer = talloc_zero(tmp, DALLOC_CTX);
     sl_array_t *request = talloc_zero(outer, sl_array_t);
-    sl_array_t *args = talloc_zero(request, sl_array_t);
+    sl_array_t *rpc_args = talloc_zero(request, sl_array_t);
     sl_array_t *attrs = talloc_zero(request, sl_array_t);
     sl_dict_t *dates = talloc_zero(attrs, sl_dict_t);
     sl_cnids_t *cnids = talloc_zero(request, sl_cnids_t);
@@ -4105,21 +4106,20 @@ static int spotlight_test_store_date(struct vol *vol, const char *key,
     int rpc_len;
     int result = -1;
 
-    if (!tmp || !outer || !request || !args || !attrs || !dates || !cnids) {
+    if (!tmp || !outer || !request || !rpc_args || !attrs || !dates || !cnids) {
         goto cleanup;
     }
 
     cnids->ca_cnids = talloc_zero(cnids, DALLOC_CTX);
 
     if (!cnids->ca_cnids
-            || dalloc_add(args, dalloc_strdup(args,
-                                              "storeAttributes:forOIDArray:context:"), char *) < 0
+            || dalloc_add(rpc_args, dalloc_strdup(rpc_args, method), char *) < 0
             || dalloc_add_copy(attrs, &unused, uint64_t) < 0
             || dalloc_add(dates, dalloc_strdup(dates, key), char *) < 0
             || dalloc_add_copy(dates, &when, sl_time_t) < 0
             || dalloc_add(attrs, dates, sl_dict_t) < 0
             || dalloc_add_copy(cnids->ca_cnids, &root_cnid, uint64_t) < 0
-            || dalloc_add(request, args, sl_array_t) < 0
+            || dalloc_add(request, rpc_args, sl_array_t) < 0
             || dalloc_add(request, attrs, sl_array_t) < 0
             || dalloc_add(request, cnids, sl_cnids_t) < 0
             || dalloc_add(outer, request, sl_array_t) < 0) {
@@ -4152,6 +4152,15 @@ cleanup:
 
 static int utest_spotlight_store_date_respects_readonly(struct vol *vol)
 {
+    static const char last_used_key[] = "kMDItemLastUsedDate";
+    const time_t content_change_date = 1000000000;
+    const struct {
+        const char *key;
+        time_t date;
+    } updates[] = {
+        { "kMDItemFSContentChangeDate", content_change_date },
+        { last_used_key, 1000000100 },
+    };
     struct stat before, after;
     struct timespec original[2];
     char missing[MAXPATHLEN + 1];
@@ -4175,34 +4184,28 @@ static int utest_spotlight_store_date_respects_readonly(struct vol *vol)
     obj.options.flags |= OPTION_SPOTLIGHT;
     vol->v_flags |= AFPVOL_RO;
 
-    if (spotlight_test_store_date(vol, "kMDItemFSContentChangeDate",
-                                  1000000000, &reply_len) != AFPERR_VLOCK
-            || reply_len != 0
-            || stat(original_path, &after) < 0
-            || after.st_mtime != before.st_mtime
-            || after.st_atime != before.st_atime
-            || spotlight_test_store_date(vol, "kMDItemLastUsedDate",
-                                         1000000000, &reply_len) != AFPERR_VLOCK
-            || reply_len != 0
-            || stat(original_path, &after) < 0
-            || after.st_mtime != before.st_mtime
-            || after.st_atime != before.st_atime) {
-        goto cleanup;
+    for (size_t i = 0; i < sizeof(updates) / sizeof(updates[0]); i++) {
+        if (spotlight_test_store_date(vol, updates[i].key, content_change_date,
+                                      &reply_len) != AFPERR_VLOCK
+                || reply_len != 0
+                || stat(original_path, &after) < 0
+                || after.st_mtime != before.st_mtime
+                || after.st_atime != before.st_atime) {
+            goto cleanup;
+        }
     }
 
     vol->v_flags &= ~AFPVOL_RO;
 
-    if (spotlight_test_store_date(vol, "kMDItemFSContentChangeDate",
-                                  1000000000, &reply_len) != AFP_OK
-            || stat(original_path, &after) < 0
-            || after.st_mtime != 1000000000
-            || after.st_atime != 1000000000
-            || spotlight_test_store_date(vol, "kMDItemLastUsedDate",
-                                         1000000100, &reply_len) != AFP_OK
-            || stat(original_path, &after) < 0
-            || after.st_mtime != 1000000000
-            || after.st_atime != 1000000100) {
-        goto cleanup;
+    /* The last used date preserves the mtime set by the content change date. */
+    for (size_t i = 0; i < sizeof(updates) / sizeof(updates[0]); i++) {
+        if (spotlight_test_store_date(vol, updates[i].key, updates[i].date,
+                                      &reply_len) != AFP_OK
+                || stat(original_path, &after) < 0
+                || after.st_mtime != content_change_date
+                || after.st_atime != updates[i].date) {
+            goto cleanup;
+        }
     }
 
     /* A missing target must fail rather than return a false success. */
@@ -4213,8 +4216,8 @@ static int utest_spotlight_store_date_respects_readonly(struct vol *vol)
 
     vol->v_path = missing;
 
-    if (spotlight_test_store_date(vol, "kMDItemLastUsedDate",
-                                  1000000000, &reply_len) != AFPERR_MISC
+    if (spotlight_test_store_date(vol, last_used_key, content_change_date,
+                                  &reply_len) != AFPERR_MISC
             || reply_len != 0) {
         goto cleanup;
     }
