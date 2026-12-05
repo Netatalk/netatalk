@@ -19,7 +19,7 @@ so that everyone uses the new IDs.
 This keeps a long-lived volume writable, but it violates the spec
 and breaks Mac aliases pointing at the old IDs.
 Both backends log a warning as a volume approaches the ceiling,
-so it can optionally be renumbered with the **dbd** utility beforehand,
+so it can optionally be renumbered with **dbd -f -i** beforehand,
 during a maintenance window.
 
 Netatalk maps IDs to files and directories in the host filesystem.
@@ -70,6 +70,10 @@ and is recommended for large deployments with many concurrent users.
 The SQL server must be provisioned by the system administrator,
 and Netatalk configured to connect to it over a Unix socket or a network interface.
 A MySQL setup should use the default InnoDB engine.
+Netatalk asks for *utf8mb4* connections on a volume whose **vol charset** is UTF-8.
+On a volume of another charset, names outside ASCII store only when the server
+gives connections that charset, as MariaDB's *character-set-server* and
+*skip-character-set-client-handshake* settings do.
 
 ## sqlite
 

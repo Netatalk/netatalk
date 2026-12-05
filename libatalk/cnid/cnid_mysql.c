@@ -83,6 +83,14 @@
 #define CNID_MYSQL_FOLDED       CNID_MYSQL_FOLDED_NAME " VARBINARY(1020) NULL"
 /* Bytes of a folded name the column holds; a longer one is NULL */
 #define CNID_MYSQL_FOLDED_MAX   1020
+/* A volume's CNID table, after its name in a CREATE TABLE */
+#define CNID_MYSQL_TABLE "(Id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT," \
+    "Name VARCHAR(255) NOT NULL," \
+    "Did INT UNSIGNED NOT NULL," \
+    "DevNo BIGINT UNSIGNED NOT NULL," \
+    "InodeNo BIGINT UNSIGNED NOT NULL," CNID_MYSQL_FOLDED "," \
+    "UNIQUE DidName(Did, Name), UNIQUE DevIno(DevNo, InodeNo)) " \
+    "ENGINE=InnoDB AUTO_INCREMENT=17"
 
 static MYSQL_BIND lookup_param[4], lookup_result[5];
 static MYSQL_BIND add_param[5], put_param[6];
@@ -858,8 +866,7 @@ static void cnid_mysql_set_errno(unsigned int mysql_error_code)
  * @brief Drain the remaining results of a multi-statement batch
  *
  * The cnid_mysql_execute call reports only the first statement of a batch. A
- * positive mysql_next_result means a later statement failed, so a wipe whose
- * TRUNCATE or ALTER failed still fails here.
+ * positive mysql_next_result means a later statement failed.
  *
  * @param[in] con  MySQL connection
  * @returns 0 when every statement succeeded, -1 with errno classified otherwise
@@ -889,26 +896,25 @@ static int cnid_mysql_drain_results(MYSQL *con)
 static int cnid_mysql_execute(MYSQL *con, const char *sql);
 
 /*!
- * @brief Empty the volume's table, restart its CNIDs at 17 and write Depleted
+ * @brief Empty the volume's table, restart its CNIDs at 17 and set Depleted
  *
  * One batch runs it, but TRUNCATE and ALTER commit on their own, so a
  * TRUNCATE that fails leaves the new mark and the rows in place.
  *
- * @param[in] db        MySQL backend state
- * @param[in] depleted  the mark, 1 or 0
+ * @param[in] db  MySQL backend state
  * @returns 0, or -1 with errno classified when a statement failed
  */
-static int cnid_mysql_empty(const CNID_mysql_private *db, int depleted)
+static int cnid_mysql_empty(const CNID_mysql_private *db)
 {
     const char *uuid = db->cnid_mysql_voluuid_str;
     char *sql = NULL;
     int ret = -1;
 
     if (asprintf(&sql, "START TRANSACTION;"
-                       "UPDATE volumes SET Depleted=%d WHERE VolUUID='%s';"
+                       "UPDATE volumes SET Depleted=1 WHERE VolUUID='%s';"
                        "TRUNCATE TABLE `%s`;"
                        "ALTER TABLE `%s` AUTO_INCREMENT = 17;"
-                       "COMMIT;", depleted, uuid, uuid, uuid) < 0) {
+                       "COMMIT;", uuid, uuid, uuid) < 0) {
         errno = CNID_ERR_DB;
         return -1;
     }
@@ -919,6 +925,110 @@ static int cnid_mysql_empty(const CNID_mysql_private *db, int depleted)
 
     free(sql);
     return ret;
+}
+
+/*!
+ * @brief Read the collation of the Name column of the volume's table
+ *
+ * @param[in]  db         MySQL backend state with the connection and the
+ *                        table name
+ * @param[out] collation  receives the collation, to free, or NULL when the
+ *                        column has none or its name is not a plain identifier
+ * @returns 0, or -1 with errno classified
+ */
+static int cnid_mysql_name_collation(const CNID_mysql_private *db,
+                                     char **collation)
+{
+    EC_INIT;
+    MYSQL_RES *result = NULL;
+    MYSQL_ROW row;
+    char *sql = NULL;
+    *collation = NULL;
+    EC_NEG1(asprintf(&sql, "SELECT COLLATION_NAME "
+                           "FROM information_schema.COLUMNS "
+                           "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='%s' "
+                           "AND COLUMN_NAME='Name'",
+                     db->cnid_mysql_voluuid_str));
+
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
+        LOG(log_error, logtype_cnid, "MySQL query error: %s",
+            mysql_error(db->cnid_mysql_con));
+        EC_FAIL;
+    }
+
+    if ((result = mysql_store_result(db->cnid_mysql_con)) == NULL) {
+        LOG(log_error, logtype_cnid, "MySQL query error: %s",
+            mysql_error(db->cnid_mysql_con));
+        cnid_mysql_set_errno(mysql_errno(db->cnid_mysql_con));
+        EC_FAIL;
+    }
+
+    if ((row = mysql_fetch_row(result)) != NULL && row[0] != NULL
+            && row[0][0] != '\0' && strlen(row[0]) < 64
+            && strspn(row[0], "abcdefghijklmnopqrstuvwxyz0123456789_")
+            == strlen(row[0])) {
+        EC_NULL(*collation = strdup(row[0]));
+    }
+
+EC_CLEANUP:
+
+    if (result) {
+        mysql_free_result(result);
+    }
+
+    free(sql);
+    EC_EXIT;
+}
+
+/*!
+ * @brief Read how the volume's table compares names and holds its rows
+ *
+ * @param[in,out] db  MySQL backend state with the connection and the table
+ *                    name
+ * @returns 0, or -1 with errno classified
+ */
+static int cnid_mysql_read_table(CNID_mysql_private *db)
+{
+    EC_INIT;
+    MYSQL_RES *result = NULL;
+    MYSQL_ROW row;
+    char *sql = NULL;
+    /* the results charset decides how names compare; the engine, which an
+     * existing table keeps, decides how a conditional update holds a row */
+    EC_NEG1(asprintf(&sql, "SELECT @@character_set_results, "
+                           "(SELECT ENGINE FROM information_schema.TABLES "
+                           "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='%s')",
+                     db->cnid_mysql_voluuid_str));
+
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
+        LOG(log_error, logtype_cnid, "MySQL query error: %s",
+            mysql_error(db->cnid_mysql_con));
+        EC_FAIL;
+    }
+
+    if ((result = mysql_store_result(db->cnid_mysql_con)) == NULL
+            || (row = mysql_fetch_row(result)) == NULL) {
+        LOG(log_error, logtype_cnid, "MySQL query error: %s",
+            mysql_error(db->cnid_mysql_con));
+        cnid_mysql_set_errno(mysql_errno(db->cnid_mysql_con));
+        EC_FAIL;
+    }
+
+    cnid_mysql_set_name_is(db, row[0]);
+    db->cnid_mysql_hold_kind = CNID_MYSQL_HOLD_TABLE;
+
+    if (row[1] != NULL && strcmp(row[1], "InnoDB") == 0) {
+        db->cnid_mysql_hold_kind = CNID_MYSQL_HOLD_ROW;
+    }
+
+EC_CLEANUP:
+
+    if (result) {
+        mysql_free_result(result);
+    }
+
+    free(sql);
+    EC_EXIT;
 }
 
 /*!
@@ -1958,7 +2068,7 @@ cnid_t cnid_mysql_add(struct _cnid_db *cdb,
                  * of a table still holding its rows, with the sequence not
                  * reseeded, would disconnect every session and do it again on
                  * the next insert. */
-                EC_NEG1(cnid_mysql_empty(db, 1));
+                EC_NEG1(cnid_mysql_empty(db));
                 db->cnid_mysql_flags |= CNID_MYSQL_FLAG_DEPLETED;
                 /* CNIDs issued before the reset now name nothing, or name a
                  * different file as the table refills. Report rather than
@@ -2944,10 +3054,10 @@ EC_CLEANUP:
 }
 
 /*!
- * @brief Empty the MySQL table of a volume and restart its CNIDs at 17
+ * @brief Recreate the MySQL table of a volume and restart its CNIDs at 17
  *
- * The call also clears the depletion marks of the volume and of the
- * connection. A dbd rebuild then restores the CNIDs from the metadata again.
+ * MySQL commits each DDL statement on its own, so a new table with the Name
+ * column's collation replaces the old one in one atomic RENAME.
  *
  * @param[in] cdb  CNID database
  * @returns 0, or -1 with errno classified
@@ -2956,6 +3066,8 @@ int cnid_mysql_wipe(struct _cnid_db *cdb)
 {
     EC_INIT;
     CNID_mysql_private *db;
+    char *collation = NULL;
+    char *sql = NULL;
 
     if (!cdb || !(db = cdb->cnid_db_private)) {
         LOG(log_error, logtype_cnid, "cnid_wipe: Parameter error");
@@ -2964,10 +3076,32 @@ int cnid_mysql_wipe(struct _cnid_db *cdb)
     }
 
     LOG(log_debug, logtype_cnid, "cnid_mysql_wipe");
+    EC_ZERO(cnid_mysql_name_collation(db, &collation));
+    /* No IF NOT EXISTS: DROP TABLE skips a view of the same name, and the
+     * RENAME would swap it in */
+    EC_NEG1(asprintf(&sql, "DROP TABLE IF EXISTS `%1$s_new`, `%1$s_old`;"
+                           "CREATE TABLE `%1$s_new`" CNID_MYSQL_TABLE
+                           "%2$s%3$s;"
+                           "RENAME TABLE `%1$s` TO `%1$s_old`,"
+                           " `%1$s_new` TO `%1$s`;"
+                           "UPDATE volumes SET Depleted=0 WHERE VolUUID='%1$s';"
+                           "DROP TABLE `%1$s_old`;",
+                     db->cnid_mysql_voluuid_str, collation ? " COLLATE=" : "",
+                     collation ? collation : ""));
+
     /* Before the latch is cleared: a caller told the wipe succeeded rebuilds
      * against a table that still holds its rows, with explicit-Id hint inserts
      * re-enabled against a sequence that was never reseeded. */
-    EC_NEG1(cnid_mysql_empty(db, 0));
+    if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
+        LOG(log_error, logtype_cnid, "MySQL query error: %s",
+            mysql_error(db->cnid_mysql_con));
+        EC_FAIL;
+    }
+
+    EC_NEG1(cnid_mysql_drain_results(db->cnid_mysql_con));
+    EC_ZERO(cnid_mysql_read_table(db));
+    close_prepared_stmt(db);
+    EC_ZERO(init_prepared_stmt(db));
     /* The Depleted column is cleared above, but this connection latched the
      * flag at open. Leaving it set would make the rest of a dbd rebuild
      * silently discard every AppleDouble CNID hint it is trying to restore,
@@ -2975,6 +3109,8 @@ int cnid_mysql_wipe(struct _cnid_db *cdb)
     db->cnid_mysql_flags &= ~(CNID_MYSQL_FLAG_DEPLETED
                               | CNID_MYSQL_FLAG_NEAR_DEPLETION);
 EC_CLEANUP:
+    free(collation);
+    free(sql);
     EC_EXIT;
 }
 
@@ -3371,15 +3507,8 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
     mysql_free_result(result);
     result = NULL;
     /* Create CNID table for this volume */
-    EC_NEG1(asprintf(&sql, "CREATE TABLE IF NOT EXISTS `%s`"
-                           "(Id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,"
-                           "Name VARCHAR(255) NOT NULL,"
-                           "Did INT UNSIGNED NOT NULL,"
-                           "DevNo BIGINT UNSIGNED NOT NULL,"
-                           "InodeNo BIGINT UNSIGNED NOT NULL,%s,"
-                           "UNIQUE DidName(Did, Name), UNIQUE DevIno(DevNo, InodeNo)) "
-                           "ENGINE=InnoDB AUTO_INCREMENT=17",
-                     db->cnid_mysql_voluuid_str, CNID_MYSQL_FOLDED));
+    EC_NEG1(asprintf(&sql, "CREATE TABLE IF NOT EXISTS `%s`" CNID_MYSQL_TABLE,
+                     db->cnid_mysql_voluuid_str));
 
     if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
         LOG(log_error, logtype_cnid, "MySQL query error: %s",
@@ -3395,36 +3524,7 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
 
     free(sql);
     sql = NULL;
-    /* the results charset decides how names compare; the engine, which an
-     * existing table keeps, decides how a conditional update holds a row */
-    EC_NEG1(asprintf(&sql, "SELECT @@character_set_results, "
-                           "(SELECT ENGINE FROM information_schema.TABLES "
-                           "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='%s')",
-                     db->cnid_mysql_voluuid_str));
-
-    if (cnid_mysql_execute(db->cnid_mysql_con, sql)) {
-        LOG(log_error, logtype_cnid, "MySQL query error: %s",
-            mysql_error(db->cnid_mysql_con));
-        EC_FAIL;
-    }
-
-    if ((result = mysql_store_result(db->cnid_mysql_con)) == NULL
-            || (row = mysql_fetch_row(result)) == NULL) {
-        LOG(log_error, logtype_cnid, "MySQL query error: %s",
-            mysql_error(db->cnid_mysql_con));
-        cnid_mysql_set_errno(mysql_errno(db->cnid_mysql_con));
-        EC_FAIL;
-    }
-
-    cnid_mysql_set_name_is(db, row[0]);
-    db->cnid_mysql_hold_kind = CNID_MYSQL_HOLD_TABLE;
-
-    if (row[1] != NULL && strcmp(row[1], "InnoDB") == 0) {
-        db->cnid_mysql_hold_kind = CNID_MYSQL_HOLD_ROW;
-    }
-
-    mysql_free_result(result);
-    result = NULL;
+    EC_ZERO(cnid_mysql_read_table(db));
     EC_ZERO(init_prepared_stmt(db));
     LOG(log_debug, logtype_cnid,
         "Finished initializing MySQL CNID module for volume '%s'",

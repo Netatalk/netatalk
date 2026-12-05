@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2009 Frank Lahm <franklahm@gmail.com>
+ * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,7 +45,6 @@
 #include <atalk/ea.h>
 #include <atalk/errchk.h>
 #include <atalk/netatalk_conf.h>
-#include <atalk/unicode.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -779,12 +779,8 @@ static int read_addir(void)
  * @brief Make sure that an entry has a CNID in the database and that its
  * AppleDouble file agrees
  *
- * The call reads the CNID hint of the AppleDouble file, unless -i ignores it.
- * Under -s, the metadata read cannot initialize or repair the header.
- * It then adds or looks up the entry in the database with that hint. A mismatch
- * rewrites the AppleDouble file with the database CNID, except under -s. An
- * emptied CNID table ends the scan through longjmp, since the rest of the
- * volume would get new IDs.
+ * Under -s it leaves the AppleDouble file as it is, and under -i the stored
+ * CNID is compared but not passed as the database's hint.
  *
  * @param[in] name       entry name
  * @param[in] did        CNID of the parent directory
@@ -805,20 +801,7 @@ static cnid_t check_cnid(const char *name, cnid_t did, struct stat *st,
     /* Get CNID from ad-file */
     ad_cnid = CNID_INVALID;
 
-    if (dbd_flags & DBD_FLAGS_STRIP_AD) {
-        dbd_log(LOGDEBUG, "Ignoring AppleDouble CNID hint for '%s/%s'", cwdbuf, name);
-
-        if (ADFILE_OK && vol->v_adouble == AD_VERSION_EA) {
-            ad_init(&ad, vol);
-
-            if (ad_open(&ad, name, adflags | oflags) != 0) {
-                dbd_log(LOGDEBUG, "File without meta EA: \"%s/%s\"", cwdbuf, name);
-                adfile_ok = 1;
-            } else {
-                ad_close(&ad, ADFLAGS_HF);
-            }
-        }
-    } else if (ADFILE_OK) {
+    if (ADFILE_OK) {
         ad_init(&ad, vol);
 
         if (ad_open(&ad, name, adflags | oflags) != 0) {
@@ -846,7 +829,8 @@ static cnid_t check_cnid(const char *name, cnid_t did, struct stat *st,
 
     /* Get CNID from database */
     if ((db_cnid = cnid_add(vol->v_cdb, st, did, (char *)name, strlen(name),
-                            ad_cnid)) == CNID_INVALID) {
+                            (dbd_flags & DBD_FLAGS_STRIP_AD) ? CNID_INVALID
+                            : ad_cnid)) == CNID_INVALID) {
         if (CNID_ERRNO() == CNID_ERR_RESET) {
             dbd_log(LOGSTD,
                     "CNID space exhausted at \"%s/%s\": the table was emptied "
@@ -863,8 +847,10 @@ static cnid_t check_cnid(const char *name, cnid_t did, struct stat *st,
     /* Compare CNID from db and adouble file */
     if (ad_cnid != db_cnid && adfile_ok == 0 && !(dbd_flags & DBD_FLAGS_SCAN)) {
         /* Mismatch, overwrite ad file with value from db */
-        dbd_log(LOGSTD, "CNID mismatch for '%s/%s', CNID db: %u, ad-file: %u",
-                cwdbuf, name, ntohl(db_cnid), ntohl(ad_cnid));
+        dbd_log(LOGSTD,
+                "CNID mismatch for '%s/%s': updating on-disk CNID %u to "
+                "database CNID %u", cwdbuf, name, ntohl(ad_cnid),
+                ntohl(db_cnid));
         ad_init(&ad, vol);
 
         if (ad_open(&ad, name, adflags | ADFLAGS_HF | ADFLAGS_RDWR) != 0) {
@@ -928,7 +914,7 @@ static int check_orphaned(const char *name)
  * each entry, and for entries other than symbolic links the CNID and the EA
  * files. It descends into each directory that has a CNID.
  *
- * A signal ends the scan through longjmp.
+ * In the volume root under -f it recreates the volume's CNID table first.
  *
  * @param[in] volroot  nonzero in the volume root
  * @param[in] did      CNID of the current directory
@@ -957,7 +943,7 @@ static int dbd_readdir(int volroot, cnid_t did)
     }
 
     if ((dp = opendir(".")) == NULL) {
-        if (errno == EACCES || errno == EPERM) {
+        if (!volroot && (errno == EACCES || errno == EPERM)) {
             dbd_log(LOGSTD, "Skipping directory '%s': %s", cwdbuf, strerror(errno));
             return 0;
         }
@@ -967,10 +953,30 @@ static int dbd_readdir(int volroot, cnid_t did)
         return -1;
     }
 
+    if (volroot && (dbd_flags & DBD_FLAGS_FORCE)) {
+        if (alarmed) {
+            dbd_log(LOGSTD, "Interrupted: the CNID database is unchanged");
+            closedir(dp);
+            return -1;
+        }
+
+        dbd_log(LOGSTD, "Dropping and recreating the CNID table of '%s'",
+                vol->v_path);
+
+        if (cnid_wipe(vol->v_cdb) != 0) {
+            dbd_log(LOGSTD, "Failed to wipe CNID db");
+            closedir(dp);
+            return -1;
+        }
+
+        dbd_log(LOGSTD, "CNID table recreated, rebuilding it from the volume");
+    }
+
     while ((ep = readdir(dp))) {
         /* Check if we got a termination signal */
         if (alarmed) {
             /* this jumps back to cmd_dbd_scanvol() */
+            closedir(dp);
             longjmp(jmp, 1);
         }
 
@@ -1142,15 +1148,16 @@ static int dbd_readdir(int volroot, cnid_t did)
 /*!
  * @brief Scan a whole volume from its root
  *
- * Only Unicode volumes qualify. The scan reads the stamp of the CNID database,
+ * The scan reads the stamp of the CNID database,
  * and with -c it converts the AppleDouble data of the root. It then runs
- * dbd_readdir from the root with CNID 2. The umask stays 0 during the scan, so
- * repaired AppleDouble files take their permissions from the files they belong
- * to. A signal ends the scan with 0.
+ * dbd_readdir from the root with CNID 2, which under -f recreates the volume's
+ * CNID table. The umask stays 0 during the scan, so repaired AppleDouble files
+ * take their permissions from the files they belong to.
  *
  * @param[in] vol_in  volume
  * @param[in] flags   DBD_FLAGS_* options
- * @returns 0, or -1 for a failed scan or an emptied CNID table
+ * @returns 0, or -1 for a failed scan, an emptied CNID table, or a signal
+ *          under -f
  */
 int cmd_dbd_scanvol(struct vol *vol_in, dbd_flags_t flags)
 {
@@ -1162,14 +1169,6 @@ int cmd_dbd_scanvol(struct vol *vol_in, dbd_flags_t flags)
     /* Make vol accessible for all funcs */
     vol = vol_in;
     dbd_flags = flags;
-
-    /* We only support unicode volumes ! */
-    if (vol->v_volcharset != CH_UTF8) {
-        dbd_log(LOGSTD, "Not a Unicode volume: %s, %u != %u", vol->v_volcodepage,
-                vol->v_volcharset, CH_UTF8);
-        EC_FAIL;
-    }
-
     /*
      * Get CNID database stamp, cnid_getstamp() passes the buffer,
      * then cnid_resolve() actually gets the value from the db
@@ -1178,6 +1177,12 @@ int cmd_dbd_scanvol(struct vol *vol_in, dbd_flags_t flags)
 
     switch (setjmp(jmp)) {
     case 1:
+        if (dbd_flags & DBD_FLAGS_FORCE) {
+            dbd_log(LOGSTD, "Interrupted: the CNID database is incomplete, "
+                            "run dbd -f again");
+            EC_EXIT_STATUS(-1);
+        }
+
         EC_EXIT_STATUS(0); /* Got signal, jump from dbd_readdir */
 
     case 2:
