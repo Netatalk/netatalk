@@ -72,20 +72,8 @@ static int cnid_comp_fn(const void *p1, const void *p2)
     return (*c1 < *c2) ? -1 : 1;
 }
 
-/*
- * Candidate-buffer sizing. The buffer is allocated from 'spotlight results
- * limit'. An unlimited limit starts at SL_CNID_START_RESULTS and grows
- * SL_CNID_GROWTH times over while the search reports further matches. The capacity never
- * falls below CNID_FIND_MIN_RESULTS, the smallest buffer cnid_find_scoped()
- * takes.
- *
- * SL_CNID_MAX_CAP keeps the growth loop's arithmetic in range and bounds
- * what one query can allocate; it is the same ceiling the option itself
- * is clamped to.
- */
-#define SL_CNID_START_RESULTS 10000
-#define SL_CNID_MAX_CAP       SPOTLIGHT_RESULTS_LIMIT_MAX
-#define SL_CNID_GROWTH        8
+/* CNIDs a batch of the search returns; the first page waits for the first */
+#define SL_CNID_BATCH CNID_FIND_MIN_RESULTS
 
 /*
  * Literal bytes a name comparison without != needs before the backend
@@ -130,16 +118,20 @@ struct sl_did_cache_ent {
 
 /* Per-query private state for the CNID backend */
 struct sl_cnid_query {
-    /* Raw results from cnid_find(), allocated on this context */
-    cnid_t *cnids;
-    /* Capacity of cnids in entries */
-    int    cap;
-    /* Total CNIDs returned */
+    /* The search's last batch */
+    cnid_t cnids[SL_CNID_BATCH];
+    /* CNIDs in the batch */
     int    count;
     /* Next index to process */
     int    pos;
-    /* Result set was truncated by cnid_find() */
+    /* CNIDs the batches returned, which the result limit counts */
+    uint64_t taken;
+    /* The search holds more matches, or has not run yet */
     bool   more_available;
+    /* CNID of the search's folder, or CNID_INVALID */
+    cnid_t scope_did;
+    /* Where the search goes on */
+    struct cnid_find_cursor *cursor;
     /* Directory-path memo, lazily allocated on this context */
     struct sl_did_cache_ent *dcache;
     int    dcache_n;
@@ -152,13 +144,15 @@ struct sl_cnid_query {
  ****************************************************************************/
 
 /*!
- * @brief Free a query's name comparisons as talloc frees its state
+ * @brief Free a query's name comparisons and its search's cursor as talloc
+ *        frees its state
  *
  * @param[in] csq  query state
  * @returns 0, so talloc goes on to free the state
  */
 static int sl_cnid_query_free(struct sl_cnid_query *csq)
 {
+    cnid_find_end(csq->cursor);
     sl_name_query_free(csq->names);
     return 0;
 }
@@ -318,16 +312,57 @@ static void sl_cnid_close(AFPObj *obj _U_)
 }
 
 /*!
- * @brief Add up to SL_CNID_PAGE_SIZE results from the CNID buffer to the result
+ * @brief Run the search on for its next batch of CNIDs
+ *
+ * The batches stop at the query's result limit.
+ *
+ * @param[in]     slq  query
+ * @param[in,out] csq  query state
+ * @returns 0, or -1 when the search fails
+ */
+static int sl_cnid_next_batch(const slq_t *slq, struct sl_cnid_query *csq)
+{
+    const uint64_t limit = slq->slq_result_limit;
+    int n = cnid_find_next(slq->slq_vol->v_cdb, csq->names, csq->scope_did,
+                           &csq->cursor, csq->cnids, sizeof(csq->cnids),
+                           &csq->more_available);
+
+    if (n < 0) {
+        LOG(log_error, logtype_sl, "cnid backend: the search failed");
+        return -1;
+    }
+
+    LOG(log_debug, logtype_sl,
+        "cnid backend: the search returned %d result(s)", n);
+
+    if (limit != 0 && csq->taken + (uint64_t)n >= limit) {
+        if (csq->more_available || csq->taken + (uint64_t)n > limit) {
+            LOG(log_info, logtype_sl,
+                "cnid backend: capping results at %" PRIu64, limit);
+        }
+
+        n = (int)(limit - csq->taken);
+        csq->more_available = false;
+    }
+
+    csq->taken += (uint64_t)n;
+    csq->count = n;
+    csq->pos = 0;
+    return 0;
+}
+
+/*!
+ * @brief Add up to SL_CNID_PAGE_SIZE results from the search to the result
  * page
  *
- * The call resolves each remaining CNID to a path. It skips a CNID outside
- * the client filter, a path that does not resolve or lies out of scope, and
- * a name the query's comparisons do not match.
+ * The call resolves each CNID of the search's batch to a path, and runs the
+ * search on when the batch runs out. It skips a CNID outside the client
+ * filter, a path that does not resolve or lies out of scope, and a name the
+ * query's comparisons do not match.
  * It also skips a file that fails stat or a read access check. A full page
- * with CNIDs left sets SLQ_STATE_FULL, so the client polls for the next page.
- * With no CNIDs left the call sets SLQ_STATE_DONE, and a failed add_filemeta
- * sets SLQ_STATE_ERROR.
+ * with more CNIDs to come sets SLQ_STATE_FULL, so the client polls for the
+ * next page. Otherwise the call sets SLQ_STATE_DONE, and a failed search or
+ * add_filemeta sets SLQ_STATE_ERROR.
  *
  * @param[in,out] slq  query with the result page and the backend state
  * @returns 0, or -1 on error
@@ -360,7 +395,20 @@ static int sl_cnid_fill_results(slq_t *slq)
         EC_FAIL;
     }
 
-    while (csq->pos < csq->count && page_count < SL_CNID_PAGE_SIZE) {
+    while (page_count < SL_CNID_PAGE_SIZE) {
+        if (csq->pos == csq->count) {
+            if (!csq->more_available) {
+                break;
+            }
+
+            if (sl_cnid_next_batch(slq, csq) != 0) {
+                slq->slq_state = SLQ_STATE_ERROR;
+                EC_FAIL;
+            }
+
+            continue;
+        }
+
         /* network byte order, as returned by cnid_find */
         id = csq->cnids[csq->pos++];
         /* Convert to host byte order for filter comparison and result storage */
@@ -433,9 +481,9 @@ static int sl_cnid_fill_results(slq_t *slq)
         page_count++;
     }
 
-    if (csq->pos < csq->count) {
+    if (csq->pos < csq->count || csq->more_available) {
         LOG(log_debug, logtype_sl,
-            "cnid backend: page full (%d results), %d remaining",
+            "cnid backend: page full (%d results), %d left in the batch",
             page_count, csq->count - csq->pos);
         slq->slq_state = SLQ_STATE_FULL;
     } else {
@@ -447,29 +495,6 @@ static int sl_cnid_fill_results(slq_t *slq)
 
 EC_CLEANUP:
     EC_EXIT;
-}
-
-/*!
- * @brief Size the candidate buffer for the wanted results
- *
- * A limit under CNID_FIND_MIN_RESULTS still gets that much room, and the
- * caller trims the surplus results afterwards. The capacity stops at
- * SL_CNID_MAX_CAP.
- *
- * @param[in] want  number of results wanted
- * @returns the capacity in entries
- */
-static int sl_cnid_cap_for(uint64_t want)
-{
-    if (want < CNID_FIND_MIN_RESULTS) {
-        want = CNID_FIND_MIN_RESULTS;
-    }
-
-    if (want > SL_CNID_MAX_CAP) {
-        want = SL_CNID_MAX_CAP;
-    }
-
-    return (int)want;
 }
 
 /*!
@@ -502,10 +527,8 @@ static bool sl_cnid_scope_is_vol_root(const char *scope,
  *
  * A query without a name comparison, or with a scope that does not resolve,
  * returns no results. A scope below the volume root restricts the search to
- * its subtree inside the database. A query without a result limit starts with
- * SL_CNID_START_RESULTS entries. While the database reports further matches,
- * the search reruns on a buffer of SL_CNID_GROWTH times the size. A bounded
- * query keeps up to its limit of results. The first page fills at once.
+ * its subtree inside the database. The search runs a batch at a time: the
+ * first page fills from the first batch, and the fetches run it on.
  *
  * A scope lookup that trips a CNID reset marks the volume reset and fails the
  * query.
@@ -518,8 +541,6 @@ static int sl_cnid_open_query(slq_t *slq)
     EC_INIT;
     struct sl_name_query *names;
     cnid_t scope_did;
-    uint64_t limit;
-    bool unlimited;
     struct sl_cnid_query *csq = NULL;
     LOG(log_debug, logtype_sl,
         "cnid backend: open_query called, qstring: \"%s\"",
@@ -553,23 +574,7 @@ static int sl_cnid_open_query(slq_t *slq)
     csq->names = names;
     talloc_set_destructor(csq, sl_cnid_query_free);
     slq->slq_backend_private = csq;
-    limit = slq->slq_result_limit;
-    unlimited = (limit == 0);
-    csq->cap = sl_cnid_cap_for(unlimited ? SL_CNID_START_RESULTS : limit);
-    csq->cnids = talloc_array(csq, cnid_t, (size_t)csq->cap);
-
-    if (csq->cnids == NULL) {
-        LOG(log_error, logtype_sl, "cnid backend: out of memory");
-        slq->slq_state = SLQ_STATE_ERROR;
-        EC_FAIL;
-    }
-
-    /*
-     * Resolve the scope directory to its CNID once;
-     * cnid_find_scoped() then restricts matching to that subtree
-     * inside the database, so scoped results are complete up to
-     * the same candidate cap unscoped searches have.
-     */
+    /* the search keeps the matches under the scope inside the database */
     scope_did = CNID_INVALID;
 
     if (slq->slq_scope != NULL
@@ -604,60 +609,9 @@ static int sl_cnid_open_query(slq_t *slq)
         }
     }
 
-    /*
-     * With no limit the result count is unknown up front, so the buffer
-     * starts small and the search re-runs against a larger buffer while the
-     * backend still reports further matches. Bounded searches allocate once.
-     */
-    for (;;) {
-        csq->count = cnid_find_scoped(slq->slq_vol->v_cdb, csq->names,
-                                      scope_did, csq->cnids,
-                                      (size_t)csq->cap * sizeof(cnid_t),
-                                      &csq->more_available);
-
-        if (csq->count < 0) {
-            LOG(log_error, logtype_sl, "cnid backend: the search failed");
-            csq->count = 0;
-            EC_FAIL;
-        }
-
-        LOG(log_debug, logtype_sl,
-            "cnid backend: the search returned %d result(s)", csq->count);
-
-        if (!unlimited || !csq->more_available || csq->cap >= SL_CNID_MAX_CAP) {
-            break;
-        }
-
-        {
-            /* Grow in large steps: every round re-runs the search */
-            int grown = sl_cnid_cap_for((uint64_t)csq->cap * SL_CNID_GROWTH);
-            cnid_t *bigger = talloc_realloc(csq, csq->cnids, cnid_t,
-                                            (size_t)grown);
-
-            if (bigger == NULL) {
-                LOG(log_error, logtype_sl, "cnid backend: out of memory");
-                slq->slq_state = SLQ_STATE_ERROR;
-                EC_FAIL;
-            }
-
-            LOG(log_debug, logtype_sl,
-                "cnid backend: growing candidate buffer %d -> %d",
-                csq->cap, grown);
-            csq->cnids = bigger;
-            csq->cap = grown;
-        }
-    }
-
-    /*
-     * The capacity is at least CNID_FIND_MIN_RESULTS, so a search bounded
-     * under it can collect more results than asked for.
-     */
-    if (!unlimited && (uint64_t)csq->count > limit) {
-        csq->count = (int)limit;
-        LOG(log_info, logtype_sl,
-            "cnid backend: capping results at %" PRIu64, limit);
-    }
-
+    csq->scope_did = scope_did;
+    /* the first fill runs the search's first batch */
+    csq->more_available = true;
     EC_ZERO(sl_cnid_fill_results(slq));
 EC_CLEANUP:
     EC_EXIT;

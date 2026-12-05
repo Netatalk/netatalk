@@ -41,10 +41,8 @@ typedef struct CNID_mysql_private {
     MYSQL_STMT   *cnid_update_row_stmt;
     MYSQL_STMT   *cnid_del_devino_other_stmt;
     MYSQL_STMT   *cnid_check_row_stmt;
-    /* Server lacks recursive-CTE support (pre-8.0 / MariaDB pre-10.2);
-     * scoped finds fall back to unscoped with a one-time warning. */
-    bool          cnid_find_scoped_unsupported;
     bool          cnid_mysql_folded;  /*!< the table has the Folded1 column */
+    bool          cnid_mysql_isdir;   /*!< the table has the folder flag */
     enum cnid_mysql_hold_kind cnid_mysql_hold_kind;
     /* Thread the statements are prepared on; a reconnected session has none */
     unsigned long cnid_mysql_stmt_thread;

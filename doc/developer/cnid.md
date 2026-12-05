@@ -12,6 +12,7 @@ external file replacement cannot promise the same IDs.
 | --- | --- |
 | `libatalk/cnid/cnid.c`, `libatalk/cnid/cnid_init.c` | Input validation, backend registry, and dispatch |
 | `include/atalk/cnid.h` | Backend operations and public error contract |
+| `include/atalk/cnid_private.h` | cnid_find_under(), the schema comparison and the rebuild log line the backends share; not installed |
 | `libatalk/cnid/cnid_sqlite.c`, `libatalk/cnid/cnid_mysql.c` | Embedded SQLite and optional MySQL implementations |
 | `etc/afpd/directory.c`, `etc/afpd/volume.c` | AFP identity resolution and volume reset handling |
 | `bin/dbd/` | Offline filesystem/catalog reconciliation |
@@ -62,6 +63,8 @@ build and every SQLite library still writes the table. A connection moves
 the lowest 4096 logged Ids into the full-text table once its writes and the
 log it found at its open reach 1024, and a name search reads the full-text
 table for the rows the log does not hold and the table for those it does.
+A search or a move that finds the index broken ends its connection's use
+of it, and logs at ERROR the command that rebuilds the database.
 Only an empty table gets the index; `dbd -f` rebuilds a volume's database
 with one, and a database Netatalk creates after its file is deleted
 starts with one, empty until clients list the files or `dbd` runs.
@@ -98,19 +101,51 @@ wait only under MySQL's table lock. The update deletes as stale another row
 that holds the new device and inode.
 
 The optional MySQL backend uses an external server and UUID-based volume
-tables. A table it creates holds each name folded in `Folded1`, NULL where
-an older build wrote the row, and a name search of the whole volume compares
-its patterns over it; a folder search compares `Name`, which its walk of the
-folder reads from the `DidName` index without the rows. A server without
-recursive CTEs, or a folder statement that fails or stops short, makes a
-folder search read the whole volume instead, comparing `Folded1` where the
-table holds it, and each match then walks up its folders through the resolve
-statement, a round trip for each folder that the search's cache of 1024
-verdicts does not hold, before it counts. Every insert and every try of an
-update writes `Folded1` with the name. Centralizing CNID records does not
-provide distributed file locking or cross-host cache invalidation. User
-configuration and backend setup are documented in
+tables. A table it creates holds each name folded in `Folded1`, NULL for a
+row written without it or a fold past its 1020 bytes, which every search
+takes as a candidate, and `IsDir`, 1 for a directory and 0 for any other
+object, its default 1 for a row written without it. Key `DirKids (Did,
+IsDir)` lists a folder's folders, and key `IdFolded (Id, Folded1, Did)`,
+for a folder search to read in Id order without the rows, comes by an
+`ALTER TABLE` after each `CREATE`, as a row format that caps a
+key at 767 bytes refuses its 1020-byte part. Every insert and every try of
+an update writes `Folded1` and `IsDir` with the name, and a lookup that
+finds a row's `IsDir` wrong for its object sets it. Centralizing CNID
+records does not provide distributed file locking or cross-host cache
+invalidation. User configuration and backend setup are documented in
 [CNID Backends](https://netatalk.io/manual/en/CNID.html).
+
+A name search reads the names its query narrows to in Id order, through the
+name index on SQLite and through LIKE patterns over `Folded1` on MySQL, and
+stops once it holds one more match than its buffer. cnid_find_next() goes
+on after the last CNID it returned, the pass told by that CNID, with no
+statement or transaction open between its calls; its cursor keeps the
+verdicts of cnid_find_under() and MySQL's list of folders. A folder search reads
+the same names and keeps those whose folder lies under the search's folder:
+first the Ids above the folder's own, as an entry made in a folder takes a
+later Id, then the rest, for entries moved in. SQLite places each name's
+folder with cnid_find_under(), which walks a folder's parents and keeps up
+to 16,384 verdicts a search. MySQL lists the search's folder and the folders
+under it through `DirKids` first, a level at a time in statements of 999
+folders at most, as MariaDB turns an `IN` list of 1000 or more into a
+subquery, and reads the names of the rows a batch keeps after; on a table
+without `IsDir` it uses cnid_find_under(). A search reads few names for a
+rare word, a buffer's worth for a common word in a folder that holds many
+of its names, and every one of the word's names for a common word in a
+folder that holds few; a MySQL folder search also reads one row for each
+folder under its folder.
+
+Each open of a volume's database compares its schema with the one this
+build creates. MySQL creates the definition again as a temporary table and
+compares `SHOW COLUMNS` and `SHOW INDEX` of the two; SQLite creates it in an
+attached in-memory database and compares `PRAGMA table_xinfo` and
+`index_list`, then counts the name index's five objects, whose absence is
+no difference on a library without the trigram tokenizer. A difference logs
+one line at ERROR, with the first difference and the command that rebuilds
+that volume's database, `dbd -f -F '<config>' '<volume path>'`, quoted for
+a shell. Netatalk changes the schema of no table that holds rows: a schema
+change edits the definitions alone, and the check then names each table of
+the old layout at its open.
 
 ## Metadata hints and error contracts
 
@@ -134,9 +169,9 @@ callers use retryable `AFPERR_MISC` for those answers instead of permanent
 `AFPERR_NOOBJ` or `AFPERR_NOID`. This distinction must survive path lookup,
 catalog search, and parameter handling.
 
-Name search also has a completeness contract. cnid_find() and
-cnid_find_scoped() return a `more_available` indication and require a minimum
-result-buffer capacity. A filled buffer is not proof that the search is
+Name search also has a completeness contract. cnid_find(),
+cnid_find_scoped() and cnid_find_next() return a `more_available` indication
+and require a minimum result-buffer capacity. A filled buffer is not proof that the search is
 complete. See the API declarations rather than copying its signature into
 new callers.
 
