@@ -1,4 +1,22 @@
 /*
+ * Copyright (C) 2025-2026 Daniel Markstedt <daniel@mindani.net>
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * The permission notice below remains in effect for the material to which
+ * it applies. It does not separately license the work of later contributors.
+ *
  * Copyright (C) 1990,1993 Regents of The University of Michigan.
  * All Rights Reserved. See COPYRIGHT.
  */
@@ -27,6 +45,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #ifdef __svr4__
 #include <sys/sockio.h>
@@ -41,6 +60,7 @@
 
 #include "interface.h"
 #include "multicast.h"
+#include "parseline.h"
 #include "rtmp.h"
 #include "zip.h"
 #include "list.h"
@@ -71,126 +91,7 @@ static const struct param {
     { "zone",	zone }
 };
 
-#define ARGV_CHUNK_SIZE 128
 #define MAXLINELEN 2048
-/*!
- * @brief Split an atalkd.conf line into words
- *
- * White space separates the words, and a word in double quotes keeps its
- * spaces. The array ends with NULL, and the slot after it holds the line
- * buffer for freeline.
- *
- * @param[in] line  configuration line
- * @returns the word array, or NULL for a blank line, a comment, or a failed
- *          allocation
- */
-static char **at_parseline(const char *line)
-{
-    const char	 *p;
-    int		  argc = 0;
-    char	 *buffer, *tmpbuf;
-    char	**argv;
-    /* Ignore empty lines and lines with leading hash marks. */
-    p = line;
-
-    while (isspace((unsigned char) * p)) {
-        p++;
-    }
-
-    if (*p == '#' || *p == '\0') {
-        return NULL;
-    }
-
-    buffer = (char *) malloc(strlen(p) + 1);
-
-    if (!buffer) {
-        /* FIXME: error handling */
-        return NULL;
-    }
-
-    strcpy(buffer, p);
-    tmpbuf = buffer;
-    argv = (char **) malloc(ARGV_CHUNK_SIZE * sizeof(char *));
-
-    if (!argv) {
-        /* FIXME: error handling */
-        free(buffer);
-        return NULL;
-    }
-
-    /*
-     * This parser should be made more powerful -- it should
-     * handle various escapes, e.g. \" and \031.
-     */
-    do {
-        if (*tmpbuf == '"') {
-            argv[argc++] = ++tmpbuf;
-
-            while (*tmpbuf != '\0' && *tmpbuf != '"') {
-                tmpbuf++;
-            }
-
-            if (*tmpbuf == '"') {
-                /* FIXME: error handling */
-            }
-        } else {
-            argv[argc++] = tmpbuf;
-
-            while (*tmpbuf != '\0' && !isspace((unsigned char) * tmpbuf)) {
-                tmpbuf++;
-            }
-        }
-
-        *tmpbuf++ = '\0';
-
-        /* Make room for a NULL pointer and our special pointer (s.b.) */
-        if ((argc + 1) % ARGV_CHUNK_SIZE == 0) {
-            char **tmp;
-            tmp = (char **) realloc(argv, argc + 1 + ARGV_CHUNK_SIZE * sizeof(char *));
-
-            if (!tmp) {
-                /* FIXME: error handling */
-                free(argv);
-                free(buffer);
-                return NULL;
-            }
-
-            argv = tmp;
-        }
-
-        /* Skip white spaces. */
-        while (isspace((unsigned char) * tmpbuf)) {
-            tmpbuf++;
-        }
-    } while (*tmpbuf != '\0');
-
-    argv[argc++] = NULL;
-    /* We store our buffer pointer in argv, too, so we can free it later.
-     * (But don't tell anyone.)
-     */
-    argv[argc] = buffer;
-    return argv;
-}
-
-/*!
- * @brief Free a word array from at_parseline and the line buffer stored after
- * its NULL
- *
- * @param[in] argv  word array, or NULL
- */
-static void freeline(char **argv)
-{
-    char **tmp = argv;
-
-    if (argv) {
-        while (*tmp) {
-            tmp++;
-        }
-
-        free(*++tmp);
-        free(argv);
-    }
-}
 
 /*!
  * @brief Rewrite atalkd.conf with the configuration that atalkd settled on
@@ -205,8 +106,8 @@ static void freeline(char **argv)
  * place. The temporary file gets the mode of the old file, or 0644 without one.
  *
  * @param[in] cf  configuration file, or NULL for _PATH_ATALKDCONF
- * @returns 0, or -1 when the file lacks the owner write bit or an open, write,
- *          or rename fails
+ * @returns 0, or -1 when the file lacks the owner write bit or an allocation,
+ *          open, write, or rename fails
  */
 int writeconf(char *cf)
 {
@@ -250,6 +151,7 @@ int writeconf(char *cf)
 
     if ((newconf = fdopen(fd, "w")) == NULL) {
         LOG(log_error, logtype_atalkd, "fdreopen %s: %s", newpath, strerror(errno));
+        close(fd);
         return -1;
     }
 
@@ -262,14 +164,37 @@ int writeconf(char *cf)
     iface = interfaces->i_next;
 
     while (conf == NULL || fgets(line, sizeof(line), conf) != NULL) {
-        if (conf != NULL && (argv = at_parseline(line)) == NULL) {
-            if (fputs(line, newconf) == EOF) {
-                LOG(log_error, logtype_atalkd, "fputs: %s", strerror(errno));
+        if (conf != NULL) {
+            enum atalkd_parse_status status = atalkd_parseline(line, &argv);
+
+            if (status == ATALKD_PARSE_NOMEM) {
+                LOG(log_error, logtype_atalkd,
+                    "%s: out of memory parsing configuration", path);
+                fclose(conf);
+                fclose(newconf);
                 return -1;
             }
 
-            freeline(argv);
-            continue;
+            if (status == ATALKD_PARSE_SYNTAX) {
+                LOG(log_error, logtype_atalkd,
+                    "%s: invalid quote or escape in configuration", path);
+                fclose(conf);
+                fclose(newconf);
+                return -1;
+            }
+
+            if (status == ATALKD_PARSE_IGNORED) {
+                if (fputs(line, newconf) == EOF) {
+                    LOG(log_error, logtype_atalkd, "fputs: %s", strerror(errno));
+                    fclose(conf);
+                    fclose(newconf);
+                    return -1;
+                }
+
+                continue;
+            }
+
+            atalkd_freeline(argv);
         }
 
         /* write real lines */
@@ -304,17 +229,38 @@ int writeconf(char *cf)
                                                                    ((struct ziptab *)l->l_data)->zt_name,
                                                                    ((struct ziptab *)l->l_data)->zt_len,
                                                                    &zonename))) {
-                    if (NULL ==
-                            (zonename = strdup(((struct ziptab *)l->l_data)->zt_name))) {
+                    len = ((struct ziptab *)l->l_data)->zt_len;
+                    zonename = malloc(len + 1);
+
+                    if (zonename == NULL) {
                         LOG(log_error, logtype_atalkd, "malloc: %s",  strerror(errno));
+
+                        if (conf != NULL) {
+                            fclose(conf);
+                        }
+
                         fclose(newconf);
                         return -1;
                     }
 
-                    len = ((struct ziptab *)l->l_data)->zt_len;
+                    memcpy(zonename, ((struct ziptab *)l->l_data)->zt_name, len);
+                    zonename[len] = '\0';
                 }
 
-                fprintf(newconf, " -zone \"%.*s\"", (int)len, zonename);
+                if (fputs(" -zone ", newconf) == EOF ||
+                        atalkd_write_quoted(newconf, zonename, len) < 0) {
+                    LOG(log_error, logtype_atalkd, "writing zone to %s: %s",
+                        newpath, strerror(errno));
+                    free(zonename);
+
+                    if (conf != NULL) {
+                        fclose(conf);
+                    }
+
+                    fclose(newconf);
+                    return -1;
+                }
+
                 free(zonename);
             }
 
@@ -378,7 +324,7 @@ int readconf(char *cf)
 {
     struct ifreq	ifr;
     struct interface	*iface, *niface;
-    char		line[MAXLINELEN], **argv, *p;
+    char		line[MAXLINELEN], **argv = NULL, *p;
     unsigned int	i, j;
     int			s, cc = 0;
     FILE		*conf;
@@ -404,8 +350,20 @@ int readconf(char *cf)
 #endif /* __svr4__ */
 
     while (fgets(line, sizeof(line), conf) != NULL) {
-        if ((argv = at_parseline(line)) == NULL) {
+        enum atalkd_parse_status status = atalkd_parseline(line, &argv);
+
+        if (status == ATALKD_PARSE_IGNORED) {
             continue;
+        }
+
+        if (status == ATALKD_PARSE_NOMEM) {
+            fprintf(stderr, "%s: out of memory parsing configuration\n", p);
+            goto read_conf_err;
+        }
+
+        if (status == ATALKD_PARSE_SYNTAX) {
+            fprintf(stderr, "%s: invalid quote or escape in configuration\n", p);
+            goto read_conf_err;
         }
 
 #ifndef __svr4__
@@ -503,6 +461,8 @@ int readconf(char *cf)
         }
 
         niface->i_next = NULL;
+        atalkd_freeline(argv);
+        argv = NULL;
     }
 
 #ifndef __svr4__
@@ -524,6 +484,7 @@ int readconf(char *cf)
     }
 
 read_conf_err:
+    atalkd_freeline(argv);
 #ifndef __svr4__
     close(s);
 #endif /* __svr4__ */
