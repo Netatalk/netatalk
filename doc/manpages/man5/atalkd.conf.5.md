@@ -75,7 +75,9 @@ configured from the network.
 
 > Specifies a specific zone that this interface should appear on (example:
 **-zone "Parking Lot"**). Please note that zones with spaces and other
-special characters should be enclosed in quotation marks.
+special characters should be enclosed in quotation marks. In quoted names,
+use `\"` for a literal double quote, `\\` for a backslash, and `\ooo`
+for a byte written as three octal digits. The `\000` escape is invalid.
 
 # Examples
 

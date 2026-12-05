@@ -4,6 +4,7 @@ atalkd_sources = [
     'main.c',
     'multicast.c',
     'nbp.c',
+    'parseline.c',
     'route.c',
     'rtmp.c',
     'zip.c',
