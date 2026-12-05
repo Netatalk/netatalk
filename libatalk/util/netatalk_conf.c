@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2012 Frank Lahm <franklahm@gmail.com>
+ * Copyright (C) 2023-2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute it and/or modify
@@ -236,6 +237,8 @@ static char *get_vol_uuid(const AFPObj *obj, const char *volname)
 
         /* scan in the conf file */
         while (fgets(buf, sizeof(buf), fp) != NULL) {
+            /* strtok replaces a separator with NUL; keep the original end. */
+            const char *line_end = buf + strlen(buf);
             p = buf;
 
             while (p && isblank((unsigned char) * p)) {
@@ -265,6 +268,12 @@ static char *get_vol_uuid(const AFPObj *obj, const char *volname)
             }
 
             p = strchr(p, '\0');
+
+            if (p == line_end) {
+                /* The name had no separator; there is no UUID to read. */
+                continue;
+            }
+
             p++;
 
             if (*p == '\0') {
