@@ -190,6 +190,51 @@ int dalloc_add_talloc_chunk(DALLOC_CTX *dd, void *talloc_chunk, void *obj,
 }
 
 /*!
+ * @brief Select a nested dalloc container by index
+ *
+ * A path component may descend only into a real dalloc container. The
+ * accepted Spotlight types are aliases of DALLOC_CTX with distinct talloc
+ * names.
+ *
+ * @param[in] d     current dalloc container
+ * @param[in] elem  index of the child container
+ * @returns the nested container, or NULL if the index is invalid or the child
+ *          is not a container
+ */
+static const DALLOC_CTX *dalloc_descend(const DALLOC_CTX *d, int elem)
+{
+    const DALLOC_CTX *child;
+    const char *name;
+    size_t length = talloc_array_length(d->dd_talloc_array);
+
+    if (elem < 0 || (size_t)elem >= length) {
+        LOG(log_error, logtype_sl, "dalloc: index %d out of range (length %zu)",
+            elem, length);
+        return NULL;
+    }
+
+    child = d->dd_talloc_array[elem];
+
+    if (child == NULL) {
+        LOG(log_error, logtype_sl, "dalloc: element %d is not a container", elem);
+        return NULL;
+    }
+
+    name = talloc_get_name(child);
+
+    if (talloc_get_size(child) < sizeof(*child)
+            || name == NULL || (strcmp(name, "DALLOC_CTX") != 0
+                                && strcmp(name, "sl_array_t") != 0
+                                && strcmp(name, "sl_dict_t") != 0
+                                && strcmp(name, "sl_filemeta_t") != 0)) {
+        LOG(log_error, logtype_sl, "dalloc: element %d is not a container", elem);
+        return NULL;
+    }
+
+    return child;
+}
+
+/*!
  * @brief Get pointer to value from a DALLOC object
  *
  * Returns pointer to object from a DALLOC object. Nested object interation
@@ -209,31 +254,28 @@ void *dalloc_get(const DALLOC_CTX *d, ...)
     while (STRCMP(type, ==, "DALLOC_CTX")) {
         elem = va_arg(args, int);
 
-        if (elem >= talloc_array_length(d->dd_talloc_array)) {
-            LOG(log_error, logtype_sl, "dalloc_get(%s): bound check error: %d >= %d",
-                type, elem >= talloc_array_length(d->dd_talloc_array));
+        if ((d = dalloc_descend(d, elem)) == NULL) {
             EC_FAIL;
         }
 
-        d = d->dd_talloc_array[elem];
         type = va_arg(args, const char *);
     }
 
     elem = va_arg(args, int);
 
-    if (elem >= talloc_array_length(d->dd_talloc_array)) {
-        LOG(log_error, logtype_sl, "dalloc_get(%s): bound check error: %d >= %d",
-            type, elem,  talloc_array_length(d->dd_talloc_array));
+    if (elem < 0 || (size_t)elem >= talloc_array_length(d->dd_talloc_array)) {
+        LOG(log_error, logtype_sl, "dalloc_get(%s): index %d out of range",
+            type, elem);
         EC_FAIL;
     }
 
     if (!(p = talloc_check_name(d->dd_talloc_array[elem], type))) {
         LOG(log_error, logtype_sl, "dalloc_get(%d/%s): type mismatch: %s",
-            type, elem, talloc_get_name(d->dd_talloc_array[elem]));
+            elem, type, talloc_get_name(d->dd_talloc_array[elem]));
     }
 
-    va_end(args);
 EC_CLEANUP:
+    va_end(args);
 
     if (ret != 0) {
         p = NULL;
@@ -254,8 +296,11 @@ void *dalloc_value_for_key(const DALLOC_CTX *d, ...)
 
     while (STRCMP(type, ==, "DALLOC_CTX")) {
         elem = va_arg(args, int);
-        AFP_ASSERT(elem < talloc_array_length(d->dd_talloc_array));
-        d = d->dd_talloc_array[elem];
+
+        if ((d = dalloc_descend(d, elem)) == NULL) {
+            EC_FAIL;
+        }
+
         type = va_arg(args, const char *);
     }
 
