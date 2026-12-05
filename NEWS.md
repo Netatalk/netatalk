@@ -1,6 +1,15 @@
 Netatalk Changelog
 ==================
 
+Changes in 4.6.2
+----------------
+
+* FIX: afpd: preserve Linux POSIX ACLs across FPExchangeFiles, GitHub #3500
+* FIX: libatalk: protect preexec and postexec against command interpolation, GitHub #3499
+* FIX: libatalk: improved copying for files with no attributes or empty values, GitHub #3508
+* UPD: distrib: update Webmin version to v2.680 in the container, GitHub #3503
+* UPD: test: add FPExchangeFiles unit tests
+
 Changes in 4.6.1
 ----------------
 
