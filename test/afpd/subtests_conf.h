@@ -43,6 +43,7 @@ extern int utest_conf_samba_ea_failure_keeps_vid(void);
 extern int utest_conf_multiproto_defaults_not_leaked_on_failed_volume(void);
 extern int utest_conf_multiproto_reverts_compiled_defaults(void);
 extern int utest_conf_load_afp_conf_vols_locked(void);
+extern int utest_conf_uuid_skips_full_buffer_lines(void);
 extern int utest_conf_dircache_resolve_size(void);
 extern int utest_conf_session_loads_after_login(void);
 extern int utest_conf_private_volume_state(void);

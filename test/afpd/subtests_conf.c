@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -285,6 +286,94 @@ static int conf_parse_fixture_vols(AFPObj *obj, const char *ini_body,
     }
 
     return 0;
+}
+
+/* A full fgets buffer without a name separator ends at buf's last byte.
+ * Both an unquoted name and an unclosed quote must be skipped so the next
+ * valid entry supplies the volume UUID. */
+int utest_conf_uuid_skips_full_buffer_lines(void)
+{
+    static const char valid[] =
+        "\"utestvol\"\t00112233-4455-6677-8899-AABBCCDDEEFF\n";
+    static const char expected[] =
+        "00112233-4455-6677-8899-AABBCCDDEEFF";
+    char contents[1024 + sizeof(valid)];
+    char body[512];
+    char logpath[64];
+    char *voldir = conf_mkvoldir();
+    int failed = -1;
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    snprintf(body, sizeof(body), "[utestvol]\npath = %s\n", voldir);
+
+    for (int quoted = 0; quoted < 2; quoted++) {
+        AFPObj obj;
+        char *uuidpath;
+        const struct vol *volume;
+        memset(contents, 'A', 1023);
+
+        if (quoted) {
+            contents[0] = '"';
+        }
+
+        contents[1023] = '\n';
+        memcpy(contents + 1024, valid, sizeof(valid));
+        uuidpath = conf_write_tmp(contents);
+
+        if (uuidpath == NULL) {
+            goto cleanup;
+        }
+
+        if (conf_parse_fixture(&obj, body, logpath) != 0) {
+            unlink(uuidpath);
+            free(uuidpath);
+            goto cleanup;
+        }
+
+        free(obj.options.uuidconf);
+        obj.options.uuidconf = strdup(uuidpath);
+
+        if (obj.options.uuidconf == NULL) {
+            conf_teardown(&obj, NULL);
+            unlink(uuidpath);
+            free(uuidpath);
+            goto cleanup;
+        }
+
+        int loaded = load_afp_conf_vols(&obj, LV_ALL);
+        volume = conf_vol_by_name("utestvol");
+
+        if (loaded != 0 || volume == NULL || volume->v_uuid == NULL
+                || strcmp(volume->v_uuid, expected) != 0) {
+            fprintf(test_stream(),
+                    "# volume UUID: full-buffer %s line hid the valid UUID\n",
+                    quoted ? "quoted" : "plain");
+            conf_teardown(&obj, NULL);
+            unlink(uuidpath);
+            free(uuidpath);
+            goto cleanup;
+        }
+
+        conf_teardown(&obj, NULL);
+        unlink(uuidpath);
+        free(uuidpath);
+    }
+
+    failed = 0;
+cleanup:
+    unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
 }
 
 /* Make a mkstemp'd log path; returns 0 and fills buf, or -1. */
