@@ -5,7 +5,7 @@
  * Copyright (C) 1998-2005 Jeremy Allison
  * Copyright (C) 2005 Timur Bakeyev
  * Copyright (C) 2006-2007 Bjoern Jacke
- * Copyright (C) 2025 Daniel Markstedt <daniel@mindani.net>
+ * Copyright (C) 2025-2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -1100,7 +1100,11 @@ static int solaris_attropen(const char *path, const char *attrpath, int oflag,
     EC_INIT;
     int filedes = -1, eafd = -1;
 
-    if ((filedes = open(path, O_RDONLY | (oflag & O_NOFOLLOW), mode)) == -1) {
+    /* The base file is opened only to reach its attribute directory. A
+     * read-only open of a FIFO without a writer would block, so open it
+     * nonblocking, which regular files and directories ignore. */
+    if ((filedes = open(path, O_RDONLY | O_NONBLOCK | (oflag & O_NOFOLLOW),
+                        mode)) == -1) {
         switch (errno) {
         case ENOENT:
         case EEXIST:
@@ -1115,10 +1119,28 @@ static int solaris_attropen(const char *path, const char *attrpath, int oflag,
     }
 
     if ((eafd = openat(filedes, attrpath, oflag | O_XATTR, mode)) == -1) {
+        struct stat st;
+
         switch (errno) {
         case ENOENT:
         case EEXIST:
             EC_FAIL;
+
+        case EINVAL:
+
+            /* A FIFO, socket, or device node has no attribute directory, and
+             * O_XATTR on it fails with EINVAL. Answer as Linux does for user
+             * EAs on such a file: a read finds no attribute, a write is not
+             * permitted. */
+            if (fstat(filedes, &st) == 0 && !S_ISREG(st.st_mode)
+                    && !S_ISDIR(st.st_mode)) {
+                errno = (oflag & (O_WRONLY | O_RDWR | O_CREAT)) ? EPERM : ENOATTR;
+                EC_FAIL;
+            }
+
+            errno = EINVAL;
+
+        /* fallthrough */
 
         default:
             LOG(log_debug, logtype_default, "openat(\"%s\"): %s", fullpathname(path),

@@ -1,4 +1,5 @@
 /*
+ * Copyright (C) 2023-2026 Daniel Markstedt <daniel@mindani.net>
  * Copyright (C) 2025-2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute it and/or modify
@@ -216,6 +217,27 @@ static int symlink_target_safe(const struct vol *vol,
 }
 
 /*!
+ * @brief Whether a metadata read may also probe the forks other processes hold
+ *
+ * ADFLAGS_CHECK_OF opens the data fork. A FIFO, socket, or device node has no
+ * fork bands to probe, and ad_open refuses such a probe, so a read of its
+ * metadata skips the probe. A symlink passes: ad_open emulates it under
+ * O_NOFOLLOW, and with followed symlinks the stat already names the target.
+ * Without a valid stat the probe runs and ad_open checks the type itself.
+ *
+ * @param[in] path  file whose metadata is read
+ * @returns true when ADFLAGS_CHECK_OF may be passed for path
+ */
+static bool can_probe_forks(const struct path *path)
+{
+    if (!path->st_valid || path->st_errno != 0) {
+        return true;
+    }
+
+    return S_ISREG(path->st.st_mode) || S_ISLNK(path->st.st_mode);
+}
+
+/*!
  * @brief Check whether AFP DeleteInhibit forbids a destructive operation.
  *
  * Read the in-core header when a fork with loaded metadata is held. A held fork
@@ -244,8 +266,9 @@ int check_delete_inhibit(const struct vol *vol, int dirfd, struct path *path)
         struct adouble *adp = &admeta;
         /* ADFLAGS_CHECK_OF opens the data fork, allowing ad_metadata() to retry
          * an EACCES read as root.  Without it, an EA path read can mask EACCES
-         * as ENOENT and miss NODELETE. */
-        int flags = ADFLAGS_CHECK_OF;
+         * as ENOENT and miss NODELETE.  A special file skips the probe, which
+         * ad_open would refuse and this check would then fail closed. */
+        int flags = can_probe_forks(path) ? ADFLAGS_CHECK_OF : 0;
 
         if (ofm != NULL && ad_data_fileno(ofm->of_ad) >= 0) {
             adp = ofm->of_ad;
@@ -1486,8 +1509,8 @@ int getfilparams(const AFPObj *obj, struct vol *vol, uint16_t bitmap,
          * This saves a lot of syscalls, the client will hopefully only use the result
          * in FPGetFileParms where we return the correct value
          */
-        flags = (!skip_fork_check
-                 && (bitmap & (1 << FILPBIT_ATTR))) ? ADFLAGS_CHECK_OF : 0;
+        flags = (!skip_fork_check && (bitmap & (1 << FILPBIT_ATTR))
+                 && can_probe_forks(path)) ? ADFLAGS_CHECK_OF : 0;
         adp = of_ad(vol, path, &ad);
         upath = path->u_name;
 

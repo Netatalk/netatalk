@@ -5435,7 +5435,11 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_ro_retry_strips_destructive_flags(vol), 0,
                      "read-only downgrade retry strips O_TRUNC (no truncate)");
     TEST_int_or_skip(utest_ad2openflags_accmode(vol), 0,
-                     "ad2openflags: SETSHRMD|RDONLY promoted to O_RDWR, plain RDONLY stays RO");
+                     "ad2openflags: SETSHRMD needs O_RDWR, CHECK_OF stays O_RDONLY");
+    TEST_int_or_skip(utest_check_of_v2_meta_ro_retry(vol), 0,
+                     "CHECK_OF: v2 metadata on a read-only filesystem retries read-only");
+    TEST_int(utest_check_of_fifo_refused(vol), 0,
+             "CHECK_OF: a FIFO probe neither blocks nor opens; delete still allowed");
     /* temporary-lock conflict scan */
     TEST_int(utest_tmplock_whole_file_meets_every_lock(vol), 0,
              "ad_tmplock: a whole-file range meets another fork's lock");
