@@ -5,7 +5,7 @@ description: "The netatalk logging system: log types, levels, files, and syslog.
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/logger.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-13T22:34:30+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-06T17:27:48+11:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,7 +26,7 @@ Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorde
 static int generate_message(char **message_details_buffer, char *user_message, int display_options, enum loglevels loglevel, enum logtypes logtype, bool log_us_timestamp)
 ```
 
-Defined at lines 149 to 204.
+Defined at lines 179 to 234.
 
 Format a log file line around a message.
 
@@ -54,7 +54,7 @@ Uses file-scope variables: `arr_loglevel_strings`, `arr_logtype_strings`, `log_c
 static int get_syslog_equivalent(enum loglevels loglevel)
 ```
 
-Defined at lines 215 to 244.
+Defined at lines 245 to 274.
 
 Map a netatalk log level to a syslog priority.
 
@@ -73,7 +73,7 @@ Called by: [make_syslog_entry](logger.c.md#make_syslog_entry)
 static void make_syslog_entry(enum loglevels loglevel, enum logtypes logtype, char *message)
 ```
 
-Defined at lines 255 to 266.
+Defined at lines 285 to 296.
 
 Send a message to syslog, opening the connection on first use.
 
@@ -96,7 +96,7 @@ Uses file-scope variables: `log_config`
 static void log_init(void)
 ```
 
-Defined at lines 273 to 279.
+Defined at lines 303 to 309.
 
 Send every log type to syslog at log_info.
 
@@ -112,7 +112,7 @@ Called by: [make_log_entry](logger.c.md#make_log_entry)
 static int log_open_file(const char *filename)
 ```
 
-Defined at lines 289 to 298.
+Defined at lines 319 to 328.
 
 Open a log file for appending, as root and close-on-exec.
 
@@ -133,7 +133,7 @@ Called by: [log_file_recover](logger.c.md#log_file_recover), [log_file_reopen](l
 static void log_file_opened(enum logtypes logtype)
 ```
 
-Defined at lines 323 to 334.
+Defined at lines 353 to 364.
 
 Record the device and inode of the file behind the new descriptor of a type.
 
@@ -152,7 +152,7 @@ Uses file-scope variables: `log_file_dev`, `log_file_ino`, `log_file_midline`, `
 static char * log_absolute_name(const char *filename)
 ```
 
-Defined at lines 344 to 359.
+Defined at lines 374 to 389.
 
 Return the absolute name that reopens a log file after a chdir.
 
@@ -173,7 +173,7 @@ Called by: [log_setup](logger.c.md#log_setup)
 static void log_setup(const char *filename, enum loglevels loglevel, enum logtypes logtype, const bool log_us_timestamp)
 ```
 
-Defined at lines 380 to 517.
+Defined at lines 410 to 547.
 
 Point a log type at a file, or turn the type off with a level of 0.
 
@@ -199,7 +199,7 @@ Uses file-scope variables: `arr_loglevel_strings`, `arr_logtype_strings`, `log_c
 void log_close_all(void)
 ```
 
-Defined at lines 528 to 542.
+Defined at lines 558 to 572.
 
 Close the syslog connection and every log file before a [closeall()](unix.c.md#closeall).
 
@@ -217,7 +217,7 @@ Mentioned in the documentation of: [log_reopen](logger.c.md#log_reopen)
 void log_reopen(void)
 ```
 
-Defined at lines 555 to 575.
+Defined at lines 585 to 605.
 
 Reopen the log files a previous [setuplog()](logger.c.md#setuplog) opened.
 
@@ -237,7 +237,7 @@ Mentioned in the documentation of: [log_close_all](logger.c.md#log_close_all)
 void syslog_setup(int loglevel, enum logtypes logtype, int display_options, int facility)
 ```
 
-Defined at lines 589 to 621.
+Defined at lines 619 to 651.
 
 Send a log type to syslog at a level.
 
@@ -259,7 +259,7 @@ Uses file-scope variables: `arr_loglevel_strings`, `log_config`, `type_configs`
 static void setuplog_internal(const char *loglevel, const char *logtype, const char *filename, const bool log_us_timestamp)
 ```
 
-Defined at lines 636 to 680.
+Defined at lines 666 to 710.
 
 Set up one log type from its type and level names.
 
@@ -283,7 +283,7 @@ Uses file-scope variables: `arr_loglevel_strings`, `arr_logtype_strings`, `num_l
 static bool log_file_reopen(enum logtypes owner, int fd, int err)
 ```
 
-Defined at lines 697 to 735.
+Defined at lines 727 to 765.
 
 Reopen a log file by name after a failed write, where that can help.
 
@@ -308,7 +308,7 @@ Uses file-scope variables: `log_file_dev`, `log_file_ino`, `type_configs`
 static int log_file_write(enum logtypes owner, const char *line, size_t len)
 ```
 
-Defined at lines 752 to 790.
+Defined at lines 782 to 820.
 
 Write a formatted line to the log file of a type, retrying once on a reopened file.
 
@@ -333,7 +333,7 @@ Uses file-scope variables: `log_file_midline`, `type_configs`
 static bool log_file_recover(enum logtypes owner)
 ```
 
-Defined at lines 803 to 821.
+Defined at lines 833 to 851.
 
 Give a type with an empty slot its file back, once the file opens again.
 
@@ -356,7 +356,7 @@ Uses file-scope variables: `type_configs`
 static void log_file_note_lost(enum logtypes owner, bool log_us_timestamp)
 ```
 
-Defined at lines 834 to 859.
+Defined at lines 864 to 889.
 
 Write the count of unwritten lines and the first error to the log file of a type.
 
@@ -378,7 +378,7 @@ Uses file-scope variables: `log_lost`, `log_lost_errno`, `log_src_filename`, `lo
 void set_processname(const char *processname)
 ```
 
-Defined at lines 870 to 874.
+Defined at lines 900 to 904.
 
 Set the process name of log lines and syslog, cut to 15 characters.
 
@@ -395,7 +395,7 @@ Uses file-scope variables: `log_config`
 void make_log_entry(enum loglevels loglevel, enum logtypes logtype, const char *file, const bool log_us_timestamp, int line, char *message,...)
 ```
 
-Defined at lines 897 to 1012.
+Defined at lines 927 to 1042.
 
 Write a log message to syslog or to the log file of its type, the worker of the LOG macro.
 
@@ -422,7 +422,7 @@ Uses file-scope variables: `log_config`, `log_lost`, `log_lost_errno`, `log_lost
 void setuplog(const char *logstr, const char *logfile, const bool log_us_timestamp)
 ```
 
-Defined at lines 1026 to 1066.
+Defined at lines 1056 to 1096.
 
 Set up logging from a list of type:level pairs.
 

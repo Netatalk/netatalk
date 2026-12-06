@@ -1,5 +1,5 @@
 {
-"commit": "6c2dc2bf3166c32ff5ef35e32ef9b19829c85e01",
+"commit": "4686485e51ac1bdad17ee368eb016c5d965082b9",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -48036,7 +48036,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#accessvol",
 "kind": "function",
-"line": 924,
+"line": 933,
 "static": true
 },
 {
@@ -49412,7 +49412,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#afp_config_free",
 "kind": "function",
-"line": 4627,
+"line": 4636,
 "static": false
 },
 {
@@ -49420,7 +49420,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#afp_config_parse",
 "kind": "function",
-"line": 3913,
+"line": 3922,
 "static": false
 },
 {
@@ -50212,7 +50212,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#apply_multiprotocol_defaults",
 "kind": "function",
-"line": 1560,
+"line": 1569,
 "static": true
 },
 {
@@ -51764,7 +51764,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#check_ea_support",
 "kind": "function",
-"line": 416,
+"line": 425,
 "static": true
 },
 {
@@ -51860,7 +51860,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#check_vol_acl_support",
 "kind": "function",
-"line": 443,
+"line": 452,
 "static": true
 },
 {
@@ -53236,7 +53236,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#conf_int_key_usable",
 "kind": "function",
-"line": 1273,
+"line": 1282,
 "static": true
 },
 {
@@ -53244,7 +53244,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#conf_key_present",
 "kind": "function",
-"line": 1253,
+"line": 1262,
 "static": true
 },
 {
@@ -53252,7 +53252,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#conf_parse_bool",
 "kind": "function",
-"line": 1209,
+"line": 1218,
 "static": true
 },
 {
@@ -53260,7 +53260,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#conf_testutil_expand_hook",
 "kind": "function",
-"line": 897,
+"line": 906,
 "static": false
 },
 {
@@ -53268,7 +53268,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#conf_testutil_set_lastvid",
 "kind": "function",
-"line": 112,
+"line": 113,
 "static": false
 },
 {
@@ -53740,7 +53740,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#creatvol",
 "kind": "function",
-"line": 1699,
+"line": 1708,
 "static": true
 },
 {
@@ -53956,7 +53956,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#dbpath_is_volume_root",
 "kind": "function",
-"line": 3705,
+"line": 3714,
 "static": true
 },
 {
@@ -54860,7 +54860,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#do_check_ea_support",
 "kind": "function",
-"line": 373,
+"line": 382,
 "static": true
 },
 {
@@ -55668,7 +55668,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#ext_cmp_key",
 "kind": "function",
-"line": 2908,
+"line": 2917,
 "static": true
 },
 {
@@ -55676,7 +55676,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#extmap_cmp",
 "kind": "function",
-"line": 2843,
+"line": 2852,
 "static": true
 },
 {
@@ -55980,7 +55980,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#free_extmap",
 "kind": "function",
-"line": 2885,
+"line": 2894,
 "static": true
 },
 {
@@ -56140,7 +56140,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#generate_message",
 "kind": "function",
-"line": 149,
+"line": 179,
 "static": true
 },
 {
@@ -56252,7 +56252,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#get_syslog_equivalent",
 "kind": "function",
-"line": 215,
+"line": 245,
 "static": true
 },
 {
@@ -56308,7 +56308,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#get_vol_uuid",
 "kind": "function",
-"line": 213,
+"line": 214,
 "static": true
 },
 {
@@ -56324,7 +56324,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getdefextmap",
 "kind": "function",
-"line": 2956,
+"line": 2965,
 "static": false
 },
 {
@@ -56340,7 +56340,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getextmap",
 "kind": "function",
-"line": 2926,
+"line": 2935,
 "static": false
 },
 {
@@ -56436,7 +56436,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getoption_bool",
 "kind": "function",
-"line": 1300,
+"line": 1309,
 "static": true
 },
 {
@@ -56444,7 +56444,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getoption_int",
 "kind": "function",
-"line": 1382,
+"line": 1391,
 "static": true
 },
 {
@@ -56452,7 +56452,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getoption_str",
 "kind": "function",
-"line": 1092,
+"line": 1101,
 "static": true
 },
 {
@@ -56460,7 +56460,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getoption_strdup",
 "kind": "function",
-"line": 1124,
+"line": 1133,
 "static": true
 },
 {
@@ -56468,7 +56468,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getoption_strdup_alias",
 "kind": "function",
-"line": 1166,
+"line": 1175,
 "static": true
 },
 {
@@ -56476,7 +56476,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getoption_uint32_strict",
 "kind": "function",
-"line": 1415,
+"line": 1424,
 "static": true
 },
 {
@@ -56540,7 +56540,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getuserbypath",
 "kind": "function",
-"line": 3379,
+"line": 3388,
 "static": true
 },
 {
@@ -56556,7 +56556,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getvolbyname",
 "kind": "function",
-"line": 3677,
+"line": 3686,
 "static": false
 },
 {
@@ -56564,7 +56564,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getvolbypath",
 "kind": "function",
-"line": 3456,
+"line": 3465,
 "static": false
 },
 {
@@ -56572,7 +56572,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getvolbyvid",
 "kind": "function",
-"line": 3352,
+"line": 3361,
 "static": false
 },
 {
@@ -56604,7 +56604,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#getvolumes",
 "kind": "function",
-"line": 3341,
+"line": 3350,
 "static": false
 },
 {
@@ -57116,7 +57116,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#hostaccessvol",
 "kind": "function",
-"line": 978,
+"line": 987,
 "static": true
 },
 {
@@ -57892,7 +57892,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#load_afp_conf_vols",
 "kind": "function",
-"line": 3112,
+"line": 3121,
 "static": false
 },
 {
@@ -57900,7 +57900,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#load_charset",
 "kind": "function",
-"line": 3074,
+"line": 3083,
 "static": false
 },
 {
@@ -57940,7 +57940,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_absolute_name",
 "kind": "function",
-"line": 344,
+"line": 374,
 "static": true
 },
 {
@@ -57964,7 +57964,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_close_all",
 "kind": "function",
-"line": 528,
+"line": 558,
 "static": false
 },
 {
@@ -57988,7 +57988,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#log_ea_format_advice",
 "kind": "function",
-"line": 1640,
+"line": 1649,
 "static": true
 },
 {
@@ -57996,7 +57996,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_file_note_lost",
 "kind": "function",
-"line": 834,
+"line": 864,
 "static": true
 },
 {
@@ -58004,7 +58004,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_file_opened",
 "kind": "function",
-"line": 323,
+"line": 353,
 "static": true
 },
 {
@@ -58012,7 +58012,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_file_recover",
 "kind": "function",
-"line": 803,
+"line": 833,
 "static": true
 },
 {
@@ -58020,7 +58020,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_file_reopen",
 "kind": "function",
-"line": 697,
+"line": 727,
 "static": true
 },
 {
@@ -58028,7 +58028,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_file_write",
 "kind": "function",
-"line": 752,
+"line": 782,
 "static": true
 },
 {
@@ -58036,7 +58036,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_init",
 "kind": "function",
-"line": 273,
+"line": 303,
 "static": true
 },
 {
@@ -58044,7 +58044,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_open_file",
 "kind": "function",
-"line": 289,
+"line": 319,
 "static": true
 },
 {
@@ -58052,7 +58052,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_reopen",
 "kind": "function",
-"line": 555,
+"line": 585,
 "static": false
 },
 {
@@ -58068,7 +58068,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#log_setup",
 "kind": "function",
-"line": 380,
+"line": 410,
 "static": true
 },
 {
@@ -58796,7 +58796,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#make_log_entry",
 "kind": "function",
-"line": 897,
+"line": 927,
 "static": false
 },
 {
@@ -58812,7 +58812,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#make_syslog_entry",
 "kind": "function",
-"line": 255,
+"line": 285,
 "static": true
 },
 {
@@ -59516,7 +59516,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#netatalk_readbuf_clamp",
 "kind": "function",
-"line": 1060,
+"line": 1069,
 "static": false
 },
 {
@@ -61044,7 +61044,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#private_option_warning",
 "kind": "function",
-"line": 1674,
+"line": 1683,
 "static": true
 },
 {
@@ -61412,7 +61412,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#readextmap",
 "kind": "function",
-"line": 2971,
+"line": 2980,
 "static": true
 },
 {
@@ -61436,7 +61436,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#readvolfile",
 "kind": "function",
-"line": 2636,
+"line": 2645,
 "static": true
 },
 {
@@ -61700,7 +61700,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#rewrite_vol_uuid_conf",
 "kind": "function",
-"line": 130,
+"line": 131,
 "static": true
 },
 {
@@ -61996,7 +61996,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#safe_atoi",
 "kind": "function",
-"line": 1331,
+"line": 1340,
 "static": false
 },
 {
@@ -62404,7 +62404,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#set_processname",
 "kind": "function",
-"line": 870,
+"line": 900,
 "static": false
 },
 {
@@ -62532,7 +62532,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#setextmap",
 "kind": "function",
-"line": 2798,
+"line": 2807,
 "static": true
 },
 {
@@ -62636,7 +62636,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#setuplog",
 "kind": "function",
-"line": 1026,
+"line": 1056,
 "static": false
 },
 {
@@ -62644,7 +62644,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#setuplog_internal",
 "kind": "function",
-"line": 636,
+"line": 666,
 "static": true
 },
 {
@@ -62692,7 +62692,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#shellcmd_escape_pair",
 "kind": "function",
-"line": 714,
+"line": 723,
 "static": true
 },
 {
@@ -62700,7 +62700,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#shellcmd_xlate",
 "kind": "function",
-"line": 740,
+"line": 749,
 "static": true
 },
 {
@@ -64268,7 +64268,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#sortextmap",
 "kind": "function",
-"line": 2856,
+"line": 2865,
 "static": true
 },
 {
@@ -64300,7 +64300,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#splice_size_round",
 "kind": "function",
-"line": 3881,
+"line": 3890,
 "static": true
 },
 {
@@ -65068,7 +65068,7 @@
 "file": "libatalk/util/logger.c",
 "id": "libatalk/util/logger.c#syslog_setup",
 "kind": "function",
-"line": 589,
+"line": 619,
 "static": false
 },
 {
@@ -65644,7 +65644,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#unload_volumes",
 "kind": "function",
-"line": 3315,
+"line": 3324,
 "static": false
 },
 {
@@ -65948,7 +65948,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#user_state_paths",
 "kind": "function",
-"line": 3767,
+"line": 3776,
 "static": true
 },
 {
@@ -66180,7 +66180,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#vdgoption_bool",
 "kind": "function",
-"line": 1484,
+"line": 1493,
 "static": true
 },
 {
@@ -66188,7 +66188,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#vdgoption_str",
 "kind": "function",
-"line": 1525,
+"line": 1534,
 "static": true
 },
 {
@@ -66436,7 +66436,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#vol_section",
 "kind": "function",
-"line": 2607,
+"line": 2616,
 "static": true
 },
 {
@@ -66452,7 +66452,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#volfile_changed",
 "kind": "function",
-"line": 2576,
+"line": 2585,
 "static": true
 },
 {
@@ -66476,7 +66476,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#volume_free",
 "kind": "function",
-"line": 3045,
+"line": 3054,
 "static": false
 },
 {
@@ -66492,7 +66492,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#volume_unlink",
 "kind": "function",
-"line": 3016,
+"line": 3025,
 "static": false
 },
 {
@@ -66500,7 +66500,7 @@
 "file": "libatalk/util/netatalk_conf.c",
 "id": "libatalk/util/netatalk_conf.c#volxlate",
 "kind": "function",
-"line": 522,
+"line": 531,
 "static": true
 },
 {
