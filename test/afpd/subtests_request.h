@@ -143,6 +143,9 @@ extern int utest_exchange_failed_undo_keeps_files(AFPObj *obj,
 extern int utest_setfileparms_symlink_dated_itself(AFPObj *obj,
                                                    struct vol *vol);
 extern int utest_volume_scan_counts_no_band(AFPObj *obj, struct vol *vol);
+extern int utest_volume_scan_requires_every_bundle(AFPObj *obj,
+                                                   struct vol *vol);
+extern int utest_volume_scan_bundle_credentials(AFPObj *obj, struct vol *vol);
 extern int utest_volume_scan_resets_appended(AFPObj *obj, struct vol *vol);
 extern int utest_rfork_cache_hit_sends_cached_bytes(AFPObj *obj,
                                                     struct vol *vol);

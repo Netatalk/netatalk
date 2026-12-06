@@ -1220,10 +1220,8 @@ vol size limit = *size in MiB* **(V)**
 cannot fill the real disk with backups. Example: **vol size limit =
 1000** limits the reported disk space to 1 GB.
 >
-> ***IMPORTANT:*** The server estimates used space from the Time Machine
-sparsebundles only. It multiplies the band size in each sparsebundle's
-Info.plist XML file by the number of band files in bands/. Other content
-on the volume is not counted, so store none there.
+> See **Backup Volumes** in the Configuration chapter of the Netatalk manual
+for how sparsebundle usage is estimated.
 
 valid users = *user* / *@group* **(V)**
 
@@ -1556,10 +1554,10 @@ before listing the volume. Set *no* for automounted volumes or ones a
 time machine = *BOOLEAN* (default: *no*) **(V)**
 
 > Whether to advertise the volume as a Time Machine backup destination.
->
-> ***NOTE:*** Time Machine supports static volume paths only. If the
-volume path contains '$u', the server does not advertise the volume to
-Time Machine clients.
+Use together with **zeroconf = yes** to make it discoverable by Time Machine clients.
+Set **vol size limit** to prevent Time Machine from filling the real disk with backups.
+See **Backup Volumes** in the Configuration chapter of the Netatalk manual for more
+details on how to configure a backup volume.
 
 unix priv = *BOOLEAN* (default: *yes*) **(V)**
 
