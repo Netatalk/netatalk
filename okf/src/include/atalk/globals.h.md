@@ -5,7 +5,7 @@ description: "AFP server options, session state and transport callback types."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/globals.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -76,6 +76,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 * [include/atalk/unix.h](unix.h.md)
 * [include/atalk/volume.h](volume.h.md)
 * [libatalk/acl/ldap_config.c](../../libatalk/acl/ldap_config.c.md)
+* [libatalk/cnid/cnid.c](../../libatalk/cnid/cnid.c.md)
 * [libatalk/cnid/cnid_mysql.c](../../libatalk/cnid/cnid_mysql.c.md)
 * [libatalk/cnid/cnid_sqlite.c](../../libatalk/cnid/cnid_sqlite.c.md)
 * [libatalk/util/gettok.c](../../libatalk/util/gettok.c.md)
@@ -91,13 +92,13 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 void afp_options_init(struct afp_options *)
 ```
 
-Declared at include/atalk/globals.h line 249; no definition in the scanned sources.
+Declared at include/atalk/globals.h line 248; no definition in the scanned sources.
 
 # Types
 
 ### struct AFPObj
 
-Defined at line 197.
+Defined at line 196.
 * `char * cmdlineconfigfile`
 * `int cmdlineflags`
 * `int proto`
@@ -136,7 +137,7 @@ Defined at line 197.
 
 ### struct afp_options
 
-Defined at line 123.
+Defined at line 122.
 * `int connections`: Maximum number of possible AFP connections.
 * `int tickleval`
 * `int timeout`

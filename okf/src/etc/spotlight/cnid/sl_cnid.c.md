@@ -5,7 +5,7 @@ description: "Spotlight CNID backend: file name searches in the CNID database."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/spotlight/cnid/sl_cnid.c"
 tags: ["etc/spotlight"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit recorded in [build](../../../../build.md).
@@ -29,7 +29,7 @@ Part of the [etc/spotlight](../../spotlight.md) subsystem. Built from the commit
 
 ### sl_cnid_ops
 
-Initialized at line 707 as `struct sl_backend_ops`. Assigns:
+Initialized at line 661 as `struct sl_backend_ops`. Assigns:
 
 * `sbo_close`: [sl_cnid_close](sl_cnid.c.md#sl_cnid_close)
 * `sbo_close_query`: [sl_cnid_close_query](sl_cnid.c.md#sl_cnid_close_query)
@@ -63,16 +63,16 @@ Called by: [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results)
 static int sl_cnid_query_free(struct sl_cnid_query *csq)
 ```
 
-Defined at lines 160 to 164.
+Defined at lines 153 to 158.
 
-Free a query's name comparisons as talloc frees its state.
+Free a query's name comparisons and its search's cursor as talloc frees its state.
 
 Parameters:
 * `csq`: query state
 
 Returns: 0, so talloc goes on to free the state
 
-Calls: [sl_name_query_free](../../../libatalk/util/sl_names.c.md#sl_name_query_free)
+Calls: [cnid_find_end](../../../libatalk/cnid/cnid.c.md#cnid_find_end), [sl_name_query_free](../../../libatalk/util/sl_names.c.md#sl_name_query_free)
 
 Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 
@@ -82,7 +82,7 @@ Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 static const char * sl_dcache_get(struct sl_cnid_query *csq, cnid_t did)
 ```
 
-Defined at lines 177 to 186.
+Defined at lines 171 to 180.
 
 Return the memoized path of a directory in the query cache.
 
@@ -100,7 +100,7 @@ Called by: [sl_cnid_to_path](sl_cnid.c.md#sl_cnid_to_path)
 static void sl_dcache_put(struct sl_cnid_query *csq, cnid_t did, const char *path)
 ```
 
-Defined at lines 198 to 222.
+Defined at lines 192 to 216.
 
 Memoize a directory path for the rest of the query.
 
@@ -119,7 +119,7 @@ Called by: [sl_cnid_to_path](sl_cnid.c.md#sl_cnid_to_path)
 static char * sl_cnid_to_path(TALLOC_CTX *mem_ctx, const struct vol *vol, struct sl_cnid_query *csq, cnid_t cnid)
 ```
 
-Defined at lines 239 to 292.
+Defined at lines 233 to 286.
 
 Reconstruct the full filesystem path for a CNID.
 
@@ -143,7 +143,7 @@ Called by: [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results)
 static int sl_cnid_init(AFPObj *obj)
 ```
 
-Defined at lines 304 to 308.
+Defined at lines 298 to 302.
 
 Start the CNID backend, which keeps no global state.
 
@@ -162,7 +162,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static void sl_cnid_close(AFPObj *obj)
 ```
 
-Defined at lines 315 to 318.
+Defined at lines 309 to 312.
 
 Stop the CNID backend, which has nothing to release.
 
@@ -171,45 +171,48 @@ Parameters:
 
 Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 
+### sl_cnid_next_batch
+
+```c
+static int sl_cnid_next_batch(const slq_t *slq, struct sl_cnid_query *csq)
+```
+
+Defined at lines 323 to 352.
+
+Run the search on for its next batch of CNIDs.
+
+The batches stop at the query's result limit.
+
+Parameters:
+* `slq`: query
+* `csq`: query state
+
+Returns: 0, or -1 when the search fails
+
+Calls: [cnid_find_next](../../../libatalk/cnid/cnid.c.md#cnid_find_next)
+
+Called by: [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results)
+
 ### sl_cnid_fill_results
 
 ```c
 static int sl_cnid_fill_results(slq_t *slq)
 ```
 
-Defined at lines 335 to 450.
+Defined at lines 370 to 498.
 
-Add up to SL_CNID_PAGE_SIZE results from the CNID buffer to the result page.
+Add up to SL_CNID_PAGE_SIZE results from the search to the result page.
 
-The call resolves each remaining CNID to a path. It skips a CNID outside the client filter, a path that does not resolve or lies out of scope, and a name the query's comparisons do not match. It also skips a file that fails stat or a read access check. A full page with CNIDs left sets SLQ_STATE_FULL, so the client polls for the next page. With no CNIDs left the call sets SLQ_STATE_DONE, and a failed add_filemeta sets SLQ_STATE_ERROR.
+The call resolves each CNID of the search's batch to a path, and runs the search on when the batch runs out. It skips a CNID outside the client filter, a path that does not resolve or lies out of scope, and a name the query's comparisons do not match. It also skips a file that fails stat or a read access check. A full page with more CNIDs to come sets SLQ_STATE_FULL, so the client polls for the next page. Otherwise the call sets SLQ_STATE_DONE, and a failed search or add_filemeta sets SLQ_STATE_ERROR.
 
 Parameters:
 * `slq`: query with the result page and the backend state
 
 Returns: 0, or -1 on error
 
-Calls: [add_filemeta](../../afpd/spotlight.c.md#add_filemeta), [cnid_comp_fn](sl_cnid.c.md#cnid_comp_fn), [sl_cnid_to_path](sl_cnid.c.md#sl_cnid_to_path), [sl_name_query_match](../../../libatalk/util/sl_names.c.md#sl_name_query_match), [sl_path_in_scope](../../afpd/spotlight.c.md#sl_path_in_scope)
+Calls: [add_filemeta](../../afpd/spotlight.c.md#add_filemeta), [cnid_comp_fn](sl_cnid.c.md#cnid_comp_fn), [sl_cnid_next_batch](sl_cnid.c.md#sl_cnid_next_batch), [sl_cnid_to_path](sl_cnid.c.md#sl_cnid_to_path), [sl_name_query_match](../../../libatalk/util/sl_names.c.md#sl_name_query_match), [sl_path_in_scope](../../afpd/spotlight.c.md#sl_path_in_scope)
 
 Called by: [sl_cnid_fetch_results](sl_cnid.c.md#sl_cnid_fetch_results), [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
-
-### sl_cnid_cap_for
-
-```c
-static int sl_cnid_cap_for(uint64_t want)
-```
-
-Defined at lines 462 to 473.
-
-Size the candidate buffer for the wanted results.
-
-A limit under CNID_FIND_MIN_RESULTS still gets that much room, and the caller trims the surplus results afterwards. The capacity stops at SL_CNID_MAX_CAP.
-
-Parameters:
-* `want`: number of results wanted
-
-Returns: the capacity in entries
-
-Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 
 ### sl_cnid_scope_is_vol_root
 
@@ -217,7 +220,7 @@ Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 static bool sl_cnid_scope_is_vol_root(const char *scope, const char *vol_path)
 ```
 
-Defined at lines 483 to 498.
+Defined at lines 508 to 523.
 
 Tell whether a search scope names the volume root, trailing slashes aside.
 
@@ -235,11 +238,11 @@ Called by: [sl_cnid_open_query](sl_cnid.c.md#sl_cnid_open_query)
 static int sl_cnid_open_query(slq_t *slq)
 ```
 
-Defined at lines 516 to 664.
+Defined at lines 539 to 618.
 
 Run a filename search in the CNID database for a Spotlight query.
 
-A query without a name comparison, or with a scope that does not resolve, returns no results. A scope below the volume root restricts the search to its subtree inside the database. A query without a result limit starts with SL_CNID_START_RESULTS entries. While the database reports further matches, the search reruns on a buffer of SL_CNID_GROWTH times the size. A bounded query keeps up to its limit of results. The first page fills at once.
+A query without a name comparison, or with a scope that does not resolve, returns no results. A scope below the volume root restricts the search to its subtree inside the database. The search runs a batch at a time: the first page fills from the first batch, and the fetches run it on.
 
 A scope lookup that trips a CNID reset marks the volume reset and fails the query.
 
@@ -248,7 +251,7 @@ Parameters:
 
 Returns: 0, or -1 on error
 
-Calls: [cnid_find_scoped](../../../libatalk/cnid/cnid.c.md#cnid_find_scoped), [cnid_for_path](../../../libatalk/util/cnid.c.md#cnid_for_path), [cnid_volume_reset](../../afpd/volume.c.md#cnid_volume_reset), [sl_cnid_cap_for](sl_cnid.c.md#sl_cnid_cap_for), [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results), [sl_cnid_query_free](sl_cnid.c.md#sl_cnid_query_free), [sl_cnid_scope_is_vol_root](sl_cnid.c.md#sl_cnid_scope_is_vol_root), [sl_name_query_free](../../../libatalk/util/sl_names.c.md#sl_name_query_free), [sl_name_query_parse_in](../../../libatalk/util/sl_names.c.md#sl_name_query_parse_in)
+Calls: [cnid_for_path](../../../libatalk/util/cnid.c.md#cnid_for_path), [cnid_volume_reset](../../afpd/volume.c.md#cnid_volume_reset), [sl_cnid_fill_results](sl_cnid.c.md#sl_cnid_fill_results), [sl_cnid_query_free](sl_cnid.c.md#sl_cnid_query_free), [sl_cnid_scope_is_vol_root](sl_cnid.c.md#sl_cnid_scope_is_vol_root), [sl_name_query_free](../../../libatalk/util/sl_names.c.md#sl_name_query_free), [sl_name_query_parse_in](../../../libatalk/util/sl_names.c.md#sl_name_query_parse_in)
 
 Called through [`sl_backend_ops::sbo_open_query`](../../../include/atalk/spotlight.h.md#struct-sl_backend_ops) by: [sl_rpc_openQuery](../../afpd/spotlight.c.md#sl_rpc_openquery)
 
@@ -260,7 +263,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static int sl_cnid_fetch_results(slq_t *slq)
 ```
 
-Defined at lines 675 to 692.
+Defined at lines 629 to 646.
 
 Fill the next result page of a CNID query.
 
@@ -283,7 +286,7 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 static void sl_cnid_close_query(slq_t *slq)
 ```
 
-Defined at lines 699 to 705.
+Defined at lines 653 to 659.
 
 Free the backend state of a CNID query.
 
@@ -298,22 +301,24 @@ Dispatched via: [sl_cnid_ops](sl_cnid.c.md#sl_cnid_ops)
 
 ### struct sl_cnid_query
 
-Defined at line 132.
-* `cnid_t * cnids`
-* `int cap`
+Defined at line 120.
+* `cnid_t cnids`
 * `int count`
 * `int pos`
+* `uint64_t taken`
 * `bool more_available`
+* `cnid_t scope_did`
+* `struct cnid_find_cursor * cursor`
 * `struct sl_did_cache_ent * dcache`
 * `int dcache_n`
 * `struct sl_name_query * names`
 
 ### struct sl_did_cache_ent
 
-Defined at line 120.
+Defined at line 108.
 * `cnid_t did`
 * `char * path`
 
 # Macros
 
-* Undocumented: `SL_CNID_DCACHE_MAX`, `SL_CNID_GROWTH`, `SL_CNID_MAX_CAP`, `SL_CNID_MAX_DEPTH`, `SL_CNID_MAX_TERMS`, `SL_CNID_MIN_TERMLEN`, `SL_CNID_PAGE_SIZE`, `SL_CNID_START_RESULTS`
+* Undocumented: `SL_CNID_BATCH`, `SL_CNID_DCACHE_MAX`, `SL_CNID_MAX_DEPTH`, `SL_CNID_MAX_TERMS`, `SL_CNID_MIN_TERMLEN`, `SL_CNID_PAGE_SIZE`

@@ -5,7 +5,7 @@ description: "CNID database types, backend operations and catalog lookup interfa
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/cnid.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-06T17:25:48+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -43,6 +43,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 * [etc/spotlight/cnid/sl_cnid.c](../../etc/spotlight/cnid/sl_cnid.c.md)
 * [etc/spotlight/localsearch/sl_localsearch.c](../../etc/spotlight/localsearch/sl_localsearch.c.md)
 * [etc/spotlight/xapian/sl_xapian.c](../../etc/spotlight/xapian/sl_xapian.c.md)
+* [include/atalk/cnid_private.h](cnid_private.h.md)
 * [include/atalk/cnid_sqlite_private.h](cnid_sqlite_private.h.md)
 * [include/atalk/directory.h](directory.h.md)
 * [include/atalk/server_ipc.h](server_ipc.h.md)
@@ -59,7 +60,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 
 This is instance of CNID database object.
 
-Defined at line 99.
+Defined at line 100.
 * `uint32_t cnid_db_flags`
 * `struct vol * cnid_db_vol`
 * `void * cnid_db_private`
@@ -73,7 +74,7 @@ Defined at line 99.
 * `int(* cnid_update_row`: Called through by [cnid_update_row](../../libatalk/cnid/cnid.c.md#cnid_update_row).
 * `void(* cnid_close`: Called through by [cnid_close](../../libatalk/cnid/cnid.c.md#cnid_close).
 * `int(* cnid_getstamp`: Called through by [cnid_getstamp](../../libatalk/cnid/cnid.c.md#cnid_getstamp).
-* `int(* cnid_find`: Called through by [cnid_find_scoped](../../libatalk/cnid/cnid.c.md#cnid_find_scoped).
+* `int(* cnid_find`: Called through by [cnid_find_next](../../libatalk/cnid/cnid.c.md#cnid_find_next).
 * `bool(* cnid_find_narrows`: Called through by [cnid_find_narrows](../../libatalk/cnid/cnid.c.md#cnid_find_narrows).
 * `int(* cnid_wipe`: Called through by [cnid_wipe](../../libatalk/cnid/cnid.c.md#cnid_wipe).
 * `int(* cnid_dirlist`: Called through by [dirtab_load](../../libatalk/cnid/cnid.c.md#dirtab_load).

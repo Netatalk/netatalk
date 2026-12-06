@@ -5,7 +5,7 @@ description: "Netatalk utility functions: unix."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/unix.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -346,7 +346,7 @@ Parameters:
 
 Returns: the word, which the caller frees, or NULL when out of memory
 
-Called by: [cnid_sqlite_open](../cnid/cnid_sqlite.c.md#cnid_sqlite_open), [cnid_sqlite_refused](../cnid/cnid_sqlite.c.md#cnid_sqlite_refused), [shellcmd_xlate](netatalk_conf.c.md#shellcmd_xlate)
+Called by: [cnid_log_rebuild](../cnid/cnid.c.md#cnid_log_rebuild), [cnid_sqlite_open](../cnid/cnid_sqlite.c.md#cnid_sqlite_open), [cnid_sqlite_refused](../cnid/cnid_sqlite.c.md#cnid_sqlite_refused), [shellcmd_xlate](netatalk_conf.c.md#shellcmd_xlate)
 
 Mentioned in the documentation of: [shellcmd_xlate](netatalk_conf.c.md#shellcmd_xlate)
 

@@ -5,7 +5,7 @@ description: "10 files, 64 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/etc/spotlight"
 tags: ["etc/spotlight"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 # Files
@@ -34,7 +34,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
 
 * [libatalk/util](../libatalk/util.md): 9 calls
 * [etc/afpd](afpd.md): 8 calls
-* [libatalk/cnid](../libatalk/cnid.md): 2 calls
+* [libatalk/cnid](../libatalk/cnid.md): 3 calls
 * [libatalk/compat](../libatalk/compat.md): 1 calls
 
 # Most called functions

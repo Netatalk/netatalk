@@ -12,7 +12,7 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 
 # Build
 
-* [Build record](build.md) - Netatalk commit 2bc6ac31d996 rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
+* [Build record](build.md) - Netatalk commit 1a2ba149a10c rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
 
 # Subsystems
 
@@ -33,12 +33,12 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 * [etc/papd](src/etc/papd.md) - 22 files, 119 functions.
 * [etc/spotlight](src/etc/spotlight.md) - 10 files, 64 functions.
 * [etc/uams](src/etc/uams.md) - 10 files, 116 functions.
-* [include/atalk](src/include/atalk.md) - 46 files, 37 functions.
+* [include/atalk](src/include/atalk.md) - 47 files, 37 functions.
 * [libatalk/acl](src/libatalk/acl.md) - 7 files, 26 functions.
 * [libatalk/adouble](src/libatalk/adouble.md) - 10 files, 116 functions.
 * [libatalk/asp](src/libatalk/asp.md) - 10 files, 14 functions.
 * [libatalk/atp](src/libatalk/atp.md) - 10 files, 20 functions.
-* [libatalk/cnid](src/libatalk/cnid.md) - 4 files, 151 functions.
+* [libatalk/cnid](src/libatalk/cnid.md) - 4 files, 160 functions.
 * [libatalk/compat](src/libatalk/compat.md) - 4 files, 6 functions.
 * [libatalk/dalloc](src/libatalk/dalloc.md) - 1 file, 6 functions.
 * [libatalk/dsi](src/libatalk/dsi.md) - 12 files, 52 functions.

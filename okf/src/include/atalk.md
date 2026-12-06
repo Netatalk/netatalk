@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "include/atalk"
-description: "46 files, 37 functions."
+description: "47 files, 37 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/include/atalk"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 # Files
@@ -21,6 +21,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 * [include/atalk/byteorder.h](atalk/byteorder.h.md): Byte order macros for reading and writing packet fields.
 * [include/atalk/cnid.h](atalk/cnid.h.md): CNID database types, backend operations and catalog lookup interface.
 * [include/atalk/cnid_mysql_private.h](atalk/cnid_mysql_private.h.md): Private MySQL CNID backend state and status flags.
+* [include/atalk/cnid_private.h](atalk/cnid_private.h.md): What the CNID backends share and libatalk does not install.
 * [include/atalk/cnid_sqlite_private.h](atalk/cnid_sqlite_private.h.md): Private SQLite CNID backend state and status flags.
 * [include/atalk/compat.h](atalk/compat.h.md): Portability declarations for missing system and C library functions.
 * [include/atalk/constant_time.h](atalk/constant_time.h.md): Constant time memory comparison helper.
@@ -72,11 +73,11 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 * [etc/papd](../etc/papd.md): 40 includes
 * [libatalk/dsi](../libatalk/dsi.md): 34 includes
 * [etc/spotlight](../etc/spotlight.md): 33 includes
+* [libatalk/cnid](../libatalk/cnid.md): 29 includes
 * [libatalk/unicode](../libatalk/unicode.md): 29 includes
 * [etc/atalkd](../etc/atalkd.md): 27 includes
 * [libatalk/asp](../libatalk/asp.md): 26 includes
 * [etc/netatalk](../etc/netatalk.md): 25 includes
-* [libatalk/cnid](../libatalk/cnid.md): 25 includes
 * [libatalk/acl](../libatalk/acl.md): 23 includes
 * [libatalk/atp](../libatalk/atp.md): 22 includes
 * [bin/dbd](../bin/dbd.md): 15 includes

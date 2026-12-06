@@ -5,7 +5,7 @@ description: "4 files, 6 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/compat"
 tags: ["libatalk/compat"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 # Files
@@ -22,7 +22,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 # Called from
 
 * [etc/afpd](../etc/afpd.md): 59 calls
-* [libatalk/cnid](cnid.md): 36 calls
+* [libatalk/cnid](cnid.md): 40 calls
 * [bin/afppasswd](../bin/afppasswd.md): 30 calls
 * [bin/nad](../bin/nad.md): 30 calls
 * [etc/uams](../etc/uams.md): 30 calls
@@ -42,7 +42,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 
 * [strlcpy](compat/strlcpy.c.md#strlcpy): 90 callers
 * [strnlen](compat/misc.c.md#strnlen): 58 callers
-* [asprintf](compat/misc.c.md#asprintf): 36 callers
+* [asprintf](compat/misc.c.md#asprintf): 40 callers
 * [explicit_bzero](compat/explicit_bzero.c.md#explicit_bzero): 35 callers
 * [strlcat](compat/strlcpy.c.md#strlcat): 25 callers
 * [vasprintf](compat/misc.c.md#vasprintf): 4 callers

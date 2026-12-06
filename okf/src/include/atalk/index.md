@@ -11,6 +11,7 @@
 * [byteorder.h](byteorder.h.md) - Byte order macros for reading and writing packet fields.
 * [cnid.h](cnid.h.md) - CNID database types, backend operations and catalog lookup interface.
 * [cnid_mysql_private.h](cnid_mysql_private.h.md) - Private MySQL CNID backend state and status flags.
+* [cnid_private.h](cnid_private.h.md) - What the CNID backends share and libatalk does not install.
 * [cnid_sqlite_private.h](cnid_sqlite_private.h.md) - Private SQLite CNID backend state and status flags.
 * [compat.h](compat.h.md) - Portability declarations for missing system and C library functions.
 * [constant_time.h](constant_time.h.md) - Constant time memory comparison helper.

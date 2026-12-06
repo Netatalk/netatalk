@@ -5,7 +5,7 @@ description: "Spotlight name comparisons: reading a query and matching a name."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/sl_names.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -573,7 +573,7 @@ Parameters:
 
 Returns: the pattern, "*" for a !=, which lasts as long as `pattern`
 
-Called by: [cnid_sqlite_candidates](../cnid/cnid_sqlite.c.md#cnid_sqlite_candidates), [cnid_sqlite_find_bind](../cnid/cnid_sqlite.c.md#cnid_sqlite_find_bind), [cnid_sqlite_indexable](../cnid/cnid_sqlite.c.md#cnid_sqlite_indexable)
+Called by: [cnid_sqlite_find_bind](../cnid/cnid_sqlite.c.md#cnid_sqlite_find_bind), [cnid_sqlite_indexable](../cnid/cnid_sqlite.c.md#cnid_sqlite_indexable)
 
 ### sl_name_pattern_index_like
 
@@ -594,7 +594,7 @@ Parameters:
 
 Returns: the pattern, "%" for a !=, which lasts as long as `pattern`
 
-Called by: [cnid_mysql_find](../cnid/cnid_mysql.c.md#cnid_mysql_find), [cnid_mysql_folded_narrows](../cnid/cnid_mysql.c.md#cnid_mysql_folded_narrows), [cnid_mysql_like](../cnid/cnid_mysql.c.md#cnid_mysql_like)
+Called by: [cnid_mysql_like](../cnid/cnid_mysql.c.md#cnid_mysql_like)
 
 ### sl_name_pattern_like
 
@@ -1100,7 +1100,7 @@ Returns: the truth of the && and || of the comparisons
 
 Calls: [convert_string_quiet](../unicode/charcnv.c.md#convert_string_quiet), [sl_name_converts](sl_names.c.md#sl_name_converts), [sl_name_node_match](sl_names.c.md#sl_name_node_match)
 
-Called by: [cnid_mysql_find](../cnid/cnid_mysql.c.md#cnid_mysql_find), [cnid_sqlite_match](../cnid/cnid_sqlite.c.md#cnid_sqlite_match), [filesystem_find](../../bin/nad/nad_find.c.md#filesystem_find), [sl_cnid_fill_results](../../etc/spotlight/cnid/sl_cnid.c.md#sl_cnid_fill_results)
+Called by: [cnid_mysql_find](../cnid/cnid_mysql.c.md#cnid_mysql_find), [cnid_mysql_kept_names](../cnid/cnid_mysql.c.md#cnid_mysql_kept_names), [cnid_sqlite_match](../cnid/cnid_sqlite.c.md#cnid_sqlite_match), [filesystem_find](../../bin/nad/nad_find.c.md#filesystem_find), [sl_cnid_fill_results](../../etc/spotlight/cnid/sl_cnid.c.md#sl_cnid_fill_results)
 
 ### sl_name_seed
 
@@ -1149,7 +1149,7 @@ Returns: the number of seeds, every one of which narrows the search, or 0 when e
 
 Calls: [sl_name_seed](sl_names.c.md#sl_name_seed)
 
-Called by: [cnid_find_scoped](../cnid/cnid.c.md#cnid_find_scoped), [cnid_mysql_find](../cnid/cnid_mysql.c.md#cnid_mysql_find)
+Called by: [cnid_find_next](../cnid/cnid.c.md#cnid_find_next)
 
 Mentioned in the documentation of: [cnid_find_narrows](../cnid/cnid.c.md#cnid_find_narrows)
 

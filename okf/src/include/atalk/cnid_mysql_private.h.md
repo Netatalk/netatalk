@@ -5,7 +5,7 @@ description: "Private MySQL CNID backend state and status flags."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/cnid_mysql_private.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-23T02:29:08+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -42,8 +42,8 @@ Defined at line 24.
 * `MYSQL_STMT * cnid_update_row_stmt`
 * `MYSQL_STMT * cnid_del_devino_other_stmt`
 * `MYSQL_STMT * cnid_check_row_stmt`
-* `bool cnid_find_scoped_unsupported`
 * `bool cnid_mysql_folded`: the table has the Folded1 column
+* `bool cnid_mysql_isdir`: the table has the folder flag
 * `enum cnid_mysql_hold_kind cnid_mysql_hold_kind`
 * `unsigned long cnid_mysql_stmt_thread`
 * `char cnid_mysql_name_is`
