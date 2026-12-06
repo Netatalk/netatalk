@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2006 Daniel S. Haischt <daniel.haischt@gmail.com>
+ * Copyright (C) 2025-2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -253,9 +254,10 @@ static void publish_reply(AvahiEntryGroup *g,
  * @brief Track the state of the Avahi client, and register the services once
  * the daemon runs
  *
- * A host name collision resets the entry group. A disconnect from the daemon
- * frees the client and connects again. Any other failure stops the Avahi
- * thread.
+ * A host name collision or registration resets the entry group. Once the
+ * daemon is running again, register_stuff() fills the empty group. A
+ * disconnect from the daemon frees the client and connects again. Any other
+ * failure stops the Avahi thread.
  *
  * @param[in] client    Avahi client
  * @param[in] state     new state of the client
@@ -269,16 +271,13 @@ static void client_callback(AvahiClient *client,
 
     switch (state) {
     case AVAHI_CLIENT_S_RUNNING:
-
         /* The server has startup successfully and registered its host
          * name on the network, so it's time to create our services */
-        if (!ctx->group) {
-            register_stuff();
-        }
-
+        register_stuff();
         break;
 
     case AVAHI_CLIENT_S_COLLISION:
+    case AVAHI_CLIENT_S_REGISTERING:
         if (ctx->group) {
             avahi_entry_group_reset(ctx->group);
         }
@@ -311,9 +310,6 @@ static void client_callback(AvahiClient *client,
 
         break;
     }
-
-    case AVAHI_CLIENT_S_REGISTERING:
-        break;
 
     case AVAHI_CLIENT_CONNECTING:
         break;
