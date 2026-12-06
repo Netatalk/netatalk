@@ -60,7 +60,7 @@ testreport_test = executable(
     ['testreport_test.c', 'testreport.c'],
     include_directories: root_includes,
 )
-test('testreport', testreport_test)
+test('testreport', testreport_test, suite: 'unit')
 
 test_format_test = executable(
     'test_format_test',
@@ -69,7 +69,7 @@ test_format_test = executable(
     link_with: libatalk,
     c_args: ['-Dclear_volume=test_format_clear_volume'],
 )
-test('test_format', test_format_test)
+test('test_format', test_format_test, suite: 'unit')
 
 afparg_sources = [
     'afparg.c',

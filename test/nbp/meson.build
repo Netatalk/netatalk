@@ -9,6 +9,7 @@ nbp_parse_test = executable(
 test(
     'NBP tuple parsing',
     nbp_parse_test,
+    suite: 'unit',
 )
 
 nbp_lookup_test = executable(
@@ -22,6 +23,7 @@ nbp_lookup_test = executable(
 test(
     'NBP lookup timeouts',
     nbp_lookup_test,
+    suite: 'unit',
 )
 
 nbplkup_output_test = executable(
@@ -35,4 +37,5 @@ nbplkup_output_test = executable(
 test(
     'nbplkup output handling',
     nbplkup_output_test,
+    suite: 'unit',
 )

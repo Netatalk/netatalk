@@ -35,7 +35,7 @@ if build_tests
             link_with: libatalk,
             install: false,
         )
-        test('Spotlight query lifecycle', spotlight_queries_test)
+        test('Spotlight query lifecycle', spotlight_queries_test, suite: 'unit')
     endif
 
     # For dtrace probes we need to invoke dtrace on all input files, before
@@ -186,6 +186,7 @@ if build_tests
         test_sh,
         is_parallel: false,
         priority: 1,
+        suite: 'unit',
     )
     test(
         'afpd tests - run',
@@ -202,6 +203,7 @@ if build_tests
         # ThreadSanitizer leg waits a second at the exit of each session the
         # tests serve
         timeout: 180,
+        suite: 'unit',
     )
     # Second leg in LRU mode: both cache modes ship, and index_queue and
     # dircache_evict() run in that mode only
@@ -219,6 +221,7 @@ if build_tests
         is_parallel: false,
         priority: 0,
         timeout: 180,
+        suite: 'unit',
     )
 
 endif

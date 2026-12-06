@@ -9,7 +9,11 @@ papd_lp_bounds_test = executable(
     install: false,
 )
 
-test('papd authentication path and hostname bounds', papd_lp_bounds_test)
+test(
+    'papd authentication path and hostname bounds',
+    papd_lp_bounds_test,
+    suite: 'unit',
+)
 
 papd_session_font_reply_test = executable(
     'papd_session_font_reply_test',
@@ -18,7 +22,11 @@ papd_session_font_reply_test = executable(
     install: false,
 )
 
-test('papd oversized font-query reply', papd_session_font_reply_test)
+test(
+    'papd oversized font-query reply',
+    papd_session_font_reply_test,
+    suite: 'unit',
+)
 
 if have_cups
     cups_name_test = executable(
@@ -31,5 +39,5 @@ if have_cups
         install: false,
     )
 
-    test('papd CUPS printer name bounds', cups_name_test)
+    test('papd CUPS printer name bounds', cups_name_test, suite: 'unit')
 endif

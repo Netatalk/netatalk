@@ -93,8 +93,8 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
           build-wrapper-linux-x86-64 --out-dir ${{ env.BUILD_WRAPPER_OUT_DIR }} meson compile -C build
-      - name: Run afpd tests
-        run: meson test -C build 'afpd tests*' --print-errorlogs
+      - name: Run unit tests
+        run: meson test -C build --suite unit --print-errorlogs
       - name: Generate SonarQube coverage report
         run: |
           mkdir -p build/coverage
@@ -135,15 +135,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install --assume-yes --no-install-recommends \
             ca-certificates \
+            cracklib-runtime \
+            dconf-cli \
             g++ \
             gcc \
             gcovr \
             libacl1-dev \
+            libavahi-client-dev \
+            libcrack2-dev \
             libcrypt-dev \
+            libcups2-dev \
+            libdbus-1-dev \
             libevent-dev \
             libgcrypt20-dev \
+            libglib2.0-dev \
             libiniparser-dev \
+            libkrb5-dev \
+            libldap2-dev \
+            libmagic-dev \
+            libpam0g-dev \
             libsqlite3-dev \
+            libtalloc-dev \
+            libtirpc-dev \
+            libwrap0-dev \
+            libxapian-dev \
             meson \
             ninja-build \
             pkg-config
@@ -153,16 +168,17 @@ jobs:
             -Dbuildtype=debug \
             -Db_coverage=true \
             -Dwith-appletalk=true \
-            -Dwith-cnid-backends= \
+            -Dwith-cnid-backends=mysql \
             -Dwith-docs= \
             -Dwith-dtrace=false \
             -Dwith-init-style=none \
-            -Dwith-tests=true
+            -Dwith-tests=true \
+            -Dwith-testsuite=true
       - name: Build
         id: build
         run: meson compile -C build-coverage
-      - name: Run tests
-        run: meson test -C build-coverage --print-errorlogs
+      - name: Run unit tests
+        run: meson test -C build-coverage --suite unit --print-errorlogs
       - name: Generate coverage reports
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
