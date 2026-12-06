@@ -5,7 +5,7 @@ description: "The CNID database front end and backend registry."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/cnid/cnid.c"
 tags: ["libatalk/cnid"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-06T17:25:48+11:00 }
 ---
 
 Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,7 +27,7 @@ Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorde
 static const cnid_module * cnid_module_named(const char *name)
 ```
 
-Defined at lines 58 to 67.
+Defined at lines 54 to 63.
 
 Find a registered CNID backend by name, ignoring case.
 
@@ -46,7 +46,7 @@ Uses file-scope variables: `modules`
 bool cnid_scheme_registered(const char *name)
 ```
 
-Defined at lines 75 to 78.
+Defined at lines 71 to 74.
 
 Tell whether cnid_register added a CNID backend of a name.
 
@@ -65,7 +65,7 @@ Called by: [main](../../bin/dbd/cmd_dbd.c.md#main), [openvol_optional](../../bin
 void cnid_register(struct _cnid_module *module)
 ```
 
-Defined at lines 89 to 107.
+Defined at lines 85 to 103.
 
 Add a CNID backend to the list of registered backends.
 
@@ -86,7 +86,7 @@ Uses file-scope variables: `modules`
 struct _cnid_db * cnid_open(struct vol *vol, char *type, int flags)
 ```
 
-Defined at lines 124 to 187.
+Defined at lines 120 to 183.
 
 Open the CNID database of a volume with the backend that a scheme names.
 
@@ -113,7 +113,7 @@ Mentioned in the documentation of: [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqli
 static cnid_t valide(cnid_t id)
 ```
 
-Defined at lines 201 to 223.
+Defined at lines 197 to 219.
 
 Reject a CNID from a backend that falls in the reserved range.
 
@@ -132,7 +132,7 @@ Called by: [cnid_add](cnid.c.md#cnid_add), [cnid_get](cnid.c.md#cnid_get), [cnid
 static uint64_t dirtab_hash(const char *name, size_t len)
 ```
 
-Defined at lines 262 to 271.
+Defined at lines 258 to 267.
 
 FNV-1a hash of a name.
 
@@ -150,7 +150,7 @@ Called by: [dirtab_lookup](cnid.c.md#dirtab_lookup), [dirtab_take](cnid.c.md#dir
 static void dirtab_empty(struct cnid_dirtab *t)
 ```
 
-Defined at lines 278 to 283.
+Defined at lines 274 to 279.
 
 Free a table's rows and mark it free.
 
@@ -165,7 +165,7 @@ Called by: [cnid_close](cnid.c.md#cnid_close), [cnid_dir_arm](cnid.c.md#cnid_dir
 static struct cnid_dirtab * dirtab_of(const struct _cnid_db *cdb, cnid_t did)
 ```
 
-Defined at lines 292 to 302.
+Defined at lines 288 to 298.
 
 The table a folder holds, or NULL.
 
@@ -183,7 +183,7 @@ Called by: [cnid_add](cnid.c.md#cnid_add), [cnid_dir_arm](cnid.c.md#cnid_dir_arm
 static int dirtab_take(void *ctx, uint64_t id, const char *name, size_t len, uint64_t dev, uint64_t ino)
 ```
 
-Defined at lines 315 to 344.
+Defined at lines 311 to 340.
 
 Take one row of a folder into its table.
 
@@ -207,7 +207,7 @@ Called by: [dirtab_load](cnid.c.md#dirtab_load)
 static void dirtab_load(struct _cnid_db *cdb, struct cnid_dirtab *t)
 ```
 
-Defined at lines 356 to 394.
+Defined at lines 352 to 390.
 
 Load a folder's rows from one backend query.
 
@@ -229,7 +229,7 @@ Calls through [`_cnid_db::cnid_dirlist`](../../include/atalk/cnid.h.md#struct-_c
 static cnid_t dirtab_lookup(const struct cnid_dirtab *t, const char *name, size_t len, uint64_t dev, uint64_t ino)
 ```
 
-Defined at lines 407 to 427.
+Defined at lines 403 to 423.
 
 A loaded table's CNID for a name whose row holds the object's device and inode.
 
@@ -252,7 +252,7 @@ Called by: [cnid_add](cnid.c.md#cnid_add)
 static void dirtab_off(const struct _cnid_db *cdb)
 ```
 
-Defined at lines 434 to 441.
+Defined at lines 430 to 437.
 
 Turn the loaded tables off: a CNID write may have moved a row.
 
@@ -267,7 +267,7 @@ Called by: [cnid_delete](cnid.c.md#cnid_delete), [cnid_delete_row](cnid.c.md#cni
 void cnid_dir_arm(struct _cnid_db *cdb, cnid_t did)
 ```
 
-Defined at lines 454 to 482.
+Defined at lines 450 to 478.
 
 Let one backend query answer a folder's cnid_add calls.
 
@@ -289,7 +289,7 @@ Uses file-scope variables: `dirtab_clock`
 void cnid_dir_forget(struct _cnid_db *cdb, cnid_t did)
 ```
 
-Defined at lines 490 to 497.
+Defined at lines 486 to 493.
 
 Free a folder's table.
 
@@ -307,7 +307,7 @@ Called by: [dir_modify](../../etc/afpd/directory.c.md#dir_modify), [enumerate_in
 void cnid_dir_serve(struct _cnid_db *cdb, cnid_t did)
 ```
 
-Defined at lines 506 to 511.
+Defined at lines 502 to 507.
 
 Let a folder's table answer [cnid_add()](cnid.c.md#cnid_add) while its listing's batch runs, and no table outside one.
 
@@ -323,7 +323,7 @@ Called by: [enumerate_in](../../etc/afpd/enumerate.c.md#enumerate_in)
 void cnid_close(struct _cnid_db *db)
 ```
 
-Defined at lines 518 to 531.
+Defined at lines 514 to 527.
 
 Close a CNID database through its backend.
 
@@ -342,7 +342,7 @@ Calls through [`_cnid_db::cnid_close`](../../include/atalk/cnid.h.md#struct-_cni
 uint64_t cnid_row_dev(const struct _cnid_db *cdb, const struct stat *st)
 ```
 
-Defined at lines 542 to 545.
+Defined at lines 538 to 541.
 
 The device a CNID row records for st: 0 under CNID_FLAG_NODEV.
 
@@ -364,7 +364,7 @@ Mentioned in the documentation of: [cnid_row_holds](cnid.c.md#cnid_row_holds)
 cnid_t cnid_add(struct _cnid_db *cdb, const struct stat *st, const cnid_t did, const char *name, const size_t len, cnid_t hint)
 ```
 
-Defined at lines 565 to 597.
+Defined at lines 561 to 593.
 
 Add an object to the CNID database or find its existing CNID.
 
@@ -394,7 +394,7 @@ Mentioned in the documentation of: [cnid_dir_serve](cnid.c.md#cnid_dir_serve), [
 int cnid_delete(struct _cnid_db *cdb, cnid_t id)
 ```
 
-Defined at lines 606 to 613.
+Defined at lines 602 to 609.
 
 Remove a CNID from the database.
 
@@ -416,7 +416,7 @@ Calls through [`_cnid_db::cnid_delete`](../../include/atalk/cnid.h.md#struct-_cn
 int cnid_delete_row(struct _cnid_db *cdb, cnid_t id, cnid_t did, const char *name, size_t len, uint64_t dev, uint64_t ino)
 ```
 
-Defined at lines 630 to 636.
+Defined at lines 626 to 632.
 
 Remove a CNID's row if it records did, name, dev, ino.
 
@@ -443,7 +443,7 @@ Calls through [`_cnid_db::cnid_delete_row`](../../include/atalk/cnid.h.md#struct
 cnid_t cnid_get(struct _cnid_db *cdb, const cnid_t did, char *name, const size_t len)
 ```
 
-Defined at lines 647 to 654.
+Defined at lines 643 to 650.
 
 Look up the CNID of a name in a directory.
 
@@ -467,7 +467,7 @@ Calls through [`_cnid_db::cnid_get`](../../include/atalk/cnid.h.md#struct-_cnid_
 int cnid_getstamp(struct _cnid_db *cdb, void *buffer, const size_t len)
 ```
 
-Defined at lines 668 to 689.
+Defined at lines 664 to 685.
 
 Read the stamp of a CNID database.
 
@@ -490,7 +490,7 @@ Calls through [`_cnid_db::cnid_getstamp`](../../include/atalk/cnid.h.md#struct-_
 cnid_t cnid_lookup(struct _cnid_db *cdb, const struct stat *st, const cnid_t did, char *name, const size_t len)
 ```
 
-Defined at lines 702 to 710.
+Defined at lines 698 to 706.
 
 Look up the CNID of an object by name and parent or by device and inode.
 
@@ -515,7 +515,7 @@ Calls through [`_cnid_db::cnid_lookup`](../../include/atalk/cnid.h.md#struct-_cn
 static bool cnid_find_narrows(const struct sl_name_pattern *seed, void *ctx)
 ```
 
-Defined at lines 726 to 732.
+Defined at lines 722 to 728.
 
 [sl_name_query_seeds()](../util/sl_names.c.md#sl_name_query_seeds) test: whether the backend narrows by a seed
 
@@ -535,7 +535,7 @@ Calls through [`_cnid_db::cnid_find_narrows`](../../include/atalk/cnid.h.md#stru
 int cnid_find_scoped(struct _cnid_db *cdb, const struct sl_name_query *query, cnid_t scope_did, void *buffer, size_t buflen, bool *more_available)
 ```
 
-Defined at lines 760 to 792.
+Defined at lines 756 to 788.
 
 Find the CNIDs whose names match a query, in a directory's subtree.
 
@@ -567,7 +567,7 @@ Mentioned in the documentation of: [cnid_find_string](cnid.c.md#cnid_find_string
 static int cnid_find_string(struct _cnid_db *cdb, const char *name, size_t namelen, bool exact, unsigned int flags, void *buffer, size_t buflen, bool *more_available)
 ```
 
-Defined at lines 809 to 842.
+Defined at lines 805 to 838.
 
 Find the CNIDs for a name string, within names or as whole names.
 
@@ -593,7 +593,7 @@ Called by: [cnid_find](cnid.c.md#cnid_find), [cnid_find_exact](cnid.c.md#cnid_fi
 int cnid_find(struct _cnid_db *cdb, const char *name, size_t namelen, void *buffer, size_t buflen, bool *more_available)
 ```
 
-Defined at lines 871 to 876.
+Defined at lines 867 to 872.
 
 Search the CNID database for entries whose name contains a term.
 
@@ -623,7 +623,7 @@ Mentioned in the documentation of: [cnid_find_exact](cnid.c.md#cnid_find_exact)
 int cnid_find_exact(struct _cnid_db *cdb, const char *name, size_t namelen, void *buffer, size_t buflen, bool *more_available)
 ```
 
-Defined at lines 898 to 904.
+Defined at lines 894 to 900.
 
 [cnid_find()](cnid.c.md#cnid_find) for whole names, every character of the name literal
 
@@ -651,7 +651,7 @@ Mentioned in the documentation of: [catsearch_db](../../etc/afpd/catsearch.c.md#
 char * cnid_resolve_row(struct _cnid_db *cdb, cnid_t *id, void *buffer, size_t len, uint64_t *dev, uint64_t *ino)
 ```
 
-Defined at lines 921 to 939.
+Defined at lines 917 to 935.
 
 Resolve a CNID to the name, parent, device and inode its row records.
 
@@ -679,7 +679,7 @@ Mentioned in the documentation of: [cnid_delete_row](cnid.c.md#cnid_delete_row),
 char * cnid_resolve(struct _cnid_db *cdb, cnid_t *id, void *buffer, size_t len)
 ```
 
-Defined at lines 951 to 956.
+Defined at lines 947 to 952.
 
 Resolve a CNID to its name and parent directory.
 
@@ -703,7 +703,7 @@ Mentioned in the documentation of: [sl_cnid_to_path](../../etc/spotlight/cnid/sl
 bool cnid_row_holds(const struct _cnid_db *cdb, uint64_t dev, uint64_t ino, const struct stat *st)
 ```
 
-Defined at lines 967 to 971.
+Defined at lines 963 to 967.
 
 Tell whether st shows the device and inode a CNID row records.
 
@@ -727,7 +727,7 @@ Mentioned in the documentation of: [cnid_resolve_row](cnid.c.md#cnid_resolve_row
 int cnid_update(struct _cnid_db *cdb, const cnid_t id, const struct stat *st, const cnid_t did, char *name, const size_t len)
 ```
 
-Defined at lines 984 to 992.
+Defined at lines 980 to 988.
 
 Update the name, parent, and stat of a CNID entry.
 
@@ -753,7 +753,7 @@ Calls through [`_cnid_db::cnid_update`](../../include/atalk/cnid.h.md#struct-_cn
 int cnid_update_row(struct _cnid_db *cdb, cnid_t id, cnid_t did, const char *name, size_t len, uint64_t dev, uint64_t ino, const struct stat *st, cnid_replace_fn replace, void *arg)
 ```
 
-Defined at lines 1023 to 1031.
+Defined at lines 1019 to 1027.
 
 Give a CNID's row st's dev and ino if it records did, name, dev, ino.
 
@@ -785,7 +785,7 @@ Calls through [`_cnid_db::cnid_update_row`](../../include/atalk/cnid.h.md#struct
 int cnid_wipe(struct _cnid_db *cdb)
 ```
 
-Defined at lines 1042 to 1053.
+Defined at lines 1038 to 1049.
 
 Empty a CNID database.
 
@@ -808,7 +808,7 @@ Calls through [`_cnid_db::cnid_wipe`](../../include/atalk/cnid.h.md#struct-_cnid
 
 a folder's row, its name kept as a hash
 
-Defined at line 232.
+Defined at line 228.
 * `uint64_t hash`
 * `uint64_t dev`
 * `uint64_t ino`
@@ -818,7 +818,7 @@ Defined at line 232.
 
 the rows of one folder, indexed by name hash
 
-Defined at line 240.
+Defined at line 236.
 * `cnid_t did`
 * `enum dirtab_state state`
 * `unsigned long armed`: arm order; the oldest makes room
@@ -832,7 +832,7 @@ Defined at line 240.
 
 ### struct cnid_find_search
 
-Defined at line 714.
+Defined at line 710.
 * `struct _cnid_db * cdb`
 * `cnid_t scope_did`
 
