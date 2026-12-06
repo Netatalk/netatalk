@@ -5,7 +5,7 @@ description: "46 files, 37 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/include/atalk"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 ---
 
 # Files
@@ -79,7 +79,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
 * [libatalk/cnid](../libatalk/cnid.md): 25 includes
 * [libatalk/acl](../libatalk/acl.md): 23 includes
 * [libatalk/atp](../libatalk/atp.md): 22 includes
-* [bin/dbd](../bin/dbd.md): 16 includes
+* [bin/dbd](../bin/dbd.md): 15 includes
 * [bin/nbp](../bin/nbp.md): 12 includes
 * [libatalk/nbp](../libatalk/nbp.md): 10 includes
 * [bin/pap](../bin/pap.md): 8 includes

@@ -5,7 +5,7 @@ description: "The CNID database front end and backend registry."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/cnid/cnid.c"
 tags: ["libatalk/cnid"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-06T17:25:48+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 ---
 
 Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -787,7 +787,7 @@ int cnid_wipe(struct _cnid_db *cdb)
 
 Defined at lines 1038 to 1049.
 
-Empty a CNID database.
+Drop and recreate the volume's CNID table.
 
 A backend without a wipe function leaves the database unchanged and reports success.
 
@@ -798,7 +798,7 @@ Returns: the backend result, 0 on success
 
 Calls: [dirtab_off](cnid.c.md#dirtab_off)
 
-Called by: [main](../../bin/dbd/cmd_dbd.c.md#main)
+Called by: [dbd_readdir](../../bin/dbd/cmd_dbd_scanvol.c.md#dbd_readdir)
 
 Calls through [`_cnid_db::cnid_wipe`](../../include/atalk/cnid.h.md#struct-_cnid_db): no table assigns this field
 

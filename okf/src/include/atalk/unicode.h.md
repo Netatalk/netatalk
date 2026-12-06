@@ -5,7 +5,7 @@ description: "Character set conversion types and Unicode string operations."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/unicode.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T16:31:09+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -16,7 +16,6 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 
 # Included by
 
-* [bin/dbd/cmd_dbd_scanvol.c](../../bin/dbd/cmd_dbd_scanvol.c.md)
 * [bin/getzones/getzones.c](../../bin/getzones/getzones.c.md)
 * [bin/nad/nad_util.c](../../bin/nad/nad_util.c.md)
 * [bin/nbp/nbplkup.c](../../bin/nbp/nbplkup.c.md)

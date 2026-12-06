@@ -5,7 +5,7 @@ description: "The dbd command: scan an AFP volume and repair its CNID database."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/dbd/cmd_dbd.c"
 tags: ["bin/dbd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 ---
 
 Part of the [bin/dbd](../dbd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -94,7 +94,7 @@ Uses file-scope variables: `flags`
 int main(int argc, char **argv)
 ```
 
-Defined at lines 177 to 391.
+Defined at lines 177 to 386.
 
 Scan an AFP volume and repair its CNID database and AppleDouble files.
 
@@ -108,7 +108,7 @@ Parameters:
 
 Returns: does not return, and exits with EXIT_SUCCESS or EXIT_FAILURE
 
-Calls: [ad_setfuid](../../libatalk/adouble/ad_open.c.md#ad_setfuid), [afp_config_parse](../../libatalk/util/netatalk_conf.c.md#afp_config_parse), [cmd_dbd_scanvol](cmd_dbd_scanvol.c.md#cmd_dbd_scanvol), [cnid_close](../../libatalk/cnid/cnid.c.md#cnid_close), [cnid_init](../../libatalk/cnid/cnid_init.c.md#cnid_init), [cnid_open](../../libatalk/cnid/cnid.c.md#cnid_open), [cnid_scheme_registered](../../libatalk/cnid/cnid.c.md#cnid_scheme_registered), [cnid_wipe](../../libatalk/cnid/cnid.c.md#cnid_wipe), [dbd_log](cmd_dbd.c.md#dbd_log), [getvolbypath](../../libatalk/util/netatalk_conf.c.md#getvolbypath), [load_afp_conf_vols](../../libatalk/util/netatalk_conf.c.md#load_afp_conf_vols), [load_charset](../../libatalk/util/netatalk_conf.c.md#load_charset), [realpath_safe](../../libatalk/util/unix.c.md#realpath_safe), [set_signal](cmd_dbd.c.md#set_signal), [setuplog](../../libatalk/util/logger.c.md#setuplog), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy), [usage](cmd_dbd.c.md#usage)
+Calls: [ad_setfuid](../../libatalk/adouble/ad_open.c.md#ad_setfuid), [afp_config_parse](../../libatalk/util/netatalk_conf.c.md#afp_config_parse), [cmd_dbd_scanvol](cmd_dbd_scanvol.c.md#cmd_dbd_scanvol), [cnid_close](../../libatalk/cnid/cnid.c.md#cnid_close), [cnid_init](../../libatalk/cnid/cnid_init.c.md#cnid_init), [cnid_open](../../libatalk/cnid/cnid.c.md#cnid_open), [cnid_scheme_registered](../../libatalk/cnid/cnid.c.md#cnid_scheme_registered), [dbd_log](cmd_dbd.c.md#dbd_log), [getvolbypath](../../libatalk/util/netatalk_conf.c.md#getvolbypath), [load_afp_conf_vols](../../libatalk/util/netatalk_conf.c.md#load_afp_conf_vols), [load_charset](../../libatalk/util/netatalk_conf.c.md#load_charset), [realpath_safe](../../libatalk/util/unix.c.md#realpath_safe), [set_signal](cmd_dbd.c.md#set_signal), [setuplog](../../libatalk/util/logger.c.md#setuplog), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy), [usage](cmd_dbd.c.md#usage)
 
 Uses file-scope variables: `flags`
 

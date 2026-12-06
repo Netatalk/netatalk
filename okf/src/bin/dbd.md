@@ -5,7 +5,7 @@ description: "3 files, 19 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/bin/dbd"
 tags: ["bin/dbd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
 ---
 
 # Files
@@ -16,7 +16,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
 
 # Includes headers from
 
-* [include/atalk](../include/atalk.md): 16 includes
+* [include/atalk](../include/atalk.md): 15 includes
 
 # Calls into
 
