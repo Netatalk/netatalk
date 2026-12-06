@@ -5740,6 +5740,10 @@ int main(int argc, char *argv[])
                      "stretches taken before it");
     TEST_int(utest_volume_scan_counts_no_band(&obj, vol), 0,
              "vol size limit: a bundle without bands adds no usage");
+    TEST_int_or_skip(utest_volume_scan_requires_every_bundle(&obj, vol), 0,
+                     "vol size limit: only a complete scan updates cached usage");
+    TEST_int_or_skip(utest_volume_scan_bundle_credentials(&obj, vol), 0,
+                     "vol size limit: session and owner bundle access");
     TEST_int(utest_rfork_no_access_opens_share_their_slot(&obj, vol), 0,
              "FPOpenFork: two no-access opens of a resource fork share the "
              "band's last slot, which the last close frees");

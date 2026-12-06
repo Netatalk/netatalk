@@ -30,7 +30,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <limits.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5739,6 +5741,463 @@ out:
     unlink(info);
     rmdir(bands);
     rmdir(bundle);
+    return ret;
+}
+
+/* A failed bundle or directory read must leave the usage cache intact. */
+int utest_volume_scan_requires_every_bundle(AFPObj *obj, struct vol *vol)
+{
+    static const char plist[] =
+        "<key>band-size</key>\n<integer>8388608</integer>\n";
+    const VolSpace cached_used = 1234;
+    const VolSpace appended = 77;
+    char good[MAXPATHLEN + 1];
+    char bad[MAXPATHLEN + 1];
+    char good_bands[MAXPATHLEN + 1];
+    char bad_bands[MAXPATHLEN + 1];
+    char good_info[MAXPATHLEN + 1];
+    char bad_info[MAXPATHLEN + 1];
+    char bad_info_new[MAXPATHLEN + 1];
+    char band_a[MAXPATHLEN + 1];
+    char band_b[MAXPATHLEN + 1];
+    char regular[MAXPATHLEN + 1];
+    VolSpace saved_limit = vol->v_limitsize;
+    VolSpace saved_used = vol->v_tm_used;
+    VolSpace saved_appended = vol->v_appended;
+    time_t saved_cachetime = vol->v_tm_cachetime;
+    FILE *f;
+    int rc_bad;
+    int rc_good;
+    int ret = -1;
+    snprintf(good, sizeof(good), "%s/rq_tm_good.sparsebundle", vol->v_path);
+    snprintf(bad, sizeof(bad), "%s/rq_tm_bad.sparsebundle", vol->v_path);
+    snprintf(good_bands, sizeof(good_bands), "%s/bands", good);
+    snprintf(bad_bands, sizeof(bad_bands), "%s/bands", bad);
+    snprintf(good_info, sizeof(good_info), "%s/Info.plist", good);
+    snprintf(bad_info, sizeof(bad_info), "%s/Info.plist", bad);
+    snprintf(bad_info_new, sizeof(bad_info_new), "%s/Info.plist.new", bad);
+    snprintf(band_a, sizeof(band_a), "%s/0", good_bands);
+    snprintf(band_b, sizeof(band_b), "%s/1", good_bands);
+    snprintf(regular, sizeof(regular), "%s/rq_tm_file.sparsebundle",
+             vol->v_path);
+
+    if (mkdir(good, 0700) != 0 || mkdir(bad, 0700) != 0
+            || mkdir(good_bands, 0700) != 0 || mkdir(bad_bands, 0700) != 0) {
+        goto out;
+    }
+
+    f = fopen(good_info, "w");
+
+    if (f == NULL) {
+        goto out;
+    }
+
+    int written = fputs(plist, f) != EOF;
+
+    if (fclose(f) != 0 || !written || (f = fopen(band_a, "w")) == NULL) {
+        goto out;
+    }
+
+    if (fclose(f) != 0 || (f = fopen(band_b, "w")) == NULL) {
+        goto out;
+    }
+
+    if (fclose(f) != 0 || symlink(good_info, bad_info) != 0) {
+        goto out;
+    }
+
+    vol->v_limitsize = 64;
+    vol->v_tm_used = cached_used;
+    vol->v_appended = appended;
+    vol->v_tm_cachetime = 0;
+    rc_bad = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    bool kept = vol->v_tm_used == cached_used && vol->v_appended == appended
+                && vol->v_tm_cachetime == 0;
+    int info_fd = open(bad_info_new,
+                       O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                       0600);
+
+    if (info_fd < 0) {
+        goto out;
+    }
+
+    f = fdopen(info_fd, "w");
+
+    if (f == NULL) {
+        close(info_fd);
+        goto out;
+    }
+
+    written = fputs(plist, f) != EOF;
+
+    if (fclose(f) != 0 || !written || rename(bad_info_new, bad_info) != 0) {
+        goto out;
+    }
+
+    int regular_fd = open(regular, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                          0600);
+
+    if (regular_fd < 0 || close(regular_fd) != 0) {
+        goto out;
+    }
+
+    fault_inject_reset();
+    fi.readdir.armed = 1;
+    fi.readdir.fail_after = -1;
+    rc_good = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    int reads = fi.readdir.calls;
+    fault_inject_reset();
+
+    if (rc_bad != AFPERR_MISC || !kept || rc_good != AFP_OK
+            || vol->v_tm_used != 8388608 || vol->v_appended != 0) {
+        fprintf(stderr, "bundle scan: error %d, cache kept %d, retry %d, "
+                        "used %ju\n", rc_bad, kept, rc_good,
+                (uintmax_t)vol->v_tm_used);
+        ret = 1;
+        goto out;
+    }
+
+    if (reads == 0) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    /* Fail the volume's EOF read after every bundle has contributed. */
+    vol->v_tm_used = cached_used;
+    vol->v_appended = appended;
+    vol->v_tm_cachetime = 0;
+    fi.readdir.armed = 1;
+    fi.readdir.errnum = EIO;
+    fi.readdir.fail_after = reads - 1;
+    int rc_late = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    bool fired = fi.readdir.fail_after == -1 && fi.readdir.calls == reads;
+    fault_inject_reset();
+    kept = vol->v_tm_used == cached_used && vol->v_appended == appended
+           && vol->v_tm_cachetime == 0;
+
+    if (rc_late == AFPERR_MISC && fired && kept) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "late bundle scan failure: result %d, fault fired %d, "
+                        "cache kept %d\n", rc_late, fired, kept);
+        ret = 1;
+    }
+
+out:
+    vol->v_limitsize = saved_limit;
+    vol->v_tm_used = saved_used;
+    vol->v_appended = saved_appended;
+    vol->v_tm_cachetime = saved_cachetime;
+    unlink(regular);
+    unlink(bad_info);
+    unlink(bad_info_new);
+    unlink(good_info);
+    unlink(band_a);
+    unlink(band_b);
+    rmdir(bad_bands);
+    rmdir(good_bands);
+    rmdir(bad);
+    rmdir(good);
+    return ret;
+}
+
+/* A child can drop its real UID for the single-user case. */
+static int check_bundle_usage_as_user(AFPObj *obj, struct vol *vol, uid_t uid,
+                                      gid_t gid, bool can_switch,
+                                      const char *private_bundle)
+{
+    pid_t pid = fork();
+
+    if (pid < 0) {
+        return -1;
+    }
+
+    if (pid == 0) {
+        int ret = 1;
+
+        if (setgroups(1, &gid) != 0 || setgid(gid) != 0
+                || (can_switch ? seteuid(uid) : setuid(uid)) != 0) {
+            perror("bundle scan: set session credentials");
+            _exit(1);
+        }
+
+        if (getuid() != (can_switch ? 0 : uid) || geteuid() != uid) {
+            fprintf(stderr, "bundle scan: unexpected uid %ju or euid %ju\n",
+                    (uintmax_t)getuid(), (uintmax_t)geteuid());
+            goto child_out;
+        }
+
+        if (private_bundle != NULL) {
+            struct stat st;
+            int root_fd = open(vol->v_path,
+                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+            if (root_fd < 0) {
+                perror("bundle scan: session cannot read the volume root");
+                goto child_out;
+            }
+
+            if (fstatat(root_fd, private_bundle, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+                perror("bundle scan: session cannot look up the private bundle");
+                close(root_fd);
+                goto child_out;
+            }
+
+            int private_fd = openat(root_fd, private_bundle,
+                                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            int open_error = errno;
+            close(root_fd);
+
+            if (private_fd >= 0) {
+                close(private_fd);
+                fprintf(stderr, "bundle scan: session opened the private bundle\n");
+                goto child_out;
+            }
+
+            if (open_error != EACCES) {
+                fprintf(stderr, "bundle scan: private bundle open returned %s\n",
+                        strerror(open_error));
+                goto child_out;
+            }
+        }
+
+        int rc = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+
+        if (rc == AFP_OK && vol->v_tm_used == 8388608
+                && geteuid() == uid && getegid() == gid) {
+            ret = 0;
+        } else {
+            fprintf(stderr, "bundle scan: result %d, used %ju, euid %ju, egid %ju\n",
+                    rc, (uintmax_t)vol->v_tm_used, (uintmax_t)geteuid(),
+                    (uintmax_t)getegid());
+        }
+
+child_out:
+
+        if (can_switch && seteuid(0) != 0) {
+            perror("bundle scan: restore effective root");
+            _exit(1);
+        }
+
+        _exit(ret);
+    }
+
+    int status;
+    pid_t waited;
+
+    do {
+        waited = waitpid(pid, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+
+    return waited == pid && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/*!
+ * @brief Check session access, owner fallback and owner-first root scans
+ *
+ * @returns 0, 1 when the scan disagrees, or TEST_SKIP without root or two users
+ */
+int utest_volume_scan_bundle_credentials(AFPObj *obj, struct vol *vol)
+{
+    static const char plist[] =
+        "<key>band-size</key>\n<integer>8388608</integer>\n";
+    static const char bundle_name[] = "rq_tm_owner.sparsebundle";
+    const struct passwd *account;
+    struct stat root_st;
+    VolSpace saved_limit = vol->v_limitsize;
+    VolSpace saved_used = vol->v_tm_used;
+    VolSpace saved_appended = vol->v_appended;
+    time_t saved_cachetime = vol->v_tm_cachetime;
+    int bundle_fd = -1;
+    int bands_fd = -1;
+    int info_fd = -1;
+    int band_fd = -1;
+    int ret = -1;
+
+    if (getuid() != 0 || geteuid() != 0
+            || (account = getpwnam("nobody")) == NULL || account->pw_uid == 0) {
+        return TEST_SKIP;
+    }
+
+    uid_t owner_uid = account->pw_uid;
+    account = getpwnam("daemon");
+
+    if (account == NULL || account->pw_uid == 0 || account->pw_uid == owner_uid) {
+        return TEST_SKIP;
+    }
+
+    uid_t session_uid = account->pw_uid;
+    gid_t session_gid = account->pw_gid;
+    int volume_fd = open(vol->v_path,
+                         O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (volume_fd < 0) {
+        return TEST_SKIP;
+    }
+
+    if (fstat(volume_fd, &root_st) != 0) {
+        close(volume_fd);
+        return TEST_SKIP;
+    }
+
+    if (mkdirat(volume_fd, bundle_name, 0700) != 0) {
+        goto out;
+    }
+
+    bundle_fd = openat(volume_fd, bundle_name,
+                       O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (bundle_fd < 0 || mkdirat(bundle_fd, "bands", 0700) != 0) {
+        goto out;
+    }
+
+    bands_fd = openat(bundle_fd, "bands",
+                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (bands_fd < 0) {
+        goto out;
+    }
+
+    info_fd = openat(bundle_fd, "Info.plist",
+                     O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+
+    if (info_fd < 0
+            || write(info_fd, plist, sizeof(plist) - 1) != (ssize_t)(sizeof(plist) - 1)
+            || fchmod(info_fd, 0600) != 0) {
+        goto out;
+    }
+
+    band_fd = openat(bands_fd, "0",
+                     O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+
+    if (band_fd < 0) {
+        goto out;
+    }
+
+    int close_result = close(band_fd);
+    band_fd = -1;
+
+    if (close_result != 0) {
+        goto out;
+    }
+
+    band_fd = openat(bands_fd, "1",
+                     O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+
+    if (band_fd < 0) {
+        goto out;
+    }
+
+    close_result = close(band_fd);
+    band_fd = -1;
+
+    if (close_result != 0 || fchown(bundle_fd, owner_uid, session_gid) != 0
+            || fchown(bands_fd, owner_uid, session_gid) != 0
+            || fchmod(bundle_fd, 0750) != 0 || fchmod(bands_fd, 0750) != 0
+            || fchmod(volume_fd, (root_st.st_mode & 07777) | 0005) != 0) {
+        goto out;
+    }
+
+    vol->v_limitsize = 64;
+    vol->v_tm_cachetime = 0;
+    int rc = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+
+    /* A root session uses the bundle owner's permissions on the plist. */
+    if (rc != AFPERR_MISC || geteuid() != 0 || vol->v_tm_cachetime != 0) {
+        fprintf(stderr, "bundle scan: root session returned %d\n", rc);
+        ret = 1;
+        goto out;
+    }
+
+    /* A single-user server can count a foreign-owned bundle via its group. */
+    if (fchown(info_fd, owner_uid, session_gid) != 0
+            || fchmod(info_fd, 0640) != 0) {
+        goto out;
+    }
+
+    ret = check_bundle_usage_as_user(obj, vol, session_uid, session_gid, false,
+                                     NULL);
+
+    if (ret != 0) {
+        fprintf(stderr, "bundle scan: group-readable bundle in single-user mode\n");
+        goto out;
+    }
+
+    /* The session can read a private plist inside another user's bundle. */
+    ret = -1;
+
+    if (fchown(info_fd, session_uid, session_gid) != 0
+            || fchmod(info_fd, 0600) != 0) {
+        goto out;
+    }
+
+    ret = check_bundle_usage_as_user(obj, vol, session_uid, session_gid, true,
+                                     NULL);
+
+    if (ret != 0) {
+        fprintf(stderr, "bundle scan: private plist owned by the session user\n");
+        goto out;
+    }
+
+    /* Only the bundle owner can enumerate bands on the second attempt. */
+    ret = -1;
+
+    if (fchown(info_fd, owner_uid, session_gid) != 0 || fchmod(info_fd, 0640) != 0
+            || fchmod(bands_fd, 0700) != 0) {
+        goto out;
+    }
+
+    ret = check_bundle_usage_as_user(obj, vol, session_uid, session_gid, true,
+                                     NULL);
+
+    if (ret != 0) {
+        fprintf(stderr, "bundle scan: fallback to the owner for private bands\n");
+        goto out;
+    }
+
+    ret = -1;
+
+    if (fchmod(bundle_fd, 0700) != 0) {
+        goto out;
+    }
+
+    ret = check_bundle_usage_as_user(obj, vol, session_uid, session_gid, true,
+                                     bundle_name);
+
+    if (ret != 0) {
+        fprintf(stderr, "bundle scan: fallback to the owner for a private bundle\n");
+    }
+
+out:
+
+    if (info_fd >= 0) {
+        close(info_fd);
+    }
+
+    if (band_fd >= 0) {
+        close(band_fd);
+    }
+
+    fchmod(volume_fd, root_st.st_mode & 07777);
+    vol->v_limitsize = saved_limit;
+    vol->v_tm_used = saved_used;
+    vol->v_appended = saved_appended;
+    vol->v_tm_cachetime = saved_cachetime;
+
+    if (bands_fd >= 0) {
+        unlinkat(bands_fd, "0", 0);
+        unlinkat(bands_fd, "1", 0);
+        close(bands_fd);
+    }
+
+    if (bundle_fd >= 0) {
+        unlinkat(bundle_fd, "Info.plist", 0);
+        unlinkat(bundle_fd, "bands", AT_REMOVEDIR);
+        close(bundle_fd);
+    }
+
+    unlinkat(volume_fd, bundle_name, AT_REMOVEDIR);
+    close(volume_fd);
     return ret;
 }
 

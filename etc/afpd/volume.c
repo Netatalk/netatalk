@@ -109,43 +109,72 @@ extern int afprun(char *cmd, int *outfd);
 /*!
  * @brief Read band-size info from Info.plist XML file of an TM sparsebundle
  *
- * @param[in] path    path to Info.plist file
+ * @param[in] bundle_fd  descriptor of the sparsebundle
  * @returns           band-size in bytes, -1 on error
  */
-static long long int get_tm_bandsize(const char *path)
+static long long int get_tm_bandsize(int bundle_fd)
 {
-    EC_INIT;
-    FILE *file = NULL;
+    int fd = openat(bundle_fd, "Info.plist",
+                    O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    struct stat st;
+    FILE *file;
     char buf[512];
     long long int bandsize = -1;
-    EC_NULL_LOGSTR(file = fopen(path, "r"),
-                   "get_tm_bandsize(\"%s\"): %s",
-                   path, strerror(errno));
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (fstat(fd, &st) != 0) {
+        int saved_errno = errno;
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
+
+    if (!S_ISREG(st.st_mode)) {
+        close(fd);
+        errno = EINVAL;
+        return -1;
+    }
+
+    file = fdopen(fd, "r");
+
+    if (file == NULL) {
+        int saved_errno = errno;
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
 
     while (fgets(buf, sizeof(buf), file) != NULL) {
         if (strstr(buf, "band-size") == NULL) {
             continue;
         }
 
-        if (fscanf(file, " <integer>%lld</integer>", &bandsize) != 1) {
-            LOG(log_error, logtype_afpd, "get_tm_bandsize(\"%s\"): can't parse band-size",
-                path);
-            EC_FAIL;
+        long long int parsed_bandsize;
+
+        if (fscanf(file, " <integer>%lld</integer>", &parsed_bandsize) == 1) {
+            bandsize = parsed_bandsize;
         }
 
         break;
     }
 
-EC_CLEANUP:
+    int read_error = ferror(file) ? (errno != 0 ? errno : EIO) : 0;
+    int close_error = fclose(file);
 
-    if (file) {
-        fclose(file);
+    if (read_error != 0) {
+        errno = read_error;
+        return -1;
     }
 
-    LOG(log_debug, logtype_afpd, "get_tm_bandsize(\"%s\"): bandsize: %lld", path,
-        bandsize);
+    if (close_error != 0) {
+        return -1;
+    }
 
-    if (ret != 0) {
+    if (bandsize <= 0) {
+        errno = EINVAL;
         return -1;
     }
 
@@ -155,35 +184,196 @@ EC_CLEANUP:
 /*!
  * @brief Return number on entries in a directory
  *
- * @param[in] path    path to dir
+ * @param[in] bundle_fd  descriptor of the sparsebundle
  * @returns           number of entries, -1 on error
  */
-static long long int get_tm_bands(const char *path)
+static long long int get_tm_bands(int bundle_fd)
 {
-    EC_INIT;
+    int fd = openat(bundle_fd, "bands",
+                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     long long int count = 0;
-    DIR *dir = NULL;
+    DIR *dir;
     const struct dirent *entry;
-    EC_NULL(dir = opendir(path));
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    dir = fdopendir(fd);
+
+    if (dir == NULL) {
+        int saved_errno = errno;
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
+
+    errno = 0;
 
     while ((entry = readdir(dir)) != NULL) {
         if (strcmp(entry->d_name, ".") != 0
                 && strcmp(entry->d_name, "..") != 0) {
             count++;
         }
+
+        errno = 0;
     }
 
-EC_CLEANUP:
+    int saved_errno = errno;
 
-    if (dir) {
-        closedir(dir);
+    if (closedir(dir) != 0 && saved_errno == 0) {
+        return -1;
     }
 
-    if (ret != 0) {
+    if (saved_errno != 0) {
+        errno = saved_errno;
         return -1;
     }
 
     return count;
+}
+
+/*!
+ * @brief Count one sparsebundle with the current credentials
+ *
+ * Open relative to the volume descriptor and reject symlinks and a bundle
+ * replaced between the ownership check and the open.
+ *
+ * @param[in] volume_fd  descriptor of the volume root
+ * @param[in] name       sparsebundle entry name
+ * @param[in] before     bundle identity before any credential change
+ * @param[out] bundle_used  estimated usage in bytes
+ * @param[out] step      operation for error reporting
+ * @returns 0 on success, -1 when the bundle cannot be counted
+ */
+static int read_tm_bundle(int volume_fd, const char *name,
+                          const struct stat *before, VolSpace *bundle_used,
+                          const char **step)
+{
+    struct stat opened;
+    int ret = -1;
+    int saved_errno;
+    *step = "open bundle";
+    int bundle_fd = openat(volume_fd, name,
+                           O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (bundle_fd < 0) {
+        return -1;
+    }
+
+    if (fstat(bundle_fd, &opened) != 0) {
+        goto out;
+    }
+
+    if (before->st_dev != opened.st_dev || before->st_ino != opened.st_ino
+            || before->st_uid != opened.st_uid) {
+        errno = ESTALE;
+        goto out;
+    }
+
+    *step = "read Info.plist";
+    long long int bandsize = get_tm_bandsize(bundle_fd);
+
+    if (bandsize <= 0) {
+        goto out;
+    }
+
+    *step = "read bands directory";
+    long long int bands = get_tm_bands(bundle_fd);
+
+    if (bands < 0) {
+        goto out;
+    }
+
+    if (bands > 1 && (VolSpace)(bands - 1) > UINT64_MAX / (VolSpace)bandsize) {
+        *step = "calculate bundle usage";
+        errno = EOVERFLOW;
+        goto out;
+    }
+
+    *bundle_used = bands > 0 ? (VolSpace)(bands - 1) * (VolSpace)bandsize : 0;
+    ret = 0;
+out:
+    saved_errno = errno;
+    close(bundle_fd);
+    errno = saved_errno;
+    return ret;
+}
+
+/*!
+ * @brief Count a sparsebundle as the session user or the bundle owner
+ *
+ * A non-root session tries its own credentials first and retries as the
+ * owner after a permission denial if the server can switch users. A root
+ * session uses the owner's credentials for foreign-owned bundles.
+ *
+ * @param[in] volume_fd  descriptor of the volume root
+ * @param[in] name       sparsebundle entry name
+ * @param[out] bundle_used  estimated usage in bytes, zero for a regular file
+ * @returns 0 on success, -1 when the bundle cannot be counted
+ */
+static int get_tm_bundle_used(int volume_fd, const char *name,
+                              VolSpace *bundle_used)
+{
+    struct stat before;
+    const char *step = "stat bundle";
+    int ret = -1;
+    int saved_errno;
+
+    if (fstatat(volume_fd, name, &before, AT_SYMLINK_NOFOLLOW) != 0) {
+        goto out;
+    }
+
+    if (S_ISREG(before.st_mode)) {
+        *bundle_used = 0;
+        return 0;
+    }
+
+    if (!S_ISDIR(before.st_mode)) {
+        errno = EINVAL;
+        goto out;
+    }
+
+    uid_t session_uid = geteuid();
+    bool other_owner = session_uid != before.st_uid;
+
+    if (session_uid != 0 || !other_owner) {
+        ret = read_tm_bundle(volume_fd, name, &before, bundle_used, &step);
+
+        if (ret == 0 || errno != EACCES || !other_owner) {
+            goto out;
+        }
+    }
+
+    if (getuid() != 0) {
+        errno = EACCES;
+        goto out;
+    }
+
+    step = "switch to bundle owner";
+    gid_t saved_egid;
+    become_root();
+
+    if (become_owner(before.st_uid, &saved_egid) == 0) {
+        ret = read_tm_bundle(volume_fd, name, &before, bundle_used, &step);
+        saved_errno = errno;
+        unbecome_owner(saved_egid);
+    } else {
+        saved_errno = errno;
+    }
+
+    unbecome_root();
+    errno = saved_errno;
+out:
+
+    if (ret != 0) {
+        saved_errno = errno;
+        LOG(log_error, logtype_afpd, "get_tm_used(\"%s\"): %s: %s",
+            name, step, strerror(saved_errno));
+        errno = saved_errno;
+    }
+
+    return ret;
 }
 
 /*!
@@ -211,15 +401,11 @@ EC_CLEANUP:
  */
 static int get_tm_used(struct vol *vol)
 {
-    EC_INIT;
-    long long int bandsize;
     VolSpace used = 0;
-    bstring infoplist = NULL;
-    bstring bandsdir = NULL;
+    VolSpace bundle_used;
     DIR *dir = NULL;
     const struct dirent *entry;
     const char *p;
-    long int links;
     time_t now = coarse_time();
 
     if (vol->v_tm_cachetime
@@ -231,57 +417,69 @@ static int get_tm_used(struct vol *vol)
         return 0;
     }
 
-    EC_NULL(dir = opendir(vol->v_path));
+    dir = opendir(vol->v_path);
+
+    if (dir == NULL) {
+        LOG(log_error, logtype_afpd, "get_tm_used(\"%s\"): %s",
+            vol->v_path, strerror(errno));
+        return -1;
+    }
+
+    int volume_fd = dirfd(dir);
+
+    if (volume_fd < 0) {
+        int saved_errno = errno;
+        LOG(log_error, logtype_afpd, "get_tm_used(\"%s\"): dirfd: %s",
+            vol->v_path, strerror(saved_errno));
+        closedir(dir);
+        errno = saved_errno;
+        return -1;
+    }
+
+    errno = 0;
 
     while ((entry = readdir(dir)) != NULL) {
         if (((p = strstr(entry->d_name, "sparsebundle")) != NULL)
                 && (strlen(entry->d_name) == (p + strlen("sparsebundle") - entry->d_name))) {
-            EC_NULL_LOG(infoplist = bformat("%s/%s/%s", vol->v_path, entry->d_name,
-                                            "Info.plist"));
-            bandsize = get_tm_bandsize(cfrombstr(infoplist));
-            bdestroy(infoplist);
-            infoplist = NULL;
-
-            /* the band size comes from a file the volume's users write */
-            if (bandsize <= 0) {
-                continue;
+            if (get_tm_bundle_used(volume_fd, entry->d_name,
+                                   &bundle_used) != 0) {
+                closedir(dir);
+                return -1;
             }
 
-            EC_NULL_LOG(bandsdir = bformat("%s/%s/%s/", vol->v_path, entry->d_name,
-                                           "bands"));
-
-            if ((links = get_tm_bands(cfrombstr(bandsdir))) > 0) {
-                used += (VolSpace)(links - 1) * (VolSpace)bandsize;
+            if (bundle_used > UINT64_MAX - used) {
+                LOG(log_error, logtype_afpd,
+                    "get_tm_used(\"%s\"): usage overflow", vol->v_path);
+                closedir(dir);
+                errno = EOVERFLOW;
+                return -1;
             }
 
-            LOG(log_debug, logtype_afpd, "getused(\"%s\"): bands: %" PRIu64 " bytes",
-                cfrombstr(bandsdir), used);
-            bdestroy(bandsdir);
-            bandsdir = NULL;
+            used += bundle_used;
+            LOG(log_debug, logtype_afpd, "getused(\"%s/%s\"): bands: %" PRIu64
+                " bytes", vol->v_path, entry->d_name, bundle_used);
         }
+
+        errno = 0;
     }
 
+    if (errno != 0) {
+        int saved_errno = errno;
+        LOG(log_error, logtype_afpd, "get_tm_used(\"%s\"): readdir: %s",
+            vol->v_path, strerror(saved_errno));
+        closedir(dir);
+        errno = saved_errno;
+        return -1;
+    }
+
+    closedir(dir);
     vol->v_tm_used = used;
     vol->v_tm_cachetime = now;
     /* the scan counts what was appended before it */
     vol->v_appended = 0;
-EC_CLEANUP:
-
-    if (infoplist) {
-        bdestroy(infoplist);
-    }
-
-    if (bandsdir) {
-        bdestroy(bandsdir);
-    }
-
-    if (dir) {
-        closedir(dir);
-    }
-
     LOG(log_debug, logtype_afpd, "getused(\"%s\"): %" PRIu64 " bytes", vol->v_path,
         vol->v_tm_used);
-    EC_EXIT;
+    return 0;
 }
 
 #ifndef NO_QUOTA_SUPPORT
@@ -553,13 +751,15 @@ static int getvolparams(const AFPObj *obj, uint16_t bitmap, struct vol *vol,
     if ((bitmap & ((1 << VOLPBIT_BFREE) | (1 << VOLPBIT_BTOTAL) |
                    (1 << VOLPBIT_XBFREE) | (1 << VOLPBIT_XBTOTAL) |
                    (1 << VOLPBIT_BSIZE))) != 0) {
-        if (getvolspace(obj, vol, &bfree, &btotal, &xbfree, &xbtotal,
-                        &bsize) != AFP_OK) {
+        int space_rc = getvolspace(obj, vol, &bfree, &btotal, &xbfree,
+                                   &xbtotal, &bsize);
+
+        if (space_rc != AFP_OK) {
             if (isad) {
                 ad_close(&ad, ADFLAGS_HF);
             }
 
-            return AFPERR_PARAM;
+            return space_rc;
         }
     }
 

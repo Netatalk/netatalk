@@ -4,6 +4,9 @@ Netatalk Changelog
 Changes in 4.7.0
 ----------------
 
+* FIX: afpd: count private Time Machine sparsebundles as their owners; fail
+  volume space requests when a bundle cannot be read instead of overstating
+  free space, SourceForge Bug #533
 * UPD: Spotlight: name searches of the cnid backend follow Apple's query
   syntax, and new sqlite CNID databases index the names (SQLite 3.34 or
   later with FTS5), GitHub #3476
