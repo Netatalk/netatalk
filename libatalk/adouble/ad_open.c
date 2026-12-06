@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -72,6 +73,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,6 +92,8 @@
 #define ADEDOFF_VERSION      (ADEDOFF_MAGIC + ADEDLEN_MAGIC)
 #define ADEDOFF_FILLER       (ADEDOFF_VERSION + ADEDLEN_VERSION)
 #define ADEDOFF_NENTRIES     (ADEDOFF_FILLER + ADEDLEN_FILLER)
+
+#define AD_LEASE_RETRY_MS 10
 
 /*! initial lengths of some of the fields */
 #define ADEDLEN_INIT     0
@@ -714,15 +718,74 @@ static int ad_header_read(const char *path, struct adouble *ad,
 }
 
 /*!
+ * @brief Open a regular file without blocking on a replacement FIFO
+ *
+ * A nonblocking open of a Linux file under a write lease fails with
+ * EWOULDBLOCK while initiating the lease break. Retry without an attempt
+ * limit, but keep O_NONBLOCK on every open: the pathname can be replaced
+ * between attempts. Check the pathname after a lease-style failure to
+ * reject special files that themselves return EAGAIN. The successful
+ * descriptor is the authority for the final file-type check.
+ *
+ * @param[in] path    file to open
+ * @param[in] oflags  open() flags without O_CREAT
+ * @returns the descriptor, or -1 with errno set, EINVAL for a special file
+ */
+static int ad_open_regular(const char *path, int oflags)
+{
+    struct stat st;
+    int err = 0;
+    int fd;
+
+    for (;;) {
+        fd = open(path, oflags | O_NONBLOCK);
+
+        if (fd != -1) {
+            break;
+        }
+
+        if (errno != EAGAIN && errno != EWOULDBLOCK) {
+            return -1;
+        }
+
+        if (((oflags & O_NOFOLLOW) ? lstat(path, &st) : stat(path, &st)) != 0) {
+            return -1;
+        }
+
+        if (!S_ISREG(st.st_mode)) {
+            errno = EINVAL;
+            return -1;
+        }
+
+        if (poll(NULL, 0, AD_LEASE_RETRY_MS) == -1) {
+            return -1;
+        }
+    }
+
+    if (fstat(fd, &st) != 0) {
+        err = errno;
+    } else if (!S_ISREG(st.st_mode)) {
+        err = EINVAL;
+    }
+
+    if (err != 0) {
+        close(fd);
+        errno = err;
+        return -1;
+    }
+
+    return fd;
+}
+
+/*!
  * @brief Check whether a ._ file carries a netatalk-written AppleDouble header
  *
  * Reads the header, checks the magic and the version, and requires the netatalk
  * filler string. A ._ file that macOS itself wrote fails the check: it is not
  * one of ours, so enumeration and access treat it as plain data, as they do
- * a FIFO, whose open waits for no writer and whose read fails. An open that a
- * lease holder's break would delay waits for it. A descriptor that an open
- * fork holds on the file serves the read, as the close of one opened here
- * would drop the locks the fork holds on it.
+ * a FIFO. A lease conflict is retried without blocking on a pathname swap.
+ * A descriptor that an open fork holds on the file serves the read, as the
+ * close of one opened here would drop the locks the fork holds on it.
  *
  * @param[in] path  path of the ._ file
  * @param[in] fd    descriptor of the file to read the header through, or -1
@@ -741,12 +804,7 @@ int ad_valid_header_osx(const char *path, int fd)
         fullpathname(path));
 
     if (fd == -1) {
-        opened = open(path, O_RDONLY | O_NONBLOCK);
-
-        if (opened == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-            opened = open(path, O_RDONLY);
-        }
-
+        opened = ad_open_regular(path, O_RDONLY);
         EC_NEG1(fd = opened);
     }
 
@@ -1588,6 +1646,21 @@ static int ad_error(struct adouble *ad, int adflags)
 }
 
 /*!
+ * @brief Whether an ad_open only reads the locks others hold on the data fork
+ *
+ * ADFLAGS_CHECK_OF and ADFLAGS_NOHDR read locks through F_GETLK and take none
+ * without ADFLAGS_SETSHRMD, so their data fork open stays read-only.
+ *
+ * @param[in] adflags  ADFLAGS_* bits of the ad_open call
+ * @returns true for a probe-only open
+ */
+static inline bool ad_probe_only(int adflags)
+{
+    return (adflags & (ADFLAGS_CHECK_OF | ADFLAGS_NOHDR))
+           && !(adflags & (ADFLAGS_SETSHRMD | ADFLAGS_CREATE));
+}
+
+/*!
  * @brief Map ADFLAGS to open() flags
  *
  * @param[in] ad       the adouble structure
@@ -1682,8 +1755,10 @@ int ad_open_native_finderinfo(const char *path, char *ret)
  * symlink the fork stores the link target instead of a descriptor and marks it
  * AD_SYMLINK; an exclusive create fails with EEXIST there, as the name exists.
  * EACCES, EPERM, or EROFS on a read-only ADFLAGS_SETSHRMD open retries
- * read-only without O_CREAT, O_EXCL, or O_TRUNC. Under ADFLAGS_CREATE,
- * ad_chown then sets the owner of the opened file.
+ * read-only without O_CREAT, O_EXCL, or O_TRUNC. A probe-only open
+ * (ADFLAGS_CHECK_OF or ADFLAGS_NOHDR without ADFLAGS_SETSHRMD) does not wait
+ * on a FIFO and fails with EINVAL on anything but a regular file. Under
+ * ADFLAGS_CREATE, ad_chown then sets the owner of the opened file.
  *
  * @param[in]     path     data file
  * @param[in]     adflags  ADFLAGS_* bits of the ad_open call
@@ -1734,7 +1809,14 @@ static int ad_open_df(const char *path, int adflags, mode_t mode,
         }
     }
 
-    ad->ad_data_fork.adf_fd = open(path, oflags, admode);
+    /* Only regular files carry locks to probe. Refuse anything else, such as
+     * a FIFO or a device node swapped in after the caller's stat; EINVAL is
+     * neither "absent" nor a reason to retry as root. */
+    if (ad_probe_only(adflags)) {
+        ad->ad_data_fork.adf_fd = ad_open_regular(path, oflags);
+    } else {
+        ad->ad_data_fork.adf_fd = open(path, oflags, admode);
+    }
 
     if (ad->ad_data_fork.adf_fd == -1) {
         int open_errno = errno;
@@ -1820,8 +1902,9 @@ EC_CLEANUP:
  * A symlink data fork short-circuits with nothing opened. An already open
  * metadata file gains a reference after ad_refresh, which runs before the
  * refusal of a read-write request on a read-only one. Otherwise the call opens
- * the ad_path file without O_CREAT or O_EXCL. EACCES, EPERM, or EROFS on a
- * read-only ADFLAGS_SETSHRMD open retries read-only without O_TRUNC.
+ * the ad_path file without O_CREAT or O_EXCL. When an ADFLAGS_RDONLY open,
+ * which ad2openflags promotes to O_RDWR, fails with EACCES, EPERM, or EROFS,
+ * ad_open_regular retries it read-only without O_TRUNC.
  *
  * ENOENT under ADFLAGS_CREATE creates the .AppleDouble directory when needed,
  * retries with O_CREAT and a mode from ad_hf_mode, and lets ad_chown set the
@@ -1894,14 +1977,14 @@ static int ad_open_hf_v2(const char *path, int adflags, mode_t mode,
         case EACCES:
         case EPERM:
         case EROFS:
-            if ((adflags & ADFLAGS_RDONLY) && (adflags & ADFLAGS_SETSHRMD)) {
+            if ((adflags & ADFLAGS_RDONLY) && (nocreatflags & O_RDWR)) {
                 /* Strict read-only re-open: also drop O_TRUNC so a downgrade
                  * retry can never truncate the metadata file.  O_CREAT/O_EXCL
                  * are already absent from nocreatflags (stripped at its
                  * construction).  Mirrors ad_open_df()'s retry mask. */
                 nocreatflags &= ~(O_RDWR | O_TRUNC);
                 nocreatflags |= O_RDONLY;
-                EC_NEG1(ad_meta_fileno(ad) = open(ad_p, nocreatflags));
+                EC_NEG1(ad_meta_fileno(ad) = ad_open_regular(ad_p, nocreatflags));
                 ad->ad_mdp->adf_flags = nocreatflags;
                 break;
             }
@@ -3198,10 +3281,15 @@ void ad_init(struct adouble *ad, const struct vol *vol)
  *                       This basically results in the files being opened RW instead of RDONLY.
  *
  * ADFLAGS_RDONLY does not guarantee an O_RDONLY descriptor or an open without
- * filesystem modifications. With ADFLAGS_SETSHRMD (also implied by
- * ADFLAGS_CHECK_OF), data and resource descriptors request O_RDWR so they can
- * carry write locks. Version 2 metadata also requests O_RDWR because it shares
- * a descriptor with the resource fork, which may later be opened for writing.
+ * filesystem modifications. With ADFLAGS_SETSHRMD, data and resource
+ * descriptors request O_RDWR so they can carry write locks. A standalone
+ * ADFLAGS_CHECK_OF or ADFLAGS_NOHDR opens the data fork read-only: F_GETLK
+ * probes do not acquire locks and work on a read-only descriptor. That open
+ * does not wait on a FIFO and fails with EINVAL unless the data fork is a
+ * regular file. Version 2
+ * metadata also requests O_RDWR because it shares a descriptor with the
+ * resource fork, which may later be opened for writing; when permissions or a
+ * read-only filesystem refuse that, the open retries it read-only.
  * Opening an existing zero-length v2 metadata file may initialize and flush a
  * fresh header, even without ADFLAGS_CREATE.
  *
@@ -3258,15 +3346,9 @@ int ad_open(struct adouble *ad, const char *path, int adflags, ...)
         ad_meta_fileno(ad), ad->ad_mdp->adf_refcount,
         ad_reso_fileno(ad), ad->ad_rfp->adf_refcount);
 
-    if (adflags & ADFLAGS_CHECK_OF)
-        /* Checking for open forks requires sharemode lock support (ie RDWR instead of RDONLY) */
-    {
-        adflags |= ADFLAGS_SETSHRMD;
-    }
-
-    if (adflags & ADFLAGS_SETSHRMD)
-        /* sharemode locks are stored in the data fork */
-    {
+    /* Both operations inspect the share-mode bands in the data fork, but only
+     * SETSHRMD can take locks and therefore needs a writable descriptor. */
+    if (adflags & (ADFLAGS_CHECK_OF | ADFLAGS_SETSHRMD)) {
         adflags |= ADFLAGS_DF;
     }
 

@@ -1012,6 +1012,18 @@ void of_close_inode_forks(const AFPObj *obj, const struct vol *vol,
 }
 
 /*!
+ * @brief Whether a stat names a FIFO, socket or device node
+ *
+ * @param[in] st  stat of the file
+ * @returns true for a special file, which carries no fork locks
+ */
+static bool of_special_file(const struct stat *st)
+{
+    return S_ISFIFO(st->st_mode) || S_ISSOCK(st->st_mode)
+           || S_ISCHR(st->st_mode) || S_ISBLK(st->st_mode);
+}
+
+/*!
  * @brief Conflict GET (F_GETLK only): read another holder's locks on a file.
  *
  * Reuses a held fork's fd when one exists, else opens+closes a transient one.
@@ -1019,6 +1031,10 @@ void of_close_inode_forks(const AFPObj *obj, const struct vol *vol,
  * lock on) is what keeps the held byte locks from being dropped on close.  The
  * rfork is never opened onto of->of_ad (would corrupt ad_rlen / underflow the v2
  * meta refcount).
+ *
+ * A FIFO, socket or device node has no data-fork locks, so its data leg is
+ * skipped: opening one can block or act on a device. A target swapped for one
+ * after its stat fails the open and reads as OF_LOCKS_ERROR.
  *
  * @param[in]  vol          volume the target lives on
  * @param[in]  dirfd        directory fd for openat-style resolution, or -1
@@ -1080,6 +1096,14 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
         goto done;
     }
 
+    if (of == NULL && path->st_errno == 0 && of_special_file(&path->st)) {
+        need_data = 0;
+#if defined(HAVE_EAFD) && defined(SOLARIS)
+        /* the rfork is an attribute, which such a file cannot have */
+        rf_get = 0;
+#endif
+    }
+
     /* --- data fd: carries data content + the whole band --- */
     if (need_data) {
         if (of != NULL && (ad_data_fileno(of->of_ad) >= 0
@@ -1098,8 +1122,9 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
         if (dadp == NULL) {
             /* DF|RDONLY, no SETSHRMD (a F_GETLK test needs no write access; the
              * probe sets F_WRLCK explicitly regardless of fd mode) and no HF
-             * (metadata is not a lock surface). */
-            int dflags = ADFLAGS_DF | ADFLAGS_RDONLY;
+             * (metadata is not a lock surface).  NOHDR marks the lock probe,
+             * whose open refuses a FIFO instead of waiting on it. */
+            int dflags = ADFLAGS_DF | ADFLAGS_RDONLY | ADFLAGS_NOHDR;
             int derr, oerr;
             ad_init(&addata, vol);
             derr = ad_openat(&addata, dirfd, path->u_name, dflags);

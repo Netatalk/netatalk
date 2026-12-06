@@ -219,6 +219,7 @@ struct fault_inject {
     struct fi_call fsetxattr; /*!< an armed fsetxattr() fails (Linux) */
     int xattr_watch;      /*!< count the xattr reads below (Linux) */
     int getxattr_calls;   /*!< getxattr/lgetxattr/fgetxattr while watching */
+    int getxattr_errno;   /*!< while set, those calls fail with it (Linux) */
     int listxattr_calls;  /*!< listxattr/llistxattr while watching */
     const char *stat_suffix; /*!< count stat()/lstat() of paths ending in it */
     int stat_suffix_calls;   /*!< those calls on stat_suffix's paths */
