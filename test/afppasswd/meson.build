@@ -9,6 +9,7 @@ afppasswd_migrate_test = executable(
 test(
     'afppasswd legacy SRP migration',
     afppasswd_migrate_test,
+    suite: 'unit',
 )
 
 afppasswd_test_deps = [libgcrypt]
@@ -37,6 +38,7 @@ afppasswd_test = executable(
 test(
     'afppasswd SRP verifier validation',
     afppasswd_test,
+    suite: 'unit',
 )
 
 srp_lookup_test = executable(
@@ -51,4 +53,5 @@ srp_lookup_test = executable(
 test(
     'SRP verifier lookup states',
     srp_lookup_test,
+    suite: 'unit',
 )

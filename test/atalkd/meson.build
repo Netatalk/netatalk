@@ -5,4 +5,4 @@ atalkd_parseline_test = executable(
     install: false,
 )
 
-test('atalkd configuration line parser', atalkd_parseline_test)
+test('atalkd configuration line parser', atalkd_parseline_test, suite: 'unit')

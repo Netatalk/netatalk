@@ -2,6 +2,11 @@
 
 This directory contains test modules for the Netatalk tools and server.
 
+Meson tests use the `unit` and `perl` suites. The `unit` suite contains the C
+test executables and the shell setup step that prepares afpd's configuration
+and volumes. Use `meson test -C build --suite unit` for coverage runs without
+the Perl tests.
+
 ## libatalk
 
 `libatalk/` contains focused unit tests for library code that does not depend
@@ -74,7 +79,7 @@ CC=gcc CXX=g++ meson setup build-coverage \
     -Dwith-init-style=none \
     -Dwith-tests=true
 meson compile -C build-coverage
-meson test -C build-coverage 'afpd tests*' --print-errorlogs
+meson test -C build-coverage --suite unit 'afpd tests*' --print-errorlogs
 ```
 
 Generate the coverage reports:
@@ -113,7 +118,7 @@ CC=clang CXX=clang++ \
     -Dwith-init-style=none \
     -Dwith-tests=true
 meson compile -C build-coverage
-meson test -C build-coverage 'afpd tests*' --print-errorlogs
+meson test -C build-coverage --suite unit 'afpd tests*' --print-errorlogs
 mkdir -p build-coverage/coverage
 gcovr --root . --gcov-executable 'xcrun llvm-cov gcov' \
     --filter 'etc/afpd/' --filter 'libatalk/' \

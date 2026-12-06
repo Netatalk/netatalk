@@ -6,4 +6,4 @@ iptoa_test = executable(
     install: false,
 )
 
-test('macipgw IPv4 address formatting', iptoa_test)
+test('macipgw IPv4 address formatting', iptoa_test, suite: 'unit')

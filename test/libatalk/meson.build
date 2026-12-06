@@ -7,7 +7,7 @@ cnid_registry_test = executable(
     install: false,
 )
 
-test('CNID backend registry', cnid_registry_test)
+test('CNID backend registry', cnid_registry_test, suite: 'unit')
 
 posix_acl_copy_test = executable(
     'posix_acl_copy_test',
@@ -24,6 +24,7 @@ test(
     posix_acl_copy_test,
     env: {'LD_PRELOAD': faultinject_preload.full_path()},
     depends: faultinject_preload,
+    suite: 'unit',
 )
 
 socket_helpers_test = executable(
@@ -40,6 +41,7 @@ test(
     'libatalk socket helpers',
     socket_helpers_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 sigpipe_test = executable(
@@ -55,6 +57,7 @@ test(
     'libatalk signal pipe',
     sigpipe_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 getiface_test = executable(
@@ -70,6 +73,7 @@ test(
     'libatalk interface list',
     getiface_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 shell_quote_test = executable(
@@ -85,6 +89,7 @@ test(
     'libatalk shell quoting',
     shell_quote_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 shell_hooks_test = executable(
@@ -97,7 +102,12 @@ shell_hooks_test = executable(
     install: false,
 )
 
-test('libatalk shell hook interpolation', shell_hooks_test, protocol: 'tap')
+test(
+    'libatalk shell hook interpolation',
+    shell_hooks_test,
+    protocol: 'tap',
+    suite: 'unit',
+)
 
 count_open_fds_test = executable(
     'count_open_fds_test',
@@ -112,6 +122,7 @@ test(
     'libatalk count_open_fds',
     count_open_fds_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 logger_test = executable(
@@ -127,6 +138,7 @@ test(
     'libatalk logger filtering and routing',
     logger_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 logger_failure_test = executable(
@@ -142,6 +154,7 @@ test(
     'libatalk logger failed write',
     logger_failure_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 dsi_getsess_test = executable(
@@ -158,6 +171,7 @@ test(
     'libatalk dsi session start',
     dsi_getsess_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 dsi_stream_test = executable(
@@ -174,6 +188,7 @@ test(
     'libatalk dsi reply waits',
     dsi_stream_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 byteorder_test = executable(
@@ -186,6 +201,7 @@ byteorder_test = executable(
 test(
     'libatalk byteorder',
     byteorder_test,
+    suite: 'unit',
 )
 
 hton64_test = executable(
@@ -203,6 +219,7 @@ hton64_test = executable(
 test(
     'libatalk hton64',
     hton64_test,
+    suite: 'unit',
 )
 
 uuid_format_test = executable(
@@ -214,7 +231,7 @@ uuid_format_test = executable(
     install: false,
 )
 
-test('libatalk UUID formatting bounds', uuid_format_test)
+test('libatalk UUID formatting bounds', uuid_format_test, suite: 'unit')
 
 dalloc_test = executable(
     'dalloc_test',
@@ -225,7 +242,7 @@ dalloc_test = executable(
     install: false,
 )
 
-test('libatalk dalloc path validation', dalloc_test)
+test('libatalk dalloc path validation', dalloc_test, suite: 'unit')
 
 spotlight_dalloc_sources = ['test_spotlight_dalloc.c']
 if have_spotlight
@@ -241,7 +258,7 @@ spotlight_dalloc_test = executable(
     install: false,
 )
 
-test('Spotlight malformed dalloc paths', spotlight_dalloc_test)
+test('Spotlight malformed dalloc paths', spotlight_dalloc_test, suite: 'unit')
 
 unicode_test = executable(
     'unicode_test',
@@ -256,6 +273,7 @@ test(
     'libatalk Unicode and filename conversion',
     unicode_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 sl_names_test = executable(
@@ -271,6 +289,7 @@ test(
     'libatalk Spotlight name comparisons',
     sl_names_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 adouble_convert_c_args = []
@@ -308,6 +327,7 @@ test(
     adouble_convert_test,
     env: adouble_convert_env,
     depends: adouble_convert_depends,
+    suite: 'unit',
 )
 
 sys_ftruncate_test = executable(
@@ -323,6 +343,7 @@ test(
     'libatalk ftruncate fallback',
     sys_ftruncate_test,
     protocol: 'tap',
+    suite: 'unit',
 )
 
 if enable_appletalk
@@ -339,5 +360,6 @@ if enable_appletalk
         'libatalk AppleTalk waits',
         appletalk_waits_test,
         protocol: 'tap',
+        suite: 'unit',
     )
 endif

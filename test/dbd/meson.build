@@ -25,4 +25,5 @@ test(
     protocol: 'tap',
     env: {'LD_PRELOAD': faultinject_preload.full_path()},
     depends: faultinject_preload,
+    suite: 'unit',
 )

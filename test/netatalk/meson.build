@@ -7,5 +7,10 @@ if cdata.has('HAVE_AVAHI')
         install: false,
     )
 
-    test('Avahi service registration', avahi_test, protocol: 'tap')
+    test(
+        'Avahi service registration',
+        avahi_test,
+        protocol: 'tap',
+        suite: 'unit',
+    )
 endif
