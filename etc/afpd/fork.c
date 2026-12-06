@@ -1754,7 +1754,7 @@ int afp_setforkparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
         /* a grow counts against the volume size limit, as a write past the
          * end does */
         if (vol->v_limitsize && size > st_size) {
-            vol->v_appended += size - st_size;
+            volspace_add(&vol->v_appended, (VolSpace)(size - st_size));
         }
 
         fork_modified(obj, ofork);
@@ -2994,7 +2994,8 @@ afp_write_done:
 
         /* bytes appended, for the volume size limit */
         if (ofork->of_vol->v_limitsize && offset > oldsize) {
-            ofork->of_vol->v_appended += offset - oldsize;
+            volspace_add(&ofork->of_vol->v_appended,
+                         (VolSpace)(offset - oldsize));
         }
     }
 
