@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2006 Daniel S. Haischt <daniel.haischt@gmail.com>
+ * Copyright (C) 2025-2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -89,8 +90,10 @@ static void register_stuff(void)
         strlist = avahi_string_list_add_printf(strlist, "sys=waMa=0,adVF=0x100");
 
         for (volume = getvolumes(); volume; volume = volume->v_next) {
-            if (convert_string(CH_UCS2, CH_UTF8_MAC, volume->v_u8mname, -1, tmpname,
-                               255) <= 0) {
+            size_t length = convert_string(CH_UCS2, CH_UTF8_MAC,
+                                           volume->v_u8mname, -1, tmpname, 255);
+
+            if (length == (size_t) -1 || length == 0) {
                 LOG(log_error, logtype_afpd,
                     "Could not set Zeroconf volume name for TimeMachine");
                 goto fail;
@@ -118,23 +121,27 @@ static void register_stuff(void)
         LOG(log_info, logtype_afpd, "hostname: %s", ctx->obj->options.hostname);
 
         if (ctx->obj->options.servername) {
-            if (convert_string(ctx->obj->options.unixcharset,
-                               CH_UTF8,
-                               ctx->obj->options.servername,
-                               -1,
-                               name,
-                               MAXINSTANCENAMELEN) <= 0) {
+            size_t length = convert_string(ctx->obj->options.unixcharset,
+                                           CH_UTF8,
+                                           ctx->obj->options.servername,
+                                           -1,
+                                           name,
+                                           MAXINSTANCENAMELEN);
+
+            if (length == (size_t) -1 || length == 0) {
                 LOG(log_error, logtype_afpd, "Could not set Zeroconf instance name: %s",
                     ctx->obj->options.servername);
                 goto fail;
             }
         } else {
-            if (convert_string(ctx->obj->options.unixcharset,
-                               CH_UTF8,
-                               ctx->obj->options.hostname,
-                               -1,
-                               name,
-                               MAXINSTANCENAMELEN) <= 0) {
+            size_t length = convert_string(ctx->obj->options.unixcharset,
+                                           CH_UTF8,
+                                           ctx->obj->options.hostname,
+                                           -1,
+                                           name,
+                                           MAXINSTANCENAMELEN);
+
+            if (length == (size_t) -1 || length == 0) {
                 LOG(log_error, logtype_afpd, "Could not set Zeroconf instance name: %s",
                     ctx->obj->options.hostname);
                 goto fail;
@@ -253,9 +260,14 @@ static void publish_reply(AvahiEntryGroup *g,
  * @brief Track the state of the Avahi client, and register the services once
  * the daemon runs
  *
- * A host name collision resets the entry group. A disconnect from the daemon
- * frees the client and connects again. Any other failure stops the Avahi
- * thread.
+ * A host name collision or registration resets the entry group. Once the
+ * daemon is running again, register_stuff() fills the empty group. Resetting
+ * keeps the group pointer, so checking only for a null pointer on
+ * AVAHI_CLIENT_S_RUNNING would leave AFP unadvertised after a collision.
+ * A disconnect from the daemon frees the client and connects again. Any
+ * other failure stops the Avahi thread.
+ *
+ * @sa https://avahi.org/doxygen/html/client-publish-service_8c-example.html
  *
  * @param[in] client    Avahi client
  * @param[in] state     new state of the client
@@ -269,16 +281,13 @@ static void client_callback(AvahiClient *client,
 
     switch (state) {
     case AVAHI_CLIENT_S_RUNNING:
-
         /* The server has startup successfully and registered its host
          * name on the network, so it's time to create our services */
-        if (!ctx->group) {
-            register_stuff();
-        }
-
+        register_stuff();
         break;
 
     case AVAHI_CLIENT_S_COLLISION:
+    case AVAHI_CLIENT_S_REGISTERING:
         if (ctx->group) {
             avahi_entry_group_reset(ctx->group);
         }
@@ -311,9 +320,6 @@ static void client_callback(AvahiClient *client,
 
         break;
     }
-
-    case AVAHI_CLIENT_S_REGISTERING:
-        break;
 
     case AVAHI_CLIENT_CONNECTING:
         break;

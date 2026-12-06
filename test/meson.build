@@ -8,6 +8,7 @@ if build_tests
     subdir('dbd')
     subdir('libatalk')
     subdir('nad')
+    subdir('netatalk')
     subdir('netatalk-diag')
     subdir('uams')
 
