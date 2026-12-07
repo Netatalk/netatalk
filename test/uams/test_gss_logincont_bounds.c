@@ -29,6 +29,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#define uam_afpserver_option gss_logincont_bounds_uam_afpserver_option
+#define uam_checkuser gss_logincont_bounds_uam_checkuser
+#define uam_getname gss_logincont_bounds_uam_getname
+#define uam_register gss_logincont_bounds_uam_register
+#define uam_unregister gss_logincont_bounds_uam_unregister
 #include <atalk/afp.h>
 #include <atalk/dsi.h>
 #include <atalk/uam.h>
@@ -43,30 +48,41 @@
  * gss_logincont() handler and reply builder directly. GSS itself is never
  * reached: the malformed username must be rejected while parsing the request. */
 #include "../../etc/uams/uams_gss.c"
+#undef uam_afpserver_option
+#undef uam_checkuser
+#undef uam_getname
+#undef uam_register
+#undef uam_unregister
 
-int uam_register(const int type _U_, const char *path _U_, const char *name _U_,
-                 ...)
+int gss_logincont_bounds_uam_register(const int type _U_,
+                                      const char *path _U_,
+                                      const char *name _U_, ...)
 {
     return 0;
 }
 
-void uam_unregister(const int type _U_, const char *name _U_)
+void gss_logincont_bounds_uam_unregister(const int type _U_,
+                                         const char *name _U_)
 {
     /* Test stub: no UAM registration state is maintained. */
 }
 
-struct passwd *uam_getname(void *private _U_, char *name _U_, const int len _U_)
+struct passwd *gss_logincont_bounds_uam_getname(void *private _U_,
+                                                char *name _U_,
+                                                const int len _U_)
 {
     return NULL;
 }
 
-int uam_checkuser(void *private _U_, const struct passwd *pwd _U_)
+int gss_logincont_bounds_uam_checkuser(void *private _U_,
+                                       const struct passwd *pwd _U_)
 {
     return -1;
 }
 
-int uam_afpserver_option(void *private _U_, const int what,
-                         void *option, size_t *len)
+int gss_logincont_bounds_uam_afpserver_option(void *private _U_,
+                                              const int what, void *option,
+                                              size_t *len)
 {
     static char username[256];
     static unsigned char session_key[SESSIONKEY_LEN];

@@ -20,9 +20,7 @@
 
 #include <pwd.h>
 #include <stdint.h>
-#include <atalk/afp_util.h>
-
-#include "afpclient.h"
+#include "afpcmd.h"
 #include "testhelper.h"
 
 /* -------------------------------------------*/
@@ -300,7 +298,7 @@ char *afp_error(int error)
 }
 
 /* --------------------------------------------------- */
-const char *AfpNum2name(int num)
+const char *afptest_afp_num_to_name(int num)
 {
     switch (num) {
     case AFP_BYTELOCK      :

@@ -10,6 +10,8 @@
 
 #include "afpclient.h"
 
+extern const char *afptest_afp_num_to_name(int num);
+
 extern unsigned int FPSpotlightOpen(CONN *conn, uint16_t vid,
                                     char *vol_path_out,
                                     size_t vol_path_buflen);

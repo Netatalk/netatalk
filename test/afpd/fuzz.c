@@ -92,7 +92,7 @@ int LLVMFuzzerInitialize(int *argc _U_, char ***argv _U_)
     obj.ipc_fd = -1;
     obj.hint_fd = -1;
     AFPobj = &obj;
-    vid = openvol(&obj, "afpd_test");
+    vid = afpd_test_openvol(&obj, "afpd_test");
 
     if (vid != 0) {
         initialized = 1;

@@ -1988,7 +1988,7 @@ fin1:
 }
 
 /* =============================== */
-void usage(char *av0)
+static void usage(char *av0)
 {
     fprintf(stdout,
             "usage:\t%s [-34567bcGgKVv] [-A uam] [-h host] [-p port] [-s vol] [-u user] [-w password] "

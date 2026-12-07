@@ -26,18 +26,45 @@
 #include <atalk/logger.h>
 
 /* No error path should log during this test. */
+#ifdef LOG
 #undef LOG
 #define LOG(...) abort()
+#endif
 
 static int ready(int, fd_set *, fd_set *, fd_set *, struct timeval *);
+static unsigned char papd_font_reply_connid = 7;
+static unsigned char papd_font_reply_quantum = 1;
+static unsigned char papd_font_reply_oquantum = 1;
+
+/* Give the included production code test-local substitutes. */
+#define connid papd_font_reply_connid
+#define quantum papd_font_reply_quantum
+#define oquantum papd_font_reply_oquantum
+#define atp_rresp papd_font_reply_atp_rresp
+#define atp_rreq papd_font_reply_atp_rreq
+#define atp_rsel papd_font_reply_atp_rsel
+#define atp_sreq papd_font_reply_atp_sreq
+#define atp_sresp papd_font_reply_atp_sresp
+#define lp_cancel papd_font_reply_lp_cancel
+#define lp_print papd_font_reply_lp_print
+#define ps papd_font_reply_ps
 #define select ready
 #include "../../etc/papd/session.c"
-#undef select
 #include "../../etc/papd/file.c"
+#undef atp_rresp
+#undef atp_rreq
+#undef atp_rsel
+#undef atp_sreq
+#undef atp_sresp
+#undef lp_cancel
+#undef lp_print
+#undef ps
+#undef select
+#undef connid
+#undef quantum
+#undef oquantum
 
 #define REPLY_LENGTH 20001
-
-unsigned char connid = 7, quantum = 1, oquantum = 1;
 
 static char received[REPLY_LENGTH];
 static size_t received_len;
@@ -55,7 +82,8 @@ static int ready(int nfds, fd_set *readfds, fd_set *writefds,
     return 1;
 }
 
-int atp_sreq(ATP atp, struct atp_block *block, int count, uint8_t flags)
+int papd_font_reply_atp_sreq(ATP atp, struct atp_block *block, int count,
+                             uint8_t flags)
 {
     (void)atp;
     (void)block;
@@ -64,7 +92,7 @@ int atp_sreq(ATP atp, struct atp_block *block, int count, uint8_t flags)
     return 0;
 }
 
-int atp_rsel(ATP atp, struct sockaddr_at *address, int mask)
+int papd_font_reply_atp_rsel(ATP atp, struct sockaddr_at *address, int mask)
 {
     (void)atp;
     (void)address;
@@ -79,11 +107,11 @@ int atp_rsel(ATP atp, struct sockaddr_at *address, int mask)
     return ATP_TREQ;
 }
 
-int atp_rresp(ATP atp, struct atp_block *block)
+int papd_font_reply_atp_rresp(ATP atp, struct atp_block *block)
 {
     (void)atp;
     char *packet = block->atp_rresiov[0].iov_base;
-    packet[0] = connid;
+    packet[0] = papd_font_reply_connid;
     packet[1] = PAP_DATA;
     packet[2] = 1;
     packet[3] = 0;
@@ -92,21 +120,21 @@ int atp_rresp(ATP atp, struct atp_block *block)
     return 0;
 }
 
-int atp_rreq(ATP atp, struct atp_block *block)
+int papd_font_reply_atp_rreq(ATP atp, struct atp_block *block)
 {
     (void)atp;
     char *request = block->atp_rreqdata;
-    uint16_t seq = htons(read_seq++);
-    request[0] = connid;
+    uint16_t seq = htons((uint16_t)read_seq++);
+    request[0] = papd_font_reply_connid;
     request[1] = received_len == REPLY_LENGTH ? PAP_CLOSE : PAP_READ;
     memcpy(request + 2, &seq, sizeof(seq));
     return 0;
 }
 
-int atp_sresp(ATP atp, struct atp_block *block)
+int papd_font_reply_atp_sresp(ATP atp, struct atp_block *block)
 {
     (void)atp;
-    struct iovec *packet = block->atp_sresiov;
+    const struct iovec *packet = block->atp_sresiov;
     const unsigned char *data = packet[0].iov_base;
 
     if (data[1] == PAP_CLOSEREPLY) {
@@ -131,8 +159,8 @@ int atp_sresp(ATP atp, struct atp_block *block)
     return 0;
 }
 
-int ps(struct papfile *infile, struct papfile *outfile,
-       struct sockaddr_at *address)
+int papd_font_reply_ps(struct papfile *infile, struct papfile *outfile,
+                       struct sockaddr_at *address)
 {
     (void)infile;
     (void)address;
@@ -151,12 +179,12 @@ int ps(struct papfile *infile, struct papfile *outfile,
     return 0;
 }
 
-int lp_cancel(void)
+int papd_font_reply_lp_cancel(void)
 {
     abort();
 }
 
-int lp_print(void)
+int papd_font_reply_lp_print(void)
 {
     return 0;
 }

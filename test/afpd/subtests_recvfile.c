@@ -854,7 +854,7 @@ int utest_closevol_rsrc_marks_volume(AFPObj *obj, struct vol *vol)
               && rf_attentions == 0 ? 0 : 1;
 
         /* the volume goes back open for the tests after this one */
-        if (openvol(obj, vol->v_localname) == 0) {
+        if (afpd_test_openvol(obj, vol->v_localname) == 0) {
             ret = -1;
         }
     }
@@ -923,7 +923,7 @@ int utest_logout_rsrc_quiet(AFPObj *obj, struct vol *vol)
 
         /* the volumes go back open for the tests after this one */
         for (size_t i = 0; i < n; i++) {
-            if (openvol(obj, names[i]) == 0) {
+            if (afpd_test_openvol(obj, names[i]) == 0) {
                 ret = -1;
             }
         }

@@ -10,7 +10,11 @@ dbdtest = executable(
     include_directories: [root_includes, '../../bin/dbd', '../afpd'],
     link_with: libatalk,
     dependencies: dbd_deps,
-    c_args: dversion,
+    c_args: [
+        dversion,
+        '-Dalarmed=dbd_scanvol_test_alarmed',
+        '-Ddbd_log=dbd_scanvol_test_log',
+    ],
     export_dynamic: true,
     install: false,
 )

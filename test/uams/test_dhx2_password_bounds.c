@@ -29,6 +29,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#define uam_afpserver_option dhx2_password_bounds_uam_afpserver_option
+#define uam_checkuser dhx2_password_bounds_uam_checkuser
+#define uam_getname dhx2_password_bounds_uam_getname
+#define uam_register dhx2_password_bounds_uam_register
+#define uam_unregister dhx2_password_bounds_uam_unregister
 #include <atalk/afp.h>
 #include <atalk/uam.h>
 #include <atalk/unicode.h>
@@ -64,33 +69,44 @@ static size_t test_convert_string_allocate(charset_t from, charset_t to,
 #else
 #error "Select one DHX2 implementation to test"
 #endif
+#undef uam_afpserver_option
+#undef uam_checkuser
+#undef uam_getname
+#undef uam_register
+#undef uam_unregister
 
 /* The implementation is included directly above. These callbacks are not
  * exercised by logincont2(), but other functions in the translation unit
  * refer to them. */
-int uam_register(const int type _U_, const char *path _U_, const char *name _U_,
-                 ...)
+int dhx2_password_bounds_uam_register(const int type _U_,
+                                      const char *path _U_,
+                                      const char *name _U_, ...)
 {
     return 0;
 }
 
-void uam_unregister(const int type _U_, const char *name _U_)
+void dhx2_password_bounds_uam_unregister(const int type _U_,
+                                         const char *name _U_)
 {
     /* Test stub: no UAM registration state is maintained. */
 }
 
-struct passwd *uam_getname(void *private _U_, char *name _U_, const int len _U_)
+struct passwd *dhx2_password_bounds_uam_getname(void *private _U_,
+                                                char *name _U_,
+                                                const int len _U_)
 {
     return NULL;
 }
 
-int uam_checkuser(void *private _U_, const struct passwd *pwd _U_)
+int dhx2_password_bounds_uam_checkuser(void *private _U_,
+                                       const struct passwd *pwd _U_)
 {
     return -1;
 }
 
-int uam_afpserver_option(void *private _U_, const int what _U_,
-                         void *option, size_t *len _U_)
+int dhx2_password_bounds_uam_afpserver_option(void *private _U_,
+                                              const int what _U_,
+                                              void *option, size_t *len _U_)
 {
 #ifdef TEST_DHX2_PAM
     static const char hostname[] = "127.0.0.1";

@@ -50,7 +50,7 @@
 
 /* The scan reads this between directory entries, as the dbd signal handlers
  * set it */
-volatile sig_atomic_t alarmed;
+volatile sig_atomic_t dbd_scanvol_test_alarmed;
 
 static int tests_run;
 static int tests_failed;
@@ -92,7 +92,7 @@ static void skip(const char *name, const char *why)
  * The test build stands in for the dbd program, whose dbd_log prints to
  * stdout.
  */
-void dbd_log(enum logtype lt, const char *fmt, ...)
+void dbd_scanvol_test_log(enum logtype lt, const char *fmt, ...)
 {
     va_list args;
 

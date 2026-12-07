@@ -31,36 +31,48 @@
 /* Declared in <atalk/util.h>; avoid its unrelated bstring dependency here. */
 extern const char *tmpdir(void);
 
+/* Keep the UAM callbacks local to this test module. */
+#define uam_afpserver_option srp_lookup_uam_afpserver_option
+#define uam_checkuser srp_lookup_uam_checkuser
+#define uam_getname srp_lookup_uam_getname
+#define uam_register srp_lookup_uam_register
+#define uam_unregister srp_lookup_uam_unregister
 static int test_fstat(int fd, struct stat *st);
 #define fstat test_fstat
 #include "../../etc/uams/uams_srp.c"
 #undef fstat
+#undef uam_afpserver_option
+#undef uam_checkuser
+#undef uam_getname
+#undef uam_register
+#undef uam_unregister
 
 /* The lookup test includes the UAM implementation directly. These daemon
  * callbacks are not exercised, but are referenced by its login handlers. */
-int uam_register(const int type _U_, const char *path _U_, const char *name _U_,
-                 ...)
+int srp_lookup_uam_register(const int type _U_, const char *path _U_,
+                            const char *name _U_, ...)
 {
     return 0;
 }
 
-void uam_unregister(const int type _U_, const char *name _U_)
+void srp_lookup_uam_unregister(const int type _U_, const char *name _U_)
 {
     /* This test provides only link-time stubs for UAM callbacks */
 }
 
-struct passwd *uam_getname(void *private _U_, char *name _U_, const int len _U_)
+struct passwd *srp_lookup_uam_getname(void *private _U_, char *name _U_,
+                                      const int len _U_)
 {
     return NULL;
 }
 
-int uam_checkuser(void *private _U_, const struct passwd *pwd _U_)
+int srp_lookup_uam_checkuser(void *private _U_, const struct passwd *pwd _U_)
 {
     return -1;
 }
 
-int uam_afpserver_option(void *private _U_, const int what _U_,
-                         void *option _U_, size_t *len _U_)
+int srp_lookup_uam_afpserver_option(void *private _U_, const int what _U_,
+                                    void *option _U_, size_t *len _U_)
 {
     return -1;
 }

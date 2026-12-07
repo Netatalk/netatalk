@@ -209,7 +209,7 @@ static void run_all(void)
 }
 
 /* =============================== */
-void usage(char *av0)
+static void usage(char *av0)
 {
     fprintf(stdout,
             "usage:\t%s [-1234567CmVv] [-h host] [-p port] [-u user] [-w password] [-f test]\n",

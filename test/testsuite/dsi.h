@@ -126,11 +126,19 @@ typedef struct DSI {
 #define DSI_AFPOVERTCP_PORT 548
 
 /* low-level stream commands -- implemented in afpclient.c */
-extern size_t dsi_stream_read(DSI *, void *, const size_t);
-extern int dsi_stream_receive(DSI *, void *, const size_t, size_t *);
-extern size_t dsi_stream_write(DSI *, void *, const size_t);
-extern int dsi_stream_send(DSI *, void *, size_t);
-extern int dsi_stream_send3(DSI *, void *, size_t, void *, size_t);
+extern size_t afptest_dsi_stream_read(DSI *, void *, const size_t);
+extern int afptest_dsi_stream_receive(DSI *, void *, const size_t, size_t *);
+extern size_t afptest_dsi_stream_write(DSI *, void *, const size_t);
+extern int afptest_dsi_stream_send(DSI *, void *, size_t);
+extern int afptest_dsi_stream_send3(DSI *, void *, size_t, void *, size_t);
+extern void afptest_dsi_tickle(DSI *);
+
+#define dsi_stream_read afptest_dsi_stream_read
+#define dsi_stream_receive afptest_dsi_stream_receive
+#define dsi_stream_write afptest_dsi_stream_write
+#define dsi_stream_send afptest_dsi_stream_send
+#define dsi_stream_send3 afptest_dsi_stream_send3
+#define dsi_tickle afptest_dsi_tickle
 
 /* some useful macros */
 #define dsi_clientID(x)   ((x)->clientID++)

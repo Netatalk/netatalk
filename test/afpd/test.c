@@ -5232,18 +5232,19 @@ int main(int argc, char *argv[])
 
     /* now run tests */
     test_section("Running tests", "=============");
-    TEST_expr(vid = openvol(&obj, "afpd_test"), vid != 0,
+    TEST_expr(vid = afpd_test_openvol(&obj, "afpd_test"), vid != 0,
               "open the afpd_test volume");
     TEST_expr(vol = getvolbyvid(vid), vol != NULL,
               "resolve volume by volume id");
     /* Second volume on the ea=sys backend (metadata in EAs, not a ._ sidecar), so
      * the backend-specific tests can run both legs in-process — but only where the
-     * filesystem actually supports user xattrs.  openvol() does not write-probe, so
-     * gate on the capability (a real xattr round-trip) to skip honestly elsewhere. */
+     * filesystem actually supports user xattrs. The open helper does not
+     * check writes, so gate on a real xattr round-trip to skip elsewhere. */
     volsys = NULL;
 
     if (test_capability(TEST_CAP_EA_SYS, vol)) {
-        TEST_expr(vidsys = openvol(&obj, "afpd_test_sys"), vidsys != 0,
+        TEST_expr(vidsys = afpd_test_openvol(&obj, "afpd_test_sys"),
+                  vidsys != 0,
                   "open the afpd_test_sys (ea=sys) volume");
         TEST_expr(volsys = getvolbyvid(vidsys), volsys != NULL,
                   "resolve ea=sys volume by volume id");
@@ -6908,7 +6909,7 @@ int main(int argc, char *argv[])
     TEST_int(utest_file_by_cnid_resolves_once(&obj, vol, vid), 0,
              "getfiledirparms: a file named by its CNID resolves once and "
              "adds nothing");
-    /* drives a full closevol/openvol cycle on vol and hands it back open */
+    /* drives a full close/reopen cycle on vol and hands it back open */
     TEST_int(test_pfd_vol_close_purges_slots(&obj, vol), 0,
              "closevol: pfd slots keyed on the volume are retired");
     /* cleanup — vol may be closed if the cycle's reopen failed (closevol

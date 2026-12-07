@@ -57,32 +57,38 @@ static int bounds_gethostname(char *name, size_t size)
     return 0;
 }
 
+struct printer;
+static struct printer *printer;
+
 #define open bounds_open
 #define unlink bounds_unlink
 #define gethostname bounds_gethostname
+#define cups_get_language papd_lp_bounds_cups_get_language
+#define cups_get_printer_status papd_lp_bounds_cups_get_printer_status
+#define cups_print_job papd_lp_bounds_cups_print_job
 #include "../../etc/papd/lp.c"
 #undef open
 #undef unlink
 #undef gethostname
-
-struct printer *printer;
-struct sockaddr_at *sat;
+#undef cups_get_language
+#undef cups_get_printer_status
+#undef cups_print_job
 
 #ifdef HAVE_CUPS
 /* CUPS operations are outside these path-formatting tests. */
-int cups_get_printer_status(struct printer *pr)
+int papd_lp_bounds_cups_get_printer_status(struct printer *pr)
 {
     (void)pr;
     return 1;
 }
 
-const char *cups_get_language(void)
+const char *papd_lp_bounds_cups_get_language(void)
 {
     return "UTF-8";
 }
 
-int cups_print_job(char *name, const char *filename, char *job,
-                   char *username, char *options)
+int papd_lp_bounds_cups_print_job(char *name, const char *filename, char *job,
+                                  char *username, char *options)
 {
     (void)name;
     (void)filename;

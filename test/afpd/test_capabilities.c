@@ -116,10 +116,9 @@ const char *test_capability_name(enum test_capability cap)
  * @brief Does the filesystem under vol->v_path support user extended attributes?
  *
  * Round-trips a real xattr on a scratch file: set, read back, remove.  An ea=sys
- * volume stores AppleDouble metadata in xattrs, so without this the volume opens
- * (openvol() does not write-probe) but every metadata write fails — which would
- * surface as a test failure rather than an honest skip.  Probing here keeps the
- * skip honest.
+ * volume stores AppleDouble metadata in xattrs. The open helper does not check
+ * writes, so a filesystem without user xattrs would fail metadata writes.
+ * Probing here allows an honest skip.
  */
 static int probe_ea_sys(const struct vol *vol)
 {

@@ -18,8 +18,6 @@
  * with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <atalk/afp_util.h>
-
 #include "afpcmd.h"
 #include "afphelper.h"
 #include "testhelper.h"
@@ -598,7 +596,7 @@ STATIC void test35()
         if (expected != ret) {
             if (!Quiet) {
                 fprintf(stdout, "\tFAILED command %3i %s%s\t result %d %s expected %d %s\n",
-                        cmd, AfpNum2name(cmd),
+                        cmd, afptest_afp_num_to_name(cmd),
                         t35_variant_name(afp_cmd_with_vol[i].variant), ntohl(ret), afp_error(ret),
                         ntohl(expected), afp_error(expected));
             }
@@ -624,7 +622,8 @@ STATIC void test35()
         if (expected != ret) {
             if (!Quiet) {
                 fprintf(stdout, "\tFAILED command %3i %s\t result %d %s expected %d %s\n", cmd,
-                        AfpNum2name(cmd), ntohl(ret), afp_error(ret),
+                        afptest_afp_num_to_name(cmd), ntohl(ret),
+                        afp_error(ret),
                         ntohl(expected), afp_error(expected));
             }
 
@@ -706,7 +705,8 @@ STATIC void test36()
         if (ntohl(AFPERR_NOOBJ) != ret) {
             if (!Quiet) {
                 fprintf(stdout, "\tFAILED command %3i %s\t result %d %s\n", cmd,
-                        AfpNum2name(cmd), ntohl(ret), afp_error(ret));
+                        afptest_afp_num_to_name(cmd), ntohl(ret),
+                        afp_error(ret));
             }
 
             test_failed();
@@ -776,7 +776,8 @@ STATIC void test37()
         if (ntohl(AFPERR_NOOBJ) != ret) {
             if (!Quiet) {
                 fprintf(stdout, "\tFAILED command %3i %s\t result %d %s\n", cmd,
-                        AfpNum2name(cmd), ntohl(ret), afp_error(ret));
+                        afptest_afp_num_to_name(cmd), ntohl(ret),
+                        afp_error(ret));
             }
 
             test_failed();

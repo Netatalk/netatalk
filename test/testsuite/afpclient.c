@@ -100,7 +100,7 @@ int CloseClientSocket(int fd)
 
 /*! read raw data. return actual bytes read. this will wait until
  * it gets length bytes */
-size_t dsi_stream_read(DSI *dsi, void *data, const size_t length)
+size_t afptest_dsi_stream_read(DSI *dsi, void *data, const size_t length)
 {
     size_t stored;
     ssize_t len;
@@ -155,8 +155,8 @@ int dsi_read_header(DSI *dsi)
 /*! read data. function on success. 0 on failure. data length gets
  * stored in length variable. this should really use size_t's, but
  * that would require changes elsewhere. */
-int dsi_stream_receive(DSI *dsi, void *buf, const size_t ilength,
-                       size_t *rlength)
+int afptest_dsi_stream_receive(DSI *dsi, void *buf, const size_t ilength,
+                               size_t *rlength)
 {
     int ret;
 
@@ -175,7 +175,7 @@ int dsi_stream_receive(DSI *dsi, void *buf, const size_t ilength,
 }
 
 /* ======================================================= */
-size_t dsi_stream_write(DSI *dsi, void *data, const size_t length)
+size_t afptest_dsi_stream_write(DSI *dsi, void *data, const size_t length)
 {
     size_t written;
     ssize_t len;
@@ -206,7 +206,7 @@ size_t dsi_stream_write(DSI *dsi, void *data, const size_t length)
 /*! write data. 0 on failure. this assumes that dsi_len will never
  * cause an overflow in the data buffer. */
 static int use_writev = 1;
-int dsi_stream_send(DSI *dsi, void *buf, size_t length)
+int afptest_dsi_stream_send(DSI *dsi, void *buf, size_t length)
 {
     char block[DSI_BLOCKSIZ];
     struct iovec iov[2];
@@ -281,8 +281,8 @@ int dsi_stream_send(DSI *dsi, void *buf, size_t length)
 
 /*! Send one DSI write frame — 16-byte header, AFP request block, payload —
  * in a single writev so no runt segment precedes the payload. */
-int dsi_stream_send3(DSI *dsi, void *cmd, size_t cmdlen, void *data,
-                     size_t datalen)
+int afptest_dsi_stream_send3(DSI *dsi, void *cmd, size_t cmdlen, void *data,
+                             size_t datalen)
 {
     char block[DSI_BLOCKSIZ];
     struct iovec iov[3];
@@ -343,7 +343,7 @@ int dsi_stream_send3(DSI *dsi, void *cmd, size_t cmdlen, void *data,
 }
 
 /* ------------------------------------- */
-void dsi_tickle(DSI *dsi)
+void afptest_dsi_tickle(DSI *dsi)
 {
     char block[DSI_BLOCKSIZ];
     uint16_t id;

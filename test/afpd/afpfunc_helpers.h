@@ -118,7 +118,7 @@ extern int getfiledirparms_lname(AFPObj *obj, uint16_t vid, cnid_t did,
 extern int enumerate_range(AFPObj *obj, uint16_t vid, cnid_t did,
                            uint16_t fbitmap, uint16_t dbitmap,
                            uint32_t sindex, uint16_t reqcnt);
-extern uint16_t openvol(AFPObj *obj, const char *name);
+extern uint16_t afpd_test_openvol(AFPObj *obj, const char *name);
 extern void dsi_test_header(uint8_t *block, uint8_t command,
                             uint16_t request_id, uint32_t code_or_doff,
                             uint32_t len);

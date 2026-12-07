@@ -388,7 +388,7 @@ int enumerate(AFPObj *obj, uint16_t vid, cnid_t did)
     return 0;
 }
 
-uint16_t openvol(AFPObj *obj, const char *name)
+uint16_t afpd_test_openvol(AFPObj *obj, const char *name)
 {
     int ret;
     uint16_t bitmap;
