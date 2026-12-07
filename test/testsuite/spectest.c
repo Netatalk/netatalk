@@ -406,7 +406,7 @@ static int finish_report(int code)
 }
 
 /* =============================== */
-void usage(char *av0)
+static void usage(char *av0)
 {
     fprintf(stdout,
             "usage:\t%s [-1234567aCEiLlmNVv] [-A uam] [-h host] [-H host2] [-p port] [-s vol] [-c vol path] [-S vol2] "

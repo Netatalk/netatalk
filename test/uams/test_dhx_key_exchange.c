@@ -28,6 +28,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define uam_afpserver_option dhx_key_exchange_uam_afpserver_option
+#define uam_checkuser dhx_key_exchange_uam_checkuser
+#define uam_getname dhx_key_exchange_uam_getname
+#define uam_register dhx_key_exchange_uam_register
+#define uam_unregister dhx_key_exchange_uam_unregister
 #include <atalk/afp.h>
 #include <atalk/uam.h>
 
@@ -55,6 +60,11 @@ static struct spwd *test_getspnam(const char *name);
 #else
 #error "Select one DHX implementation to test"
 #endif
+#undef uam_afpserver_option
+#undef uam_checkuser
+#undef uam_getname
+#undef uam_register
+#undef uam_unregister
 
 static char test_username[] = "dhx-key-exchange-test";
 static char test_password_hash[] = "!";
@@ -64,18 +74,19 @@ static const unsigned char test_challenge[16] = {
     0x98, 0xa9, 0xba, 0xcb, 0xdc, 0xed, 0xfe, 0x0f,
 };
 
-int uam_register(const int type _U_, const char *path _U_, const char *name _U_,
-                 ...)
+int dhx_key_exchange_uam_register(const int type _U_, const char *path _U_,
+                                  const char *name _U_, ...)
 {
     return 0;
 }
 
-void uam_unregister(const int type _U_, const char *name _U_)
+void dhx_key_exchange_uam_unregister(const int type _U_, const char *name _U_)
 {
     /* Test stub: no UAM registration state is maintained. */
 }
 
-struct passwd *uam_getname(void *private _U_, char *name, const int len)
+struct passwd *dhx_key_exchange_uam_getname(void *private _U_, char *name,
+                                            const int len)
 {
     if (len != sizeof(test_username) - 1 || strcmp(name, test_username) != 0) {
         return NULL;
@@ -84,13 +95,13 @@ struct passwd *uam_getname(void *private _U_, char *name, const int len)
     return &test_user;
 }
 
-int uam_checkuser(void *private _U_, const struct passwd *pwd)
+int dhx_key_exchange_uam_checkuser(void *private _U_, const struct passwd *pwd)
 {
     return pwd == &test_user ? 0 : -1;
 }
 
-int uam_afpserver_option(void *private _U_, const int what,
-                         void *option, size_t *len)
+int dhx_key_exchange_uam_afpserver_option(void *private _U_, const int what,
+                                          void *option, size_t *len)
 {
     if (what != UAM_OPTION_RANDNUM || len == NULL ||
             *len != sizeof(test_challenge)) {

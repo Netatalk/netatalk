@@ -387,7 +387,7 @@ out:
     unmake_tree(vol, "pfd_cv_dir", "pfd_cv_file");
 
     /* Re-login: same struct vol and v_vid, fresh v_root/CNID handle */
-    if (closed && openvol(obj, "afpd_test") == 0) {
+    if (closed && afpd_test_openvol(obj, "afpd_test") == 0) {
         fprintf(test_stream(), "# pfd-volclose: reopen after close failed\n");
         ret = -1;
     }

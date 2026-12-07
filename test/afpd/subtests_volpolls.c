@@ -1823,7 +1823,7 @@ int utest_volpoll_openvol_failed_keeps_curdir(AFPObj *obj, struct vol *vol)
           && curdir == NULL ? 0 : 1;
 
     /* the volume goes back open for the tests after this one */
-    if (openvol(obj, "afpd_test") == 0) {
+    if (afpd_test_openvol(obj, "afpd_test") == 0) {
         ret = -1;
     }
 

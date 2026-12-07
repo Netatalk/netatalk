@@ -46,7 +46,7 @@ char FailedTests[1024][256];
 char NotTestedTests[1024][256];
 char SkippedTests[1024][256];
 
-void clear_volume(uint16_t vol, CONN *conn)
+void test_format_clear_volume(uint16_t vol, CONN *conn)
 {
     (void)vol;
     (void)conn;

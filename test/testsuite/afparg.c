@@ -152,7 +152,7 @@ static void run_one(char *name, char **args)
 }
 
 /* =============================== */
-void usage(char *av0)
+static void usage(char *av0)
 {
     fprintf(stdout,
             "usage:\t%s [-1234567lVv] [-A uam] [-h host] [-p port] [-s vol] [-u user] [-w password] [-f command args]\n",

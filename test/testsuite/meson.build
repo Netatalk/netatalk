@@ -67,6 +67,7 @@ test_format_test = executable(
     ['test_format_test.c', 'testhelper.c', 'testreport.c'],
     include_directories: root_includes,
     link_with: libatalk,
+    c_args: ['-Dclear_volume=test_format_clear_volume'],
 )
 test('test_format', test_format_test)
 

@@ -1808,7 +1808,7 @@ static void run_one(char *name)
 /*!
  * @brief Display usage information and exit
  */
-void usage(char *av0)
+static void usage(char *av0)
 {
     fprintf(stdout,
             "usage:\t%s [-1234567cDeiLTVvy] [-A uam] [-h host] [-p port] [-s vol] [-P path] [-S vol2] [-u user] [-w password] [-n iterations] [-W warmup] "

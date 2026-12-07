@@ -29,6 +29,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#define uam_afpserver_option dhx_logincont_bounds_uam_afpserver_option
+#define uam_checkuser dhx_logincont_bounds_uam_checkuser
+#define uam_getname dhx_logincont_bounds_uam_getname
+#define uam_register dhx_logincont_bounds_uam_register
+#define uam_unregister dhx_logincont_bounds_uam_unregister
 #ifdef TEST_DHX_PAM
 /* Load the system declaration before wrapping pam_strerror(): Linux PAM and
  * OpenPAM differ in whether its handle parameter is const. */
@@ -86,6 +91,11 @@ static const char *test_pam_strerror(const pam_handle_t *handle, int status);
 #error "Select one DHX implementation to test"
 #endif
 #undef gcry_cipher_decrypt
+#undef uam_afpserver_option
+#undef uam_checkuser
+#undef uam_getname
+#undef uam_register
+#undef uam_unregister
 
 static char expected_password[PASSWDLEN + 1];
 
@@ -157,29 +167,35 @@ static const char *test_pam_strerror(const pam_handle_t *handle _U_,
 /* The implementation is included directly above. These daemon callbacks are
  * not relevant to the length check, but other functions in the translation
  * unit refer to them. */
-int uam_register(const int type _U_, const char *path _U_, const char *name _U_,
-                 ...)
+int dhx_logincont_bounds_uam_register(const int type _U_,
+                                      const char *path _U_,
+                                      const char *name _U_, ...)
 {
     return 0;
 }
 
-void uam_unregister(const int type _U_, const char *name _U_)
+void dhx_logincont_bounds_uam_unregister(const int type _U_,
+                                         const char *name _U_)
 {
     /* Test stub: no UAM registration state is maintained. */
 }
 
-struct passwd *uam_getname(void *private _U_, char *name _U_, const int len _U_)
+struct passwd *dhx_logincont_bounds_uam_getname(void *private _U_,
+                                                char *name _U_,
+                                                const int len _U_)
 {
     return NULL;
 }
 
-int uam_checkuser(void *private _U_, const struct passwd *pwd _U_)
+int dhx_logincont_bounds_uam_checkuser(void *private _U_,
+                                       const struct passwd *pwd _U_)
 {
     return -1;
 }
 
-int uam_afpserver_option(void *private _U_, const int what _U_,
-                         void *option _U_, size_t *len _U_)
+int dhx_logincont_bounds_uam_afpserver_option(void *private _U_,
+                                              const int what _U_,
+                                              void *option _U_, size_t *len _U_)
 {
     return -1;
 }
