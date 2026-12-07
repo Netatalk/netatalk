@@ -80,6 +80,7 @@ executable(
     'afparg',
     afparg_sources,
     include_directories: root_includes,
+    c_args: spectest_extra_c_args,
     link_args: ['-rdynamic'],
     link_with: libafptest,
     install: true,

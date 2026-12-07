@@ -187,7 +187,7 @@ The Xapian backend is split into a C backend adapter and a C++ wrapper:
 
 | File | Responsibility |
 |------|----------------|
-| `sl_xapian.c` | Implements `sl_backend_ops`, result paging, CNID filtering, state directory setup, and incremental event routing. |
+| `sl_xapian.c` | Implements `sl_backend_ops`, result paging, CNID filtering, owner-only storage setup, the switch to the index owner, and incremental event routing. |
 | `sl_xapian.h` | C ABI between C backend code and the C++ libxapian implementation. |
 | `xapian_wrapper.cc` | Owns libxapian, libmagic, full reconciliation, document indexing, query building, and exception handling. |
 
@@ -196,6 +196,34 @@ Each volume uses a database under:
 ```shell
 _PATH_STATEDIR/spotlight/xapian/<volume uuid>
 ```
+
+### Index storage and the index owner
+
+Only the index owner can enter the index directory, so a local account can't
+read an index's terms, write to an index, or plant a file or link where an
+index will be created. The owner is root. A server that doesn't run as root,
+such as a test run, owns its indexes itself. Single-user mode serves only
+private volumes, which never use this backend. Before each reconciliation or
+index event, `sl_xapian_prepare_storage()` runs as the owner and checks the
+layout. No directory is opened through a symbolic link.
+
+| Path | Owner and mode |
+|------|----------------|
+| `spotlight` | The owner's, not writable by group or others. Otherwise the backend refuses to use it. |
+| `spotlight/xapian` | The owner's, mode 0700. Another mode, such as the 01777 of earlier releases, is cut back to 0700. |
+| `spotlight/xapian/<volume uuid>` | The owner's, without group or other bits. Anything else in its place is renamed to `<volume uuid>~untrusted-<time>-<pid>` and the index is rebuilt. |
+
+A session keeps real UID 0 and changes only its effective UID at login,
+so it can reach the index through `sl_xapian_become_index_owner()`. The
+wrapper makes every libxapian call as the index owner, including opening and
+destroying a database, because any call may open or create a file in the
+index directory and the `WritableDatabase` destructor commits.
+`IndexOwnerScope` wraps a block of libxapian calls. `IndexWriter` keeps a
+writer open while the walk reads files as the session, and switches to the
+owner for each call made through `with()`. Reading a file's text, running
+libmagic on it, and splitting the client's query string all happen as the
+session. The Xapian query parser runs as the owner, because it reads the
+database to expand wildcards.
 
 On first query for a volume, the backend reconciles the Xapian database by
 walking the volume, indexing visible regular files and directories, and
@@ -308,9 +336,10 @@ Requested result attributes outside this list are returned as nil.
 - Xapian backend
 
     The Xapian backend is managed by Netatalk itself. Its index is local to
-    the Netatalk state directory and is refreshed by a full reconciliation
-    on first use, then by AFP-originated file events. Changes made outside
-    AFP may not be reflected until reconciliation runs again.
+    the Netatalk state directory, in a directory only root can enter, and is
+    refreshed by a full reconciliation on first use, then by AFP-originated
+    file events. Changes made outside AFP may not be reflected until
+    reconciliation runs again.
 
     Body text indexing is intentionally limited to world-readable regular
     files, because the Xapian database is a shared per-volume index. This

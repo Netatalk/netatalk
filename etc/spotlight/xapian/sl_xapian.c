@@ -28,6 +28,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -36,6 +37,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <talloc.h>
@@ -56,6 +58,13 @@
 #define SL_XAPIAN_PAGE_SIZE 20
 /* Safety cap used when the global result limit is configured as unlimited. */
 #define SL_XAPIAN_DB_ID_MAX 128
+/* The Spotlight state directory, and in it the root-only index directory */
+#define SL_XAPIAN_STATE_DIR _PATH_STATEDIR "spotlight"
+#define SL_XAPIAN_INDEX_NAME "xapian"
+#define SL_XAPIAN_INDEX_DIR SL_XAPIAN_STATE_DIR "/" SL_XAPIAN_INDEX_NAME
+/* An untrusted index directory gets one look per pass: one to move it aside,
+ * one for the directory made in its place, one for a session racing us */
+#define SL_XAPIAN_STORAGE_PASSES 3
 
 struct sl_xapian_seeded {
     char *volpath;
@@ -71,70 +80,249 @@ struct sl_xapian_query {
 static struct sl_xapian_seeded *seeded_volumes;
 
 /*!
- * @brief Create a state directory, or check an existing one, so that it carries
- * every bit of mode
+ * @brief Switch to the owner of the Xapian indexes, root
  *
- * An existing directory that lacks a bit of mode gets mode through chmod, and
- * extra bits stay. A path that is not a directory fails.
- *
- * @param[in]  path    directory
- * @param[in]  mode    mode bits the directory must carry
- * @param[out] errbuf  receives the error text
- * @param[in]  errlen  size of errbuf
- * @returns 0, or -1 with the reason in errbuf
+ * The indexes live in a directory only their owner can enter, so the C++
+ * wrapper makes every libxapian call, a database's destruction included,
+ * between this call and sl_xapian_unbecome_index_owner(). The files being
+ * indexed are read as the session in between. A server not run as root,
+ * single-user mode included, owns its indexes itself, and the call does
+ * nothing. Calls nest.
  */
-static int sl_xapian_mkdir_state(const char *path, mode_t mode, char *errbuf,
-                                 size_t errlen)
+void sl_xapian_become_index_owner(void)
 {
-    struct stat st;
+    become_root();
+}
 
-    if (mkdir(path, mode) != 0 && errno != EEXIST) {
-        snprintf(errbuf, errlen, "%s: %s", path, strerror(errno));
+/*!
+ * @brief Return from sl_xapian_become_index_owner() to the session's euid
+ */
+void sl_xapian_unbecome_index_owner(void)
+{
+    unbecome_root();
+}
+
+/*!
+ * @brief Open a state directory below a directory descriptor, creating it
+ * with a mode first when it is missing
+ *
+ * The open refuses a symbolic link as the last component.
+ *
+ * @param[in]  dirfd  descriptor of the parent, or AT_FDCWD
+ * @param[in]  name   directory
+ * @param[in]  mode   mode of a new directory
+ * @param[out] st     receives the status of the directory opened
+ * @returns a descriptor, or -1 with errno set
+ */
+static int sl_xapian_open_state_dir(int dirfd, const char *name, mode_t mode,
+                                    struct stat *st)
+{
+    int fd;
+
+    if (mkdirat(dirfd, name, mode) != 0 && errno != EEXIST) {
         return -1;
     }
 
-    if (stat(path, &st) != 0) {
-        snprintf(errbuf, errlen, "%s: %s", path, strerror(errno));
+    fd = openat(dirfd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (fd < 0) {
         return -1;
     }
 
-    if (!S_ISDIR(st.st_mode)) {
-        snprintf(errbuf, errlen, "%s exists but is not a directory", path);
+    if (fstat(fd, st) != 0) {
+        int saved_errno = errno;
+        close(fd);
+        errno = saved_errno;
         return -1;
     }
 
-    if ((st.st_mode & mode) != mode && chmod(path, mode) != 0) {
-        snprintf(errbuf, errlen, "%s: chmod failed: %s", path, strerror(errno));
+    return fd;
+}
+
+/*!
+ * @brief Move an untrusted entry out of the way of a volume's index
+ *
+ * The entry keeps its contents under NAME~untrusted-TIME-PID in the
+ * owner-only index directory, for the administrator to remove. No index can
+ * take that name, since sl_xapian_db_id_safe() refuses '~'. An entry that is
+ * gone, or is no longer the one the caller judged, was moved or replaced by
+ * another session, and the caller looks at the name again.
+ *
+ * @param[in] index_fd  descriptor of the index directory
+ * @param[in] db_id     name of the volume's index
+ * @param[in] judged    status of the entry the caller found untrusted
+ * @returns 0, or -1 with errno set
+ */
+static int sl_xapian_move_aside(int index_fd, const char *db_id,
+                                const struct stat *judged)
+{
+    char aside[256];
+    struct stat now;
+    int len;
+
+    if (fstatat(index_fd, db_id, &now, AT_SYMLINK_NOFOLLOW) != 0) {
+        return errno == ENOENT ? 0 : -1;
+    }
+
+    if (now.st_dev != judged->st_dev || now.st_ino != judged->st_ino) {
+        return 0;
+    }
+
+    len = snprintf(aside, sizeof(aside), "%s~untrusted-%jd-%jd", db_id,
+                   (intmax_t)time(NULL), (intmax_t)getpid());
+
+    if (len < 0 || (size_t)len >= sizeof(aside)) {
+        errno = ENAMETOOLONG;
         return -1;
     }
 
+    if (renameat(index_fd, db_id, index_fd, aside) != 0) {
+        return errno == ENOENT ? 0 : -1;
+    }
+
+    LOG(log_warning, logtype_sl,
+        "xapian backend: %s/%s was not the index owner's alone, moved it to "
+        "%s/%s; the index is rebuilt, remove the old one",
+        SL_XAPIAN_INDEX_DIR, db_id, SL_XAPIAN_INDEX_DIR, aside);
     return 0;
 }
 
 /*!
- * @brief Create the Spotlight state directories as root, spotlight with mode
- * 0755 and spotlight/xapian with mode 01777
+ * @brief Make sure the index directory of a volume is the index owner's alone
  *
- * The sticky, world-writable xapian directory lets sessions under any user
- * create their entries there.
+ * A missing directory is made with mode 0700. An entry that is not a
+ * directory, or a directory that another account owns or that group or others
+ * can reach, may hold anything a local user wrote, as an index made while the
+ * index directory was world-writable does. It is moved aside and a new
+ * directory made in its place.
  *
+ * @param[in]  index_fd  descriptor of the index directory
+ * @param[in]  db_id     name of the volume's index
+ * @param[in]  owner     euid of the index owner
+ * @param[out] errbuf    receives the error text
+ * @param[in]  errlen    size of errbuf
+ * @returns 0, or -1 with the reason in errbuf
+ */
+static int sl_xapian_prepare_index_dir(int index_fd, const char *db_id,
+                                       uid_t owner, char *errbuf,
+                                       size_t errlen)
+{
+    for (int pass = 0; pass < SL_XAPIAN_STORAGE_PASSES; pass++) {
+        struct stat st;
+        int fd = sl_xapian_open_state_dir(index_fd, db_id, 0700, &st);
+
+        if (fd >= 0) {
+            close(fd);
+
+            if (st.st_uid == owner
+                    && (st.st_mode & (S_IRWXG | S_IRWXO)) == 0) {
+                return 0;
+            }
+        } else {
+            int saved_errno = errno;
+
+            /* only a link or a file in the way is moved aside */
+            if (fstatat(index_fd, db_id, &st, AT_SYMLINK_NOFOLLOW) != 0
+                    || S_ISDIR(st.st_mode)) {
+                snprintf(errbuf, errlen, "%s/%s: %s", SL_XAPIAN_INDEX_DIR,
+                         db_id, strerror(saved_errno));
+                return -1;
+            }
+        }
+
+        if (sl_xapian_move_aside(index_fd, db_id, &st) != 0) {
+            snprintf(errbuf, errlen, "%s/%s: can't move it aside: %s",
+                     SL_XAPIAN_INDEX_DIR, db_id, strerror(errno));
+            return -1;
+        }
+    }
+
+    snprintf(errbuf, errlen, "%s/%s: still not the index owner's alone",
+             SL_XAPIAN_INDEX_DIR, db_id);
+    return -1;
+}
+
+/*!
+ * @brief Make the owner-only storage of a volume's Xapian index ready
+ *
+ * The index owner is root, or the server's user when the server does not run
+ * as root. The Spotlight state directory must be the owner's and closed to
+ * writes by group and others. Its xapian directory, which holds the indexes,
+ * must be the owner's: another mode, such as the 01777 of earlier releases,
+ * is cut back to 0700. The volume's own directory then goes through
+ * sl_xapian_prepare_index_dir(). No directory is opened through a symbolic
+ * link.
+ *
+ * @param[in]  db_id   name of the volume's index
  * @param[out] errbuf  receives the error text
  * @param[in]  errlen  size of errbuf
  * @returns 0, or -1 with the reason in errbuf
  */
-static int sl_xapian_ensure_state_root(char *errbuf, size_t errlen)
+static int sl_xapian_prepare_storage(const char *db_id, char *errbuf,
+                                     size_t errlen)
 {
-    int ret = 0;
-    become_root();
+    struct stat st;
+    int state_fd = -1;
+    int index_fd = -1;
+    int ret = -1;
+    sl_xapian_become_index_owner();
+    const uid_t owner = geteuid();
+    state_fd = sl_xapian_open_state_dir(AT_FDCWD, SL_XAPIAN_STATE_DIR, 0755,
+                                        &st);
 
-    if (sl_xapian_mkdir_state(_PATH_STATEDIR "spotlight", 0755,
-                              errbuf, errlen) != 0
-            || sl_xapian_mkdir_state(_PATH_STATEDIR "spotlight/xapian", 01777,
-                                     errbuf, errlen) != 0) {
-        ret = -1;
+    if (state_fd < 0) {
+        snprintf(errbuf, errlen, "%s: %s", SL_XAPIAN_STATE_DIR,
+                 strerror(errno));
+        goto cleanup;
     }
 
-    unbecome_root();
+    if (st.st_uid != owner || (st.st_mode & (S_IWGRP | S_IWOTH)) != 0) {
+        snprintf(errbuf, errlen,
+                 "%s must be owned by uid %ju and not writable by group or "
+                 "others", SL_XAPIAN_STATE_DIR, (uintmax_t)owner);
+        goto cleanup;
+    }
+
+    index_fd = sl_xapian_open_state_dir(state_fd, SL_XAPIAN_INDEX_NAME, 0700,
+                                        &st);
+
+    if (index_fd < 0) {
+        snprintf(errbuf, errlen, "%s: %s", SL_XAPIAN_INDEX_DIR,
+                 strerror(errno));
+        goto cleanup;
+    }
+
+    if (st.st_uid != owner) {
+        snprintf(errbuf, errlen, "%s must be owned by uid %ju",
+                 SL_XAPIAN_INDEX_DIR, (uintmax_t)owner);
+        goto cleanup;
+    }
+
+    if ((st.st_mode & 07777) != 0700) {
+        if (fchmod(index_fd, 0700) != 0) {
+            snprintf(errbuf, errlen, "%s: can't make it owner-only: %s",
+                     SL_XAPIAN_INDEX_DIR, strerror(errno));
+            goto cleanup;
+        }
+
+        LOG(log_note, logtype_sl,
+            "xapian backend: made %s owner-only, mode 0700",
+            SL_XAPIAN_INDEX_DIR);
+    }
+
+    ret = sl_xapian_prepare_index_dir(index_fd, db_id, owner, errbuf,
+                                      errlen);
+cleanup:
+
+    if (index_fd >= 0) {
+        close(index_fd);
+    }
+
+    if (state_fd >= 0) {
+        close(state_fd);
+    }
+
+    sl_xapian_unbecome_index_owner();
     return ret;
 }
 
@@ -313,39 +501,48 @@ static uint64_t sl_xapian_db_id_hash(const struct vol *vol, const char *id)
 }
 
 /*!
- * @brief Return the path of the Xapian database of a volume under the Spotlight
- * state directory
+ * @brief Return the name of the directory that holds a volume's Xapian
+ * database in the index directory
  *
  * The directory takes the volume UUID as its name, or the local name without
  * one, or "unknown" without either. A name that sl_xapian_db_id_safe refuses
  * becomes unsafe- and the hex of sl_xapian_db_id_hash.
  *
- * @param[in] mem_ctx  talloc context for the path
+ * @param[in] mem_ctx  talloc context for the name
  * @param[in] vol      volume
- * @returns the path, or NULL when talloc fails
+ * @returns the name, or NULL when talloc fails
  */
-static char *sl_xapian_db_path(TALLOC_CTX *mem_ctx, const struct vol *vol)
+static char *sl_xapian_db_id(TALLOC_CTX *mem_ctx, const struct vol *vol)
 {
     const char *uuid = vol->v_uuid && vol->v_uuid[0] != '\0'
                        ? vol->v_uuid : vol->v_localname;
-    char *db_id;
 
     if (uuid == NULL || uuid[0] == '\0') {
         uuid = "unknown";
     }
 
     if (sl_xapian_db_id_safe(uuid)) {
-        db_id = talloc_strdup(mem_ctx, uuid);
-    } else {
-        db_id = talloc_asprintf(mem_ctx, "unsafe-%016" PRIx64,
-                                sl_xapian_db_id_hash(vol, uuid));
+        return talloc_strdup(mem_ctx, uuid);
     }
 
+    return talloc_asprintf(mem_ctx, "unsafe-%016" PRIx64,
+                           sl_xapian_db_id_hash(vol, uuid));
+}
+
+/*!
+ * @brief Return the path of a volume's Xapian database
+ *
+ * @param[in] mem_ctx  talloc context for the path
+ * @param[in] db_id    name from sl_xapian_db_id(), or NULL
+ * @returns the path, or NULL without a name or when talloc fails
+ */
+static char *sl_xapian_db_path(TALLOC_CTX *mem_ctx, const char *db_id)
+{
     if (db_id == NULL) {
         return NULL;
     }
 
-    return talloc_asprintf(mem_ctx, _PATH_STATEDIR "spotlight/xapian/%s", db_id);
+    return talloc_asprintf(mem_ctx, SL_XAPIAN_INDEX_DIR "/%s", db_id);
 }
 
 /*!
@@ -376,17 +573,18 @@ static const char *sl_xapian_volume_uuid(const struct vol *vol)
  * @brief Make sure the Xapian index of the query volume is ready, once per
  * process
  *
- * The call prepares the state directories and checks the index metadata
+ * The call prepares the owner-only storage and checks the index metadata
  * against the volume path and UUID. An index that is not ready, or whose
  * check fails, goes through sl_xapian_reconcile. Either way the volume then
  * joins the seeded list.
  *
  * @param[in] slq      query with the volume
+ * @param[in] db_id    name of the volume's index
  * @param[in] db_path  path of the Xapian database
- * @returns 0, or -1 when the state directories, the reconcile, or an allocation
- *          fails
+ * @returns 0, or -1 when the storage, the reconcile, or an allocation fails
  */
-static int sl_xapian_ensure_seeded(slq_t *slq, const char *db_path)
+static int sl_xapian_ensure_seeded(slq_t *slq, const char *db_id,
+                                   const char *db_path)
 {
     char errbuf[512] = {0};
     const char *volume_uuid = sl_xapian_volume_uuid(slq->slq_vol);
@@ -396,7 +594,7 @@ static int sl_xapian_ensure_seeded(slq_t *slq, const char *db_path)
         return 0;
     }
 
-    if (sl_xapian_ensure_state_root(errbuf, sizeof(errbuf)) != 0) {
+    if (sl_xapian_prepare_storage(db_id, errbuf, sizeof(errbuf)) != 0) {
         LOG(log_error, logtype_sl,
             "xapian backend: failed to prepare state directory: %s",
             errbuf);
@@ -597,6 +795,7 @@ static int sl_xapian_open_query(slq_t *slq)
 {
     EC_INIT;
     struct sl_xapian_query *xsq;
+    const char *db_id = NULL;
     const char *db_path = NULL;
     char errbuf[512] = {0};
     size_t limit;
@@ -609,14 +808,15 @@ static int sl_xapian_open_query(slq_t *slq)
     }
 
     slq->slq_backend_private = xsq;
-    db_path = sl_xapian_db_path(slq, slq->slq_vol);
+    db_id = sl_xapian_db_id(slq, slq->slq_vol);
+    db_path = sl_xapian_db_path(slq, db_id);
 
     if (db_path == NULL) {
         slq->slq_state = SLQ_STATE_ERROR;
         EC_FAIL;
     }
 
-    EC_ZERO(sl_xapian_ensure_seeded(slq, db_path));
+    EC_ZERO(sl_xapian_ensure_seeded(slq, db_id, db_path));
     /* 0 = unlimited, handled in the wrapper */
     limit = slq->slq_result_limit;
 
@@ -710,6 +910,7 @@ static int sl_xapian_index_event(const AFPObj *obj _U_,
                                  const char *oldpath)
 {
     TALLOC_CTX *tmp = talloc_new(NULL);
+    const char *db_id;
     const char *db_path;
     char errbuf[512] = {0};
     int ret = 0;
@@ -718,14 +919,15 @@ static int sl_xapian_index_event(const AFPObj *obj _U_,
         return -1;
     }
 
-    db_path = sl_xapian_db_path(tmp, vol);
+    db_id = sl_xapian_db_id(tmp, vol);
+    db_path = sl_xapian_db_path(tmp, db_id);
 
     if (db_path == NULL) {
         talloc_free(tmp);
         return -1;
     }
 
-    if (sl_xapian_ensure_state_root(errbuf, sizeof(errbuf)) != 0) {
+    if (sl_xapian_prepare_storage(db_id, errbuf, sizeof(errbuf)) != 0) {
         LOG(log_warning, logtype_sl,
             "xapian backend: failed to prepare state directory: %s",
             errbuf);

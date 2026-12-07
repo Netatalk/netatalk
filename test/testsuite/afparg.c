@@ -43,6 +43,9 @@ EXT_FN(FPSetEA);
 EXT_FN(FPGetEA);
 EXT_FN(FPSetInhibit);
 EXT_FN(FPByteLockHold);
+#ifdef HAVE_SPOTLIGHT_TEST
+EXT_FN(FPSpotlightQuery);
+#endif
 
 struct test_fn {
     char *name;
@@ -67,6 +70,9 @@ static struct test_fn Test_list[] = {
     FN_N(FPGetEA, file attribute)
     FN_N(FPSetInhibit, file on | off)
     FN_N(FPByteLockHold, d | r file seconds)
+#ifdef HAVE_SPOTLIGHT_TEST
+    FN_N(FPSpotlightQuery, query)
+#endif
 
     {NULL, NULL},
 };

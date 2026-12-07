@@ -70,6 +70,13 @@ plain-text-like, and below the backend's text size limit. Files readable to
 a specific AFP user but not world-readable can still match filename and type
 queries, but may not match content queries such as `kMDItemTextContent`.
 
+The indexes are kept in *spotlight/xapian* under the state directory, which
+only root can enter, so local accounts can neither read nor modify them.
+Earlier releases kept them world-writable. On first use, such an index is
+moved aside as `<volume uuid>~untrusted-<time>-<pid>` and rebuilt, and the
+server logs a warning naming it. Remove the old copy once
+you no longer need it.
+
 ### The cnid backend
 
 The **cnid** backend searches the names of files and folders in Apple's

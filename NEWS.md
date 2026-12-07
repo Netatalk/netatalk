@@ -4,6 +4,12 @@ Netatalk Changelog
 Changes in 4.7.0
 ----------------
 
+* UPD: Spotlight: the xapian backend keeps its indexes in a directory only
+  root can enter and reaches them as root, while reading the files it
+  indexes as the connected user, so local accounts can neither read nor
+  plant entries in an index. An index left world-writable by an earlier
+  release is moved aside as `<volume uuid>~untrusted-<time>-<pid>` and
+  rebuilt, GitHub #3263
 * UPD: Spotlight: name searches of the cnid backend follow Apple's query
   syntax, and new sqlite CNID databases index the names (SQLite 3.34 or
   later with FTS5), GitHub #3476

@@ -622,3 +622,48 @@ void FPByteLockHold_arg(char **argv)
     FAIL(FPByteLock(Conn, fork, 0, 1 /* unlock */, 0, 8))
     FAIL(FPCloseFork(Conn, fork))
 }
+
+#ifdef HAVE_SPOTLIGHT_TEST
+/* Run the Spotlight query argv[0] on the volume and print the number of
+ * results it gave as "results: N". A failed open or fetch fails the verb; a
+ * backend that fails the query reports no results. */
+void FPSpotlightQuery_arg(char **argv)
+{
+    /* any context ID: the verb runs one query per connection */
+    const uint64_t ctx = 0x51a5;
+    uint16_t vol = VolID;
+    unsigned int ret;
+    int got = 0;
+
+    if (args_required(argv, 1, "query") < 0) {
+        return;
+    }
+
+    fprintf(stdout, "======================\n");
+    fprintf(stdout, "FPSpotlightQuery with args:\n");
+    fprintf(stdout, "query: \"%s\"\n", argv[0]);
+    ret = FPSpotlightOpen(Conn, vol, NULL, 0);
+
+    if (ret != AFP_OK) {
+        test_failed();
+        return;
+    }
+
+    ret = FPSpotlightOpenQuery(Conn, vol, argv[0], ctx);
+
+    if (ret != AFP_OK) {
+        test_failed();
+        return;
+    }
+
+    ret = FPSpotlightDrainResults(Conn, vol, ctx, &got);
+    FPSpotlightCloseQuery(Conn, vol, ctx);
+
+    if (ret != AFP_OK) {
+        test_failed();
+        return;
+    }
+
+    fprintf(stdout, "results: %d\n", got);
+}
+#endif /* HAVE_SPOTLIGHT_TEST */

@@ -38,8 +38,10 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <xapian.h>
@@ -66,12 +68,72 @@ const char METADATA_RECONCILE_IN_PROGRESS[] =
 const char METADATA_DIRTY[] = "netatalk.dirty";
 const char INDEX_SCHEMA_VERSION[] = "1";
 
+/*
+ * A scope that runs as the owner of the indexes. The indexes live in a
+ * directory only the owner can enter, and any libxapian call may open or
+ * create a file there, so every one of them runs inside such a scope. Nothing
+ * that reads a file being indexed does.
+ */
+class IndexOwnerScope
+{
+public:
+    IndexOwnerScope()
+    {
+        sl_xapian_become_index_owner();
+    }
+
+    ~IndexOwnerScope()
+    {
+        sl_xapian_unbecome_index_owner();
+    }
+
+    IndexOwnerScope(const IndexOwnerScope &) = delete;
+    IndexOwnerScope &operator=(const IndexOwnerScope &) = delete;
+};
+
+/*
+ * A writable database for code that reads files between index updates: the
+ * session reads, and each call through with() writes as the index owner.
+ * Opening and destruction run as the owner too, since the destructor commits
+ * pending changes.
+ */
+class IndexWriter
+{
+public:
+    IndexWriter(const std::string &path, int flags)
+    {
+        IndexOwnerScope owner;
+        db.emplace(path, flags);
+    }
+
+    ~IndexWriter()
+    {
+        IndexOwnerScope owner;
+        db.reset();
+    }
+
+    IndexWriter(const IndexWriter &) = delete;
+    IndexWriter &operator=(const IndexWriter &) = delete;
+
+    template <typename F>
+    decltype(auto) with(F &&f)
+    {
+        IndexOwnerScope owner;
+        return std::forward<F>(f)(*db);
+    }
+
+private:
+    std::optional<Xapian::WritableDatabase> db;
+};
+
 class XapianTransaction
 {
 public:
-    explicit XapianTransaction(Xapian::WritableDatabase &db) : db(db)
+    explicit XapianTransaction(IndexWriter &db) : db(db)
     {
-        db.begin_transaction();
+        db.with([](Xapian::WritableDatabase & w) {
+            w.begin_transaction();
+        });
         active = true;
     }
 
@@ -79,7 +141,9 @@ public:
     {
         if (active) {
             try {
-                db.cancel_transaction();
+                db.with([](Xapian::WritableDatabase & w) {
+                    w.cancel_transaction();
+                });
             } catch (...) {
                 // Destructors must not throw.
             }
@@ -91,18 +155,22 @@ public:
 
     void commit()
     {
-        db.commit_transaction();
+        db.with([](Xapian::WritableDatabase & w) {
+            w.commit_transaction();
+        });
         active = false;
     }
 
     void cancel()
     {
-        db.cancel_transaction();
+        db.with([](Xapian::WritableDatabase & w) {
+            w.cancel_transaction();
+        });
         active = false;
     }
 
 private:
-    Xapian::WritableDatabase &db;
+    IndexWriter &db;
     bool active = false;
 };
 
@@ -155,94 +223,6 @@ void set_error(char *errbuf, size_t errlen, const std::string &msg)
     }
 
     snprintf(errbuf, errlen, "%s", msg.c_str());
-}
-
-bool mkdir_one(const std::string &path, std::string &errmsg)
-{
-    if (path.empty()) {
-        return true;
-    }
-
-    if (mkdir(path.c_str(), 0775) == 0) { //NOSONAR: granting permissions to 'others' is intentional
-        return true;
-    }
-
-    int saved_errno = errno;
-
-    if (saved_errno == EEXIST) {
-        struct stat st;
-
-        if (stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
-            return true;
-        }
-
-        if (stat(path.c_str(), &st) != 0) {
-            saved_errno = errno;
-            errmsg = path + ": " + strerror(saved_errno);
-        } else {
-            errmsg = path + ": exists but is not a directory";
-        }
-
-        return false;
-    }
-
-    errmsg = path + ": " + strerror(saved_errno);
-    return false;
-}
-
-bool mkdir_p(const std::string &path, std::string &errmsg)
-{
-    std::string partial;
-
-    if (path.empty()) {
-        errmsg = "empty path";
-        return false;
-    }
-
-    if (path[0] == '/') {
-        partial = "/";
-    }
-
-    size_t start = (path[0] == '/') ? 1 : 0;
-
-    while (start < path.size()) {
-        size_t slash = path.find('/', start);
-
-        if (std::string part = path.substr(start, slash - start); !part.empty()) {
-            if (partial.size() > 1 && partial[partial.size() - 1] != '/') {
-                partial += '/';
-            }
-
-            partial += part;
-
-            if (!mkdir_one(partial, errmsg)) {
-                return false;
-            }
-        }
-
-        if (slash == std::string::npos) {
-            break;
-        }
-
-        start = slash + 1;
-    }
-
-    return true;
-}
-
-std::string dirname_of(const std::string &path)
-{
-    size_t slash = path.rfind('/');
-
-    if (slash == std::string::npos) {
-        return ".";
-    }
-
-    if (slash == 0) {
-        return "/";
-    }
-
-    return path.substr(0, slash);
 }
 
 std::string basename_of(const std::string &path)
@@ -712,20 +692,15 @@ void index_document_text(const Xapian::Document &doc,
     }
 }
 
-void upsert_document(Xapian::WritableDatabase &db,
-                     const std::string &path,
-                     const struct stat &st,
-                     magic_t magic,
-                     const std::string *generation = nullptr)
+// Builds a path's document in memory, reading the file as the session. The
+// document has no database behind it, so nothing here touches the index.
+Xapian::Document build_document(const std::string &path,
+                                const struct stat &st,
+                                magic_t magic,
+                                const std::string *generation)
 {
-    if (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)) {
-        db.delete_document(unique_term_for_path(path));
-        return;
-    }
-
     Xapian::Document doc;
-    std::string unique = unique_term_for_path(path);
-    doc.add_term(unique);
+    doc.add_term(unique_term_for_path(path));
     doc.set_data(path);
     doc.add_value(VALUE_PATH, path);
     doc.add_value(VALUE_TYPE, S_ISDIR(st.st_mode) ? "d" : "f");
@@ -738,31 +713,54 @@ void upsert_document(Xapian::WritableDatabase &db,
 
     index_document_mime(doc, path, st, magic);
     index_document_text(doc, path, st);
-    db.replace_document(unique, doc);
+    return doc;
 }
 
-void preserve_existing_documents(Xapian::WritableDatabase &db,
+void upsert_document(IndexWriter &db,
+                     const std::string &path,
+                     const struct stat &st,
+                     magic_t magic,
+                     const std::string *generation = nullptr)
+{
+    std::string unique = unique_term_for_path(path);
+
+    if (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)) {
+        db.with([&unique](Xapian::WritableDatabase & w) {
+            w.delete_document(unique);
+        });
+        return;
+    }
+
+    Xapian::Document doc = build_document(path, st, magic, generation);
+    db.with([&unique, &doc](Xapian::WritableDatabase & w) {
+        w.replace_document(unique, doc);
+    });
+}
+
+void preserve_existing_documents(IndexWriter &db,
                                  const std::string &scope,
                                  const std::string &generation)
 {
-    Xapian::docid last = db.get_lastdocid();
+    db.with([&scope, &generation](Xapian::WritableDatabase & w) {
+        Xapian::docid last = w.get_lastdocid();
 
-    for (Xapian::docid id = 1; id <= last; id++) {
-        try {
-            Xapian::Document doc = db.get_document(id);
+        for (Xapian::docid id = 1; id <= last; id++) {
+            try {
+                Xapian::Document doc = w.get_document(id);
 
-            if (std::string path = doc.get_value(VALUE_PATH);
-                    !path.empty() && path_in_scope(path, scope)) {
-                doc.add_value(VALUE_GENERATION, generation);
-                db.replace_document(id, doc);
+                if (std::string path = doc.get_value(VALUE_PATH);
+                        !path.empty() && path_in_scope(path, scope)) {
+                    doc.add_value(VALUE_GENERATION, generation);
+                    w.replace_document(id, doc);
+                }
+            } catch (const Xapian::DocNotFoundError &) {
+                // gaps are normal in Xapian docid sequences; skip silently
             }
-        } catch (const Xapian::DocNotFoundError &) {
-            // gaps are normal in Xapian docid sequences; skip silently
         }
-    }
+    });
 }
 
-bool walk_volume(Xapian::WritableDatabase &db,
+bool walk_volume(IndexWriter &db,
                  const std::string &path,
                  dev_t volume_dev,
                  magic_t magic,
@@ -831,7 +829,7 @@ bool walk_volume(Xapian::WritableDatabase &db,
     return true;
 }
 
-bool walk_subtree(Xapian::WritableDatabase &db,
+bool walk_subtree(IndexWriter &db,
                   const std::string &path,
                   dev_t volume_dev,
                   magic_t magic,
@@ -945,8 +943,6 @@ void delete_prefix_documents(Xapian::WritableDatabase &db,
         }
     }
 }
-
-void chmod_database_path(const std::string &db_path);
 
 void mark_dirty(Xapian::WritableDatabase &db)
 {
@@ -1151,123 +1147,61 @@ Xapian::Query type_query_for_value(const std::string &value)
                          queries.begin(), queries.end());
 }
 
-bool build_query(const Xapian::Database &db,
-                 const char *qstring,
-                 Xapian::Query &query)
+// The values of a Spotlight query string, by the attribute they search
+struct QueryTerms {
+    std::vector<std::string> name;
+    std::vector<std::string> text;
+    std::vector<std::string> type;
+    std::vector<std::string> any;
+
+    bool empty() const
+    {
+        return name.empty() && text.empty() && type.empty() && any.empty();
+    }
+};
+
+// Splits the client's query string as the session, without the index
+QueryTerms collect_query_terms(const char *qstring)
 {
     std::string q = qstring ? qstring : "";
-    std::vector<Xapian::Query> clauses;
-    std::vector<std::string> name_terms;
-    std::vector<std::string> text_terms;
-    std::vector<std::string> type_terms;
-    std::vector<std::string> any_terms;
-    collect_values_after_key(q, "kMDItemFSName", name_terms);
-    collect_values_after_key(q, "kMDItemDisplayName", name_terms);
-    collect_values_after_key(q, "_kMDItemFileName", name_terms);
-    collect_values_after_key(q, "kMDItemTextContent", text_terms);
-    collect_values_after_key(q, "kMDItemKind", type_terms);
-    collect_values_after_key(q, "kMDItemContentType", type_terms);
-    collect_values_after_key(q, "kMDItemContentTypeTree", type_terms);
-    collect_values_after_key(q, "_kMDItemGroupId", type_terms);
-    any_terms = collect_any_values(q);
+    QueryTerms terms;
+    collect_values_after_key(q, "kMDItemFSName", terms.name);
+    collect_values_after_key(q, "kMDItemDisplayName", terms.name);
+    collect_values_after_key(q, "_kMDItemFileName", terms.name);
+    collect_values_after_key(q, "kMDItemTextContent", terms.text);
+    collect_values_after_key(q, "kMDItemKind", terms.type);
+    collect_values_after_key(q, "kMDItemContentType", terms.type);
+    collect_values_after_key(q, "kMDItemContentTypeTree", terms.type);
+    collect_values_after_key(q, "_kMDItemGroupId", terms.type);
+    terms.any = collect_any_values(q);
+    return terms;
+}
 
-    for (const auto &term : name_terms) {
+// Builds the Xapian query of terms that are not empty. The query parser reads
+// the database for wildcards, so this runs as the index owner.
+Xapian::Query build_query(const Xapian::Database &db, const QueryTerms &terms)
+{
+    std::vector<Xapian::Query> clauses;
+
+    for (const auto &term : terms.name) {
         clauses.push_back(parse_prefixed(db, term, "S"));
     }
 
-    for (const auto &term : text_terms) {
+    for (const auto &term : terms.text) {
         clauses.push_back(parse_prefixed(db, term, "B"));
     }
 
-    for (const auto &term : type_terms) {
+    for (const auto &term : terms.type) {
         clauses.push_back(type_query_for_value(term));
     }
 
-    for (const auto &term : any_terms) {
+    for (const auto &term : terms.any) {
         Xapian::Query nameq = parse_prefixed(db, term, "S");
         Xapian::Query bodyq = parse_prefixed(db, term, "B");
         clauses.push_back(Xapian::Query(Xapian::Query::OP_OR, nameq, bodyq));
     }
 
-    if (clauses.empty()) {
-        return false;
-    }
-
-    query = Xapian::Query(Xapian::Query::OP_AND,
-                          clauses.begin(), clauses.end());
-    return true;
-}
-
-bool ensure_database_parent(const std::string &db_path,
-                            char *errbuf,
-                            size_t errlen)
-{
-    std::string parent = dirname_of(db_path);
-    std::string errmsg;
-
-    if (mkdir_p(parent, errmsg)) {
-        return true;
-    }
-
-    set_error(errbuf, errlen,
-              std::string("could not create Xapian database parent ")
-              + parent + ": " + errmsg);
-    return false;
-}
-
-void chmod_database_path(const std::string &db_path)
-{
-    int dirfd = open(db_path.c_str(),
-                     O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-
-    if (dirfd < 0) {
-        return;
-    }
-
-    /* FIXME: refactor away global permissions: GitHub #3263 */
-    fchmod(dirfd, 0777);
-    DIR *dir = fdopendir(dirfd);
-
-    if (dir == nullptr) {
-        close(dirfd);
-        return;
-    }
-
-    const struct dirent *de;
-
-    while ((de = readdir(dir)) != nullptr) {
-        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
-            continue;
-        }
-
-        struct stat st;
-
-        if (fstatat(dirfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-            continue;
-        }
-
-        if (!S_ISDIR(st.st_mode) && !S_ISREG(st.st_mode)) {
-            continue;
-        }
-
-        int flags = O_RDONLY | O_NOFOLLOW | O_CLOEXEC;
-
-        if (S_ISDIR(st.st_mode)) {
-            flags |= O_DIRECTORY;
-        }
-
-        int fd = openat(dirfd, de->d_name, flags);
-
-        if (fd < 0) {
-            continue;
-        }
-
-        /* FIXME: refactor away global permissions: GitHub #3263 */
-        fchmod(fd, S_ISDIR(st.st_mode) ? 0777 : 0666);
-        close(fd);
-    }
-
-    closedir(dir);
+    return Xapian::Query(Xapian::Query::OP_AND, clauses.begin(), clauses.end());
 }
 
 } // namespace
@@ -1287,19 +1221,12 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
             return -1;
         }
 
-        if (!ensure_database_parent(db_path, errbuf, errlen)) {
-            return -1;
-        }
-
         if (!magic.open(magic_error)) {
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ") + magic_error);
             return -1;
         }
 
-        Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
-        std::string generation = next_generation_id(db);
-        std::string walk_error;
         struct stat root_st;
 
         if (lstat(volume_path, &root_st) != 0) {
@@ -1308,9 +1235,16 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
             return -1;
         }
 
+        IndexWriter db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        std::string generation = db.with([](const Xapian::WritableDatabase & w) {
+            return next_generation_id(w);
+        });
+        std::string walk_error;
         XapianTransaction tx(db);
-        db.set_metadata(METADATA_RECONCILE_IN_PROGRESS, generation);
-        db.set_metadata(METADATA_DIRTY, "1");
+        db.with([&generation](Xapian::WritableDatabase & w) {
+            w.set_metadata(METADATA_RECONCILE_IN_PROGRESS, generation);
+            w.set_metadata(METADATA_DIRTY, "1");
+        });
 
         if (!walk_volume(db, volume_path, root_st.st_dev, magic.get(),
                          generation, walk_error)) {
@@ -1321,12 +1255,17 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
             return -1;
         }
 
-        delete_stale_documents(db, volume_path, generation);
-        set_complete_metadata(db, volume_path, volume_uuid ? volume_uuid : "",
-                              generation);
+        db.with([volume_path, volume_uuid,
+        &generation](Xapian::WritableDatabase & w) {
+            delete_stale_documents(w, volume_path, generation);
+            set_complete_metadata(w, volume_path,
+                                  volume_uuid ? volume_uuid : "", generation);
+        });
         tx.commit();
-        chmod_database_path(db_path);
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
@@ -1348,12 +1287,16 @@ extern "C" int sl_xapian_index_ready(const char *db_path,
             return -1;
         }
 
+        IndexOwnerScope owner;
         Xapian::Database db(db_path);
         const char *uuid = volume_uuid ? volume_uuid : "";
         bool ready = index_metadata_valid(db, volume_path, uuid);
         return ready ? 1 : 0;
     } catch (const Xapian::DatabaseOpeningError &) {
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
@@ -1389,31 +1332,42 @@ extern "C" int sl_xapian_query(const char *db_path,
             return -1;
         }
 
-        Xapian::Database db(db_path);
-        Xapian::Query query;
+        QueryTerms terms = collect_query_terms(qstring);
 
-        if (!build_query(db, qstring, query)) {
+        if (terms.empty()) {
             return 0;
         }
 
-        /* limit 0 = unlimited: ask for every document in the index */
-        Xapian::doccount ask = limit == 0 ? db.get_doccount()
-                               : static_cast<Xapian::doccount>(limit);
-        Xapian::Enquire enquire(db);
-        enquire.set_query(query);
-        Xapian::MSet matches = enquire.get_mset(static_cast<Xapian::doccount>(offset),
-                                                ask + 1);
+        /* the path of each match in order, or "" for one out of scope */
+        std::vector<std::string> matched;
+        Xapian::doccount ask = 0;
+        {
+            IndexOwnerScope owner;
+            Xapian::Database db(db_path);
+            Xapian::Enquire enquire(db);
+            enquire.set_query(build_query(db, terms));
+            /* limit 0 = unlimited: ask for every document in the index */
+            ask = limit == 0 ? db.get_doccount()
+                  : static_cast<Xapian::doccount>(limit);
+            Xapian::MSet matches = enquire.get_mset(
+                                       static_cast<Xapian::doccount>(offset),
+                                       ask + 1);
+
+            for (auto it = matches.begin(); it != matches.end(); ++it) {
+                std::string path = it.get_document().get_value(VALUE_PATH);
+                matched.push_back(path_in_scope(path, scope) ? path : "");
+            }
+        }
+        /* the session, not the index owner, checks the files */
         std::vector<std::string> out;
 
-        for (auto it = matches.begin(); it != matches.end(); ++it) {
+        for (const auto &path : matched) {
             if (out.size() >= ask) {
                 *more = 1;
                 break;
             }
 
-            if (std::string path = it.get_document().get_value(VALUE_PATH);
-                    !path.empty() && path_in_scope(path, scope)
-                    && access(path.c_str(), F_OK) == 0) {
+            if (!path.empty() && access(path.c_str(), F_OK) == 0) {
                 out.push_back(path);
             }
         }
@@ -1442,6 +1396,9 @@ extern "C" int sl_xapian_query(const char *db_path,
         *paths = arr;
         *count = out.size();
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
@@ -1470,21 +1427,21 @@ extern "C" int sl_xapian_upsert_path(const char *db_path,
             return sl_xapian_delete_path(db_path, path, errbuf, errlen);
         }
 
-        if (!ensure_database_parent(db_path, errbuf, errlen)) {
-            return -1;
-        }
-
         if (!magic.open(magic_error)) {
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ") + magic_error);
             return -1;
         }
 
-        Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        IndexWriter db(db_path, Xapian::DB_CREATE_OR_OPEN);
         upsert_document(db, path, st, magic.get());
-        db.commit();
-        chmod_database_path(db_path);
+        db.with([](Xapian::WritableDatabase & w) {
+            w.commit();
+        });
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
@@ -1504,15 +1461,14 @@ extern "C" int sl_xapian_delete_path(const char *db_path,
             return 0;
         }
 
-        if (!ensure_database_parent(db_path, errbuf, errlen)) {
-            return -1;
-        }
-
+        IndexOwnerScope owner;
         Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
         db.delete_document(unique_term_for_path(path));
         db.commit();
-        chmod_database_path(db_path);
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
@@ -1532,15 +1488,14 @@ extern "C" int sl_xapian_delete_prefix(const char *db_path,
             return 0;
         }
 
-        if (!ensure_database_parent(db_path, errbuf, errlen)) {
-            return -1;
-        }
-
+        IndexOwnerScope owner;
         Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
         delete_prefix_documents(db, path);
         db.commit();
-        chmod_database_path(db_path);
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
@@ -1568,11 +1523,6 @@ extern "C" int sl_xapian_reindex_subtree(const char *db_path,
             return -1;
         }
 
-        if (!ensure_database_parent(db_path, errbuf, errlen)) {
-            sl_xapian_mark_dirty(db_path, nullptr, 0);
-            return -1;
-        }
-
         if (!magic.open(magic_error)) {
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ") + magic_error);
@@ -1589,27 +1539,35 @@ extern "C" int sl_xapian_reindex_subtree(const char *db_path,
             return -1;
         }
 
-        Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
-        std::string generation = db.get_metadata(METADATA_LAST_COMPLETE_GENERATION);
+        IndexWriter db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        std::string generation = db.with([](const Xapian::WritableDatabase & w) {
+            return w.get_metadata(METADATA_LAST_COMPLETE_GENERATION);
+        });
         const std::string *generation_ptr = generation.empty() ? nullptr : &generation;
         std::string walk_error;
         XapianTransaction tx(db);
-        delete_prefix_documents(db, oldpath);
+        db.with([oldpath](Xapian::WritableDatabase & w) {
+            delete_prefix_documents(w, oldpath);
+        });
 
         if (!walk_subtree(db, path, root_st.st_dev, magic.get(),
                           generation_ptr, walk_error)) {
             tx.cancel();
-            mark_dirty(db);
-            db.commit();
-            chmod_database_path(db_path);
+            db.with([](Xapian::WritableDatabase & w) {
+                mark_dirty(w);
+                w.commit();
+            });
             set_error(errbuf, errlen,
                       std::string("could not reindex moved subtree: ") + walk_error);
             return -1;
         }
 
         tx.commit();
-        chmod_database_path(db_path);
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        sl_xapian_mark_dirty(db_path, nullptr, 0);
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         sl_xapian_mark_dirty(db_path, nullptr, 0);
@@ -1631,15 +1589,14 @@ extern "C" int sl_xapian_mark_dirty(const char *db_path,
             return -1;
         }
 
-        if (!ensure_database_parent(db_path, errbuf, errlen)) {
-            return -1;
-        }
-
+        IndexOwnerScope owner;
         Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
         mark_dirty(db);
         db.commit();
-        chmod_database_path(db_path);
         return 0;
+    } catch (const Xapian::Error &e) {
+        set_error(errbuf, errlen, e.get_description());
+        return -1;
     } catch (const std::exception &e) {
         set_error(errbuf, errlen, e.what());
         return -1;
