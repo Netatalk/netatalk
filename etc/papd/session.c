@@ -14,6 +14,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
@@ -77,6 +78,8 @@ int session(ATP atp, struct sockaddr_at *sat)
     unsigned char		readport = 0;
     char		*start;
     int			linelength, lflength;
+    int result = -1;
+    bool fatal = false;
     infile.pf_state = PF_BOT;
     infile.pf_bufsize = 0;
     infile.pf_datalen = 0;
@@ -107,7 +110,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
     if (atp_sreq(atp, &atpb, oquantum, ATP_XO)) {
         LOG(log_error, logtype_papd, "atp_sreq: %s", strerror(errno));
-        return -1;
+        goto cleanup;
     }
 
     for (;;) {
@@ -132,14 +135,14 @@ int session(ATP atp, struct sockaddr_at *sat)
 
         if (cc < 0) {
             LOG(log_error, logtype_papd, "select: Error is unrecoverable");
-            return -1;
+            goto cleanup;
         }
 
         if (cc == 0) {
             if (timeout++ > 2) {
                 LOG(log_error, logtype_papd, "connection timed out");
                 lp_cancel();
-                return -1;
+                goto cleanup;
             }
 
             /*
@@ -159,7 +162,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
             if (atp_sreq(atp, &atpb, 0, 0)) {
                 LOG(log_error, logtype_papd, "atp_sreq: %s", strerror(errno));
-                return -1;
+                goto cleanup;
             }
 
             continue;
@@ -177,7 +180,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
             if (atp_rreq(atp, &atpb) < 0) {
                 LOG(log_error, logtype_papd, "atp_rreq: %s", strerror(errno));
-                return -1;
+                goto cleanup;
             }
 
             /* sanity */
@@ -231,10 +234,12 @@ int session(ATP atp, struct sockaddr_at *sat)
 
                 if (atp_sresp(atp, &atpb) < 0) {
                     LOG(log_error, logtype_papd, "atp_sresp: %s", strerror(errno));
-                    exit(1);
+                    fatal = true;
+                    goto cleanup;
                 }
 
-                return 0;
+                result = 0;
+                goto cleanup;
 
             case PAP_TICKLE :
                 break;
@@ -257,7 +262,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
             if (atp_rresp(atp, &atpb) < 0) {
                 LOG(log_error, logtype_papd, "atp_rresp: %s", strerror(errno));
-                return -1;
+                goto cleanup;
             }
 
             /* Every fragment must carry the 4 byte PAP header.  A short one
@@ -267,7 +272,7 @@ int session(ATP atp, struct sockaddr_at *sat)
                 if (niov[i].iov_len < 4) {
                     LOG(log_error, logtype_papd,
                         "Short PAP response, ending session");
-                    return -1;
+                    goto cleanup;
                 }
             }
 
@@ -292,7 +297,7 @@ int session(ATP atp, struct sockaddr_at *sat)
             if (ps(&infile, &outfile, sat) < 0) {
                 LOG(log_error, logtype_papd, "parse: bad return");
                 /* really?  close? */
-                return -1;
+                goto cleanup;
             }
 
             /*
@@ -318,7 +323,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
             if (atp_sreq(atp, &atpb, oquantum, ATP_XO)) {
                 LOG(log_error, logtype_papd, "atp_sreq: %s", strerror(errno));
-                return -1;
+                goto cleanup;
             }
 
             break;
@@ -328,7 +333,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
         default :
             LOG(log_error, logtype_papd, "atp_rsel: %s", strerror(errno));
-            return -1;
+            goto cleanup;
         }
 
         /* send any data that we have */
@@ -380,7 +385,7 @@ int session(ATP atp, struct sockaddr_at *sat)
 
                 if (atp_sresp(atp, &atpb) < 0) {
                     LOG(log_error, logtype_papd, "atp_sresp: %s", strerror(errno));
-                    return -1;
+                    goto cleanup;
                 }
 
                 readpending = 0;
@@ -422,11 +427,21 @@ int session(ATP atp, struct sockaddr_at *sat)
 
                 if (atp_sresp(atp, &atpb) < 0) {
                     LOG(log_error, logtype_papd, "atp_sresp: %s", strerror(errno));
-                    return -1;
+                    goto cleanup;
                 }
 
                 readpending = 0;
             }
         }
     }
+
+cleanup:
+    free(infile.pf_buf);
+    free(outfile.pf_buf);
+
+    if (fatal) {
+        exit(1);
+    }
+
+    return result;
 }
