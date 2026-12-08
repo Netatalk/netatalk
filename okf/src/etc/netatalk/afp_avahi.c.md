@@ -5,7 +5,7 @@ description: "Avahi based Zeroconf support."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/netatalk/afp_avahi.c"
 tags: ["etc/netatalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-08T06:37:47+01:00 }
 ---
 
 Part of the [etc/netatalk](../netatalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -29,7 +29,7 @@ Part of the [etc/netatalk](../netatalk.md) subsystem. Built from the commit reco
 static void register_stuff(void)
 ```
 
-Defined at lines 67 to 209.
+Defined at lines 68 to 216.
 
 Register the AFP service, the Time Machine volumes, and the device model with Avahi.
 
@@ -41,13 +41,15 @@ Called by: [client_callback](afp_avahi.c.md#client_callback)
 
 Uses file-scope variables: `ctx`
 
+Mentioned in the documentation of: [client_callback](afp_avahi.c.md#client_callback)
+
 ### publish_reply
 
 ```c
 static void publish_reply(AvahiEntryGroup *g, AvahiEntryGroupState state, void *userdata)
 ```
 
-Defined at lines 219 to 250.
+Defined at lines 226 to 257.
 
 Log the state of the entry group, and stop the Avahi thread on a name collision or a failure.
 
@@ -66,11 +68,13 @@ Uses file-scope variables: `ctx`
 static void client_callback(AvahiClient *client, AvahiClientState state, void *userdata)
 ```
 
-Defined at lines 264 to 321.
+Defined at lines 276 to 327.
 
 Track the state of the Avahi client, and register the services once the daemon runs.
 
-A host name collision resets the entry group. A disconnect from the daemon frees the client and connects again. Any other failure stops the Avahi thread.
+A host name collision or registration resets the entry group. Once the daemon is running again, [register_stuff()](afp_avahi.c.md#register_stuff) fills the empty group. Resetting keeps the group pointer, so checking only for a null pointer on AVAHI_CLIENT_S_RUNNING would leave AFP unadvertised after a collision. A disconnect from the daemon frees the client and connects again. Any other failure stops the Avahi thread.
+
+See also: https://avahi.org/doxygen/html/client-publish-service_8c-example.html
 
 Parameters:
 * `client`: Avahi client
@@ -89,7 +93,7 @@ Uses file-scope variables: `ctx`
 void av_zeroconf_register(const AFPObj *obj)
 ```
 
-Defined at lines 335 to 379.
+Defined at lines 341 to 385.
 
 Start the Avahi thread, which registers the AFP services with Zeroconf.
 
@@ -110,7 +114,7 @@ Uses file-scope variables: `ctx`
 int av_zeroconf_unregister()
 ```
 
-Defined at lines 389 to 411.
+Defined at lines 395 to 417.
 
 Stop the Avahi thread and free the Zeroconf state.
 

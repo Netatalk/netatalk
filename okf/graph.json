@@ -1,5 +1,5 @@
 {
-"commit": "bcaed5aaf2ae1b042c61da25b994193fe8fb6547",
+"commit": "5deeec96f39e802299412fc25d7054ec96787f52",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -37043,6 +37043,11 @@
 "to": "etc/netatalk/afp_avahi.c#ctx"
 },
 {
+"from": "etc/netatalk/afp_avahi.c#client_callback",
+"kind": "doc",
+"to": "etc/netatalk/afp_avahi.c#register_stuff"
+},
+{
 "from": "etc/netatalk/afp_mdns.c#register_stuff",
 "kind": "call",
 "to": "etc/netatalk/afp_mdns.c#RegisterReply"
@@ -51390,7 +51395,7 @@
 "file": "etc/netatalk/afp_avahi.c",
 "id": "etc/netatalk/afp_avahi.c#av_zeroconf_register",
 "kind": "function",
-"line": 335,
+"line": 341,
 "static": false
 },
 {
@@ -51398,7 +51403,7 @@
 "file": "etc/netatalk/afp_avahi.c",
 "id": "etc/netatalk/afp_avahi.c#av_zeroconf_unregister",
 "kind": "function",
-"line": 389,
+"line": 395,
 "static": false
 },
 {
@@ -52262,7 +52267,7 @@
 "file": "etc/netatalk/afp_avahi.c",
 "id": "etc/netatalk/afp_avahi.c#client_callback",
 "kind": "function",
-"line": 264,
+"line": 276,
 "static": true
 },
 {
@@ -61494,7 +61499,7 @@
 "file": "etc/netatalk/afp_avahi.c",
 "id": "etc/netatalk/afp_avahi.c#publish_reply",
 "kind": "function",
-"line": 219,
+"line": 226,
 "static": true
 },
 {
@@ -61886,7 +61891,7 @@
 "file": "etc/netatalk/afp_avahi.c",
 "id": "etc/netatalk/afp_avahi.c#register_stuff",
 "kind": "function",
-"line": 67,
+"line": 68,
 "static": true
 },
 {
