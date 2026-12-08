@@ -30,11 +30,7 @@
 #include <string.h>
 
 /* Include the implementation to exercise its static callbacks. */
-#define convert_string avahi_mock_convert_string
-#define make_log_entry avahi_mock_make_log_entry
 #include "../../etc/netatalk/afp_avahi.c"
-#undef convert_string
-#undef make_log_entry
 
 struct AvahiClient {
     int error;
@@ -150,14 +146,17 @@ static void prepare_callback(void)
     ctx->obj = &config;
 }
 
-/* Provide the few Netatalk dependencies used by the included implementation. */
-logtype_conf_t type_configs[logtype_end_of_list_marker];
+/* Let Avahi's LOG calls reach the stub, including expected failure logs. */
+logtype_conf_t avahi_mock_type_configs[logtype_end_of_list_marker] = {
+    [logtype_afpd] = { .level = log_maxdebug },
+};
 
+/*! @brief Discard log messages from the Avahi tests */
 void avahi_mock_make_log_entry(enum loglevels level _U_, enum logtypes type _U_,
                                const char *file _U_, const bool timestamp _U_,
                                int line _U_, char *message _U_, ...)
 {
-    /* ignore log messages for testing */
+    /* Registration failures are exercised by the tests. */
 }
 
 struct vol *getvolumes(void)

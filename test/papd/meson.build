@@ -17,8 +17,28 @@ test(
 
 papd_session_font_reply_test = executable(
     'papd_session_font_reply_test',
-    'test_session_font_reply.c',
+    [
+        'test_session_font_reply.c',
+        '../../etc/papd/file.c',
+        '../../etc/papd/session.c',
+    ],
     include_directories: root_includes,
+    # Give the test doubles unique symbols in this executable.
+    c_args: [
+        '-Datp_rreq=papd_font_reply_atp_rreq',
+        '-Datp_rresp=papd_font_reply_atp_rresp',
+        '-Datp_rsel=papd_font_reply_atp_rsel',
+        '-Datp_sreq=papd_font_reply_atp_sreq',
+        '-Datp_sresp=papd_font_reply_atp_sresp',
+        '-Dconnid=papd_font_reply_connid',
+        '-Dlp_cancel=papd_font_reply_lp_cancel',
+        '-Dlp_print=papd_font_reply_lp_print',
+        '-Dmake_log_entry=papd_font_reply_make_log_entry',
+        '-Doquantum=papd_font_reply_oquantum',
+        '-Dps=papd_font_reply_ps',
+        '-Dquantum=papd_font_reply_quantum',
+        '-Dtype_configs=papd_font_reply_type_configs',
+    ],
     install: false,
 )
 

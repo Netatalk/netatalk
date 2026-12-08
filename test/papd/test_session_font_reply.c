@@ -17,69 +17,66 @@
  * with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdbool.h>
+/*!
+ * @file
+ * @brief Regression test for oversized PAP font-query replies
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
+#include <arpa/inet.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
+#include <sys/uio.h>
+#include <unistd.h>
 
+#include <atalk/atp.h>
 #include <atalk/logger.h>
+#include <atalk/pap.h>
 
-/* No error path should log during this test. */
-#ifdef LOG
-#undef LOG
-#define LOG(...) abort()
-#endif
-
-static int ready(int, fd_set *, fd_set *, fd_set *, struct timeval *);
-static unsigned char papd_font_reply_connid = 7;
-static unsigned char papd_font_reply_quantum = 1;
-static unsigned char papd_font_reply_oquantum = 1;
-
-/* Give the included production code test-local substitutes. */
-#define connid papd_font_reply_connid
-#define quantum papd_font_reply_quantum
-#define oquantum papd_font_reply_oquantum
-#define atp_rresp papd_font_reply_atp_rresp
-#define atp_rreq papd_font_reply_atp_rreq
-#define atp_rsel papd_font_reply_atp_rsel
-#define atp_sreq papd_font_reply_atp_sreq
-#define atp_sresp papd_font_reply_atp_sresp
-#define lp_cancel papd_font_reply_lp_cancel
-#define lp_print papd_font_reply_lp_print
-#define ps papd_font_reply_ps
-#define select ready
-#include "../../etc/papd/session.c"
-#include "../../etc/papd/file.c"
-#undef atp_rresp
-#undef atp_rreq
-#undef atp_rsel
-#undef atp_sreq
-#undef atp_sresp
-#undef lp_cancel
-#undef lp_print
-#undef ps
-#undef select
-#undef connid
-#undef quantum
-#undef oquantum
+#include "etc/papd/file.h"
+#include "etc/papd/lp.h"
+#include "etc/papd/session.h"
 
 #define REPLY_LENGTH 20001
+
+/* The Meson target binds the PAP sources to these namespaced test doubles. */
+int papd_font_reply_ps(struct papfile *infile, struct papfile *outfile,
+                       struct sockaddr_at *address);
+
+/* Session parameters normally supplied by papd's main program. */
+unsigned char papd_font_reply_connid = 7;
+unsigned char papd_font_reply_quantum = 1;
+unsigned char papd_font_reply_oquantum = 1;
+
+logtype_conf_t papd_font_reply_type_configs[logtype_end_of_list_marker] = {
+    [logtype_papd] = { .level = log_maxdebug },
+};
 
 static char received[REPLY_LENGTH];
 static size_t received_len;
 static unsigned int read_seq = 1;
 static int responses;
 
-static int ready(int nfds, fd_set *readfds, fd_set *writefds,
-                 fd_set *exceptfds, struct timeval *timeout)
+/*! @brief Fail the test with the unexpected PAP session log message */
+__attribute__((format(printf, 6, 7)))
+void papd_font_reply_make_log_entry(enum loglevels level _U_,
+                                    enum logtypes type _U_, const char *file,
+                                    bool timestamp _U_, int line,
+                                    char *format, ...)
 {
-    (void)nfds;
-    (void)readfds;
-    (void)writefds;
-    (void)exceptfds;
-    (void)timeout;
-    return 1;
+    va_list args;
+    va_start(args, format);
+    fprintf(stderr, "%s:%d: unexpected PAP session log: ", file, line);
+    vfprintf(stderr, format, args);
+    va_end(args);
+    fputc('\n', stderr);
+    abort();
 }
 
 int papd_font_reply_atp_sreq(ATP atp, struct atp_block *block, int count,
@@ -111,7 +108,7 @@ int papd_font_reply_atp_rresp(ATP atp, struct atp_block *block)
 {
     (void)atp;
     char *packet = block->atp_rresiov[0].iov_base;
-    packet[0] = papd_font_reply_connid;
+    packet[0] = (char)papd_font_reply_connid;
     packet[1] = PAP_DATA;
     packet[2] = 1;
     packet[3] = 0;
@@ -125,7 +122,7 @@ int papd_font_reply_atp_rreq(ATP atp, struct atp_block *block)
     (void)atp;
     char *request = block->atp_rreqdata;
     uint16_t seq = htons((uint16_t)read_seq++);
-    request[0] = papd_font_reply_connid;
+    request[0] = (char)papd_font_reply_connid;
     request[1] = received_len == REPLY_LENGTH ? PAP_CLOSE : PAP_READ;
     memcpy(request + 2, &seq, sizeof(seq));
     return 0;
@@ -191,10 +188,30 @@ int papd_font_reply_lp_print(void)
 
 int main(void)
 {
-    struct atp_handle atp = { .atph_socket = 0 };
-    struct sockaddr_at address = {0};
+    int pipefd[2];
 
-    if (session(&atp, &address) != 0 || received_len != REPLY_LENGTH ||
+    if (pipe(pipefd) < 0) {
+        perror("pipe");
+        return EXIT_FAILURE;
+    }
+
+    /* Leave a byte unread so select() stays ready while ATP is stubbed. */
+    int result = -1;
+
+    if (pipefd[0] >= FD_SETSIZE) {
+        fputs("PAP test pipe is outside the select() descriptor range\n", stderr);
+    } else if (write(pipefd[1], "x", 1) != 1) {
+        perror("write to PAP test pipe");
+    } else {
+        struct atp_handle atp = { .atph_socket = pipefd[0] };
+        struct sockaddr_at address = {0};
+        result = session(&atp, &address);
+    }
+
+    close(pipefd[0]);
+    close(pipefd[1]);
+
+    if (result != 0 || received_len != REPLY_LENGTH ||
             responses != (REPLY_LENGTH + PAP_MAXDATA - 1) / PAP_MAXDATA) {
         return 1;
     }
