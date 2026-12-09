@@ -657,9 +657,12 @@ int afp_getappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
     m = utomname;
     i = len;
 
-    while (i) {
-        if (*u == ':' && *(u + 1) != '\0' && islxdigit(*(u + 1)) &&
-                *(u + 2) != '\0' && islxdigit(*(u + 2))) {
+    while (i > 0) {
+        /* APPL paths are length-delimited, not NUL-terminated.  Never use
+         * bytes left in the reused buffer to complete a hex escape. */
+        if (i >= 3 && *u == ':' &&
+                islxdigit((unsigned char)u[1]) &&
+                islxdigit((unsigned char)u[2])) {
             ++u, --i;
             h = hextoint(*u) << 4;
             ++u, --i;
