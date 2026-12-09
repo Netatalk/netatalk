@@ -56,9 +56,35 @@ test_exit:
     exit_test("FPGetAPPL:test169: test appl");
 }
 
+/* A shorter APPL path must not decode hex digits left by the preceding entry. */
+STATIC void test176()
+{
+    uint16_t dt;
+    char *decoy = "0123aefAAAAAAAAAAAAAAAA";
+    char *short_paths[] = {"lab:", "lab:a"};
+    char *creators[] = {"hXc1", "hXc2"};
+    size_t i;
+    ENTER_TEST
+    dt = FPOpenDT(Conn, VolID);
+
+    for (i = 0; i < sizeof(short_paths) / sizeof(short_paths[0]); i++) {
+        /* FPAddAPPL prepends entries. Index 2 reads the short path after
+         * the longer one has filled the same receive buffer. */
+        FAIL(FPAddAPPL(Conn, dt, DIRDID_ROOT, creators[i], 0, short_paths[i]))
+        FAIL(FPAddAPPL(Conn, dt, DIRDID_ROOT, creators[i], 0, decoy))
+        FAIL(htonl(AFPERR_NOITEM) != FPGetAppl(Conn, dt, creators[i], 2, 0x42))
+        FAIL(FPRemoveAPPL(Conn, dt, DIRDID_ROOT, creators[i], decoy))
+        FAIL(FPRemoveAPPL(Conn, dt, DIRDID_ROOT, creators[i], short_paths[i]))
+    }
+
+    FAIL(FPCloseDT(Conn, dt))
+    exit_test("FPGetAPPL:test176: length-delimited hex escapes");
+}
+
 /* ----------- */
 void FPGetAPPL_test()
 {
     ENTER_TESTSET
     test169();
+    test176();
 }
