@@ -25,6 +25,20 @@
 
 typedef uint64_t VolSpace;
 
+/*!
+ * @brief Add to a byte count, saturating at UINT64_MAX instead of wrapping
+ *
+ * A wrapped usage count would make a volume size limit report nearly all
+ * of its space as free.
+ *
+ * @param[in,out] total  byte count to increase
+ * @param[in]     add    bytes to add
+ */
+static inline void volspace_add(VolSpace *total, VolSpace add)
+{
+    *total = add > UINT64_MAX - *total ? UINT64_MAX : *total + add;
+}
+
 /* Forward declaration — full definition in atalk/spotlight.h */
 struct sl_backend_ops;
 

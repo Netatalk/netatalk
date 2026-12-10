@@ -5763,11 +5763,24 @@ int main(int argc, char *argv[])
                      "stretches taken before it");
     TEST_int(utest_volume_scan_counts_no_band(&obj, vol), 0,
              "vol size limit: a bundle without bands adds no usage");
+    TEST_int_or_skip(utest_volume_scan_requires_every_bundle(&obj, vol), 0,
+                     "vol size limit: only a complete scan updates cached usage");
+    TEST_int_or_skip(utest_volume_scan_bundle_credentials(&obj, vol), 0,
+                     "vol size limit: session and owner bundle access");
+    TEST_int_or_skip(utest_volume_scan_owner_without_root_search(&obj, vol), 0,
+                     "vol size limit: the owner counts a private bundle "
+                     "without search permission on the volume root");
+    TEST_int_or_skip(utest_volume_scan_search_only_bundle(&obj, vol), 0,
+                     "vol size limit: a bundle its owner may search but not "
+                     "list still counts");
     TEST_int(utest_rfork_no_access_opens_share_their_slot(&obj, vol), 0,
              "FPOpenFork: two no-access opens of a resource fork share the "
              "band's last slot, which the last close frees");
     TEST_int(utest_volume_scan_resets_appended(&obj, vol), 0,
              "vol size limit: a usage scan replaces the appended count");
+    TEST_int(utest_volume_cached_usage_saturates(&obj, vol), 0,
+             "vol size limit: cached usage saturates, so an append never "
+             "frees space");
     TEST_int(utest_rfork_cache_hit_sends_cached_bytes(&obj, vol), 0,
              "rfork cache: hits are sent without a copy");
     TEST_int(utest_rfork_cache_stale_length_reads_fork(&obj, vol), 0,
@@ -6020,6 +6033,9 @@ int main(int argc, char *argv[])
     TEST_int(utest_write_counts_bytes_appended(&obj, vol), 0,
              "vol size limit: a write or a length set counts the bytes it "
              "added");
+    TEST_int(utest_appended_count_saturates(&obj, vol), 0,
+             "vol size limit: the appended count saturates instead of "
+             "wrapping");
     TEST_int(utest_findnameat_follows_as_volume(&obj, vol), 0,
              "fork lookup by name: follows symlinks as the volume does");
     TEST_int(utest_refused_delete_keeps_open_lock(&obj, vol), 0,
