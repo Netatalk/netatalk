@@ -262,6 +262,17 @@ Use [AStyle](https://gitlab.com/saalen/astyle) v3.6.19 or later
 with the repository's `.astylerc`.
 Before submitting new code, run `./contrib/scripts/codefmt.sh -s c` from the repository root.
 
+If you don't want to install the formatters locally, build the formatting container,
+which bundles the same tool versions as CI, and run it against your checkout:
+
+```shell
+podman build -t netatalk-codefmt -f distrib/docker/codefmt.Dockerfile .
+podman run --rm --userns=keep-id -v "$PWD:/src:Z" netatalk-codefmt -v
+```
+
+With Docker, use `--user "$(id -u):$(id -g)"` instead of `--userns=keep-id`.
+Arguments are passed through to `codefmt.sh`, e.g. `-s c` to format only C sources.
+
 #### General rules
 
 - Four space indentation
