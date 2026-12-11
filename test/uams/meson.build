@@ -1,50 +1,52 @@
-dhx_passwd_logincont_bounds_test = executable(
-    'dhx_passwd_logincont_bounds_test',
-    'test_dhx_logincont_bounds.c',
-    include_directories: root_includes,
-    dependencies: [passwd_deps, libgcrypt],
-    link_with: libatalk,
-    c_args: ['-DTEST_DHX_PASSWD'],
-    install: false,
-)
+if have_crypt_verify
+    dhx_passwd_logincont_bounds_test = executable(
+        'dhx_passwd_logincont_bounds_test',
+        'test_dhx_logincont_bounds.c',
+        include_directories: root_includes,
+        dependencies: [passwd_deps, libgcrypt],
+        link_with: libatalk,
+        c_args: ['-DTEST_DHX_PASSWD'],
+        install: false,
+    )
 
-test(
-    'DHX passwd login continuation bounds',
-    dhx_passwd_logincont_bounds_test,
-    suite: 'unit',
-)
+    test(
+        'DHX passwd login continuation bounds',
+        dhx_passwd_logincont_bounds_test,
+        suite: 'unit',
+    )
 
-dhx_passwd_key_exchange_test = executable(
-    'dhx_passwd_key_exchange_test',
-    'test_dhx_key_exchange.c',
-    include_directories: root_includes,
-    dependencies: [passwd_deps, libgcrypt],
-    link_with: libatalk,
-    c_args: ['-DTEST_DHX_PASSWD'],
-    install: false,
-)
+    dhx_passwd_key_exchange_test = executable(
+        'dhx_passwd_key_exchange_test',
+        'test_dhx_key_exchange.c',
+        include_directories: root_includes,
+        dependencies: [passwd_deps, libgcrypt],
+        link_with: libatalk,
+        c_args: ['-DTEST_DHX_PASSWD'],
+        install: false,
+    )
 
-test(
-    'DHX passwd initial key exchange',
-    dhx_passwd_key_exchange_test,
-    suite: 'unit',
-)
+    test(
+        'DHX passwd initial key exchange',
+        dhx_passwd_key_exchange_test,
+        suite: 'unit',
+    )
 
-dhx2_passwd_bounds_test = executable(
-    'dhx2_passwd_bounds_test',
-    'test_dhx2_password_bounds.c',
-    include_directories: root_includes,
-    dependencies: [passwd_deps, libgcrypt],
-    link_with: libatalk,
-    c_args: ['-DTEST_DHX2_PASSWD'],
-    install: false,
-)
+    dhx2_passwd_bounds_test = executable(
+        'dhx2_passwd_bounds_test',
+        'test_dhx2_password_bounds.c',
+        include_directories: root_includes,
+        dependencies: [passwd_deps, libgcrypt],
+        link_with: libatalk,
+        c_args: ['-DTEST_DHX2_PASSWD'],
+        install: false,
+    )
 
-test(
-    'DHX2 passwd rejects unterminated password',
-    dhx2_passwd_bounds_test,
-    suite: 'unit',
-)
+    test(
+        'DHX2 passwd rejects unterminated password',
+        dhx2_passwd_bounds_test,
+        suite: 'unit',
+    )
+endif
 
 if have_pam
     dhx_pam_logincont_bounds_test = executable(
