@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,6 +45,7 @@
 #include <atalk/adouble.h>
 #include <atalk/directory.h>
 #include <atalk/logger.h>
+#include <atalk/vfs.h>
 #include <atalk/volume.h>
 
 #include "directory.h"
@@ -416,7 +418,8 @@ int utest_ro_retry_strips_destructive_flags(const struct vol *vol)
 
 /*!
  * @brief ad2openflags(): RDONLY+SETSHRMD on the data fork is promoted to O_RDWR
- *        (share-mode locks need a writable fd); plain RDONLY stays O_RDONLY.
+ *        (share-mode locks need a writable fd); CHECK_OF and plain RDONLY stay
+ *        O_RDONLY.
  *
  * Category: targeted.  This promotion is load-bearing and easy to break silently
  * (O_RDONLY is 0, so a regression only surfaces as subtle lock behaviour or
@@ -429,7 +432,12 @@ int utest_ad2openflags_accmode(const struct vol *vol)
 {
     struct adouble ad;
     char path[MAXPATHLEN + 1];
-    int ad_ret, shrmd_flags, ro_flags;
+    int ad_ret;
+    int check_calls;
+    int check_flags;
+    int check_ret;
+    int ro_flags;
+    int shrmd_flags;
     snprintf(path, sizeof(path), "%s/fi_ad2openflags", vol->v_path);
 
     if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
@@ -458,7 +466,22 @@ int utest_ad2openflags_accmode(const struct vol *vol)
         ad_close(&ad, ADFLAGS_DF);
     }
 
-    /* (2) plain RDONLY (no SETSHRMD) must stay O_RDONLY */
+    /* (2) CHECK_OF only probes locks and must use one read-only open. */
+    ad_init(&ad, vol);
+    fault_inject_reset();
+    fi.open_armed = 1;
+    fi.open_fail_after = -1;
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_RDONLY);
+    check_ret = ad_ret;
+    check_flags = fi.open_last_flags;
+    check_calls = fi.open_calls;
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_CHECK_OF);
+    }
+
+    /* (3) plain RDONLY (no SETSHRMD) must stay O_RDONLY */
     ad_init(&ad, vol);
     fault_inject_reset();
     fi.open_armed = 1;
@@ -477,8 +500,169 @@ int utest_ad2openflags_accmode(const struct vol *vol)
         return 2;                    /* SETSHRMD|RDONLY not promoted to O_RDWR */
     }
 
+    if (check_ret != 0 || check_calls != 1
+            || (check_flags & O_ACCMODE) != O_RDONLY
+            || !(check_flags & O_NONBLOCK)) {
+        return 4;                    /* CHECK_OF added an open, write access,
+                                      * or a blocking open */
+    }
+
     if ((ro_flags & O_ACCMODE) != O_RDONLY) {
         return 3;                    /* plain RDONLY wrongly opened writable */
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief A check-only probe of version 2 metadata on a read-only filesystem
+ *        retries the metadata file read-only
+ *
+ * Version 2 metadata asks for O_RDWR even under ADFLAGS_RDONLY. The shim lets
+ * the data fork open and fails the next open, of the metadata file, once with
+ * EROFS; the probe must then reopen it read-only and succeed.
+ *
+ * @returns 0, TEST_SKIP without the shim, 1 when the fixture failed, 2 when
+ *          the retry did not run, 3 when it kept write access or O_TRUNC,
+ *          4 when the probe failed
+ */
+int utest_check_of_v2_meta_ro_retry(struct vol *vol)
+{
+    const int saved_adouble = vol->v_adouble;
+    struct adouble ad;
+    char path[MAXPATHLEN + 1];
+    char adpath[MAXPATHLEN + 1];
+    char adfile[MAXPATHLEN + 1];
+    int ad_ret;
+    int calls;
+    int last_flags;
+    int ret = 1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(path, sizeof(path), "%s/fi_check_of_v2", vol->v_path);
+    snprintf(adpath, sizeof(adpath), "%s/.AppleDouble", vol->v_path);
+    snprintf(adfile, sizeof(adfile), "%s/.AppleDouble/fi_check_of_v2",
+             vol->v_path);
+    fault_inject_reset();
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path, ADFLAGS_DF | ADFLAGS_HF | ADFLAGS_RDWR
+                | ADFLAGS_CREATE, 0666) != 0) {
+        goto out;
+    }
+
+    ad_close(&ad, ADFLAGS_DF | ADFLAGS_HF);
+    ad_init(&ad, vol);
+    fi.open_armed = 1;
+    fi.open_fail_after = 1;          /* data fork opens; metadata fails once */
+    fi.open_errno = EROFS;
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_HF | ADFLAGS_RDONLY);
+    calls = fi.open_calls;
+    last_flags = fi.open_last_flags;
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_HF | ADFLAGS_CHECK_OF);
+    }
+
+    if (calls != 3) {
+        fprintf(stderr, "v2 CHECK_OF metadata: %d opens, wanted 3\n", calls);
+        ret = 2;
+    } else if ((last_flags & O_ACCMODE) != O_RDONLY
+               || (last_flags & O_TRUNC)) {
+        ret = 3;
+    } else if (ad_ret != 0) {
+        ret = 4;
+    } else {
+        ret = 0;
+    }
+
+out:
+    fault_inject_reset();
+    (void)unlink(adfile);
+    (void)unlink(path);
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    (void)rmdir(adpath);
+    return ret;
+}
+
+static void fifo_alarm(int sig _U_)
+{
+    /* silence the alarm for testing */
+}
+
+/*!
+ * @brief A check-only probe of a FIFO without a writer neither waits nor
+ *        succeeds, and DeleteInhibit on that FIFO still allows the delete
+ *
+ * A read-only open of a FIFO without a writer blocks on Linux. An alarm
+ * interrupts such a regression, so the test fails instead of hanging.
+ *
+ * @returns 0, 1 when the fixture failed, 2 when the probe blocked, 3 when it
+ *          did not fail with EINVAL, 4 when check_delete_inhibit refused
+ */
+int utest_check_of_fifo_refused(const struct vol *vol)
+{
+    struct sigaction sa;
+    struct sigaction old_sa;
+    struct adouble ad;
+    struct path fpath;
+    char path[MAXPATHLEN + 1];
+    int ad_ret;
+    int ad_errno;
+    int inhibit;
+    snprintf(path, sizeof(path), "%s/fi_check_of_fifo", vol->v_path);
+    (void)unlink(path);
+
+    if (mkfifo(path, 0644) != 0) {
+        return 1;
+    }
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = fifo_alarm;     /* no SA_RESTART: a blocked open fails */
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGALRM, &sa, &old_sa) != 0) {
+        (void)unlink(path);
+        return 1;
+    }
+
+    alarm(5);
+    ad_init(&ad, vol);
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_RDONLY);
+    ad_errno = errno;
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_CHECK_OF);
+    }
+
+    memset(&fpath, 0, sizeof(fpath));
+    fpath.u_name = path;
+    alarm(5);                       /* each open that could block gets one */
+    inhibit = check_delete_inhibit(vol, -1, &fpath);
+    alarm(0);
+    (void)sigaction(SIGALRM, &old_sa, NULL);
+    (void)unlink(path);
+
+    if (ad_ret != 0 && ad_errno == EINTR) {
+        return 2;
+    }
+
+    if (ad_ret == 0 || ad_errno != EINVAL) {
+        fprintf(stderr, "CHECK_OF on a FIFO: %d (%s)\n", ad_ret,
+                strerror(ad_errno));
+        return 3;
+    }
+
+    if (inhibit != AFP_OK) {
+        fprintf(stderr, "check_delete_inhibit on a FIFO: %d\n", inhibit);
+        return 4;
     }
 
     return 0;

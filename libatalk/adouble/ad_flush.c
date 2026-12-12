@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -669,8 +670,7 @@ int ad_close(struct adouble *ad, int adflags)
          * forks during metadata open"), but ad_close() gives it close-mode
          * behavior: also close the data fork. This is correct because
          * ad_metadataat() with ADFLAGS_CHECK_OF opens the DF for share-mode
-         * lock checking via ad_open(ADFLAGS_SETSHRMD), so the DF must be
-         * closed here too. */
+         * lock checking via ad_open(), so the DF must be closed here too. */
         adflags |= ADFLAGS_DF;
     }
 
