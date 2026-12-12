@@ -730,6 +730,9 @@ pid_t dsi_test_serve(const AFPObj *obj, int *peer)
     return dsi_test_serve_as(obj, 0, -1, 0, peer);
 }
 
+/* ThreadSanitizer's status after a report; no session exits 66 otherwise */
+#define DSI_TEST_TSAN_STATUS 66
+
 /*!
  * @brief End a session process dsi_test_serve() or dsi_test_serve_as()
  *        started: close the client end, unless peer is -1 for an end the
@@ -738,9 +741,8 @@ pid_t dsi_test_serve(const AFPObj *obj, int *peer)
  *        during its exit cuts short what exit() writes; a logged-in session
  *        needs a termination first
  *
- * @returns 0 when the session exited, whatever its status, which valgrind
- *          sets for the harness's memory the session inherits and never
- *          frees; -1 when a signal or the kill ended it
+ * @returns 0 when the session exited with any status but ThreadSanitizer's
+ *          report status, valgrind's for inherited memory included; else -1
  */
 int dsi_test_reap(pid_t pid, int peer)
 {
@@ -753,7 +755,8 @@ int dsi_test_reap(pid_t pid, int peer)
 
     for (int i = 0; i < 3000; i++) {
         if (waitpid(pid, &status, WNOHANG) != 0) {
-            return WIFEXITED(status) ? 0 : -1;
+            return (WIFEXITED(status)
+                    && WEXITSTATUS(status) != DSI_TEST_TSAN_STATUS) ? 0 : -1;
         }
 
         nanosleep(&tick, NULL);

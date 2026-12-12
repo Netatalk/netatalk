@@ -21,6 +21,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 
@@ -219,5 +220,15 @@ extern void dsi_readdone(DSI *);
         (x)->header.dsi_len = htonl((x)->cmdlen);           \
         dsi_stream_send((x), (x)->commands, (x)->cmdlen);   \
     } while (0)
+
+/*! @brief Fill block with a DSITickle request under the session's next ID */
+static inline void dsi_tickle_frame(DSI *dsi, char *block)
+{
+    uint16_t id = htons(dsi_serverID(dsi));
+    memset(block, 0, DSI_BLOCKSIZ);
+    block[0] = DSIFL_REQUEST;
+    block[1] = DSIFUNC_TICKLE;
+    memcpy(block + 2, &id, sizeof(id));
+}
 
 #endif /* atalk/dsi.h */

@@ -25,6 +25,7 @@ afpd_common_sources = files(
     'pfd_cache.c',
     'status.c',
     'switch.c',
+    'tickle_worker.c',
     'uam.c',
     'unix.c',
     'virtual_icon.c',

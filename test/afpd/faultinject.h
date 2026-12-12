@@ -72,6 +72,13 @@ struct fi_rename_hook {
     const char *to;              /*!< the rename's new name */
 };
 
+/*! A one-shot hook ahead of a readdir() of one directory */
+struct fi_readdir_hook {
+    void (*fn)(void);            /*!< runs once ahead of the read */
+    dev_t dev;                   /*!< the directory's device */
+    ino_t ino;                   /*!< the directory's inode */
+};
+
 /*! A path whose stat() reports another device */
 struct fi_stat_dev {
     const char *path;            /*!< the path of the stat() or lstat() */
@@ -153,6 +160,7 @@ struct fault_inject {
     int poll_urgent;        /*!< a wait for POLLPRI gets POLLPRI alone */
     int poll_waits;         /*!< count of 1-fd waits under poll_urgent */
     int poll_urgent_wakeups; /*!< count of POLLPRI waits answered */
+    int poll_full;          /*!< poll() finds no room to write */
     int pipe_budget_spent;  /*!< pipes stay at two pages and grow no more */
     struct fi_call pipe2;
     struct fi_call send;
@@ -191,6 +199,7 @@ struct fault_inject {
     int stat_pass;          /*!< calls of stat_name that pass first */
     struct fi_stat_dev stat_dev;
     struct fi_call readdir;
+    struct fi_readdir_hook readdir_hook;
     struct fi_call chdir;
     int chdir_abs_calls;    /*!< armed chdir() calls of an absolute path */
     void (*chdir_hook)(void); /*!< runs once ahead of a relative chdir() */
@@ -206,6 +215,9 @@ struct fault_inject {
     const char *stat_suffix; /*!< count stat()/lstat() of paths ending in it */
     int stat_suffix_calls;   /*!< those calls on stat_suffix's paths */
     struct fi_sql sql;
+    int (*sleep_hook)(void); /*!< runs ahead of a nanosleep() of sleep_min s;
+                                  nonzero skips the sleep */
+    time_t sleep_min;        /*!< the shortest sleep sleep_hook sees, s */
 };
 
 extern struct fault_inject fi;

@@ -76,6 +76,7 @@
 #include "fork.h"
 #include "hash.h"
 #include "mangle.h"
+#include "tickle_worker.h"
 #include "unix.h"
 #include "virtual_icon.h"
 #include "volume.h"
@@ -4269,15 +4270,19 @@ int renamedir(struct vol *vol,
             return AFPERR_CANTMOVE;
 
         case EXDEV:
-
             /* this needs to copy and delete. bleah. that means we have
              * to deal with entire directory hierarchies. */
+            tw_busy_tickle_on();
+
             if ((err = copydir(vol, newparent, dirfd, src, dst)) < 0) {
                 deletedir(vol, -1, dst);
-                return err;
+            } else {
+                err = deletedir(vol, dirfd, src);
             }
 
-            if ((err = deletedir(vol, dirfd, src)) < 0) {
+            tw_busy_tickle_off();
+
+            if (err < 0) {
                 return err;
             }
 

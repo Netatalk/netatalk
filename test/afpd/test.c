@@ -208,20 +208,26 @@ struct dsp_reply {
     uint32_t len;
 };
 
+/*! @brief Tell whether head is the header of the reply in want */
+static bool dsp_head_is_reply(const uint8_t *head, const struct dsp_reply *want)
+{
+    uint8_t expect[DSI_BLOCKSIZ];
+    dsi_test_header(expect, want->command, want->reqid, (uint32_t)want->code,
+                    want->len);
+    expect[0] = DSIFL_REPLY;
+    return memcmp(head, expect, sizeof(expect)) == 0;
+}
+
 /*!
  * @brief Tell whether the next reply on peer is the one in want
  */
 static bool dsp_reply_is(int peer, const struct dsp_reply *want)
 {
-    uint8_t expect[DSI_BLOCKSIZ];
     uint8_t got[DSI_BLOCKSIZ + 16];
     const size_t len = DSI_BLOCKSIZ + want->len;
-    dsi_test_header(expect, want->command, want->reqid, (uint32_t)want->code,
-                    want->len);
-    expect[0] = DSIFL_REPLY;
     return len <= sizeof(got)
            && readt(peer, got, len, 1, 10) == (ssize_t)len
-           && memcmp(got, expect, sizeof(expect)) == 0
+           && dsp_head_is_reply(got, want)
            && (want->len == 0
                || memcmp(got + DSI_BLOCKSIZ, want->data, want->len) == 0);
 }
@@ -2342,6 +2348,473 @@ static int utest_dsi_slow_write_completes(struct vol *vol)
 
     delete (&obj, vol->v_vid, DIRDID_ROOT, "dsp_write");
     return ret;
+}
+
+#ifndef DEBUGGING
+/* the session's ends: a held read waits on hold, and the gated tickle
+ * thread reports on look, then waits on gate, before each sleep */
+static int dsp_hold_fd = -1;
+static int dsp_look_fd = -1;
+static int dsp_gate_fd = -1;
+
+/* the case's ends, closed in the session so the case's close ends a wait */
+static int dsp_hold_peer = -1;
+static int dsp_gate_peer = -1;
+
+/*!
+ * @brief readdir() hook: report a held read on dsp_hold_fd, wait up to a
+ *        minute for its release or the channel's end, then end the read
+ */
+static void dsp_hold(void)
+{
+    char byte;
+
+    if (dsp_hold_peer != -1) {
+        close(dsp_hold_peer);
+        dsp_hold_peer = -1;
+    }
+
+    if (write(dsp_hold_fd, "", 1) == 1) {
+        (void)readt(dsp_hold_fd, &byte, 1, 1, 60);
+    }
+
+    /* the session's CNID stub has no cnid_add() for an entry an earlier case
+     * left in the folder */
+    fi.readdir.armed = 1;
+    fi.readdir.errnum = 0;
+    fi.readdir.fail_after = 0;
+}
+
+/*!
+ * @brief Sleep hook: report the tickle thread ready on dsp_look_fd, then wait
+ *        for the case's byte on dsp_gate_fd
+ *
+ * @returns 1 to skip the sleep, or 0 at the gate's end
+ */
+static int dsp_looked(void)
+{
+    char byte;
+
+    if (dsp_gate_peer != -1) {
+        close(dsp_gate_peer);
+        dsp_gate_peer = -1;
+    }
+
+    (void)!write(dsp_look_fd, "", 1);
+    return read(dsp_gate_fd, &byte, 1) == 1;
+}
+
+/*!
+ * @brief Serve a session whose read of the root folder of vol holds on
+ *        hold[1], then ends; the caller keeps hold[0]
+ *
+ * Every FPEnumerate of the root reads it afresh, and the held read lists no
+ * entry.
+ *
+ * @returns the session's pid, or -1 with errno set
+ */
+static pid_t dsp_held_session(const struct vol *vol, int hold[2], int *peer)
+{
+    struct stat st;
+    pid_t pid;
+    int err;
+
+    if (stat(vol->v_path, &st) != 0
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, hold) != 0) {
+        return -1;
+    }
+
+    dsp_hold_fd = hold[1];
+    dsp_hold_peer = hold[0];
+    fi.readdir_hook.fn = dsp_hold;
+    fi.readdir_hook.dev = st.st_dev;
+    fi.readdir_hook.ino = st.st_ino;
+    pid = dsi_test_serve(&obj, peer);
+    err = errno;
+    fi.readdir_hook.fn = NULL;
+    dsp_hold_peer = -1;
+    close(hold[1]);
+
+    if (pid == -1) {
+        close(hold[0]);
+    }
+
+    errno = err;
+    return pid;
+}
+
+/*!
+ * @brief Serve a held session whose tickle thread takes one look per byte on
+ *        gate[0], ready again when it reports on look[0]
+ *
+ * @returns the session's pid, or -1 with errno set
+ */
+static pid_t dsp_gated_session(const struct vol *vol, int hold[2], int gate[2],
+                               int look[2], int *peer)
+{
+    pid_t pid;
+    int err;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, gate) != 0) {
+        return -1;
+    }
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, look) != 0) {
+        err = errno;
+        close(gate[0]);
+        close(gate[1]);
+        errno = err;
+        return -1;
+    }
+
+    dsp_gate_fd = gate[1];
+    dsp_gate_peer = gate[0];
+    dsp_look_fd = look[1];
+    fi.sleep_hook = dsp_looked;
+    fi.sleep_min = 1;
+    pid = dsp_held_session(vol, hold, peer);
+    err = errno;
+    fi.sleep_hook = NULL;
+    dsp_gate_peer = -1;
+    close(gate[1]);
+    close(look[1]);
+
+    if (pid == -1) {
+        close(gate[0]);
+        close(look[0]);
+    }
+
+    errno = err;
+    return pid;
+}
+
+/*!
+ * @brief Send request id, an FPEnumerate of the root folder of vol, on peer,
+ *        and tell whether the socket took it
+ */
+static bool dsp_list(int peer, uint16_t id, const struct vol *vol)
+{
+    const cnid_t did = DIRDID_ROOT;
+    const uint16_t fbitmap = htons(1 << FILPBIT_FNUM);
+    const uint16_t dbitmap = htons(1 << DIRPBIT_DID);
+    const uint16_t count = htons(1);
+    const uint16_t start = htons(1);
+    const uint16_t most = htons(1024);
+    uint8_t frame[DSI_BLOCKSIZ + 20];
+    uint8_t *p = frame + DSI_BLOCKSIZ + 2;
+    size_t len = dsi_test_frame(frame, DSIFUNC_CMD, id, 0, 20, AFP_ENUMERATE);
+    memcpy(p, &vol->v_vid, sizeof(vol->v_vid));
+    memcpy(p + 2, &did, sizeof(did));
+    memcpy(p + 6, &fbitmap, sizeof(fbitmap));
+    memcpy(p + 8, &dbitmap, sizeof(dbitmap));
+    memcpy(p + 10, &count, sizeof(count));
+    memcpy(p + 12, &start, sizeof(start));
+    memcpy(p + 14, &most, sizeof(most));
+    /* a long name of length 0: the folder itself */
+    p[16] = 2;
+    return write(peer, frame, len) == (ssize_t)len;
+}
+
+/*! @brief Wait up to thirty seconds for a byte on fd */
+static bool dsp_byte_comes(int fd)
+{
+    char byte;
+    return readt(fd, &byte, 1, 1, 30) == 1;
+}
+
+/*! @brief Release the read held on hold */
+static void dsp_release(int hold)
+{
+    (void)!write(hold, "", 1);
+}
+
+/*! @brief Tell whether head is the whole header of a server's tickle */
+static bool dsp_is_tickle(const uint8_t *head)
+{
+    uint8_t expect[DSI_BLOCKSIZ];
+    dsi_test_header(expect, DSIFUNC_TICKLE, 0, 0, 0);
+    /* any request ID */
+    memcpy(expect + 2, head + 2, sizeof(uint16_t));
+    return memcmp(head, expect, sizeof(expect)) == 0;
+}
+
+/*!
+ * @brief Read the next header on peer into head, waiting up to thirty
+ *        seconds, and tell whether it is a tickle's
+ */
+static bool dsp_tickle_comes(int peer, uint8_t *head)
+{
+    return readt(peer, head, DSI_BLOCKSIZ, 1, 30) == DSI_BLOCKSIZ
+           && dsp_is_tickle(head);
+}
+
+/*!
+ * @brief Tell whether the reply to request id, an empty listing's, comes next
+ *        on peer
+ */
+static bool dsp_listing_comes(int peer, uint16_t id)
+{
+    const struct dsp_reply empty = { DSIFUNC_CMD, id, AFPERR_NOOBJ, NULL, 0 };
+    return dsp_reply_is(peer, &empty);
+}
+
+/*!
+ * @brief Send request id, an FPZzzzz with flags, on peer, and tell whether
+ *        its reply comes
+ */
+static bool dsp_zzzzz(int peer, uint16_t id, uint32_t flags)
+{
+    /* the data is the hours the session keeps a sleeping client */
+    const struct dsp_reply slept = { DSIFUNC_CMD, id, AFP_OK, NULL, 4 };
+    uint8_t frame[DSI_BLOCKSIZ + 6];
+    uint8_t got[DSI_BLOCKSIZ + 4];
+    uint32_t nflags = htonl(flags);
+    size_t len = dsi_test_frame(frame, DSIFUNC_CMD, id, 0, 6, AFP_ZZZZZ);
+    memcpy(frame + DSI_BLOCKSIZ + 2, &nflags, sizeof(nflags));
+    return write(peer, frame, len) == (ssize_t)len
+           && readt(peer, got, sizeof(got), 1, 30) == (ssize_t)sizeof(got)
+           && dsp_head_is_reply(got, &slept);
+}
+
+/*!
+ * @brief Let the gated tickle thread take one look, and wait until it is
+ *        ready again, any tickle of that look sent
+ */
+static bool dsp_look(int gate, int look)
+{
+    return write(gate, "", 1) == 1 && dsp_byte_comes(look);
+}
+
+/*!
+ * @brief Close a gated session's case ends, which releases a held read, and
+ *        reap the session
+ *
+ * @returns ret, or -1 when the reap fails
+ */
+static int dsp_gated_end(pid_t pid, int peer, int hold, int gate, int look,
+                         int ret)
+{
+    close(hold);
+    close(gate);
+    close(look);
+    return dsi_test_reap(pid, peer) == 0 ? ret : -1;
+}
+
+/*!
+ * @brief A long directory read gets no tickle, then its reply, in a session
+ *        asleep or in one whose socket has no room
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's readdir(),
+ *          sleep or poll() hook
+ */
+static int dsp_untickled(const struct vol *vol, bool asleep)
+{
+    const AFPCmd zzzzz = postauth_switch[AFP_ZZZZZ];
+    const uint16_t id = asleep ? 2 : 1;
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_READDIR_HOOK, vol)
+            || !test_capability(TEST_CAP_SLEEP_HOOK, vol)
+            || (!asleep && !test_capability(TEST_CAP_POLL_FULL, vol))) {
+        return TEST_SKIP;
+    }
+
+    /* a login installs FPZzzzz; the session here has none */
+    postauth_switch[AFP_ZZZZZ] = afp_zzzzz;
+    fi.poll_full = !asleep;
+    pid = dsp_gated_session(vol, hold, gate, look, &peer);
+    fi.poll_full = 0;
+    postauth_switch[AFP_ZZZZZ] = zzzzz;
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_byte_comes(look[0])
+            && (!asleep || dsp_zzzzz(peer, 1, AFPZZZ_EXT_SLEEP))
+            && dsp_list(peer, id, vol) && dsp_byte_comes(hold[0])
+            && dsp_look(gate[0], look[0]) && dsp_look(gate[0], look[0])) {
+        dsp_release(hold[0]);
+
+        if (dsp_listing_comes(peer, id)) {
+            ret = 0;
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+}
+#endif /* DEBUGGING */
+
+/*!
+ * @brief A directory read that runs long gets tickles, then its reply
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's readdir() or
+ *          sleep hook, or a tickle thread
+ */
+static int utest_dsi_long_listing_tickles(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    return TEST_SKIP;
+#else
+    uint8_t head[DSI_BLOCKSIZ];
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_READDIR_HOOK, vol)
+            || !test_capability(TEST_CAP_SLEEP_HOOK, vol)) {
+        return TEST_SKIP;
+    }
+
+    pid = dsp_gated_session(vol, hold, gate, look, &peer);
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_byte_comes(look[0]) && dsp_list(peer, 1, vol)
+            && dsp_byte_comes(hold[0]) && dsp_look(gate[0], look[0])
+            && dsp_look(gate[0], look[0]) && dsp_tickle_comes(peer, head)) {
+        dsp_release(hold[0]);
+
+        if (dsp_listing_comes(peer, 1)) {
+            ret = 0;
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
+/*!
+ * @brief A directory read that ends within the tickle's 2 s settle gets no
+ *        tickle
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's readdir() or
+ *          sleep hook, or a tickle thread
+ */
+static int utest_dsi_short_listing_no_tickle(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    return TEST_SKIP;
+#else
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_READDIR_HOOK, vol)
+            || !test_capability(TEST_CAP_SLEEP_HOOK, vol)) {
+        return TEST_SKIP;
+    }
+
+    pid = dsp_gated_session(vol, hold, gate, look, &peer);
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_byte_comes(look[0]) && dsp_list(peer, 1, vol)
+            && dsp_byte_comes(hold[0]) && dsp_look(gate[0], look[0])) {
+        dsp_release(hold[0]);
+
+        if (dsp_listing_comes(peer, 1) && dsp_look(gate[0], look[0])
+                && shutdown(peer, SHUT_WR) == 0 && dsp_ends(peer)) {
+            ret = 0;
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
+/*!
+ * @brief A long directory read of a session in extended sleep gets no tickle
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's readdir() or
+ *          sleep hook, or a tickle thread
+ */
+static int utest_dsi_no_tickle_asleep(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    return TEST_SKIP;
+#else
+    return dsp_untickled(vol, true);
+#endif
+}
+
+/*!
+ * @brief With no room on the socket, a long directory read gets no tickle,
+ *        and its reply comes
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's readdir(),
+ *          sleep or poll() hook, or a tickle thread
+ */
+static int utest_dsi_no_tickle_without_room(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    return TEST_SKIP;
+#else
+    return dsp_untickled(vol, false);
+#endif
+}
+
+/*!
+ * @brief A tickle the socket takes a few bytes at a time reaches the client
+ *        whole, then the reply
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's readdir(),
+ *          sleep or send() hook, or a tickle thread
+ */
+static int utest_dsi_cut_tickle_finished(const struct vol *vol)
+{
+#if defined(DEBUGGING) || !defined(__linux__)
+    return TEST_SKIP;
+#else
+    uint8_t head[DSI_BLOCKSIZ];
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_READDIR_HOOK, vol)
+            || !test_capability(TEST_CAP_SLEEP_HOOK, vol)) {
+        return TEST_SKIP;
+    }
+
+    fi.send_max = 10;
+    pid = dsp_gated_session(vol, hold, gate, look, &peer);
+    fi.send_max = 0;
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    /* read after the release, so a cut frame shows as a header of two */
+    if (dsp_byte_comes(look[0]) && dsp_list(peer, 1, vol)
+            && dsp_byte_comes(hold[0]) && dsp_look(gate[0], look[0])
+            && dsp_look(gate[0], look[0])) {
+        dsp_release(hold[0]);
+
+        if (dsp_tickle_comes(peer, head) && dsp_listing_comes(peer, 1)) {
+            ret = 0;
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
 }
 
 /*!
@@ -5634,6 +6107,16 @@ int main(int argc, char *argv[])
                      "DSI: a termination is served once a stalled header times out");
     TEST_int_or_skip(utest_dsi_slow_write_completes(vol), 0,
                      "DSI: a write with pauses shorter than the timeout completes");
+    TEST_int_or_skip(utest_dsi_long_listing_tickles(vol), 0,
+                     "DSI: a long directory read sends the client tickles meanwhile");
+    TEST_int_or_skip(utest_dsi_short_listing_no_tickle(vol), 0,
+                     "DSI: a directory read that ends within 2 s gets no tickle");
+    TEST_int_or_skip(utest_dsi_no_tickle_asleep(vol), 0,
+                     "DSI: a sleeping session's long directory read gets no tickle");
+    TEST_int_or_skip(utest_dsi_no_tickle_without_room(vol), 0,
+                     "DSI: a tickle goes out only when the socket has room");
+    TEST_int_or_skip(utest_dsi_cut_tickle_finished(vol), 0,
+                     "DSI: a tickle the socket takes in pieces reaches the client whole");
     TEST_int_or_skip(utest_dsi_dead_signal_pipe_ends_session(), 0,
                      "DSI: a session whose signal pipe fails ends");
     TEST_int_or_skip(utest_delete_file_whatever_sidecar_holds(vol), 0,

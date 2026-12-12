@@ -735,9 +735,13 @@ static poll_fn real_poll;
  *        descriptor reports an urgent byte and no data at once, as an urgent
  *        byte past a gap in the stream does, and every one-descriptor wait
  *        is counted
+ *
+ * With poll_full, no descriptor has room to write.
  */
 int poll(struct pollfd *fds, nfds_t nfds, int timeout)
 {
+    int ready;
+
     if (!real_poll) {
         real_poll = (poll_fn)dlsym(RTLD_NEXT, "poll");
     }
@@ -752,7 +756,19 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout)
         }
     }
 
-    return real_poll(fds, nfds, timeout);
+    ready = real_poll(fds, nfds, timeout);
+
+    for (nfds_t i = 0; fi.poll_full && ready > 0 && i < nfds; i++) {
+        if (fds[i].revents & POLLOUT) {
+            fds[i].revents &= ~POLLOUT;
+
+            if (fds[i].revents == 0) {
+                ready--;
+            }
+        }
+    }
+
+    return ready;
 }
 #endif /* __linux__ */
 
@@ -1178,6 +1194,49 @@ int clock_gettime(clockid_t clk, struct timespec *ts)
     return real_clock_gettime(clk, ts);
 }
 
+typedef int (*nanosleep_fn)(const struct timespec *, struct timespec *);
+static nanosleep_fn real_nanosleep;
+
+/*!
+ * @brief Look up the real nanosleep(), at load: a session's two threads call
+ *        it at once
+ *
+ * <time.h> may rename the interposer (NetBSD's __nanosleep50), so the name
+ * dladdr() gives comes first.
+ */
+__attribute__((constructor)) static void fi_nanosleep_init(void)
+{
+    Dl_info self;
+
+    if (dladdr((void *)nanosleep, &self) && self.dli_sname
+            && self.dli_saddr == (void *)nanosleep) {
+        real_nanosleep = (nanosleep_fn)dlsym(RTLD_NEXT, self.dli_sname);
+    }
+
+    if (!real_nanosleep) {
+        real_nanosleep = (nanosleep_fn)dlsym(RTLD_NEXT, "nanosleep");
+    }
+}
+
+/*!
+ * @brief nanosleep() interposer: sleep_hook runs ahead of a sleep of
+ *        sleep_min seconds or more, and nonzero skips the sleep
+ */
+int nanosleep(const struct timespec *req, struct timespec *rem)
+{
+    if (!real_nanosleep) {
+        /* a call ahead of this library's constructor */
+        fi_nanosleep_init();
+    }
+
+    if (fi.sleep_hook != NULL && req != NULL && req->tv_sec >= fi.sleep_min
+            && fi.sleep_hook() != 0) {
+        return 0;
+    }
+
+    return real_nanosleep(req, rem);
+}
+
 #ifdef HAVE_POSIX_ACLS
 typedef acl_t (*acl_get_file_fn)(const char *, acl_type_t);
 static acl_get_file_fn real_acl_get_file;
@@ -1398,7 +1457,18 @@ typedef struct dirent *(*readdir_fn)(DIR *);
 static readdir_fn real_readdir;
 
 /*!
- * @brief readdir() interposer: counts and fails armed calls
+ * @brief Tell whether dp reads the directory a readdir() hook names
+ */
+static int fi_reads(DIR *dp, const struct fi_readdir_hook *hook)
+{
+    struct stat st;
+    return fstat(dirfd(dp), &st) == 0 && st.st_dev == hook->dev
+           && st.st_ino == hook->ino;
+}
+
+/*!
+ * @brief readdir() interposer: runs readdir_hook.fn once ahead of a read of
+ *        its directory, then counts and fails armed calls
  *
  * <dirent.h> renames this definition where libc versions the call (glibc
  * readdir64 under 64-bit offsets, NetBSD __readdir30), so the real function
@@ -1417,6 +1487,19 @@ struct dirent *readdir(DIR *dp)
         if (!real_readdir) {
             real_readdir = (readdir_fn)fi_real64("readdir64", "readdir");
         }
+    }
+
+    if (fi.readdir_hook.fn != NULL) {
+        /* the reader takes a NULL with errno 0 for the directory's end */
+        const int saved_errno = errno;
+
+        if (fi_reads(dp, &fi.readdir_hook)) {
+            void (*fn)(void) = fi.readdir_hook.fn;
+            fi.readdir_hook.fn = NULL;
+            fn();
+        }
+
+        errno = saved_errno;
     }
 
     if (fi_call_fire(&fi.readdir)) {
