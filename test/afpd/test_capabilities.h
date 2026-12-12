@@ -37,6 +37,8 @@ enum test_capability {
     TEST_CAP_PREAD_WATCH,    /* the preload counts pread() calls */
     TEST_CAP_CHDIR_WATCH,    /* the preload counts chdir() calls */
     TEST_CAP_OPENAT_WATCH,   /* the preload counts openat() calls */
+    TEST_CAP_SLEEP_WATCH,    /* the preload runs a hook ahead of nanosleep() */
+    TEST_CAP_POLL_FULL,      /* the preload's poll() can find no room to write */
 };
 
 int test_capability(enum test_capability cap, const struct vol *vol);

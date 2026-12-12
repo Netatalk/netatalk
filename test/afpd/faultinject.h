@@ -153,6 +153,7 @@ struct fault_inject {
     int poll_urgent;        /*!< a wait for POLLPRI gets POLLPRI alone */
     int poll_waits;         /*!< count of 1-fd waits under poll_urgent */
     int poll_urgent_wakeups; /*!< count of POLLPRI waits answered */
+    int poll_full;          /*!< poll() finds no room to write */
     int pipe_budget_spent;  /*!< pipes stay at two pages and grow no more */
     struct fi_call pipe2;
     struct fi_call send;
@@ -206,6 +207,9 @@ struct fault_inject {
     const char *stat_suffix; /*!< count stat()/lstat() of paths ending in it */
     int stat_suffix_calls;   /*!< those calls on stat_suffix's paths */
     struct fi_sql sql;
+    int (*sleep_hook)(void); /*!< runs ahead of a nanosleep() of sleep_min s;
+                                  nonzero skips the sleep */
+    time_t sleep_min;        /*!< the shortest sleep sleep_hook sees, s */
 };
 
 extern struct fault_inject fi;

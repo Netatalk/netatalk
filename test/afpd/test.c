@@ -2344,6 +2344,653 @@ static int utest_dsi_slow_write_completes(struct vol *vol)
     return ret;
 }
 
+/* the session's ends: a held command waits on hold, and the gated tickle
+ * thread reports on look, then waits on gate, before each look */
+static int dsp_hold_fd = -1;
+static int dsp_look_fd = -1;
+static int dsp_gate_fd = -1;
+
+/* the case's ends, closed in the session so the case's close ends a wait */
+static int dsp_hold_peer = -1;
+static int dsp_gate_peer = -1;
+
+/* bytes of each half of a held read's reply */
+#define DSP_HALF 64
+
+/*!
+ * @brief Report a command's start on dsp_hold_fd and wait, up to a minute,
+ *        for its release or the channel's end
+ */
+static void dsp_hold(void)
+{
+    char byte;
+
+    if (dsp_hold_peer != -1) {
+        close(dsp_hold_peer);
+        dsp_hold_peer = -1;
+    }
+
+    if (write(dsp_hold_fd, "", 1) == 1) {
+        (void)readt(dsp_hold_fd, &byte, 1, 1, 60);
+    }
+}
+
+/*!
+ * @brief FPSyncFork that dsp_hold() holds
+ *
+ * @returns AFP_OK
+ */
+static int dsp_held_syncfork(AFPObj *session _U_, char *ibuf _U_,
+                             size_t ibuflen _U_, char *rbuf _U_,
+                             size_t *rbuflen)
+{
+    *rbuflen = 0;
+    dsp_hold();
+    return AFP_OK;
+}
+
+/*!
+ * @brief FPSyncFork that dsp_hold() holds, then sends a volume's attention
+ *        and is held again
+ *
+ * @returns AFP_OK
+ */
+static int dsp_held_attention(AFPObj *session, char *ibuf _U_,
+                              size_t ibuflen _U_, char *rbuf _U_,
+                              size_t *rbuflen)
+{
+    *rbuflen = 0;
+    dsp_hold();
+    (void)session->attention(session->dsi, AFPATTN_NOTIFY | AFPATTN_VOLCHANGED);
+    dsp_hold();
+    return AFP_OK;
+}
+
+/*!
+ * @brief A read that streams half its reply in 'a's, is held, and streams
+ *        the rest in 'b's
+ *
+ * @returns AFP_OK
+ */
+static int dsp_held_read(AFPObj *session, char *ibuf _U_, size_t ibuflen _U_,
+                         char *rbuf _U_, size_t *rbuflen)
+{
+    char half[DSP_HALF];
+    *rbuflen = 0;
+    memset(half, 'a', sizeof(half));
+
+    /* a reply cut short leaves in_write raised, as afp_read_ext() does */
+    if (dsi_readinit(session->dsi, half, sizeof(half), 2 * sizeof(half),
+                     AFP_OK) < 0) {
+        return AFP_OK;
+    }
+
+    dsp_hold();
+    memset(half, 'b', sizeof(half));
+
+    if (dsi_read(session->dsi, half, sizeof(half)) < 0) {
+        return AFP_OK;
+    }
+
+    dsi_readdone(session->dsi);
+    return AFP_OK;
+}
+
+/*!
+ * @brief Sleep hook: report the tickle thread ready on dsp_look_fd, then wait
+ *        for the case's byte on dsp_gate_fd
+ *
+ * @returns 1 to skip the sleep, or 0 at the gate's end
+ */
+static int dsp_looked(void)
+{
+    char byte;
+
+    if (dsp_gate_peer != -1) {
+        close(dsp_gate_peer);
+        dsp_gate_peer = -1;
+    }
+
+    (void)!write(dsp_look_fd, "", 1);
+    return read(dsp_gate_fd, &byte, 1) == 1;
+}
+
+/*!
+ * @brief Serve a session, tickleval 2, whose n commands (1 to 3) run the
+ *        handlers in handler and hold on hold[1]; the caller keeps hold[0]
+ *
+ * @returns the session's pid, or -1 with errno set
+ */
+static pid_t dsp_held_session(const uint8_t *command, const AFPCmd *handler,
+                              int n, int hold[2], int *peer)
+{
+    struct afp_options options = obj.options;
+    AFPCmd saved[3];
+    pid_t pid;
+    int err;
+
+    if (n < 1 || n > 3 || socketpair(AF_UNIX, SOCK_STREAM, 0, hold) != 0) {
+        return -1;
+    }
+
+    for (int i = 0; i < n; i++) {
+        saved[i] = postauth_switch[command[i]];
+        postauth_switch[command[i]] = handler[i];
+    }
+
+    dsp_hold_fd = hold[1];
+    dsp_hold_peer = hold[0];
+    obj.options.tickleval = 2;
+    pid = dsi_test_serve(&obj, peer);
+    err = errno;
+    obj.options = options;
+    dsp_hold_peer = -1;
+
+    for (int i = n - 1; i >= 0; i--) {
+        postauth_switch[command[i]] = saved[i];
+    }
+
+    close(hold[1]);
+
+    if (pid == -1) {
+        close(hold[0]);
+    }
+
+    errno = err;
+    return pid;
+}
+
+/*!
+ * @brief Serve a held session whose tickle thread looks once per byte on
+ *        gate[0], ready again when it reports on look[0]
+ *
+ * @returns the session's pid, or -1 with errno set
+ */
+static pid_t dsp_gated_session(const uint8_t *command, const AFPCmd *handler,
+                               int n, int hold[2], int gate[2], int look[2],
+                               int *peer)
+{
+    pid_t pid;
+    int err;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, gate) != 0) {
+        return -1;
+    }
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, look) != 0) {
+        err = errno;
+        close(gate[0]);
+        close(gate[1]);
+        errno = err;
+        return -1;
+    }
+
+    dsp_gate_fd = gate[1];
+    dsp_gate_peer = gate[0];
+    dsp_look_fd = look[1];
+    fi.sleep_hook = dsp_looked;
+    fi.sleep_min = 1;
+    pid = dsp_held_session(command, handler, n, hold, peer);
+    err = errno;
+    fi.sleep_hook = NULL;
+    dsp_gate_peer = -1;
+    close(gate[1]);
+    close(look[1]);
+
+    if (pid == -1) {
+        close(gate[0]);
+        close(look[0]);
+    }
+
+    errno = err;
+    return pid;
+}
+
+/*! @brief Send request id, of the AFP command function, on peer */
+static bool dsp_request(int peer, uint16_t id, uint8_t function)
+{
+    uint8_t frame[DSI_BLOCKSIZ + 12];
+    size_t len = dsi_test_frame(frame, DSIFUNC_CMD, id, 0, 12, function);
+    return write(peer, frame, len) == (ssize_t)len;
+}
+
+/*! @brief Wait up to thirty seconds for a held command's start on hold */
+static bool dsp_started(int hold)
+{
+    char byte;
+    return readt(hold, &byte, 1, 1, 30) == 1;
+}
+
+/*! @brief Release the command held on hold */
+static void dsp_release(int hold)
+{
+    (void)!write(hold, "", 1);
+}
+
+/*! @brief The request ID in a frame's header */
+static uint16_t dsp_frame_id(const uint8_t *head)
+{
+    uint16_t id;
+    memcpy(&id, head + 2, sizeof(id));
+    return ntohs(id);
+}
+
+/*! @brief Tell whether head is the whole header of a server's tickle */
+static bool dsp_is_tickle(const uint8_t *head)
+{
+    uint8_t expect[DSI_BLOCKSIZ];
+    dsi_test_header(expect, DSIFUNC_TICKLE, dsp_frame_id(head), 0, 0);
+    return memcmp(head, expect, sizeof(expect)) == 0;
+}
+
+/*!
+ * @brief Read the next header on peer into head, waiting up to thirty
+ *        seconds, and tell whether it is a tickle's
+ */
+static bool dsp_tickle_comes(int peer, uint8_t *head)
+{
+    return readt(peer, head, DSI_BLOCKSIZ, 1, 30) == DSI_BLOCKSIZ
+           && dsp_is_tickle(head);
+}
+
+/*!
+ * @brief Read headers on peer into head past any tickles
+ *
+ * @returns true once head holds a header that is no tickle's
+ */
+static bool dsp_past_tickles(int peer, uint8_t *head)
+{
+    while (readt(peer, head, DSI_BLOCKSIZ, 1, 30) == DSI_BLOCKSIZ) {
+        if (!dsp_is_tickle(head)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/*!
+ * @brief Tell whether head is the header of the reply to request id, with
+ *        len bytes of data
+ */
+static bool dsp_head_is_reply(const uint8_t *head, uint16_t id, uint32_t len)
+{
+    uint8_t expect[DSI_BLOCKSIZ];
+    dsi_test_header(expect, DSIFUNC_CMD, id, AFP_OK, len);
+    expect[0] = DSIFL_REPLY;
+    return memcmp(head, expect, sizeof(expect)) == 0;
+}
+
+/*!
+ * @brief Tell whether head is the header of an attention with request ID
+ *        id and at most the attention's user bytes, their count into len
+ */
+static bool dsp_is_attention(const uint8_t *head, uint16_t id, uint32_t *len)
+{
+    uint32_t n;
+    memcpy(&n, head + 8, sizeof(n));
+    *len = ntohl(n);
+    return head[0] == DSIFL_REQUEST && head[1] == DSIFUNC_ATTN
+           && dsp_frame_id(head) == id && *len <= sizeof(AFPUserBytes);
+}
+
+/*!
+ * @brief Send request id, an FPZzzzz with flags, on peer, and tell whether
+ *        its reply comes
+ */
+static bool dsp_zzzzz(int peer, uint16_t id, uint32_t flags)
+{
+    uint8_t frame[DSI_BLOCKSIZ + 6];
+    uint8_t head[DSI_BLOCKSIZ];
+    uint8_t hours[4];
+    uint32_t nflags = htonl(flags);
+    size_t len = dsi_test_frame(frame, DSIFUNC_CMD, id, 0, 6, AFP_ZZZZZ);
+    memcpy(frame + DSI_BLOCKSIZ + 2, &nflags, sizeof(nflags));
+    return write(peer, frame, len) == (ssize_t)len
+           && readt(peer, head, sizeof(head), 1, 30) == (ssize_t)sizeof(head)
+           && dsp_head_is_reply(head, id, sizeof(hours))
+           && readt(peer, hours, sizeof(hours), 1, 30) == (ssize_t)sizeof(hours);
+}
+
+/*!
+ * @brief Send request id of a held FPSyncFork, release it once a tickle
+ *        came, and tell whether its whole reply follows the tickles
+ */
+static bool dsp_long_sync(int peer, int hold, uint16_t id)
+{
+    uint8_t head[DSI_BLOCKSIZ];
+
+    if (!dsp_request(peer, id, AFP_SYNCFORK) || !dsp_started(hold)
+            || !dsp_tickle_comes(peer, head)) {
+        return false;
+    }
+
+    dsp_release(hold);
+    return dsp_past_tickles(peer, head) && dsp_head_is_reply(head, id, 0);
+}
+
+/*!
+ * @brief Wait up to thirty seconds for the gated tickle thread to be ready
+ */
+static bool dsp_at_gate(int look)
+{
+    char byte;
+    return readt(look, &byte, 1, 1, 30) == 1;
+}
+
+/*!
+ * @brief Let the gated tickle thread look once, and wait until it is ready
+ *        again, any tickle of that look sent
+ */
+static bool dsp_look(int gate, int look)
+{
+    char byte;
+    return write(gate, "", 1) == 1 && readt(look, &byte, 1, 1, 30) == 1;
+}
+
+/*! @brief Tell whether nothing has come on peer */
+static bool dsp_quiet(int peer)
+{
+    char byte;
+    return recv(peer, &byte, 1, MSG_DONTWAIT) == -1
+           && (errno == EAGAIN || errno == EWOULDBLOCK);
+}
+
+/*!
+ * @brief Send request id of a held FPSyncFork, let the tickle thread look
+ *        twice, and tell whether a tickle, then on release the reply, comes
+ */
+static bool dsp_gated_sync(int peer, int hold, int gate, int look, uint16_t id)
+{
+    uint8_t head[DSI_BLOCKSIZ];
+
+    if (!dsp_request(peer, id, AFP_SYNCFORK) || !dsp_started(hold)
+            || !dsp_look(gate, look) || !dsp_look(gate, look)
+            || !dsp_tickle_comes(peer, head)) {
+        return false;
+    }
+
+    dsp_release(hold);
+    return readt(peer, head, sizeof(head), 1, 30) == (ssize_t)sizeof(head)
+           && dsp_head_is_reply(head, id, 0);
+}
+
+/*!
+ * @brief Send request id of a held read of function, have the tickle thread
+ *        look twice, and tell whether its reply comes whole
+ */
+static bool dsp_read_whole(int peer, int hold, int gate, int look, uint16_t id,
+                           uint8_t function)
+{
+    uint8_t head[DSI_BLOCKSIZ];
+    uint8_t data[2 * DSP_HALF];
+    uint8_t want[2 * DSP_HALF];
+
+    if (!dsp_request(peer, id, function) || !dsp_started(hold)
+            || !dsp_look(gate, look) || !dsp_look(gate, look)) {
+        return false;
+    }
+
+    dsp_release(hold);
+    memset(want, 'a', DSP_HALF);
+    memset(want + DSP_HALF, 'b', DSP_HALF);
+    return readt(peer, head, sizeof(head), 1, 30) == (ssize_t)sizeof(head)
+           && dsp_head_is_reply(head, id, sizeof(data))
+           && readt(peer, data, sizeof(data), 1, 30) == (ssize_t)sizeof(data)
+           && memcmp(data, want, sizeof(data)) == 0;
+}
+
+/*!
+ * @brief Close a gated session's case ends, which releases a held command,
+ *        and reap the session
+ *
+ * @returns ret, or -1 when the reap fails
+ */
+static int dsp_gated_end(pid_t pid, int peer, int hold, int gate, int look,
+                         int ret)
+{
+    close(hold);
+    close(gate);
+    close(look);
+    return dsi_test_reap(pid, peer) == 0 ? ret : -1;
+}
+
+/*!
+ * @brief A long command gets tickles, then its whole reply
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or a tickle thread
+ */
+static int utest_dsi_long_command_tickles(void)
+{
+#ifdef DEBUGGING
+    /* no tickle thread runs */
+    return TEST_SKIP;
+#else
+    static const uint8_t command[] = { AFP_SYNCFORK };
+    static const AFPCmd handler[] = { dsp_held_syncfork };
+    int hold[2];
+    int peer = -1;
+    int ret;
+    pid_t pid = dsp_held_session(command, handler, 1, hold, &peer);
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    ret = dsp_long_sync(peer, hold[0], 1) ? 0 : -1;
+    close(hold[0]);
+    return dsi_test_reap(pid, peer) == 0 ? ret : -1;
+#endif
+}
+
+/*!
+ * @brief FPRead and FPReadExt held across two looks stream their replies
+ *        with no tickle inside
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's sleep hook, or
+ *          a tickle thread
+ */
+static int utest_dsi_tickles_spare_streamed_reads(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    /* no tickle thread runs */
+    return TEST_SKIP;
+#else
+    static const uint8_t command[] = { AFP_SYNCFORK, AFP_READ, AFP_READ_EXT };
+    static const AFPCmd handler[] = {
+        dsp_held_syncfork, dsp_held_read, dsp_held_read
+    };
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_SLEEP_WATCH, vol)) {
+        return TEST_SKIP;
+    }
+
+    pid = dsp_gated_session(command, handler, 3, hold, gate, look, &peer);
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_at_gate(look[0])
+            && dsp_gated_sync(peer, hold[0], gate[0], look[0], 1)
+            && dsp_read_whole(peer, hold[0], gate[0], look[0], 2, AFP_READ)
+            && dsp_read_whole(peer, hold[0], gate[0], look[0], 3, AFP_READ_EXT)) {
+        ret = 0;
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
+/*!
+ * @brief A long command's attention waits for its end: tickles, then the
+ *        attention, then the reply, each server request with the next ID
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's sleep hook, or
+ *          a tickle thread
+ */
+static int utest_dsi_attention_after_tickles(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    /* no tickle thread runs */
+    return TEST_SKIP;
+#else
+    static const uint8_t command[] = { AFP_SYNCFORK };
+    static const AFPCmd handler[] = { dsp_held_attention };
+    static const struct dsp_reply replied = { DSIFUNC_CMD, 1, AFP_OK };
+    uint8_t head[DSI_BLOCKSIZ];
+    uint8_t flags[sizeof(AFPUserBytes)];
+    uint32_t len = 0;
+    uint16_t id;
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_SLEEP_WATCH, vol)) {
+        return TEST_SKIP;
+    }
+
+    pid = dsp_gated_session(command, handler, 1, hold, gate, look, &peer);
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_at_gate(look[0]) && dsp_request(peer, 1, AFP_SYNCFORK)
+            && dsp_started(hold[0]) && dsp_look(gate[0], look[0])
+            && dsp_look(gate[0], look[0]) && dsp_tickle_comes(peer, head)) {
+        id = dsp_frame_id(head);
+        dsp_release(hold[0]);
+
+        /* held again after its attention: the next tickle has the next ID */
+        if (dsp_started(hold[0]) && dsp_look(gate[0], look[0])
+                && dsp_tickle_comes(peer, head)
+                && dsp_frame_id(head) == (uint16_t)(id + 1)) {
+            dsp_release(hold[0]);
+
+            if (readt(peer, head, sizeof(head), 1, 30) == (ssize_t)sizeof(head)
+                    && dsp_is_attention(head, (uint16_t)(id + 2), &len)
+                    && (len == 0 || readt(peer, flags, len, 1, 30) == (ssize_t)len)
+                    && dsp_reply_is(peer, &replied)) {
+                ret = 0;
+            }
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
+/*!
+ * @brief A long command of a session in extended sleep gets no tickle, and
+ *        one after the session's wakeup does
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's sleep hook, or
+ *          a tickle thread
+ */
+static int utest_dsi_no_tickle_asleep(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    /* no tickle thread runs */
+    return TEST_SKIP;
+#else
+    /* a login installs FPZzzzz; the session here has none */
+    static const uint8_t command[] = { AFP_SYNCFORK, AFP_ZZZZZ };
+    static const AFPCmd handler[] = { dsp_held_syncfork, afp_zzzzz };
+    static const struct dsp_reply replied = { DSIFUNC_CMD, 2, AFP_OK };
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_SLEEP_WATCH, vol)) {
+        return TEST_SKIP;
+    }
+
+    pid = dsp_gated_session(command, handler, 2, hold, gate, look, &peer);
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_at_gate(look[0]) && dsp_zzzzz(peer, 1, AFPZZZ_EXT_SLEEP)
+            && dsp_request(peer, 2, AFP_SYNCFORK) && dsp_started(hold[0])
+            && dsp_look(gate[0], look[0]) && dsp_look(gate[0], look[0])
+            && dsp_quiet(peer)) {
+        dsp_release(hold[0]);
+
+        if (dsp_reply_is(peer, &replied)
+                && dsp_zzzzz(peer, 3, AFPZZZ_EXT_WAKEUP)
+                && dsp_gated_sync(peer, hold[0], gate[0], look[0], 4)) {
+            ret = 0;
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
+/*!
+ * @brief With no room on the socket, two looks of a long command send
+ *        nothing, and its reply comes
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, the preload's poll() or
+ *          sleep hook, or a tickle thread
+ */
+static int utest_dsi_tickle_waits_for_room(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    /* no tickle thread runs */
+    return TEST_SKIP;
+#else
+    static const uint8_t command[] = { AFP_SYNCFORK };
+    static const AFPCmd handler[] = { dsp_held_syncfork };
+    static const struct dsp_reply replied = { DSIFUNC_CMD, 1, AFP_OK };
+    int gate[2];
+    int look[2];
+    int hold[2];
+    int peer = -1;
+    int ret = -1;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_POLL_FULL, vol)
+            || !test_capability(TEST_CAP_SLEEP_WATCH, vol)) {
+        return TEST_SKIP;
+    }
+
+    fi.poll_full = 1;
+    pid = dsp_gated_session(command, handler, 1, hold, gate, look, &peer);
+    fi.poll_full = 0;
+
+    if (pid == -1) {
+        return dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    }
+
+    if (dsp_at_gate(look[0]) && dsp_request(peer, 1, AFP_SYNCFORK)
+            && dsp_started(hold[0]) && dsp_look(gate[0], look[0])
+            && dsp_look(gate[0], look[0]) && dsp_quiet(peer)) {
+        dsp_release(hold[0]);
+
+        if (dsp_reply_is(peer, &replied)) {
+            ret = 0;
+        }
+    }
+
+    return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
 /*!
  * @brief A session whose signal pipe can no longer wake it ends at once
  *
@@ -5634,6 +6281,16 @@ int main(int argc, char *argv[])
                      "DSI: a termination is served once a stalled header times out");
     TEST_int_or_skip(utest_dsi_slow_write_completes(vol), 0,
                      "DSI: a write with pauses shorter than the timeout completes");
+    TEST_int_or_skip(utest_dsi_long_command_tickles(), 0,
+                     "DSI: a long command sends the client tickles meanwhile");
+    TEST_int_or_skip(utest_dsi_tickles_spare_streamed_reads(vol), 0,
+                     "DSI: no tickle lands inside a streamed read's reply");
+    TEST_int_or_skip(utest_dsi_attention_after_tickles(vol), 0,
+                     "DSI: an attention from a long command waits for its end");
+    TEST_int_or_skip(utest_dsi_no_tickle_asleep(vol), 0,
+                     "DSI: a long command of a sleeping session gets no tickle");
+    TEST_int_or_skip(utest_dsi_tickle_waits_for_room(vol), 0,
+                     "DSI: a tickle goes out only when the socket has room");
     TEST_int_or_skip(utest_dsi_dead_signal_pipe_ends_session(), 0,
                      "DSI: a session whose signal pipe fails ends");
     TEST_int_or_skip(utest_delete_file_whatever_sidecar_holds(vol), 0,

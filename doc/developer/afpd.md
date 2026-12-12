@@ -20,6 +20,7 @@ sessions use a separate transport path; see [AppleTalk](ddp.md).
 | `libatalk/util/server_child.c`, `include/atalk/server_child.h` | Child table, session state, and reconnect transfer |
 | `libatalk/util/server_ipc.c`, `libatalk/util/sigpipe.c` | Control messages, cache hint relay, and signal wakeups |
 | `etc/afpd/idle_worker.c`, `etc/afpd/idle_worker.h` | Deferred cleanup and cache-access handshake |
+| `etc/afpd/tickle_worker.c`, `etc/afpd/tickle_worker.h` | Tickles while one command holds the worker loop |
 
 ```mermaid
 flowchart TD
@@ -32,6 +33,7 @@ flowchart TD
     Worker -->|Control socket| Parent
     Parent -->|Hint pipe| Worker
     Worker --- Idle[Idle cleanup thread]
+    Worker --- Tickle[Tickle thread]
 ```
 
 ## Parent event loop
@@ -138,8 +140,10 @@ pipe reads can be partial; receiver framing must preserve incomplete messages.
 ## Worker loop and dispatch
 
 afp_over_dsi() initializes the directory cache, starts the optional idle
-worker through iw_init(), applies socket options, and creates the signal
-self-pipe. Failure to start the idle worker selects synchronous cleanup.
+worker through iw_init() and the tickle thread through tw_init(), applies
+socket options, and creates the signal self-pipe. Failure to start the idle
+worker selects synchronous cleanup; without the tickle thread a long command
+sends no tickle.
 
 The loop processes deferred actions, and drains the signal self-pipe when
 poll reports it readable; a self-pipe that poll reports broken ends the
@@ -261,6 +265,13 @@ Recent `DSI_DATA` clears the idle indication. Otherwise tickles advance and
 active, sleeping, disconnected, or dying sessions follow their own limits.
 The parser converts `sleep time` and `disconnect time` from hours to tickles.
 Transport loss can retain authenticated open state for primary reconnect.
+
+A command holds the loop, and the tick with it, until it ends. Each worker's
+tickle thread (`tickle_worker.c`) looks every two thirds of `tickleval` and
+tickles a command it finds marked at two looks in a row, when the socket has
+room; it never reads the stream. tw_command_start() and tw_command_end() mark
+each command that leaves the socket alone, outside a sleeping session, and
+tw_attention() holds such a command's volume attention until its end.
 
 ## Idle cleanup and cache ownership
 
