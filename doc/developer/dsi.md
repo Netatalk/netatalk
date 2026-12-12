@@ -50,6 +50,8 @@ The session's `in_write` count prevents tickles, attentions, and close frames
 from interleaving with an unfinished reply. dsi_tickle(), dsi_attention(),
 and dsi_close() send only when that count permits it. An incomplete failed
 read reply must not be followed by a new frame inside its payload.
+The tickle thread (`tickle_worker.c`) sends only while a slow disk
+operation, which reads and writes no stream, keeps the tickle on.
 
 Timer suppression around large transfers and the write count protect
 different aspects of this sequencing. Signal ownership and deferred

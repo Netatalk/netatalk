@@ -68,6 +68,7 @@
 #include "filedir.h"
 #include "ad_cache.h"
 #include "fork.h"
+#include "tickle_worker.h"
 #include "unix.h"
 #include "volume.h"
 
@@ -2662,13 +2663,16 @@ int renamefile(struct vol *vol, struct dir *ddir, int sdir_fd, char *src,
                 return AFPERR_OLOCK; /* little lie */
             }
 
-            if (AFP_OK != (rc = copyfile(vol, vol, ddir, sdir_fd, src, dst, newname,
-                                         NULL, 0))) {
-                /* on error copyfile delete dest */
-                return rc;
+            tw_busy_tickle_on();
+
+            /* on error copyfile delete dest */
+            if (AFP_OK == (rc = copyfile(vol, vol, ddir, sdir_fd, src, dst,
+                                         newname, NULL, 0))) {
+                rc = deletefile(vol, sdir_fd, src, 0, NULL);
             }
 
-            return deletefile(vol, sdir_fd, src, 0, NULL);
+            tw_busy_tickle_off();
+            return rc;
 
         default :
             return AFPERR_PARAM;
@@ -2992,8 +2996,11 @@ int afp_copyfile(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         goto copy_exit;
     }
 
-    if ((err = copyfile(s_vol, d_vol, curdir, -1, p, upath, newname, adp,
-                        held)) < 0) {
+    tw_busy_tickle_on();
+    err = copyfile(s_vol, d_vol, curdir, -1, p, upath, newname, adp, held);
+    tw_busy_tickle_off();
+
+    if (err < 0) {
         retvalue = err;
         goto copy_exit;
     }

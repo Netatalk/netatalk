@@ -33,14 +33,17 @@
 #include "config.h"
 #endif /* HAVE_CONFIG_H */
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <atalk/acl.h>
@@ -63,6 +66,9 @@ static int cap_cache[] = {
     [TEST_CAP_PREAD_WATCH]  = -1,
     [TEST_CAP_CHDIR_WATCH]  = -1,
     [TEST_CAP_OPENAT_WATCH] = -1,
+    [TEST_CAP_SLEEP_HOOK]   = -1,
+    [TEST_CAP_POLL_FULL]    = -1,
+    [TEST_CAP_READDIR_HOOK] = -1,
 };
 
 /*!
@@ -103,6 +109,15 @@ const char *test_capability_name(enum test_capability cap)
 
     case TEST_CAP_OPENAT_WATCH:
         return "openat() call counting (LD_PRELOAD)";
+
+    case TEST_CAP_SLEEP_HOOK:
+        return "a hook ahead of nanosleep() (LD_PRELOAD)";
+
+    case TEST_CAP_POLL_FULL:
+        return "poll() with no room to write (LD_PRELOAD)";
+
+    case TEST_CAP_READDIR_HOOK:
+        return "a hook ahead of readdir() (LD_PRELOAD)";
 
     case TEST_CAP_ACL_SET:
         return "a filesystem that stores ACLs";
@@ -368,6 +383,103 @@ static int probe_openat_watch(void)
     return worked;
 }
 
+static int probe_sleep_calls;
+
+/*!
+ * @brief Count a call of the sleep hook
+ *
+ * @returns 0: the sleep goes ahead
+ */
+static int probe_sleep_count(void)
+{
+    probe_sleep_calls++;
+    return 0;
+}
+
+/*!
+ * @brief Does the preload run a hook ahead of nanosleep()?
+ *
+ * @returns 1 when one nanosleep() of a nanosecond runs the hook once, else 0
+ */
+static int probe_sleep_hook(void)
+{
+    const struct timespec ns = { .tv_nsec = 1 };
+    int worked;
+    fault_inject_reset();
+    probe_sleep_calls = 0;
+    fi.sleep_hook = probe_sleep_count;
+    fi.sleep_min = 0;
+    worked = nanosleep(&ns, NULL) == 0 && probe_sleep_calls == 1;
+    fault_inject_reset();
+    return worked;
+}
+
+/*!
+ * @brief Can the preload's poll() find no room to write?
+ *
+ * @returns 1 when a writable socket polls with no POLLOUT, else 0
+ */
+static int probe_poll_full(void)
+{
+    struct pollfd p = { .events = POLLOUT };
+    int fds[2];
+    int worked;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) {
+        return 0;
+    }
+
+    p.fd = fds[0];
+    fault_inject_reset();
+    fi.poll_full = 1;
+    worked = poll(&p, 1, 0) == 0 && !(p.revents & POLLOUT);
+    fault_inject_reset();
+    close(fds[0]);
+    close(fds[1]);
+    return worked;
+}
+
+static int probe_readdir_calls;
+
+/*! @brief Count a call of the readdir hook */
+static void probe_readdir_count(void)
+{
+    probe_readdir_calls++;
+}
+
+/*!
+ * @brief Does the preload run a hook ahead of a readdir() of one directory?
+ *
+ * @returns 1 when one readdir() of the working directory runs the hook once,
+ *          else 0
+ */
+static int probe_readdir_hook(void)
+{
+    DIR *dp = opendir(".");
+    struct stat st;
+    int worked;
+    int fd;
+
+    if (dp == NULL) {
+        return 0;
+    }
+
+    if ((fd = dirfd(dp)) < 0 || fstat(fd, &st) != 0) {
+        closedir(dp);
+        return 0;
+    }
+
+    fault_inject_reset();
+    probe_readdir_calls = 0;
+    fi.readdir_hook.fn = probe_readdir_count;
+    fi.readdir_hook.dev = st.st_dev;
+    fi.readdir_hook.ino = st.st_ino;
+    worked = readdir(dp) != NULL && probe_readdir_calls == 1;
+    fault_inject_reset();
+    closedir(dp);
+    return worked;
+}
+
 /*!
  * @brief Does the filesystem under vol->v_path store an ACL written to it?
  *
@@ -456,6 +568,18 @@ int test_capability(enum test_capability cap, const struct vol *vol)
 
     case TEST_CAP_OPENAT_WATCH:
         cap_cache[cap] = probe_openat_watch();
+        break;
+
+    case TEST_CAP_SLEEP_HOOK:
+        cap_cache[cap] = probe_sleep_hook();
+        break;
+
+    case TEST_CAP_POLL_FULL:
+        cap_cache[cap] = probe_poll_full();
+        break;
+
+    case TEST_CAP_READDIR_HOOK:
+        cap_cache[cap] = probe_readdir_hook();
         break;
 
     case TEST_CAP_ACL_SET:

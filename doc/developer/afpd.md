@@ -20,6 +20,7 @@ sessions use a separate transport path; see [AppleTalk](ddp.md).
 | `libatalk/util/server_child.c`, `include/atalk/server_child.h` | Child table, session state, and reconnect transfer |
 | `libatalk/util/server_ipc.c`, `libatalk/util/sigpipe.c` | Control messages, cache hint relay, and signal wakeups |
 | `etc/afpd/idle_worker.c`, `etc/afpd/idle_worker.h` | Deferred cleanup and cache-access handshake |
+| `etc/afpd/tickle_worker.c`, `etc/afpd/tickle_worker.h` | Tickles while a slow disk operation holds the worker loop |
 
 ```mermaid
 flowchart TD
@@ -32,6 +33,7 @@ flowchart TD
     Worker -->|Control socket| Parent
     Parent -->|Hint pipe| Worker
     Worker --- Idle[Idle cleanup thread]
+    Worker --- Tickle[Tickle thread]
 ```
 
 ## Parent event loop
@@ -138,8 +140,10 @@ pipe reads can be partial; receiver framing must preserve incomplete messages.
 ## Worker loop and dispatch
 
 afp_over_dsi() initializes the directory cache, starts the optional idle
-worker through iw_init(), applies socket options, and creates the signal
-self-pipe. Failure to start the idle worker selects synchronous cleanup.
+worker through iw_init() and, outside DEBUGGING builds, the tickle thread
+through tw_init(), applies socket options, and creates the signal
+self-pipe. Failure to start the idle worker selects synchronous cleanup;
+without the tickle thread, no tickle goes out during a slow disk operation.
 
 The loop processes deferred actions, and drains the signal self-pipe when
 poll reports it readable; a self-pipe that poll reports broken ends the
@@ -261,6 +265,17 @@ Recent `DSI_DATA` clears the idle indication. Otherwise tickles advance and
 active, sleeping, disconnected, or dying sessions follow their own limits.
 The parser converts `sleep time` and `disconnect time` from hours to tickles.
 Transport loss can retain authenticated open state for primary reconnect.
+
+A command holds the loop, and the tick with it, until it ends. The slow disk
+operations, FPCopyFile's copy, the copy and delete of a move across disks,
+and FPEnumerate's read, turn the tickle on with tw_busy_tickle_on(), unless
+the session sleeps, and off with tw_busy_tickle_off(). The tickle thread
+(`tickle_worker.c`) sleeps `TW_LOOK` (18 s), then looks; when the tickle is
+on, and still on `TW_SETTLE` (2 s) later, it sends one, if the socket has
+room: a tickle every 20 s while the operation runs, whatever `tickleval`. A
+send cut short is finished, waiting for room. The thread never reads the
+stream, and turning the tickle off waits for a tickle still leaving and logs
+one that was cut.
 
 ## Idle cleanup and cache ownership
 

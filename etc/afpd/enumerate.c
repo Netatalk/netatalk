@@ -56,6 +56,7 @@
 #include "file.h"
 #include "filedir.h"
 #include "fork.h"
+#include "tickle_worker.h"
 #include "virtual_icon.h"
 #include "volume.h"
 
@@ -1111,8 +1112,12 @@ static int enumerate(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
                      size_t *rbuflen, int ext)
 {
     static struct savedir own;
+    int ret;
     own.sd_did = 0;
-    return enumerate_in(obj, ibuf, ibuflen, rbuf, rbuflen, ext, &own);
+    tw_busy_tickle_on();
+    ret = enumerate_in(obj, ibuf, ibuflen, rbuf, rbuflen, ext, &own);
+    tw_busy_tickle_off();
+    return ret;
 }
 
 /*!
