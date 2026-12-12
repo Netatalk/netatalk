@@ -48,7 +48,9 @@ and dsi_write(); dsi_writeflush() drains unread payload when required.
 
 The session's `in_write` count prevents tickles, attentions, and close frames
 from interleaving with an unfinished reply. dsi_tickle(), dsi_attention(),
-and dsi_close() send only when that count permits it. An incomplete failed
+and dsi_close() send only when that count permits it. FPRead and FPReadExt
+stay unmarked for the tickle thread (`tickle_worker.c`), so its tickles never
+land inside their streamed replies. An incomplete failed
 read reply must not be followed by a new frame inside its payload.
 
 Timer suppression around large transfers and the write count protect

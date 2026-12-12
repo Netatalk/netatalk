@@ -701,7 +701,12 @@ pid_t dsi_test_serve_as(const AFPObj *obj, uid_t uid, int ipc_fd,
         dsi->flags |= flags;
         /* the table login sets up for an AFP 3 client */
         afp_switch = postauth_switch;
-        postauth_switch[AFP_READ_EXT] = afp_read_ext;
+
+        /* keep a handler the case installed */
+        if (postauth_switch[AFP_READ_EXT] == NULL) {
+            postauth_switch[AFP_READ_EXT] = afp_read_ext;
+        }
+
         postauth_switch[AFP_WRITE_EXT] = afp_write_ext;
         afp_over_dsi(&session);
         _exit(0);
@@ -730,6 +735,18 @@ pid_t dsi_test_serve(const AFPObj *obj, int *peer)
     return dsi_test_serve_as(obj, 0, -1, 0, peer);
 }
 
+/* ThreadSanitizer's exit status after a report; -1 matches no status */
+#if defined(__SANITIZE_THREAD__)
+#define DSI_TEST_TSAN_STATUS 66
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define DSI_TEST_TSAN_STATUS 66
+#endif
+#endif
+#ifndef DSI_TEST_TSAN_STATUS
+#define DSI_TEST_TSAN_STATUS -1
+#endif
+
 /*!
  * @brief End a session process dsi_test_serve() or dsi_test_serve_as()
  *        started: close the client end, unless peer is -1 for an end the
@@ -738,9 +755,8 @@ pid_t dsi_test_serve(const AFPObj *obj, int *peer)
  *        during its exit cuts short what exit() writes; a logged-in session
  *        needs a termination first
  *
- * @returns 0 when the session exited, whatever its status, which valgrind
- *          sets for the harness's memory the session inherits and never
- *          frees; -1 when a signal or the kill ended it
+ * @returns 0 when the session exited with any status but ThreadSanitizer's
+ *          report status, valgrind's for inherited memory included; else -1
  */
 int dsi_test_reap(pid_t pid, int peer)
 {
@@ -753,7 +769,8 @@ int dsi_test_reap(pid_t pid, int peer)
 
     for (int i = 0; i < 3000; i++) {
         if (waitpid(pid, &status, WNOHANG) != 0) {
-            return WIFEXITED(status) ? 0 : -1;
+            return (WIFEXITED(status)
+                    && WEXITSTATUS(status) != DSI_TEST_TSAN_STATUS) ? 0 : -1;
         }
 
         nanosleep(&tick, NULL);

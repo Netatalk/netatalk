@@ -87,6 +87,7 @@
 #include "fork.h"
 #include "idle_worker.h"
 #include "switch.h"
+#include "tickle_worker.h"
 
 #ifndef SOL_TCP
 #define SOL_TCP IPPROTO_TCP
@@ -905,8 +906,9 @@ static bool afp_write_command(uint8_t function)
  * @brief Serve the AFP requests of a DSI session until the session ends
  *
  * The call never returns. Setup installs the signal handlers, creates the
- * dircache, and starts the idle worker. It then sets the TCP buffer sizes and
- * TCP_NODELAY and opens the signal pipe. Each pass of the loop runs 4 stages:
+ * dircache, and starts the idle worker and the tickle thread. It then sets
+ * the TCP buffer sizes and TCP_NODELAY and opens the signal pipe. Each pass
+ * of the loop runs 4 stages:
  *
  * 1. Run the deferred signal work. Buffered input goes straight on, and the
  *    disconnected and dying states after serving the cache hints; otherwise
@@ -937,7 +939,7 @@ void afp_over_dsi(AFPObj *obj)
     session_master = getppid();
     obj->exit = afp_dsi_die;
     obj->reply = (int (*)(void *, int))dsi_cmdreply;
-    obj->attention = (int (*)(void *, AFPUserBytes))dsi_attention;
+    obj->attention = tw_attention;
     dsi->tickle = 0;
     /* a reconnect's hand-over ends a wait on the old connection */
     dsi->stop_wait = &transfer_pending;
@@ -951,6 +953,10 @@ void afp_over_dsi(AFPObj *obj)
 
     /* Start idle worker thread — failure is non-fatal (synchronous fallback) */
     (void)iw_init();
+#ifndef DEBUGGING
+    /* the tickle timer is off in DEBUGGING builds too */
+    tw_init(dsi, obj->options.tickleval);
+#endif /* DEBUGGING */
 
     /* set TCP snd/rcv buf */
     if (obj->options.tcp_rcvbuf) {
@@ -1299,9 +1305,11 @@ void afp_over_dsi(AFPObj *obj)
                     LOG(log_maxdebug, logtype_afpd, "<== Start AFP command: %s",
                         AfpNum2name(function));
                     AFP_AFPFUNC_START(function, (char *)AfpNum2name(function));
+                    tw_command_start(function);
                     err = (*afp_switch[function])(obj,
                                                   (char *)dsi->commands, dsi->cmdlen,
                                                   (char *)&dsi->data, &dsi->datalen);
+                    tw_command_end();
                     AFP_AFPFUNC_DONE(function, (char *)AfpNum2name(function));
                     LOG(log_maxdebug, logtype_afpd, "==> Finished AFP command: %s -> %s",
                         AfpNum2name(function), AfpErr2name(err));

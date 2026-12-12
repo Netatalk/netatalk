@@ -735,9 +735,13 @@ static poll_fn real_poll;
  *        descriptor reports an urgent byte and no data at once, as an urgent
  *        byte past a gap in the stream does, and every one-descriptor wait
  *        is counted
+ *
+ * With poll_full, no descriptor has room to write.
  */
 int poll(struct pollfd *fds, nfds_t nfds, int timeout)
 {
+    int ready;
+
     if (!real_poll) {
         real_poll = (poll_fn)dlsym(RTLD_NEXT, "poll");
     }
@@ -752,7 +756,19 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout)
         }
     }
 
-    return real_poll(fds, nfds, timeout);
+    ready = real_poll(fds, nfds, timeout);
+
+    for (nfds_t i = 0; fi.poll_full && ready > 0 && i < nfds; i++) {
+        if (fds[i].revents & POLLOUT) {
+            fds[i].revents &= ~POLLOUT;
+
+            if (fds[i].revents == 0) {
+                ready--;
+            }
+        }
+    }
+
+    return ready;
 }
 #endif /* __linux__ */
 
@@ -1176,6 +1192,39 @@ int clock_gettime(clockid_t clk, struct timespec *ts)
     }
 
     return real_clock_gettime(clk, ts);
+}
+
+typedef int (*nanosleep_fn)(const struct timespec *, struct timespec *);
+static nanosleep_fn real_nanosleep;
+
+/*!
+ * @brief nanosleep() interposer: sleep_hook runs ahead of a sleep of
+ *        sleep_min seconds or more, and nonzero skips the sleep
+ *
+ * <time.h> may rename this definition (NetBSD's __nanosleep50), so the real
+ * call is looked up first under the name dladdr() gives.
+ */
+int nanosleep(const struct timespec *req, struct timespec *rem)
+{
+    if (!real_nanosleep) {
+        Dl_info self;
+
+        if (dladdr((void *)nanosleep, &self) && self.dli_sname
+                && self.dli_saddr == (void *)nanosleep) {
+            real_nanosleep = (nanosleep_fn)dlsym(RTLD_NEXT, self.dli_sname);
+        }
+
+        if (!real_nanosleep) {
+            real_nanosleep = (nanosleep_fn)dlsym(RTLD_NEXT, "nanosleep");
+        }
+    }
+
+    if (fi.sleep_hook != NULL && req != NULL && req->tv_sec >= fi.sleep_min
+            && fi.sleep_hook() != 0) {
+        return 0;
+    }
+
+    return real_nanosleep(req, rem);
 }
 
 #ifdef HAVE_POSIX_ACLS

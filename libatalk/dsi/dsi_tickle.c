@@ -20,7 +20,6 @@
 
 #include <signal.h>
 #include <stdio.h>
-#include <string.h>
 #include <sys/types.h>
 
 #include <atalk/dsi.h>
@@ -37,18 +36,12 @@
 int dsi_tickle(DSI *dsi)
 {
     char block[DSI_BLOCKSIZ];
-    uint16_t id;
 
     if ((dsi->flags & DSI_SLEEPING) || dsi->in_write) {
         return 1;
     }
 
-    id = htons(dsi_serverID(dsi));
-    memset(block, 0, sizeof(block));
-    block[0] = DSIFL_REQUEST;
-    block[1] = DSIFUNC_TICKLE;
-    memcpy(block + 2, &id, sizeof(id));
-    /* code = len = reserved = 0 */
+    dsi_tickle_frame(dsi, block);
     return dsi_stream_write(dsi, block, DSI_BLOCKSIZ, DSI_NOWAIT);
 }
 

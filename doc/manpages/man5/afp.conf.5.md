@@ -1168,7 +1168,8 @@ environments.
 tickleval = *number* (default: *30*) **(G)**
 
 > Seconds between the keepalive packets (tickles) **afpd** sends to a
-client.
+client. They also go out during a long server-side copy or sync, every two
+thirds of this.
 
 timeout = *number* (default: *4*) **(G)**
 
