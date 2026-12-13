@@ -160,9 +160,9 @@ static int scratch_setup(struct dbd_scratch *s)
 }
 
 /*!
- * @brief Close the scratch volume and remove what the test and the scan made
+ * @brief Close the scratch volume's CNID database and remove its files
  */
-static void scratch_cleanup(struct dbd_scratch *s)
+static void scratch_remove_db(struct dbd_scratch *s)
 {
     const char *suffixes[] = { "-wal", "-shm", "-journal" };
     char path[MAXPATHLEN];
@@ -182,6 +182,20 @@ static void scratch_cleanup(struct dbd_scratch *s)
     }
 
     unlink(s->dbfile);
+}
+
+/*!
+ * @brief Close the scratch volume and remove what the test and the scan made
+ */
+static void scratch_cleanup(struct dbd_scratch *s)
+{
+    char path[MAXPATHLEN];
+    scratch_remove_db(s);
+
+    if (s->base[0] == '\0') {
+        return;
+    }
+
     rmdir(s->dbdir);
     snprintf(path, sizeof(path), "%s/%s/sample", s->share, ADv2_DIRNAME);
     unlink(path);
@@ -687,6 +701,113 @@ static void test_force_interrupted(void)
     report(passed, "-f keeps the CNID database when a signal comes first");
 }
 
+/*!
+ * @brief Recreate the database with the volume's row under another path
+ *
+ * The volume is opened once at old, then again at its share under the same
+ * name and UUID. The open only inserts a missing row, so the row keeps old
+ * and the stamp of the share cannot be read, as after changing a volume's
+ * path in afp.conf.
+ *
+ * @param[in] s    scratch volume
+ * @param[in] old  the earlier path, an existing directory
+ * @returns 0, or -1 when the database cannot be opened
+ */
+static int scratch_moved_volume(struct dbd_scratch *s, char *old)
+{
+    scratch_remove_db(s);
+    s->vol.v_path = old;
+    s->vol.v_cdb = cnid_open(&s->vol, "sqlite", 0);
+    s->vol.v_path = s->share;
+
+    if (s->vol.v_cdb == NULL) {
+        return -1;
+    }
+
+    cnid_close(s->vol.v_cdb);
+    s->vol.v_cdb = cnid_open(&s->vol, "sqlite", 0);
+    return s->vol.v_cdb != NULL ? 0 : -1;
+}
+
+/*!
+ * @brief Check that a file's v2 metadata carries the given database stamp
+ *
+ * @param[in] s      scratch volume
+ * @param[in] name   file name in the share
+ * @param[in] stamp  database stamp of ADEDLEN_PRIVSYN bytes
+ * @returns 1 when it does, or 0
+ */
+static int metadata_has_stamp(struct dbd_scratch *s, const char *name,
+                              const char *stamp)
+{
+    struct adouble ad;
+    char path[MAXPATHLEN];
+    const char *ade;
+    int ret = 0;
+    snprintf(path, sizeof(path), "%s/%s", s->share, name);
+    ad_init(&ad, &s->vol);
+
+    if (ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDONLY) != 0) {
+        return 0;
+    }
+
+    ade = ad_entry(&ad, ADEID_PRIVSYN);
+    ret = ade != NULL
+          && ad_getentrylen(&ad, ADEID_PRIVSYN) == ADEDLEN_PRIVSYN
+          && memcmp(ade, stamp, ADEDLEN_PRIVSYN) == 0;
+    ad_close(&ad, ADFLAGS_HF);
+    return ret;
+}
+
+/*!
+ * @brief -f recovers a volume whose path changed under the same name
+ *
+ * Without a stamp a plain run refuses before it writes metadata. -f moves the
+ * volume's row to the configured path, and the metadata the rebuild writes,
+ * -i making each stored CNID differ, carries the database's stamp.
+ */
+static void test_force_moved_volume(void)
+{
+    static const char name[] =
+        "-f recovers a volume whose path changed under the same name";
+    struct dbd_scratch s;
+    char origcwd[MAXPATHLEN];
+    char old[MAXPATHLEN];
+    char stamp[ADEDLEN_PRIVSYN] = {0};
+    int passed;
+
+    if (scratch_setup(&s) < 0 || scratch_metadata(&s) != 0
+            || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create metadata: %s\n", strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    snprintf(old, sizeof(old), "%s/old", s.base);
+
+    if (mkdir(old, 0700) != 0 || scratch_moved_volume(&s, old) != 0) {
+        printf("Bail out! cannot move the scratch volume: %s\n",
+               strerror(errno));
+        rmdir(old);
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    passed = cnid_getstamp(s.vol.v_cdb, stamp, sizeof(stamp)) != 0;
+    passed &= cmd_dbd_scanvol(&s.vol, 0) == -1;
+    passed &= chdir(origcwd) == 0;
+    passed &= cmd_dbd_scanvol(&s.vol, DBD_FLAGS_FORCE | DBD_FLAGS_STRIP_AD)
+              == 0;
+    passed &= chdir(origcwd) == 0;
+    passed &= cnid_getstamp(s.vol.v_cdb, stamp, sizeof(stamp)) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), "sample", strlen("sample"))
+              != CNID_INVALID;
+    passed &= metadata_has_stamp(&s, "sample", stamp);
+    rmdir(old);
+    scratch_cleanup(&s);
+    report(passed, name);
+}
+
 static int (*backend_wipe)(struct _cnid_db *cdb);
 
 /*!
@@ -793,6 +914,7 @@ int main(void)
     test_force_latin1_volume();
     test_force_unreadable_root();
     test_force_interrupted();
+    test_force_moved_volume();
     test_force_interrupted_scan();
     test_ignored_hint_updated_once();
     printf("1..%d\n", tests_run);

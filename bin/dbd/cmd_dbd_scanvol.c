@@ -914,7 +914,8 @@ static int check_orphaned(const char *name)
  * each entry, and for entries other than symbolic links the CNID and the EA
  * files. It descends into each directory that has a CNID.
  *
- * In the volume root under -f it recreates the volume's CNID table first.
+ * In the volume root under -f it recreates the volume's CNID table first,
+ * then reads the database stamp again for the metadata it writes.
  *
  * @param[in] volroot  nonzero in the volume root
  * @param[in] did      CNID of the current directory
@@ -965,6 +966,15 @@ static int dbd_readdir(int volroot, cnid_t did)
 
         if (cnid_wipe(vol->v_cdb) != 0) {
             dbd_log(LOGSTD, "Failed to wipe CNID db");
+            closedir(dp);
+            return -1;
+        }
+
+        /* The wipe may have restored a stamp the scan could not read, and
+         * the AppleDouble files written from here on carry it */
+        if (cnid_getstamp(vol->v_cdb, stamp, sizeof(stamp)) != 0) {
+            dbd_log(LOGSTD, "Can't read the CNID database stamp of '%s' "
+                            "after recreating its table", vol->v_path);
             closedir(dp);
             return -1;
         }
@@ -1151,13 +1161,15 @@ static int dbd_readdir(int volroot, cnid_t did)
  * The scan reads the stamp of the CNID database,
  * and with -c it converts the AppleDouble data of the root. It then runs
  * dbd_readdir from the root with CNID 2, which under -f recreates the volume's
- * CNID table. The umask stays 0 during the scan, so repaired AppleDouble files
- * take their permissions from the files they belong to.
+ * CNID table and reads the stamp again. Without a stamp only -s and -f go on,
+ * since any other run writes the stamp into AppleDouble files. The umask stays
+ * 0 during the scan, so repaired AppleDouble files take their permissions from
+ * the files they belong to.
  *
  * @param[in] vol_in  volume
  * @param[in] flags   DBD_FLAGS_* options
- * @returns 0, or -1 for a failed scan, an emptied CNID table, or a signal
- *          under -f
+ * @returns 0, or -1 for a failed scan, an unreadable stamp without -s or -f,
+ *          an emptied CNID table, or a signal under -f
  */
 int cmd_dbd_scanvol(struct vol *vol_in, dbd_flags_t flags)
 {
@@ -1170,10 +1182,21 @@ int cmd_dbd_scanvol(struct vol *vol_in, dbd_flags_t flags)
     vol = vol_in;
     dbd_flags = flags;
     /*
-     * Get CNID database stamp, cnid_getstamp() passes the buffer,
-     * then cnid_resolve() actually gets the value from the db
+     * Get the CNID database stamp, which the scan writes into AppleDouble
+     * files. Without it only a scan that writes no metadata goes on; -f
+     * recreates the stamp with the table and reads it again.
      */
-    cnid_getstamp(vol->v_cdb, stamp, sizeof(stamp));
+    memset(stamp, 0, sizeof(stamp));
+
+    if (cnid_getstamp(vol->v_cdb, stamp, sizeof(stamp)) != 0
+            && !(dbd_flags & DBD_FLAGS_FORCE)) {
+        dbd_log(LOGSTD, "Can't read the CNID database stamp of '%s'; "
+                        "run dbd -f to rebuild the database", vol->v_path);
+
+        if (!(dbd_flags & DBD_FLAGS_SCAN)) {
+            EC_FAIL;
+        }
+    }
 
     switch (setjmp(jmp)) {
     case 1:

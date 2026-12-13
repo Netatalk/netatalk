@@ -3234,10 +3234,93 @@ EC_CLEANUP:
 }
 
 /*!
+ * @brief Bind a new volume stamp, the current time, to a statement parameter
+ *
+ * The stamp is binary but has always been stored as text up to its first NUL,
+ * so it is bound the same way here.
+ *
+ * @param[in] stmt  prepared statement
+ * @param[in] idx   parameter index, counted from 1
+ * @returns the SQLite result of the bind
+ */
+static int cnid_sqlite_bind_new_stamp(sqlite3_stmt *stmt, int idx)
+{
+    time_t now = time(NULL);
+    char stamp[8];
+    memset(stamp, 0, sizeof(stamp));
+    memcpy(stamp, &now, sizeof(time_t));
+    return sqlite3_bind_text(stmt, idx, stamp,
+                             (int)strnlen(stamp, sizeof(stamp)),
+                             SQLITE_TRANSIENT);
+}
+
+/*!
+ * @brief Point a volume's row in the volumes table at its configured path
+ *
+ * The row is keyed by the volume UUID, which follows the volume name, while
+ * the stamp is read by path. A volume whose path changed under the same name
+ * keeps the row with the old path, since the open only inserts a missing row,
+ * and every open then fails for want of a stamp. This moves the row to the
+ * configured path, or adds it when it is gone, and clears its depletion mark.
+ * The stored stamp is kept, and a new one is set only where it is missing.
+ *
+ * @param[in] db    SQLite backend state, its UUID set
+ * @param[in] path  the volume's configured path
+ * @returns 0, or -1 with errno classified
+ */
+static int cnid_sqlite_rebind_volume(const CNID_sqlite_private *db,
+                                     const char *path)
+{
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db->cnid_sqlite_con,
+                                "INSERT INTO volumes "
+                                "(VolUUID, VolPath, Stamp, Depleted) "
+                                "VALUES(?, ?, ?, 0) "
+                                "ON CONFLICT(VolUUID) DO UPDATE SET "
+                                "VolPath = excluded.VolPath, "
+                                "Stamp = COALESCE(volumes.Stamp, excluded.Stamp), "
+                                "Depleted = 0",
+                                -1, &stmt, NULL);
+
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_bind_text(stmt, 1, db->cnid_sqlite_voluuid_str, -1,
+                               SQLITE_STATIC);
+    }
+
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_bind_text(stmt, 2, path, -1, SQLITE_STATIC);
+    }
+
+    if (rc == SQLITE_OK) {
+        rc = cnid_sqlite_bind_new_stamp(stmt, 3);
+    }
+
+    if (rc == SQLITE_OK) {
+        rc = sqlite3_step(stmt);
+
+        if (rc == SQLITE_DONE) {
+            rc = SQLITE_OK;
+        }
+    }
+
+    if (rc != SQLITE_OK) {
+        LOG(log_error, logtype_cnid,
+            "cnid_sqlite_rebind_volume: could not set the path of volume "
+            "'%s': %s", path, sqlite3_errmsg(db->cnid_sqlite_con));
+        cnid_sqlite_set_errno(rc);
+    }
+
+    sqlite3_finalize(stmt);
+    return rc == SQLITE_OK ? 0 : -1;
+}
+
+/*!
  * @brief Recreate a volume's SQLite table and restart its CNIDs at CNID_START
  *
- * One transaction clears the depletion mark, recreates the table, and reseeds
- * the sequence. The call then clears the depletion flags of the connection,
+ * One transaction points the volume's row at its configured path, clears its
+ * depletion mark, recreates the table, and reseeds the sequence, so a rebuild
+ * also recovers a volume whose path changed under the same name. The call
+ * then clears the depletion flags of the connection,
  * so a dbd rebuild restores the CNIDs from the metadata, and prepares the
  * statements again. A failed reprepare leaves every statement closed until
  * the database reopens.
@@ -3250,7 +3333,6 @@ int cnid_sqlite_wipe(struct _cnid_db *cdb)
 {
     EC_INIT;
     CNID_sqlite_private *db = NULL;
-    char *sql = NULL;
     int owned = 0;
 
     if (!cdb || !(db = cdb->cnid_db_private) || !cdb->cnid_db_vol) {
@@ -3262,17 +3344,11 @@ int cnid_sqlite_wipe(struct _cnid_db *cdb)
     LOG(log_maxdebug, logtype_cnid, "cnid_sqlite_wipe(\"%s\"): BEGIN",
         cdb->cnid_db_vol->v_localname);
     EC_NEG1(cnid_sqlite_begin(db->cnid_sqlite_con, &owned));
-    EC_NEG1(asprintf(&sql,
-                     "UPDATE volumes SET Depleted = 0 WHERE VolUUID = '%s';",
-                     db->cnid_sqlite_voluuid_str));
 
-    if (cnid_sqlite_execute(db->cnid_sqlite_con, sql) < 0) {
+    if (cnid_sqlite_rebind_volume(db, cdb->cnid_db_vol->v_path) < 0) {
         cnid_sqlite_rollback(db->cnid_sqlite_con, &owned);
         EC_FAIL;
     }
-
-    free(sql);
-    sql = NULL;
 
     if (cnid_sqlite_empty_table(db, true) < 0) {
         cnid_sqlite_rollback(db->cnid_sqlite_con, &owned);
@@ -3303,10 +3379,6 @@ int cnid_sqlite_wipe(struct _cnid_db *cdb)
 EC_CLEANUP:
     LOG(log_maxdebug, logtype_cnid, "cnid_sqlite_wipe(\"%s\"): END",
         cdb->cnid_db_vol->v_localname);
-
-    if (sql) {
-        free(sql);
-    }
 
     if (db) {
         cnid_sqlite_rollback(db->cnid_sqlite_con, &owned);
@@ -3932,10 +4004,6 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
     }
 
     /* The stamp is binary, so it is bound rather than built into the SQL */
-    time_t now = time(NULL);
-    char stamp[8];
-    memset(stamp, 0, 8);
-    memcpy(stamp, &now, sizeof(time_t));
     EC_NEG1(asprintf
             (&sql,
              "INSERT OR IGNORE INTO volumes "
@@ -3951,9 +4019,7 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
     EC_ZERO_LOG(sqlite3_bind_text(transient_stmt,
                                   2, vol->v_path,
                                   (int) strlen(vol->v_path), SQLITE_STATIC));
-    EC_ZERO_LOG(sqlite3_bind_text(transient_stmt,
-                                  3, stamp,
-                                  (int) strlen(stamp), SQLITE_STATIC));
+    EC_ZERO_LOG(cnid_sqlite_bind_new_stamp(transient_stmt, 3));
 
     if (sqlite3_step(transient_stmt) != SQLITE_DONE) {
         LOG(log_error, logtype_cnid,
