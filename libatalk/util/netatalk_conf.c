@@ -1995,6 +1995,11 @@ static struct vol *creatvol(AFPObj *obj,
     }
 
     if ((val = getoption_str(obj->iniconfig, section, "password", preset, NULL))) {
+        LOG(log_warning, logtype_afpd,
+            "creatvol(\"%s\"): the 'password' option is deprecated: the "
+            "volume password crosses the network in clear text, holds at "
+            "most 8 characters, and modern AFP clients do not support it",
+            section);
         EC_NULL(volume->v_password = strdup(val));
     }
 

@@ -119,6 +119,11 @@ Changes in 4.7.0
   size, a missing attribute is `kFPItemNotFound` on AFP 3.4 sessions, on
   the size and the content path, and a file that does not exist is
   `kFPObjectNotFound` on every EA request, GitHub #3422
+* DEPRECATED: afpd: the `password` volume option is deprecated and logs a
+  warning for each volume that sets it. The volume password crosses the
+  network in clear text, holds at most 8 characters, and modern AFP clients
+  do not support it; restrict volumes with `valid users` or `hosts allow`
+  instead
 
 Changes in 4.6.1
 ----------------
