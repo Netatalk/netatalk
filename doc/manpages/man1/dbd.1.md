@@ -22,9 +22,14 @@ converting them.
 
 When run with the **-f** parameter, it will completely wipe the existing
 volume table in the database and create a new one from scratch, with the
-definition that a new volume gets. On *mysql*, the new table keeps the
-collation of the old table's names.
+definition that a new volume gets. With the *mysql* backend, the new table
+keeps the collation of the old table's names.
 This can be used for example to convert a volume from one CNID scheme to another.
+With the *sqlite* backend, it also records the volume's configured path in the database.
+This recovers a volume whose **path** changed while its **volume name** stayed
+the same, which **afpd** otherwise refuses to open because it finds no database
+stamp for the new path.
+
 If the database cannot be opened, such as a damaged *sqlite* file, or the
 volume root cannot be read, **dbd** reports the error and wipes nothing.
 To build a new *sqlite* database from the volume instead, move the damaged
