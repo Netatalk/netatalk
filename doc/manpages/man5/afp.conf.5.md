@@ -1373,6 +1373,12 @@ password = *password* **(V)**
 > Sets a volume password of at most 8 characters, the size of the AFP
 password field. Clients must enter it to mount the volume. Use ASCII
 characters.
+>
+> ***NOTE***: This option is deprecated and will be removed in a future version.
+The client sends the volume password in clear text, the 8-character limit makes
+it weak, and modern AFP clients such as macOS 26 Sonoma do not support it.
+Limit access to a volume with **valid users** and **invalid users**,
+and for DSI connections also with **hosts allow** and **hosts deny**.
 
 file perm = *mode* **(V)**
 
