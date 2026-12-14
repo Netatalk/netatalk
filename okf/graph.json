@@ -1,5 +1,5 @@
 {
-"commit": "0d0ec5d2ab9d02324c04cabdc169882d8c515d06",
+"commit": "800f4ea5de8375d123919cfeb37158961acdf84f",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -19045,6 +19045,11 @@
 "to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_execute"
 },
 {
+"from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_bind_new_stamp",
+"kind": "call",
+"to": "libatalk/compat/misc.c#strnlen"
+},
+{
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_check_schema",
 "kind": "call",
 "to": "libatalk/cnid/cnid.c#cnid_log_rebuild"
@@ -19582,6 +19587,11 @@
 {
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_open",
 "kind": "call",
+"to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_bind_new_stamp"
+},
+{
+"from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_open",
+"kind": "call",
 "to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_check_schema"
 },
 {
@@ -19698,6 +19708,16 @@
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_open",
 "kind": "call",
 "to": "libatalk/util/cnid.c#uuid_strip_dashes"
+},
+{
+"from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_rebind_volume",
+"kind": "call",
+"to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_bind_new_stamp"
+},
+{
+"from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_rebind_volume",
+"kind": "call",
+"to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_set_errno"
 },
 {
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_refused",
@@ -19837,11 +19857,6 @@
 {
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_wipe",
 "kind": "call",
-"to": "libatalk/compat/misc.c#asprintf"
-},
-{
-"from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_wipe",
-"kind": "call",
 "to": "libatalk/cnid/cnid_sqlite.c#close_prepared_stmt"
 },
 {
@@ -19862,7 +19877,7 @@
 {
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_wipe",
 "kind": "call",
-"to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_execute"
+"to": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_rebind_volume"
 },
 {
 "from": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_wipe",
@@ -21629,6 +21644,11 @@
 {
 "from": "bin/dbd/cmd_dbd_scanvol.c#dbd_readdir",
 "kind": "call",
+"to": "libatalk/cnid/cnid.c#cnid_getstamp"
+},
+{
+"from": "bin/dbd/cmd_dbd_scanvol.c#dbd_readdir",
+"kind": "call",
 "to": "libatalk/cnid/cnid.c#cnid_wipe"
 },
 {
@@ -21670,6 +21690,11 @@
 "from": "bin/dbd/cmd_dbd_scanvol.c#dbd_readdir",
 "kind": "use",
 "to": "bin/dbd/cmd_dbd_scanvol.c#jmp"
+},
+{
+"from": "bin/dbd/cmd_dbd_scanvol.c#dbd_readdir",
+"kind": "use",
+"to": "bin/dbd/cmd_dbd_scanvol.c#stamp"
 },
 {
 "from": "bin/dbd/cmd_dbd_scanvol.c#dbd_readdir",
@@ -52363,7 +52388,7 @@
 "file": "bin/dbd/cmd_dbd_scanvol.c",
 "id": "bin/dbd/cmd_dbd_scanvol.c#cmd_dbd_scanvol",
 "kind": "function",
-"line": 1162,
+"line": 1174,
 "static": false
 },
 {
@@ -53065,6 +53090,14 @@
 {
 "documented": true,
 "file": "libatalk/cnid/cnid_sqlite.c",
+"id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_bind_new_stamp",
+"kind": "function",
+"line": 3246,
+"static": true
+},
+{
+"documented": true,
+"file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_check_schema",
 "kind": "function",
 "line": 1495,
@@ -53147,7 +53180,7 @@
 "file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_dirlist",
 "kind": "function",
-"line": 3328,
+"line": 3400,
 "static": true
 },
 {
@@ -53347,7 +53380,7 @@
 "file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_new",
 "kind": "function",
-"line": 3368,
+"line": 3440,
 "static": true
 },
 {
@@ -53355,15 +53388,23 @@
 "file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_open",
 "kind": "function",
-"line": 3509,
+"line": 3581,
 "static": false
+},
+{
+"documented": true,
+"file": "libatalk/cnid/cnid_sqlite.c",
+"id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_rebind_volume",
+"kind": "function",
+"line": 3271,
+"static": true
 },
 {
 "documented": true,
 "file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_refused",
 "kind": "function",
-"line": 3405,
+"line": 3477,
 "static": true
 },
 {
@@ -53371,7 +53412,7 @@
 "file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_report_orphan",
 "kind": "function",
-"line": 3453,
+"line": 3525,
 "static": true
 },
 {
@@ -53483,7 +53524,7 @@
 "file": "libatalk/cnid/cnid_sqlite.c",
 "id": "libatalk/cnid/cnid_sqlite.c#cnid_sqlite_wipe",
 "kind": "function",
-"line": 3249,
+"line": 3332,
 "static": false
 },
 {
@@ -54331,7 +54372,7 @@
 "file": "bin/dbd/cmd_dbd_scanvol.c",
 "id": "bin/dbd/cmd_dbd_scanvol.c#dbd_readdir",
 "kind": "function",
-"line": 923,
+"line": 924,
 "static": true
 },
 {

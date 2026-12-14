@@ -5,7 +5,7 @@ description: "Volume scan of dbd: CNID and AppleDouble checks and repairs."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/dbd/cmd_dbd_scanvol.c"
 tags: ["bin/dbd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T00:57:11+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
 ---
 
 Part of the [bin/dbd](../dbd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -306,13 +306,13 @@ Uses file-scope variables: `cwdbuf`
 static int dbd_readdir(int volroot, cnid_t did)
 ```
 
-Defined at lines 923 to 1146.
+Defined at lines 924 to 1156.
 
 Scan the current directory, check each entry, and descend into the subdirectories.
 
 The call checks the .AppleDouble directory first, then every entry. It skips the netatalk folders, .zfs in the volume root, and names that the volume does not accept. Types other than files, directories, and symbolic links go away, except under -s. The call checks the AppleDouble file of each entry, and for entries other than symbolic links the CNID and the EA files. It descends into each directory that has a CNID.
 
-In the volume root under -f it recreates the volume's CNID table first.
+In the volume root under -f it recreates the volume's CNID table first, then reads the database stamp again for the metadata it writes.
 
 Parameters:
 * `volroot`: nonzero in the volume root
@@ -320,13 +320,13 @@ Parameters:
 
 Returns: 0, or -1 for an error that stops the scan
 
-Calls: [check_addir](cmd_dbd_scanvol.c.md#check_addir), [check_adfile](cmd_dbd_scanvol.c.md#check_adfile), [check_cnid](cmd_dbd_scanvol.c.md#check_cnid), [check_eafiles](cmd_dbd_scanvol.c.md#check_eafiles), [check_netatalk_dirs](cmd_dbd_scanvol.c.md#check_netatalk_dirs), [check_orphaned](cmd_dbd_scanvol.c.md#check_orphaned), [check_special_dirs](cmd_dbd_scanvol.c.md#check_special_dirs), [cnid_wipe](../../libatalk/cnid/cnid.c.md#cnid_wipe), [dbd_log](cmd_dbd.c.md#dbd_log), [read_addir](cmd_dbd_scanvol.c.md#read_addir), [strlcat](../../libatalk/compat/strlcpy.c.md#strlcat), [update_cnid](cmd_dbd_scanvol.c.md#update_cnid)
+Calls: [check_addir](cmd_dbd_scanvol.c.md#check_addir), [check_adfile](cmd_dbd_scanvol.c.md#check_adfile), [check_cnid](cmd_dbd_scanvol.c.md#check_cnid), [check_eafiles](cmd_dbd_scanvol.c.md#check_eafiles), [check_netatalk_dirs](cmd_dbd_scanvol.c.md#check_netatalk_dirs), [check_orphaned](cmd_dbd_scanvol.c.md#check_orphaned), [check_special_dirs](cmd_dbd_scanvol.c.md#check_special_dirs), [cnid_getstamp](../../libatalk/cnid/cnid.c.md#cnid_getstamp), [cnid_wipe](../../libatalk/cnid/cnid.c.md#cnid_wipe), [dbd_log](cmd_dbd.c.md#dbd_log), [read_addir](cmd_dbd_scanvol.c.md#read_addir), [strlcat](../../libatalk/compat/strlcpy.c.md#strlcat), [update_cnid](cmd_dbd_scanvol.c.md#update_cnid)
 
 Called by: [cmd_dbd_scanvol](cmd_dbd_scanvol.c.md#cmd_dbd_scanvol)
 
 Calls through [`vfs_ops::vfs_validupath`](../../include/atalk/vfs.h.md#struct-vfs_ops): [validupath_adouble](../../libatalk/vfs/vfs.c.md#validupath_adouble), [validupath_ea](../../libatalk/vfs/vfs.c.md#validupath_ea), [vfs_validupath](../../libatalk/vfs/vfs.c.md#vfs_validupath)
 
-Uses file-scope variables: `alarmed` in [bin/dbd/cmd_dbd.c](cmd_dbd.c.md), `cwdbuf`, `dbd_flags`, `jmp`
+Uses file-scope variables: `alarmed` in [bin/dbd/cmd_dbd.c](cmd_dbd.c.md), `cwdbuf`, `dbd_flags`, `jmp`, `stamp`
 
 ### cmd_dbd_scanvol
 
@@ -334,17 +334,17 @@ Uses file-scope variables: `alarmed` in [bin/dbd/cmd_dbd.c](cmd_dbd.c.md), `cwdb
 int cmd_dbd_scanvol(struct vol *vol, dbd_flags_t flags)
 ```
 
-Defined at lines 1162 to 1225. Declared in [bin/dbd/cmd_dbd.h](cmd_dbd.h.md).
+Defined at lines 1174 to 1248. Declared in [bin/dbd/cmd_dbd.h](cmd_dbd.h.md).
 
 Scan a whole volume from its root.
 
-The scan reads the stamp of the CNID database, and with -c it converts the AppleDouble data of the root. It then runs dbd_readdir from the root with CNID 2, which under -f recreates the volume's CNID table. The umask stays 0 during the scan, so repaired AppleDouble files take their permissions from the files they belong to.
+The scan reads the stamp of the CNID database, and with -c it converts the AppleDouble data of the root. It then runs dbd_readdir from the root with CNID 2, which under -f recreates the volume's CNID table and reads the stamp again. Without a stamp only -s and -f go on, since any other run writes the stamp into AppleDouble files. The umask stays 0 during the scan, so repaired AppleDouble files take their permissions from the files they belong to.
 
 Parameters:
 * `vol_in`: volume
 * `flags`: DBD_FLAGS_* options
 
-Returns: 0, or -1 for a failed scan, an emptied CNID table, or a signal under -f
+Returns: 0, or -1 for a failed scan, an unreadable stamp without -s or -f, an emptied CNID table, or a signal under -f
 
 Calls: [ad_convert](../../libatalk/adouble/ad_conv.c.md#ad_convert), [cnid_getstamp](../../libatalk/cnid/cnid.c.md#cnid_getstamp), [dbd_log](cmd_dbd.c.md#dbd_log), [dbd_readdir](cmd_dbd_scanvol.c.md#dbd_readdir), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy)
 

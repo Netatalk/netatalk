@@ -5,7 +5,7 @@ description: "SQLite CNID backend."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/cnid/cnid_sqlite.c"
 tags: ["libatalk/cnid"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
 ---
 
 Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -292,7 +292,7 @@ Every other code fails the single operation as CNID_ERR_CORRUPT. CNID_ERR_DB, wh
 Parameters:
 * `sqlite_return`: extended SQLite result code
 
-Called by: [cnid_sqlite_add](cnid_sqlite.c.md#cnid_sqlite_add), [cnid_sqlite_delete](cnid_sqlite.c.md#cnid_sqlite_delete), [cnid_sqlite_delete_by_uuid](cnid_sqlite.c.md#cnid_sqlite_delete_by_uuid), [cnid_sqlite_delete_row](cnid_sqlite.c.md#cnid_sqlite_delete_row), [cnid_sqlite_execute](cnid_sqlite.c.md#cnid_sqlite_execute), [cnid_sqlite_find](cnid_sqlite.c.md#cnid_sqlite_find), [cnid_sqlite_get](cnid_sqlite.c.md#cnid_sqlite_get), [cnid_sqlite_getstamp](cnid_sqlite.c.md#cnid_sqlite_getstamp), [cnid_sqlite_index_create](cnid_sqlite.c.md#cnid_sqlite_index_create), [cnid_sqlite_lookup](cnid_sqlite.c.md#cnid_sqlite_lookup), [cnid_sqlite_resolve](cnid_sqlite.c.md#cnid_sqlite_resolve), [cnid_sqlite_update](cnid_sqlite.c.md#cnid_sqlite_update), [cnid_sqlite_update_row_failed](cnid_sqlite.c.md#cnid_sqlite_update_row_failed), [init_prepared_stmt_one](cnid_sqlite.c.md#init_prepared_stmt_one)
+Called by: [cnid_sqlite_add](cnid_sqlite.c.md#cnid_sqlite_add), [cnid_sqlite_delete](cnid_sqlite.c.md#cnid_sqlite_delete), [cnid_sqlite_delete_by_uuid](cnid_sqlite.c.md#cnid_sqlite_delete_by_uuid), [cnid_sqlite_delete_row](cnid_sqlite.c.md#cnid_sqlite_delete_row), [cnid_sqlite_execute](cnid_sqlite.c.md#cnid_sqlite_execute), [cnid_sqlite_find](cnid_sqlite.c.md#cnid_sqlite_find), [cnid_sqlite_get](cnid_sqlite.c.md#cnid_sqlite_get), [cnid_sqlite_getstamp](cnid_sqlite.c.md#cnid_sqlite_getstamp), [cnid_sqlite_index_create](cnid_sqlite.c.md#cnid_sqlite_index_create), [cnid_sqlite_lookup](cnid_sqlite.c.md#cnid_sqlite_lookup), [cnid_sqlite_rebind_volume](cnid_sqlite.c.md#cnid_sqlite_rebind_volume), [cnid_sqlite_resolve](cnid_sqlite.c.md#cnid_sqlite_resolve), [cnid_sqlite_update](cnid_sqlite.c.md#cnid_sqlite_update), [cnid_sqlite_update_row_failed](cnid_sqlite.c.md#cnid_sqlite_update_row_failed), [init_prepared_stmt_one](cnid_sqlite.c.md#init_prepared_stmt_one)
 
 ### cnid_sqlite_execute
 
@@ -312,7 +312,7 @@ Returns: 0, or -1 with errno set by cnid_sqlite_set_errno
 
 Calls: [cnid_sqlite_set_errno](cnid_sqlite.c.md#cnid_sqlite_set_errno)
 
-Called by: [cnid_sqlite_add](cnid_sqlite.c.md#cnid_sqlite_add), [cnid_sqlite_begin](cnid_sqlite.c.md#cnid_sqlite_begin), [cnid_sqlite_commit](cnid_sqlite.c.md#cnid_sqlite_commit), [cnid_sqlite_create_table](cnid_sqlite.c.md#cnid_sqlite_create_table), [cnid_sqlite_empty_table](cnid_sqlite.c.md#cnid_sqlite_empty_table), [cnid_sqlite_index_drop](cnid_sqlite.c.md#cnid_sqlite_index_drop), [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqlite_open), [cnid_sqlite_seed_sequence](cnid_sqlite.c.md#cnid_sqlite_seed_sequence), [cnid_sqlite_update_row](cnid_sqlite.c.md#cnid_sqlite_update_row), [cnid_sqlite_wipe](cnid_sqlite.c.md#cnid_sqlite_wipe)
+Called by: [cnid_sqlite_add](cnid_sqlite.c.md#cnid_sqlite_add), [cnid_sqlite_begin](cnid_sqlite.c.md#cnid_sqlite_begin), [cnid_sqlite_commit](cnid_sqlite.c.md#cnid_sqlite_commit), [cnid_sqlite_create_table](cnid_sqlite.c.md#cnid_sqlite_create_table), [cnid_sqlite_empty_table](cnid_sqlite.c.md#cnid_sqlite_empty_table), [cnid_sqlite_index_drop](cnid_sqlite.c.md#cnid_sqlite_index_drop), [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqlite_open), [cnid_sqlite_seed_sequence](cnid_sqlite.c.md#cnid_sqlite_seed_sequence), [cnid_sqlite_update_row](cnid_sqlite.c.md#cnid_sqlite_update_row)
 
 ### cnid_sqlite_delete_by_uuid
 
@@ -1146,24 +1146,68 @@ Calls: [cnid_find_range](cnid.c.md#cnid_find_range), [cnid_find_under](cnid.c.md
 
 Called by: [cnid_sqlite_new](cnid_sqlite.c.md#cnid_sqlite_new)
 
+### cnid_sqlite_bind_new_stamp
+
+```c
+static int cnid_sqlite_bind_new_stamp(sqlite3_stmt *stmt, int idx)
+```
+
+Defined at lines 3246 to 3255.
+
+Bind a new volume stamp, the current time, to a statement parameter.
+
+The stamp is binary but has always been stored as text up to its first NUL, so it is bound the same way here.
+
+Parameters:
+* `stmt`: prepared statement
+* `idx`: parameter index, counted from 1
+
+Returns: the SQLite result of the bind
+
+Calls: [strnlen](../compat/misc.c.md#strnlen)
+
+Called by: [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqlite_open), [cnid_sqlite_rebind_volume](cnid_sqlite.c.md#cnid_sqlite_rebind_volume)
+
+### cnid_sqlite_rebind_volume
+
+```c
+static int cnid_sqlite_rebind_volume(const CNID_sqlite_private *db, const char *path)
+```
+
+Defined at lines 3271 to 3315.
+
+Point a volume's row in the volumes table at its configured path.
+
+The row is keyed by the volume UUID, which follows the volume name, while the stamp is read by path. A volume whose path changed under the same name keeps the row with the old path, since the open only inserts a missing row, and every open then fails for want of a stamp. This moves the row to the configured path, or adds it when it is gone, and clears its depletion mark. The stored stamp is kept, and a new one is set only where it is missing.
+
+Parameters:
+* `db`: SQLite backend state, its UUID set
+* `path`: the volume's configured path
+
+Returns: 0, or -1 with errno classified
+
+Calls: [cnid_sqlite_bind_new_stamp](cnid_sqlite.c.md#cnid_sqlite_bind_new_stamp), [cnid_sqlite_set_errno](cnid_sqlite.c.md#cnid_sqlite_set_errno)
+
+Called by: [cnid_sqlite_wipe](cnid_sqlite.c.md#cnid_sqlite_wipe)
+
 ### cnid_sqlite_wipe
 
 ```c
 int cnid_sqlite_wipe(struct _cnid_db *cdb)
 ```
 
-Defined at lines 3249 to 3316.
+Defined at lines 3332 to 3388.
 
 Recreate a volume's SQLite table and restart its CNIDs at CNID_START.
 
-One transaction clears the depletion mark, recreates the table, and reseeds the sequence. The call then clears the depletion flags of the connection, so a dbd rebuild restores the CNIDs from the metadata, and prepares the statements again. A failed reprepare leaves every statement closed until the database reopens.
+One transaction points the volume's row at its configured path, clears its depletion mark, recreates the table, and reseeds the sequence, so a rebuild also recovers a volume whose path changed under the same name. The call then clears the depletion flags of the connection, so a dbd rebuild restores the CNIDs from the metadata, and prepares the statements again. A failed reprepare leaves every statement closed until the database reopens.
 
 Parameters:
 * `cdb`: CNID database
 
 Returns: 0, or -1 with errno classified, CNID_ERR_CLOSE after a failed reprepare
 
-Calls: [asprintf](../compat/misc.c.md#asprintf), [close_prepared_stmt](cnid_sqlite.c.md#close_prepared_stmt), [cnid_sqlite_begin](cnid_sqlite.c.md#cnid_sqlite_begin), [cnid_sqlite_commit](cnid_sqlite.c.md#cnid_sqlite_commit), [cnid_sqlite_empty_table](cnid_sqlite.c.md#cnid_sqlite_empty_table), [cnid_sqlite_execute](cnid_sqlite.c.md#cnid_sqlite_execute), [cnid_sqlite_rollback](cnid_sqlite.c.md#cnid_sqlite_rollback), [init_prepared_stmt](cnid_sqlite.c.md#init_prepared_stmt)
+Calls: [close_prepared_stmt](cnid_sqlite.c.md#close_prepared_stmt), [cnid_sqlite_begin](cnid_sqlite.c.md#cnid_sqlite_begin), [cnid_sqlite_commit](cnid_sqlite.c.md#cnid_sqlite_commit), [cnid_sqlite_empty_table](cnid_sqlite.c.md#cnid_sqlite_empty_table), [cnid_sqlite_rebind_volume](cnid_sqlite.c.md#cnid_sqlite_rebind_volume), [cnid_sqlite_rollback](cnid_sqlite.c.md#cnid_sqlite_rollback), [init_prepared_stmt](cnid_sqlite.c.md#init_prepared_stmt)
 
 Called by: [cnid_sqlite_new](cnid_sqlite.c.md#cnid_sqlite_new)
 
@@ -1173,7 +1217,7 @@ Called by: [cnid_sqlite_new](cnid_sqlite.c.md#cnid_sqlite_new)
 static int cnid_sqlite_dirlist(struct _cnid_db *cdb, cnid_t did, size_t max, cnid_dirlist_fn fn, void *ctx)
 ```
 
-Defined at lines 3328 to 3360.
+Defined at lines 3400 to 3432.
 
 Hand at most max rows of one folder to fn.
 
@@ -1196,7 +1240,7 @@ Called by: [cnid_sqlite_new](cnid_sqlite.c.md#cnid_sqlite_new)
 static struct _cnid_db * cnid_sqlite_new(struct vol *vol)
 ```
 
-Defined at lines 3368 to 3393.
+Defined at lines 3440 to 3465.
 
 Allocate a CNID database object with the SQLite function table.
 
@@ -1215,7 +1259,7 @@ Called by: [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqlite_open)
 static bool cnid_sqlite_refused(const struct vol *vol, const char *dir, const struct stat *st)
 ```
 
-Defined at lines 3405 to 3440.
+Defined at lines 3477 to 3512.
 
 Tell whether a private volume refuses a CNID directory it found, and log why.
 
@@ -1236,7 +1280,7 @@ Called by: [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqlite_open)
 static void cnid_sqlite_report_orphan(const struct vol *vol, const char *dbdir)
 ```
 
-Defined at lines 3453 to 3487.
+Defined at lines 3525 to 3559.
 
 Log an unused CNID database named after the volume in its share root.
 
@@ -1254,7 +1298,7 @@ Called by: [cnid_sqlite_open](cnid_sqlite.c.md#cnid_sqlite_open)
 struct _cnid_db * cnid_sqlite_open(struct cnid_open_args *args)
 ```
 
-Defined at lines 3509 to 4188.
+Defined at lines 3581 to 4254.
 
 Open the SQLite CNID backend for a volume.
 
@@ -1267,7 +1311,7 @@ Parameters:
 
 Returns: the database, or NULL on error
 
-Calls: [asprintf](../compat/misc.c.md#asprintf), [become_root](../util/unix.c.md#become_root), [close_prepared_stmt](cnid_sqlite.c.md#close_prepared_stmt), [cnid_sqlite_begin](cnid_sqlite.c.md#cnid_sqlite_begin), [cnid_sqlite_check_schema](cnid_sqlite.c.md#cnid_sqlite_check_schema), [cnid_sqlite_commit](cnid_sqlite.c.md#cnid_sqlite_commit), [cnid_sqlite_create_table](cnid_sqlite.c.md#cnid_sqlite_create_table), [cnid_sqlite_delete_sequence_row](cnid_sqlite.c.md#cnid_sqlite_delete_sequence_row), [cnid_sqlite_delete_volumes_row](cnid_sqlite.c.md#cnid_sqlite_delete_volumes_row), [cnid_sqlite_execute](cnid_sqlite.c.md#cnid_sqlite_execute), [cnid_sqlite_fchmod_companions](cnid_sqlite.c.md#cnid_sqlite_fchmod_companions), [cnid_sqlite_fchmod_regular](cnid_sqlite.c.md#cnid_sqlite_fchmod_regular), [cnid_sqlite_fold](cnid_sqlite.c.md#cnid_sqlite_fold), [cnid_sqlite_index_create](cnid_sqlite.c.md#cnid_sqlite_index_create), [cnid_sqlite_index_drop](cnid_sqlite.c.md#cnid_sqlite_index_drop), [cnid_sqlite_match](cnid_sqlite.c.md#cnid_sqlite_match), [cnid_sqlite_names_left](cnid_sqlite.c.md#cnid_sqlite_names_left), [cnid_sqlite_new](cnid_sqlite.c.md#cnid_sqlite_new), [cnid_sqlite_refused](cnid_sqlite.c.md#cnid_sqlite_refused), [cnid_sqlite_report_orphan](cnid_sqlite.c.md#cnid_sqlite_report_orphan), [cnid_sqlite_rollback](cnid_sqlite.c.md#cnid_sqlite_rollback), [cnid_sqlite_seed_sequence](cnid_sqlite.c.md#cnid_sqlite_seed_sequence), [cnid_sqlite_uuid_usable](cnid_sqlite.c.md#cnid_sqlite_uuid_usable), [init_prepared_stmt](cnid_sqlite.c.md#init_prepared_stmt), [shell_quote](../util/unix.c.md#shell_quote), [stripped_slashes_basename](../util/unix.c.md#stripped_slashes_basename), [unbecome_root](../util/unix.c.md#unbecome_root), [uuid_strip_dashes](../util/cnid.c.md#uuid_strip_dashes)
+Calls: [asprintf](../compat/misc.c.md#asprintf), [become_root](../util/unix.c.md#become_root), [close_prepared_stmt](cnid_sqlite.c.md#close_prepared_stmt), [cnid_sqlite_begin](cnid_sqlite.c.md#cnid_sqlite_begin), [cnid_sqlite_bind_new_stamp](cnid_sqlite.c.md#cnid_sqlite_bind_new_stamp), [cnid_sqlite_check_schema](cnid_sqlite.c.md#cnid_sqlite_check_schema), [cnid_sqlite_commit](cnid_sqlite.c.md#cnid_sqlite_commit), [cnid_sqlite_create_table](cnid_sqlite.c.md#cnid_sqlite_create_table), [cnid_sqlite_delete_sequence_row](cnid_sqlite.c.md#cnid_sqlite_delete_sequence_row), [cnid_sqlite_delete_volumes_row](cnid_sqlite.c.md#cnid_sqlite_delete_volumes_row), [cnid_sqlite_execute](cnid_sqlite.c.md#cnid_sqlite_execute), [cnid_sqlite_fchmod_companions](cnid_sqlite.c.md#cnid_sqlite_fchmod_companions), [cnid_sqlite_fchmod_regular](cnid_sqlite.c.md#cnid_sqlite_fchmod_regular), [cnid_sqlite_fold](cnid_sqlite.c.md#cnid_sqlite_fold), [cnid_sqlite_index_create](cnid_sqlite.c.md#cnid_sqlite_index_create), [cnid_sqlite_index_drop](cnid_sqlite.c.md#cnid_sqlite_index_drop), [cnid_sqlite_match](cnid_sqlite.c.md#cnid_sqlite_match), [cnid_sqlite_names_left](cnid_sqlite.c.md#cnid_sqlite_names_left), [cnid_sqlite_new](cnid_sqlite.c.md#cnid_sqlite_new), [cnid_sqlite_refused](cnid_sqlite.c.md#cnid_sqlite_refused), [cnid_sqlite_report_orphan](cnid_sqlite.c.md#cnid_sqlite_report_orphan), [cnid_sqlite_rollback](cnid_sqlite.c.md#cnid_sqlite_rollback), [cnid_sqlite_seed_sequence](cnid_sqlite.c.md#cnid_sqlite_seed_sequence), [cnid_sqlite_uuid_usable](cnid_sqlite.c.md#cnid_sqlite_uuid_usable), [init_prepared_stmt](cnid_sqlite.c.md#init_prepared_stmt), [shell_quote](../util/unix.c.md#shell_quote), [stripped_slashes_basename](../util/unix.c.md#stripped_slashes_basename), [unbecome_root](../util/unix.c.md#unbecome_root), [uuid_strip_dashes](../util/cnid.c.md#uuid_strip_dashes)
 
 Called through [`_cnid_module::cnid_open`](../../include/atalk/cnid.h.md#struct-_cnid_module) by: [cnid_open](cnid.c.md#cnid_open)
 

@@ -5,7 +5,7 @@ description: "4 files, 6 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/compat"
 tags: ["libatalk/compat"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
 ---
 
 # Files
@@ -41,8 +41,8 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 # Most called functions
 
 * [strlcpy](compat/strlcpy.c.md#strlcpy): 90 callers
-* [strnlen](compat/misc.c.md#strnlen): 58 callers
-* [asprintf](compat/misc.c.md#asprintf): 40 callers
+* [strnlen](compat/misc.c.md#strnlen): 59 callers
+* [asprintf](compat/misc.c.md#asprintf): 39 callers
 * [explicit_bzero](compat/explicit_bzero.c.md#explicit_bzero): 35 callers
 * [strlcat](compat/strlcpy.c.md#strlcat): 25 callers
 * [vasprintf](compat/misc.c.md#vasprintf): 4 callers
