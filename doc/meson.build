@@ -111,6 +111,15 @@ if build_dev_docs and doxygen.found()
 
     run_command(doxygen, doxyfile, check: true)
 
+    if fs.is_dir('developer/images')
+        run_command(
+            'cp',
+            '-R', meson.current_source_dir() / 'developer' / 'images',
+            meson.current_build_dir() / 'developer',
+            check: true,
+        )
+    endif
+
     install_subdir(
         meson.current_build_dir() / 'developer',
         install_dir: datadir / 'doc' / meson.project_name(),

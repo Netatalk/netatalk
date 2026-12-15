@@ -12,6 +12,7 @@ on:
       - 'sys/**'
       - 'doc/Doxyfile.in'
       - 'doc/developer/okf-knowledge-graph.md'
+      - 'doc/developer/images/**'
       - '.github/scripts/okf_from_doxygen.pl'
       - '.github/workflows/okf.yml'
   pull_request:
@@ -20,6 +21,7 @@ on:
     paths:
       - 'doc/Doxyfile.in'
       - 'doc/developer/okf-knowledge-graph.md'
+      - 'doc/developer/images/**'
       - '.github/scripts/okf_from_doxygen.pl'
       - '.github/workflows/okf.yml'
   workflow_dispatch:
