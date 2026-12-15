@@ -25,6 +25,7 @@
 use strict;
 use warnings;
 use Cwd          qw(abs_path);
+use File::Copy   qw(copy);
 use File::Find   qw(find);
 use File::Path   qw(make_path remove_tree);
 use File::Temp   qw(tempdir);
@@ -1327,7 +1328,7 @@ sub write_build {
     return;
 }
 
-# The developer page, with links into the published bundle made bundle-relative.
+# The developer page, with links into the published bundle made bundle-relative and its images beside it.
 sub write_reading {
     my ($self, $guide) = @_;
     my $concept = 'reading.md';
@@ -1337,6 +1338,10 @@ sub write_reading {
     my @lines = $self->frontmatter('Reading Guide', 'OKF Knowledge Graph', $description, ['guide']);
     my $text  = main::read_file($guide);
     $text =~ s/\]\(\Q$PAGES_PREFIX\E([^)]*)\)/]($1)/g;
+    for my $image ($text =~ m{\]\((images/[^)\s#]+)}g) {
+        main::make_path(main::dir_of("$self->{out}/$image"));
+        main::copy(main::dir_of($guide) . "/$image", "$self->{out}/$image") or die "copy $image: $!\n";
+    }
     push @lines, '', split(/\n/, main::rstrip($text));
     $self->write_concept($concept, \@lines, $description);
     return;

@@ -110,3 +110,7 @@ generated file, type, and function references for API details and the
 [OKF Knowledge Graph](okf-knowledge-graph.md) for callers, dependencies, and
 hotspots. Confirm graph findings in the current source. Test selection and
 execution instructions live in `test/README.md`.
+
+Images for these chapters go in `doc/developer/images/`. Link each by a
+relative path with the alt text that markdownlint requires, as in
+`![Request flow](images/request-flow.svg)`.
