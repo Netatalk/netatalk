@@ -1941,22 +1941,32 @@ if have_crypt_checkpass
     cdata.set('HAVE_CRYPT_CHECKPASS', 1)
 endif
 
+# The passwd UAMs verify passwords with crypt() or crypt_checkpass(), so
+# they and their tests are built only where one of them links.
+have_crypt_verify = have_crypt or have_crypt_checkpass
+
+# macOS links crypt(), but its pw_passwd holds no hash to verify against,
+# so the passwd UAMs cannot authenticate anyone there.
+have_passwd_auth = have_crypt_verify and host_os != 'darwin'
+
 if host_os == 'darwin'
     warning('non-PAM authentication currently not supported on macOS')
 elif cc.has_header('shadow.h')
     cdata.set('SHADOWPW', 1)
-    if uams_options != ''
-        uams_options += ' | '
+    if have_passwd_auth
+        if uams_options != ''
+            uams_options += ' | '
+        endif
+        uams_options += 'shadow'
     endif
-    uams_options += 'shadow'
-elif have_crypt or have_crypt_checkpass
+elif have_passwd_auth
     if uams_options != ''
         uams_options += ' | '
     endif
     uams_options += 'passwd'
 endif
 
-if not have_crypt and not have_crypt_checkpass
+if not have_crypt_verify
     warning('crypt functions not found; only PAM authentication is possible')
 endif
 
@@ -2573,10 +2583,13 @@ summary_info = {
 }
 summary(summary_info, bool_yn: true, section: '  Options:')
 
+# ClearTxt, DHX and DHX2 are built from PAM or from the passwd UAMs.
+have_clrtxt_backend = have_pam or have_passwd_auth
+
 summary_info = {
-    '  ClearTxt': true,
-    '  DHX': have_libgcrypt,
-    '  DHX2': have_libgcrypt,
+    '  ClearTxt': have_clrtxt_backend,
+    '  DHX': have_clrtxt_backend and have_libgcrypt,
+    '  DHX2': have_clrtxt_backend and have_libgcrypt,
     '  Guest': true,
     '  Kerberos V': have_krb5_uam,
     '  RandNum': have_libgcrypt,
