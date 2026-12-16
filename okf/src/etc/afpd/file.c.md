@@ -5,7 +5,7 @@ description: "File parameters and the AFP file commands: FPCreateFile, FPCopyFil
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/file.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -35,6 +35,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 * [file.h](file.h.md)
 * [filedir.h](filedir.h.md)
 * [fork.h](fork.h.md)
+* [tickle_worker.h](tickle_worker.h.md)
 * [unix.h](unix.h.md)
 * [volume.h](volume.h.md)
 * System headers: `errno.h`, `fcntl.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/param.h`, `sys/stat.h`, `utime.h`
@@ -47,7 +48,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 struct dir * path_resolve_cached_file(const struct vol *vol, const struct dir *dir, struct path *path)
 ```
 
-Defined at lines 119 to 132.
+Defined at lines 120 to 133.
 
 Dircache entry of a file path, looked up once per request.
 
@@ -72,7 +73,7 @@ Mentioned in the documentation of: [path_entry](file.c.md#path_entry)
 struct dir * path_entry(const struct vol *vol, const struct dir *dir, struct path *path)
 ```
 
-Defined at lines 146 to 151.
+Defined at lines 147 to 152.
 
 The dircache entry a request's path names.
 
@@ -95,7 +96,7 @@ Called by: [afp_listextattr](extattrs.c.md#afp_listextattr), [ea_cache_entry](ad
 static int symlink_target_safe(const struct vol *vol, const char *link_path, const char *target)
 ```
 
-Defined at lines 166 to 216.
+Defined at lines 167 to 217.
 
 Whether a client-supplied symlink target stays inside the volume.
 
@@ -118,7 +119,7 @@ Called by: [setfilparams](file.c.md#setfilparams)
 int check_delete_inhibit(const struct vol *vol, int dirfd, struct path *path)
 ```
 
-Defined at lines 234 to 281.
+Defined at lines 235 to 282.
 
 Check whether AFP DeleteInhibit forbids a destructive operation.
 
@@ -141,7 +142,7 @@ Called by: [deletefile](file.c.md#deletefile), [of_closefork](ofork.c.md#of_clos
 static int replace_blocked(const struct vol *vol, struct path *path)
 ```
 
-Defined at lines 296 to 320.
+Defined at lines 297 to 321.
 
 Whether a deny mode or a byte-range lock on a file refuses its replacement, as they refuse FPDelete.
 
@@ -163,7 +164,7 @@ Called by: [replace_refused](file.c.md#replace_refused)
 static int replace_refused(const struct vol *vol, struct path *path)
 ```
 
-Defined at lines 330 to 334.
+Defined at lines 331 to 335.
 
 Whether FPDelete's delete-inhibit and lock checks refuse a replace.
 
@@ -183,7 +184,7 @@ Called by: [rename_staged_link](file.c.md#rename_staged_link), [setfilparams](fi
 static int stage_symlink(const char *path, const char *target, char *tmppath, struct stat *lst)
 ```
 
-Defined at lines 352 to 395.
+Defined at lines 353 to 396.
 
 Stage a symbolic link beside a file, under a name of its own.
 
@@ -209,7 +210,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 static int name_holds_file(const struct staged_link *link, struct stat *st)
 ```
 
-Defined at lines 415 to 423.
+Defined at lines 416 to 424.
 
 Whether a conversion's name still holds the file's device and inode.
 
@@ -229,7 +230,7 @@ Called by: [rename_staged_link](file.c.md#rename_staged_link)
 static int rename_staged_link(void *arg)
 ```
 
-Defined at lines 438 to 469.
+Defined at lines 439 to 470.
 
 Rename a staged link over its file if the request's checks pass again.
 
@@ -250,7 +251,7 @@ Called by: [symlink_keeps_cnid](file.c.md#symlink_keeps_cnid)
 static int symlink_keeps_cnid(const struct vol *vol, struct path *path, const char *target, cnid_t *id)
 ```
 
-Defined at lines 500 to 618.
+Defined at lines 501 to 619.
 
 Replace a file with a symlink that keeps the file's CNID.
 
@@ -276,7 +277,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 static int default_type(void *finder)
 ```
 
-Defined at lines 627 to 634.
+Defined at lines 628 to 635.
 
 Whether Finder info carries no real type and creator.
 
@@ -295,7 +296,7 @@ Uses file-scope variables: `old_ufinderi`, `ufinderi`
 void * get_finderinfo(const struct vol *vol, const char *upath, struct adouble *adp, void *data, int islink)
 ```
 
-Defined at lines 653 to 716.
+Defined at lines 654 to 717.
 
 Fill data with the Finder info of a file.
 
@@ -322,7 +323,7 @@ Uses file-scope variables: `ufinderi`
 char * set_name(const struct vol *vol, char *data, char *name, char *uname, cnid_t id, bool utf8)
 ```
 
-Defined at lines 734 to 778.
+Defined at lines 735 to 779.
 
 Append a name in AFP wire format to data.
 
@@ -348,7 +349,7 @@ Called by: [getdirparams](directory.c.md#getdirparams), [getmetadata](file.c.md#
 uint32_t get_id(struct vol *vol, struct adouble *adp, const struct stat *st, const cnid_t did, const char *upath, const int len)
 ```
 
-Defined at lines 813 to 904.
+Defined at lines 814 to 905.
 
 CNID of a file or directory, from the CNID database and the AppleDouble header.
 
@@ -378,7 +379,7 @@ Mentioned in the documentation of: [object_cnid](directory.c.md#object_cnid)
 int getmetadata(const AFPObj *obj, struct vol *vol, uint16_t bitmap, struct path *path, struct dir *dir, char *buf, size_t *buflen, struct adouble *adp)
 ```
 
-Defined at lines 932 to 1447.
+Defined at lines 933 to 1448.
 
 Pack the file parameters that bitmap selects into buf.
 
@@ -410,7 +411,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int getfilparams(const AFPObj *obj, struct vol *vol, uint16_t bitmap, struct path *path, struct dir *dir, char *buf, size_t *buflen, int skip_fork_check)
 ```
 
-Defined at lines 1472 to 1539.
+Defined at lines 1473 to 1540.
 
 Pack the file parameters that bitmap selects and open the metadata they need.
 
@@ -440,7 +441,7 @@ Mentioned in the documentation of: [crit_mac_name](catsearch.c.md#crit_mac_name)
 static bool link_target_in(const char *upath, const struct stat *folder)
 ```
 
-Defined at lines 1548 to 1572.
+Defined at lines 1549 to 1573.
 
 Tell whether the file a link names is an entry of a folder.
 
@@ -460,7 +461,7 @@ Called by: [afp_createfile](file.c.md#afp_createfile)
 static int sidecar_locked(const struct vol *vol, const char *name)
 ```
 
-Defined at lines 1589 to 1608.
+Defined at lines 1590 to 1609.
 
 Whether a process other than this one may hold a lock on a ._ file.
 
@@ -482,7 +483,7 @@ Called by: [createfile_meta](file.c.md#createfile_meta)
 static int createfile_meta(const struct vol *vol, struct adouble *ad, const char *path)
 ```
 
-Defined at lines 1631 to 1659.
+Defined at lines 1632 to 1660.
 
 Open fresh metadata for a file that a create makes or empties.
 
@@ -509,7 +510,7 @@ Mentioned in the documentation of: [afp_createfile](file.c.md#afp_createfile), [
 static int createfile_truncate(const struct vol *vol, struct adouble *ad, const char *path)
 ```
 
-Defined at lines 1684 to 1719.
+Defined at lines 1685 to 1720.
 
 Empty an existing file for a hard create, under a write lock over the whole file on the create's own data descriptor.
 
@@ -534,7 +535,7 @@ Mentioned in the documentation of: [afp_createfile](file.c.md#afp_createfile)
 int afp_createfile(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1748 to 2000.
+Defined at lines 1749 to 2001.
 
 FPCreateFile: create a file with its AppleDouble metadata.
 
@@ -561,7 +562,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_setfilparams(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2019 to 2094.
+Defined at lines 2020 to 2095.
 
 FPSetFileParms: set the parameters of a file.
 
@@ -588,7 +589,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int setfilparams(const AFPObj *obj, struct vol *vol, struct path *path, uint16_t f_bitmap, char *buf)
 ```
 
-Defined at lines 2138 to 2611.
+Defined at lines 2139 to 2612.
 
 Apply the file parameters that f_bitmap selects from buf.
 
@@ -617,7 +618,7 @@ Uses file-scope variables: `Cur_Path` in [etc/afpd/directory.c](directory.c.md),
 int renamefile(struct vol *vol, struct dir *ddir, int sdir_fd, char *src, char *dst, char *newname, struct adouble *adp)
 ```
 
-Defined at lines 2634 to 2714.
+Defined at lines 2635 to 2718.
 
 Rename a file together with its metadata and Mac name.
 
@@ -634,7 +635,7 @@ Parameters:
 
 Returns: AFP_OK, AFPERR_NOOBJ, AFPERR_ACCESS, AFPERR_VLOCK, AFPERR_OLOCK, AFPERR_PARAM, or the error of copyfile or deletefile
 
-Calls: [ad_close](../../libatalk/adouble/ad_flush.c.md#ad_close), [ad_flush](../../libatalk/adouble/ad_flush.c.md#ad_flush), [ad_forks_open](../../include/atalk/adouble.h.md#ad_forks_open), [ad_open](../../libatalk/adouble/ad_open.c.md#ad_open), [ad_setname](../../libatalk/adouble/ad_attr.c.md#ad_setname), [copyfile](file.c.md#copyfile), [deletefile](file.c.md#deletefile), [unix_rename](../../libatalk/vfs/unix.c.md#unix_rename)
+Calls: [ad_close](../../libatalk/adouble/ad_flush.c.md#ad_close), [ad_flush](../../libatalk/adouble/ad_flush.c.md#ad_flush), [ad_forks_open](../../include/atalk/adouble.h.md#ad_forks_open), [ad_open](../../libatalk/adouble/ad_open.c.md#ad_open), [ad_setname](../../libatalk/adouble/ad_attr.c.md#ad_setname), [copyfile](file.c.md#copyfile), [deletefile](file.c.md#deletefile), [tw_busy_tickle_off](tickle_worker.c.md#tw_busy_tickle_off), [tw_busy_tickle_on](tickle_worker.c.md#tw_busy_tickle_on), [unix_rename](../../libatalk/vfs/unix.c.md#unix_rename)
 
 Called by: [afp_exchangefiles](file.c.md#afp_exchangefiles), [moveandrename](filedir.c.md#moveandrename)
 
@@ -646,7 +647,7 @@ Calls through [`vfs_ops::vfs_renamefile`](../../include/atalk/vfs.h.md#struct-vf
 size_t mtoUTF8(const struct vol *vol, const char *src, size_t srclen, char *dest, size_t destlen)
 ```
 
-Defined at lines 2729 to 2740.
+Defined at lines 2733 to 2744.
 
 Convert a Mac charset name to decomposed UTF-8.
 
@@ -671,7 +672,7 @@ Called by: [cname_mtouname](directory.c.md#cname_mtouname), [copy_path_name](fil
 int copy_path_name(const struct vol *vol, char *newname, char *ibuf)
 ```
 
-Defined at lines 2754 to 2815.
+Defined at lines 2758 to 2819.
 
 Extract a new file name from an AFP path field.
 
@@ -694,7 +695,7 @@ Called by: [afp_copyfile](file.c.md#afp_copyfile), [afp_moveandrename](filedir.c
 int afp_copyfile(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2837 to 3027.
+Defined at lines 2841 to 3034.
 
 FPCopyFile: duplicate a file, possibly onto another volume.
 
@@ -709,7 +710,7 @@ Parameters:
 
 Returns: AFP_OK, AFPERR_DENYCONF, AFPERR_VLOCK for a read-only destination volume, AFPERR_EXIST for a name [check_newname()](filedir.c.md#check_newname) refuses, AFPERR_PARAM, or another AFPERR_* code
 
-Calls: [ad_close](../../libatalk/adouble/ad_flush.c.md#ad_close), [ad_open](../../libatalk/adouble/ad_open.c.md#ad_open), [ad_rsrc_open](../../include/atalk/adouble.h.md#ad_rsrc_open), [ad_testlock](../../libatalk/adouble/ad_lock.c.md#ad_testlock), [check_newname](filedir.c.md#check_newname), [cname](directory.c.md#cname), [copy_path_name](file.c.md#copy_path_name), [copyfile](file.c.md#copyfile), [ctoupath](filedir.c.md#ctoupath), [dir_event_path](directory.c.md#dir_event_path), [dirlookup](directory.c.md#dirlookup), [dirlookup_strict](directory.c.md#dirlookup_strict), [fce_register](fce_api.c.md#fce_register), [get_afp_errno](directory.c.md#get_afp_errno), [getvolbyvid](../../libatalk/util/netatalk_conf.c.md#getvolbyvid), [ipc_send_cache_hint](../../libatalk/util/server_ipc.c.md#ipc_send_cache_hint), [mtoupath](desktop.c.md#mtoupath), [of_ad](ofork.c.md#of_ad), [of_findname](ofork.c.md#of_findname), [path_error](directory.c.md#path_error), [path_isadir](../../include/atalk/directory.h.md#path_isadir), [setvoltime_entry](volume.c.md#setvoltime_entry), [sl_index_event](spotlight.c.md#sl_index_event), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy)
+Calls: [ad_close](../../libatalk/adouble/ad_flush.c.md#ad_close), [ad_open](../../libatalk/adouble/ad_open.c.md#ad_open), [ad_rsrc_open](../../include/atalk/adouble.h.md#ad_rsrc_open), [ad_testlock](../../libatalk/adouble/ad_lock.c.md#ad_testlock), [check_newname](filedir.c.md#check_newname), [cname](directory.c.md#cname), [copy_path_name](file.c.md#copy_path_name), [copyfile](file.c.md#copyfile), [ctoupath](filedir.c.md#ctoupath), [dir_event_path](directory.c.md#dir_event_path), [dirlookup](directory.c.md#dirlookup), [dirlookup_strict](directory.c.md#dirlookup_strict), [fce_register](fce_api.c.md#fce_register), [get_afp_errno](directory.c.md#get_afp_errno), [getvolbyvid](../../libatalk/util/netatalk_conf.c.md#getvolbyvid), [ipc_send_cache_hint](../../libatalk/util/server_ipc.c.md#ipc_send_cache_hint), [mtoupath](desktop.c.md#mtoupath), [of_ad](ofork.c.md#of_ad), [of_findname](ofork.c.md#of_findname), [path_error](directory.c.md#path_error), [path_isadir](../../include/atalk/directory.h.md#path_isadir), [setvoltime_entry](volume.c.md#setvoltime_entry), [sl_index_event](spotlight.c.md#sl_index_event), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy), [tw_busy_tickle_off](tickle_worker.c.md#tw_busy_tickle_off), [tw_busy_tickle_on](tickle_worker.c.md#tw_busy_tickle_on)
 
 Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md), `curdir` in [etc/afpd/directory.c](directory.c.md)
 
@@ -721,7 +722,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int copyfile(struct vol *s_vol, struct vol *d_vol, struct dir *d_dir, int sfd, char *src, char *dst, char *newname, struct adouble *adp, int held)
 ```
 
-Defined at lines 3051 to 3255.
+Defined at lines 3058 to 3262.
 
 Duplicate a file with its metadata and resource fork at a new path.
 
@@ -752,7 +753,7 @@ Calls through [`vfs_ops::vfs_copyfile`](../../include/atalk/vfs.h.md#struct-vfs_
 int deletefile(const struct vol *vol, int dirfd, char *file, int checkAttrib, cnid_t *idp)
 ```
 
-Defined at lines 3293 to 3402.
+Defined at lines 3300 to 3409.
 
 Delete a file and its AppleDouble metadata.
 
@@ -783,7 +784,7 @@ Mentioned in the documentation of: [of_delete_blocked](ofork.c.md#of_delete_bloc
 int afp_createid(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3416 to 3503.
+Defined at lines 3423 to 3510.
 
 FPCreateID: return a file's CNID as its file ID.
 
@@ -808,7 +809,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int reenumerate_loop(struct dirent *de, char *mname, void *data)
 ```
 
-Defined at lines 3523 to 3551.
+Defined at lines 3530 to 3558.
 
 Register one directory entry with the CNID database.
 
@@ -831,7 +832,7 @@ Called by: [reenumerate_id](file.c.md#reenumerate_id)
 static int reenumerate_id(struct vol *vol, char *name, struct dir *dir)
 ```
 
-Defined at lines 3570 to 3606.
+Defined at lines 3577 to 3613.
 
 Register every entry of a directory with the CNID database after a stale lookup.
 
@@ -854,7 +855,7 @@ Called by: [afp_resolveid](file.c.md#afp_resolveid)
 int afp_resolveid(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3629 to 3777.
+Defined at lines 3636 to 3784.
 
 FPResolveID: return the parameters of the file that a file ID names.
 
@@ -881,7 +882,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_deleteid(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 3796 to 3915.
+Defined at lines 3803 to 3922.
 
 FPDeleteID: delete the CNID record that a file ID names.
 
@@ -908,7 +909,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 static int exchange_meta_open(struct vol *vol, const struct path *path, struct adouble *adp)
 ```
 
-Defined at lines 3938 to 3993.
+Defined at lines 3945 to 4000.
 
 Open the metadata of an FPExchangeFiles operand by the file's own name, making it for a file without any.
 
@@ -933,7 +934,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 static struct adouble * find_adouble(const AFPObj *obj, struct vol *vol, struct path *path, struct ofork **of, struct adouble *adp, bool *held_meta)
 ```
 
-Defined at lines 4015 to 4060.
+Defined at lines 4022 to 4067.
 
 AppleDouble of an FPExchangeFiles operand after the access tests.
 
@@ -961,7 +962,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4097 to 4734.
+Defined at lines 4104 to 4741.
 
 FPExchangeFiles: swap the contents of two files while each name keeps its file ID.
 
@@ -988,7 +989,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 
 ### struct reenum
 
-Defined at line 3506.
+Defined at line 3513.
 * `struct vol * vol`
 * `cnid_t did`
 
@@ -996,7 +997,7 @@ Defined at line 3506.
 
 A staged link and the file it replaces.
 
-Defined at line 398.
+Defined at line 399.
 * `const struct vol * vol`
 * `struct path * file`: the file, named in the working directory, with the stat the request's checks read
 * `const char * tmppath`

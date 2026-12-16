@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "include/atalk"
-description: "47 files, 37 functions."
+description: "47 files, 38 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/include/atalk"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 # Files
@@ -64,7 +64,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 
 # Headers included by
 
-* [etc/afpd](../etc/afpd.md): 356 includes
+* [etc/afpd](../etc/afpd.md): 360 includes
 * [bin/nad](../bin/nad.md): 76 includes
 * [libatalk/util](../libatalk/util.md): 72 includes
 * [libatalk/vfs](../libatalk/vfs.md): 52 includes
@@ -102,7 +102,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 
 # Called from
 
-* [etc/afpd](../etc/afpd.md): 70 calls
+* [etc/afpd](../etc/afpd.md): 71 calls
 * [bin/afppasswd](../bin/afppasswd.md): 12 calls
 * [libatalk/adouble](../libatalk/adouble.md): 11 calls
 * [libatalk/nbp](../libatalk/nbp.md): 9 calls
@@ -115,6 +115,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 * [bin/aecho](../bin/aecho.md): 1 calls
 * [bin/nbp](../bin/nbp.md): 1 calls
 * [etc/netatalk](../etc/netatalk.md): 1 calls
+* [libatalk/dsi](../libatalk/dsi.md): 1 calls
 
 # Most called functions
 

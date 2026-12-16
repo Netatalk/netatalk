@@ -5,7 +5,7 @@ description: "21 files, 266 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/util"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 # Files
@@ -47,7 +47,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
 
 # Called from
 
-* [etc/afpd](../etc/afpd.md): 287 calls
+* [etc/afpd](../etc/afpd.md): 288 calls
 * [libatalk/adouble](adouble.md): 29 calls
 * [libatalk/cnid](cnid.md): 24 calls
 * [libatalk/dsi](dsi.md): 24 calls

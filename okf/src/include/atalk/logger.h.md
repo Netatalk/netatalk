@@ -5,7 +5,7 @@ description: "Logging levels, categories, configuration and message interface."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/logger.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -54,6 +54,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 * [etc/afpd/spotlight_queries.c](../../etc/afpd/spotlight_queries.c.md)
 * [etc/afpd/status.c](../../etc/afpd/status.c.md)
 * [etc/afpd/switch.c](../../etc/afpd/switch.c.md)
+* [etc/afpd/tickle_worker.c](../../etc/afpd/tickle_worker.c.md)
 * [etc/afpd/uam.c](../../etc/afpd/uam.c.md)
 * [etc/afpd/unix.c](../../etc/afpd/unix.c.md)
 * [etc/afpd/virtual_icon.c](../../etc/afpd/virtual_icon.c.md)

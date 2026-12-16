@@ -5,7 +5,7 @@ description: "Shared socket, signal, module loading and event loop helpers."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/util.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-20T00:03:30+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -73,6 +73,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 * [etc/afpd/spotlight.c](../../etc/afpd/spotlight.c.md)
 * [etc/afpd/spotlight_marshalling.c](../../etc/afpd/spotlight_marshalling.c.md)
 * [etc/afpd/status.c](../../etc/afpd/status.c.md)
+* [etc/afpd/tickle_worker.c](../../etc/afpd/tickle_worker.c.md)
 * [etc/afpd/uam.c](../../etc/afpd/uam.c.md)
 * [etc/afpd/unix.c](../../etc/afpd/unix.c.md)
 * [etc/afpd/volume.c](../../etc/afpd/volume.c.md)

@@ -5,7 +5,7 @@ description: "Fault signal handlers with backtraces, from Samba."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/util/fault.c"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [libatalk/util](../util.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -163,7 +163,7 @@ sigaltstack() is per-thread and survives fork() but not pthread_create(), so a t
 
 Calls: [install_altstack](fault.c.md#install_altstack)
 
-Called by: [iw_main](../../etc/afpd/idle_worker.c.md#iw_main)
+Called by: [iw_main](../../etc/afpd/idle_worker.c.md#iw_main), [tw_main](../../etc/afpd/tickle_worker.c.md#tw_main)
 
 ### fault_setup
 

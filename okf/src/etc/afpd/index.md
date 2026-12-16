@@ -58,6 +58,8 @@
 * [status.h](status.h.md) - AFP server status construction and server information interface.
 * [switch.c](switch.c.md) - AFP command dispatch tables of the session.
 * [switch.h](switch.h.md) - AFP command dispatch tables and UAM handler replacement interface.
+* [tickle_worker.c](tickle_worker.c.md) - Tickle thread that tickles the client while a slow disk operation holds the session loop.
+* [tickle_worker.h](tickle_worker.h.md) - AFP session tickle thread interface.
 * [uam.c](uam.c.md) - UAM module loading and the server services that UAMs call.
 * [uam_auth.h](uam_auth.h.md) - Authentication module types and loading interface for afpd.
 * [unix.c](unix.c.md) - Unix modes, owners, and AFP access rights of files and directories.

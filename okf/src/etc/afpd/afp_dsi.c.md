@@ -5,7 +5,7 @@ description: "AFP sessions over DSI: signal handling, session reconnects, and th
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/afp_dsi.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -31,6 +31,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 * [idle_worker.h](idle_worker.h.md)
 * [pfd_cache.h](pfd_cache.h.md)
 * [switch.h](switch.h.md)
+* [tickle_worker.h](tickle_worker.h.md)
 * System headers: `arpa/inet.h`, `errno.h`, `fcntl.h`, `netinet/in.h`, `netinet/tcp.h`, `poll.h`, `signal.h`, `stdbool.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/socket.h`, `sys/stat.h`, `sys/time.h`, `sys/types.h`, `sys/wait.h`, `time.h`, `unistd.h`
 
 # Functions
@@ -41,7 +42,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 void afp_dsi_end(AFPObj *obj)
 ```
 
-Defined at lines 160 to 214.
+Defined at lines 161 to 215.
 
 Close a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session's volumes, log out, and log its statistics, leaving its connection alone.
 
@@ -62,7 +63,7 @@ Called by: [afp_disconnect](auth.c.md#afp_disconnect), [afp_dsi_close](afp_dsi.c
 static void afp_dsi_close(AFPObj *obj)
 ```
 
-Defined at lines 221 to 225.
+Defined at lines 222 to 226.
 
 End a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session and close its connection.
 
@@ -79,7 +80,7 @@ Called by: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die), [afp_over_dsi](afp_dsi.c.md#
 static const char * afp_dsi_die_cause(int sig, char *buf, size_t len)
 ```
 
-Defined at lines 236 to 250.
+Defined at lines 237 to 251.
 
 Describe what made [afp_dsi_die()](afp_dsi.c.md#afp_dsi_die) run.
 
@@ -100,7 +101,7 @@ Uses file-scope variables: `die_sender`, `die_signalled`, `session_master`
 static void afp_dsi_die(int sig)
 ```
 
-Defined at lines 261 to 294.
+Defined at lines 262 to 295.
 
 End the AFP session and exit.
 
@@ -123,7 +124,7 @@ Mentioned in the documentation of: [afp_dsi_die_cause](afp_dsi.c.md#afp_dsi_die_
 static void afp_dsi_transfer_handler(int sig)
 ```
 
-Defined at lines 301 to 305.
+Defined at lines 302 to 306.
 
 SIGURG handler that records a primary reconnect for the main loop.
 
@@ -142,7 +143,7 @@ Uses file-scope variables: `transfer_pending`
 static void handle_transfer_session(AFPObj *obj)
 ```
 
-Defined at lines 318 to 368.
+Defined at lines 319 to 369.
 
 Take over the connection of a reconnecting client after SIGURG.
 
@@ -165,7 +166,7 @@ Uses file-scope variables: `alarm_pending`
 static void afp_dsi_timedown_handler(int sig)
 ```
 
-Defined at lines 378 to 382.
+Defined at lines 379 to 383.
 
 SIGUSR1 handler that records a shutdown notice for the main loop.
 
@@ -184,7 +185,7 @@ Uses file-scope variables: `timedown_pending`
 static void handle_timedown(AFPObj *obj)
 ```
 
-Defined at lines 394 to 440.
+Defined at lines 395 to 441.
 
 Announce a shutdown in 5 minutes to the [DSI](../../include/atalk/dsi.h.md#struct-dsi) client after SIGUSR1.
 
@@ -203,7 +204,7 @@ Called by: [process_deferred_signals](afp_dsi.c.md#process_deferred_signals)
 static void afp_dsi_reload(int sig)
 ```
 
-Defined at lines 452 to 456.
+Defined at lines 453 to 457.
 
 SIGHUP handler that requests a reload of the volume configuration.
 
@@ -222,7 +223,7 @@ Uses file-scope variables: `reload_request`
 static void afp_dsi_debug(int sig)
 ```
 
-Defined at lines 472 to 476.
+Defined at lines 473 to 477.
 
 SIGINT handler that requests a debug dump and a switch of the log level.
 
@@ -243,7 +244,7 @@ Uses file-scope variables: `debug_request`
 static void afp_dsi_getmesg_handler(int sig)
 ```
 
-Defined at lines 483 to 487.
+Defined at lines 484 to 488.
 
 SIGUSR2 handler that records a server message for the main loop.
 
@@ -262,7 +263,7 @@ Uses file-scope variables: `getmesg_pending`
 static void handle_getmesg(AFPObj *obj)
 ```
 
-Defined at lines 499 to 507.
+Defined at lines 500 to 508.
 
 Announce a server message to the [DSI](../../include/atalk/dsi.h.md#struct-dsi) client after SIGUSR2.
 
@@ -281,7 +282,7 @@ Called by: [process_deferred_signals](afp_dsi.c.md#process_deferred_signals)
 static void afp_dsi_die_handler(int sig, siginfo_t *si, void *uc)
 ```
 
-Defined at lines 520 to 529.
+Defined at lines 521 to 530.
 
 SIGTERM and SIGQUIT handler that records the signal and its sender for the main loop.
 
@@ -304,7 +305,7 @@ Uses file-scope variables: `die_pending`, `die_sender`
 static void alarm_handler(int sig)
 ```
 
-Defined at lines 540 to 547.
+Defined at lines 541 to 548.
 
 SIGALRM handler that rearms the tickle timer and records the tick for the main loop.
 
@@ -327,7 +328,7 @@ Mentioned in the documentation of: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die)
 static void handle_alarm(AFPObj *obj)
 ```
 
-Defined at lines 566 to 651.
+Defined at lines 567 to 652.
 
 Run one tick of the session timers after SIGALRM.
 
@@ -353,7 +354,7 @@ Called by: [process_deferred_signals](afp_dsi.c.md#process_deferred_signals)
 static void child_handler(int sig)
 ```
 
-Defined at lines 659 to 662.
+Defined at lines 660 to 663.
 
 SIGCHLD handler that reaps one exited child.
 
@@ -368,7 +369,7 @@ Called by: [afp_over_dsi_sighandlers](afp_dsi.c.md#afp_over_dsi_sighandlers)
 static int process_deferred_signals(AFPObj *obj)
 ```
 
-Defined at lines 677 to 714.
+Defined at lines 678 to 715.
 
 Run the work of every signal that arrived since the last call.
 
@@ -391,7 +392,7 @@ Uses file-scope variables: `alarm_pending`, `die_pending`, `die_signalled`, `get
 static void pending_request(DSI *dsi)
 ```
 
-Defined at lines 727 to 747.
+Defined at lines 728 to 748.
 
 Send the attentions that signal work left pending and load a pending server message.
 
@@ -412,7 +413,7 @@ Uses file-scope variables: `AFPobj`
 static void afp_dsi_log_disconnect(const AFPObj *obj, int rx_errno, bool already)
 ```
 
-Defined at lines 759 to 779.
+Defined at lines 760 to 780.
 
 Log why the session is disconnecting and what it keeps meanwhile.
 
@@ -433,7 +434,7 @@ Called by: [afp_over_dsi](afp_dsi.c.md#afp_over_dsi)
 void afp_over_dsi_sighandlers(AFPObj *obj)
 ```
 
-Defined at lines 800 to 889.
+Defined at lines 801 to 890.
 
 Install the signal handlers and start the tickle timer of a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session.
 
@@ -460,7 +461,7 @@ Called by: [afp_over_dsi](afp_dsi.c.md#afp_over_dsi), [login](auth.c.md#login)
 static bool afp_write_command(uint8_t function)
 ```
 
-Defined at lines 898 to 902.
+Defined at lines 899 to 903.
 
 Tell whether an AFP command takes a payload, which a DSIWrite frame carries.
 
@@ -477,11 +478,11 @@ Called by: [afp_over_dsi](afp_dsi.c.md#afp_over_dsi)
 void afp_over_dsi(AFPObj *obj)
 ```
 
-Defined at lines 929 to 1416.
+Defined at lines 931 to 1422.
 
 Serve the AFP requests of a [DSI](../../include/atalk/dsi.h.md#struct-dsi) session until the session ends.
 
-The call never returns. Setup installs the signal handlers, creates the dircache, and starts the idle worker. It then sets the TCP buffer sizes and TCP_NODELAY and opens the signal pipe. Each pass of the loop runs 4 stages:
+The call never returns. Setup installs the signal handlers, creates the dircache, and starts the idle worker and, outside DEBUGGING builds, the tickle thread. It then sets the TCP buffer sizes and TCP_NODELAY and opens the signal pipe. Each pass of the loop runs 4 stages:
 
 1. Run the deferred signal work. Buffered input goes straight on, and the disconnected and dying states after serving the cache hints; otherwise write the volume roots a marked second left due, then wait in poll for the client socket, the cache hint pipe, or the signal pipe, at most a second while a write is due. A request the due write's attention read ahead skips the wait.
 1. Receive a request and apply a pending volume reload or debug toggle. A failed receive enters the disconnected state, which serves the deferred signal work and then waits on the signal pipe until a primary reconnect, a termination or the disconnect timer ends it.
@@ -491,7 +492,7 @@ The call never returns. Setup installs the signal handlers, creates the dircache
 Parameters:
 * `obj`: session object
 
-Calls: [AfpErr2name](../../libatalk/util/afp_util.c.md#afperr2name), [AfpNum2name](../../libatalk/util/afp_util.c.md#afpnum2name), [afp_dsi_close](afp_dsi.c.md#afp_dsi_close), [afp_dsi_die](afp_dsi.c.md#afp_dsi_die), [afp_dsi_log_disconnect](afp_dsi.c.md#afp_dsi_log_disconnect), [afp_over_dsi_sighandlers](afp_dsi.c.md#afp_over_dsi_sighandlers), [afp_write_command](afp_dsi.c.md#afp_write_command), [atalk_sigpipe_drain](../../libatalk/util/sigpipe.c.md#atalk_sigpipe_drain), [atalk_sigpipe_init](../../libatalk/util/sigpipe.c.md#atalk_sigpipe_init), [atalk_sigpipe_readfd](../../libatalk/util/sigpipe.c.md#atalk_sigpipe_readfd), [close_all_vol](volume.c.md#close_all_vol), [dir_free_invalid_q](directory.c.md#dir_free_invalid_q), [dircache_dump](dircache.c.md#dircache_dump), [dircache_init](dircache.c.md#dircache_init), [dsi_attention](../../libatalk/dsi/dsi_attn.c.md#dsi_attention), [dsi_cmdreply](../../libatalk/dsi/dsi_cmdreply.c.md#dsi_cmdreply), [dsi_disconnect](../../libatalk/dsi/dsi_stream.c.md#dsi_disconnect), [dsi_stream_receive](../../libatalk/dsi/dsi_stream.c.md#dsi_stream_receive), [dsi_tickle](../../libatalk/dsi/dsi_tickle.c.md#dsi_tickle), [dsi_writedrain](../../libatalk/dsi/dsi_write.c.md#dsi_writedrain), [fce_pending_events](fce_api.c.md#fce_pending_events), [flushvoltime](volume.c.md#flushvoltime), [handle_transfer_session](afp_dsi.c.md#handle_transfer_session), [ipc_child_state](../../libatalk/util/server_ipc.c.md#ipc_child_state), [iw_grant](idle_worker.c.md#iw_grant), [iw_init](idle_worker.c.md#iw_init), [iw_is_active](idle_worker.c.md#iw_is_active), [iw_revoke](idle_worker.c.md#iw_revoke), [iw_shutdown](idle_worker.c.md#iw_shutdown), [load_afp_conf_vols](../../libatalk/util/netatalk_conf.c.md#load_afp_conf_vols), [log_backoff](../../libatalk/util/unix.c.md#log_backoff), [pending_request](afp_dsi.c.md#pending_request), [process_cache_hints](dircache.c.md#process_cache_hints), [process_deferred_signals](afp_dsi.c.md#process_deferred_signals), [setuplog](../../libatalk/util/logger.c.md#setuplog), [tmpdir](../../libatalk/util/unix.c.md#tmpdir), [uuidcache_dump](../../libatalk/acl/cache.c.md#uuidcache_dump)
+Calls: [AfpErr2name](../../libatalk/util/afp_util.c.md#afperr2name), [AfpNum2name](../../libatalk/util/afp_util.c.md#afpnum2name), [afp_dsi_close](afp_dsi.c.md#afp_dsi_close), [afp_dsi_die](afp_dsi.c.md#afp_dsi_die), [afp_dsi_log_disconnect](afp_dsi.c.md#afp_dsi_log_disconnect), [afp_over_dsi_sighandlers](afp_dsi.c.md#afp_over_dsi_sighandlers), [afp_write_command](afp_dsi.c.md#afp_write_command), [atalk_sigpipe_drain](../../libatalk/util/sigpipe.c.md#atalk_sigpipe_drain), [atalk_sigpipe_init](../../libatalk/util/sigpipe.c.md#atalk_sigpipe_init), [atalk_sigpipe_readfd](../../libatalk/util/sigpipe.c.md#atalk_sigpipe_readfd), [close_all_vol](volume.c.md#close_all_vol), [dir_free_invalid_q](directory.c.md#dir_free_invalid_q), [dircache_dump](dircache.c.md#dircache_dump), [dircache_init](dircache.c.md#dircache_init), [dsi_attention](../../libatalk/dsi/dsi_attn.c.md#dsi_attention), [dsi_cmdreply](../../libatalk/dsi/dsi_cmdreply.c.md#dsi_cmdreply), [dsi_disconnect](../../libatalk/dsi/dsi_stream.c.md#dsi_disconnect), [dsi_stream_receive](../../libatalk/dsi/dsi_stream.c.md#dsi_stream_receive), [dsi_tickle](../../libatalk/dsi/dsi_tickle.c.md#dsi_tickle), [dsi_writedrain](../../libatalk/dsi/dsi_write.c.md#dsi_writedrain), [fce_pending_events](fce_api.c.md#fce_pending_events), [flushvoltime](volume.c.md#flushvoltime), [handle_transfer_session](afp_dsi.c.md#handle_transfer_session), [ipc_child_state](../../libatalk/util/server_ipc.c.md#ipc_child_state), [iw_grant](idle_worker.c.md#iw_grant), [iw_init](idle_worker.c.md#iw_init), [iw_is_active](idle_worker.c.md#iw_is_active), [iw_revoke](idle_worker.c.md#iw_revoke), [iw_shutdown](idle_worker.c.md#iw_shutdown), [load_afp_conf_vols](../../libatalk/util/netatalk_conf.c.md#load_afp_conf_vols), [log_backoff](../../libatalk/util/unix.c.md#log_backoff), [pending_request](afp_dsi.c.md#pending_request), [process_cache_hints](dircache.c.md#process_cache_hints), [process_deferred_signals](afp_dsi.c.md#process_deferred_signals), [setuplog](../../libatalk/util/logger.c.md#setuplog), [tmpdir](../../libatalk/util/unix.c.md#tmpdir), [tw_init](tickle_worker.c.md#tw_init), [uuidcache_dump](../../libatalk/acl/cache.c.md#uuidcache_dump)
 
 Called by: [dsi_start](main.c.md#dsi_start)
 
@@ -501,7 +502,7 @@ Uses file-scope variables: `AFPobj`, `afp_switch` in [etc/afpd/switch.c](switch.
 
 ### struct rc_elem_t
 
-Defined at line 105.
+Defined at line 106.
 * `uint16_t DSIreqID`
 * `uint8_t AFPcommand`
 * `uint32_t result`

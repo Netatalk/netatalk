@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "etc/afpd"
-description: "66 files, 710 functions."
+description: "68 files, 716 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/etc/afpd"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 # Files
@@ -68,6 +68,8 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
 * [etc/afpd/status.h](afpd/status.h.md): AFP server status construction and server information interface.
 * [etc/afpd/switch.c](afpd/switch.c.md): AFP command dispatch tables of the session.
 * [etc/afpd/switch.h](afpd/switch.h.md): AFP command dispatch tables and UAM handler replacement interface.
+* [etc/afpd/tickle_worker.c](afpd/tickle_worker.c.md): Tickle thread that tickles the client while a slow disk operation holds the session loop.
+* [etc/afpd/tickle_worker.h](afpd/tickle_worker.h.md): AFP session tickle thread interface.
 * [etc/afpd/uam.c](afpd/uam.c.md): UAM module loading and the server services that UAMs call.
 * [etc/afpd/uam_auth.h](afpd/uam_auth.h.md): Authentication module types and loading interface for afpd.
 * [etc/afpd/unix.c](afpd/unix.c.md): Unix modes, owners, and AFP access rights of files and directories.
@@ -79,7 +81,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
 
 # Includes headers from
 
-* [include/atalk](../include/atalk.md): 356 includes
+* [include/atalk](../include/atalk.md): 360 includes
 * [etc/spotlight](spotlight.md): 3 includes
 * [sys/netatalk](../sys/netatalk.md): 1 includes
 
@@ -89,9 +91,9 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-11-28T10:52:17+01:00 }
 
 # Calls into
 
-* [libatalk/util](../libatalk/util.md): 287 calls
+* [libatalk/util](../libatalk/util.md): 288 calls
 * [libatalk/adouble](../libatalk/adouble.md): 223 calls
-* [include/atalk](../include/atalk.md): 70 calls
+* [include/atalk](../include/atalk.md): 71 calls
 * [libatalk/compat](../libatalk/compat.md): 59 calls
 * [libatalk/cnid](../libatalk/cnid.md): 58 calls
 * [libatalk/dsi](../libatalk/dsi.md): 34 calls

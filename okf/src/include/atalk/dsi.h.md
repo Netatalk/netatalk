@@ -5,7 +5,7 @@ description: "Data Stream Interface packet types, session state and I/O operatio
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/dsi.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -15,7 +15,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 * [atalk/afp.h](afp.h.md)
 * [atalk/globals.h](globals.h.md)
 * [atalk/server_child.h](server_child.h.md)
-* System headers: `arpa/inet.h`, `netinet/in.h`, `signal.h`, `sys/socket.h`, `sys/time.h`, `sys/types.h`
+* System headers: `arpa/inet.h`, `netinet/in.h`, `signal.h`, `string.h`, `sys/socket.h`, `sys/time.h`, `sys/types.h`
 
 # Included by
 
@@ -32,6 +32,8 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 * [etc/afpd/spotlight_marshalling.c](../../etc/afpd/spotlight_marshalling.c.md)
 * [etc/afpd/status.c](../../etc/afpd/status.c.md)
 * [etc/afpd/status.h](../../etc/afpd/status.h.md)
+* [etc/afpd/tickle_worker.c](../../etc/afpd/tickle_worker.c.md)
+* [etc/afpd/tickle_worker.h](../../etc/afpd/tickle_worker.h.md)
 * [etc/afpd/uam.c](../../etc/afpd/uam.c.md)
 * [etc/afpd/volume.c](../../etc/afpd/volume.c.md)
 * [etc/netatalk/afp_avahi.c](../../etc/netatalk/afp_avahi.c.md)
@@ -63,7 +65,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 void dsi_setstatus(DSI *, char *, const size_t)
 ```
 
-Declared at include/atalk/dsi.h line 162; no definition in the scanned sources.
+Declared at include/atalk/dsi.h line 163; no definition in the scanned sources.
 
 ### dsi_kill
 
@@ -71,13 +73,25 @@ Declared at include/atalk/dsi.h line 162; no definition in the scanned sources.
 void dsi_kill(int)
 ```
 
-Declared at include/atalk/dsi.h line 173; no definition in the scanned sources.
+Declared at include/atalk/dsi.h line 174; no definition in the scanned sources.
+
+### dsi_tickle_frame
+
+```c
+static void dsi_tickle_frame(DSI *dsi, char *block)
+```
+
+Defined at lines 225 to 232.
+
+Fill block with a DSITickle request under the session's next ID.
+
+Called by: [dsi_tickle](../../libatalk/dsi/dsi_tickle.c.md#dsi_tickle), [tw_send_tickle](../../etc/afpd/tickle_worker.c.md#tw_send_tickle)
 
 # Types
 
 ### struct DSI
 
-Defined at line 48.
+Defined at line 49.
 * `struct DSI * next`: multiple listening addresses
 * `AFPObj * AFPobj`
 * `int statuslen`
@@ -118,7 +132,7 @@ Defined at line 48.
 
 ### struct dsi_block
 
-Defined at line 32.
+Defined at line 33.
 * `uint8_t dsi_flags`: packet type: request or reply
 * `uint8_t dsi_command`: command
 * `uint16_t dsi_requestID`: request ID

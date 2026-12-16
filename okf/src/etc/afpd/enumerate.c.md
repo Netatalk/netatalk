@@ -5,7 +5,7 @@ description: "Directory listing: FPEnumerate, FPEnumerateExt, and FPEnumerateExt
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/enumerate.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-16T13:26:14+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -27,6 +27,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 * [file.h](file.h.md)
 * [filedir.h](filedir.h.md)
 * [fork.h](fork.h.md)
+* [tickle_worker.h](tickle_worker.h.md)
 * [virtual_icon.h](virtual_icon.h.md)
 * [volume.h](volume.h.md)
 * System headers: `bstrlib.h`, `errno.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/file.h`, `sys/param.h`, `time.h`
@@ -39,7 +40,7 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 void enumerate_stats_get(struct enumerate_stats *out)
 ```
 
-Defined at lines 109 to 112.
+Defined at lines 110 to 113.
 
 Copy the session's directory listing counts.
 
@@ -54,7 +55,7 @@ Uses file-scope variables: `enumerate_stat`
 void enumerate_log_stats(void)
 ```
 
-Defined at lines 117 to 124.
+Defined at lines 118 to 125.
 
 Log the session's directory listing counts.
 
@@ -68,7 +69,7 @@ Uses file-scope variables: `enumerate_stat`
 static void sd_drop(struct savedir *sd)
 ```
 
-Defined at lines 131 to 143.
+Defined at lines 132 to 144.
 
 Empty a listing, freeing its names and its folder's CNID table.
 
@@ -85,7 +86,7 @@ Called by: [enumerate_in](enumerate.c.md#enumerate_in), [read_failed](enumerate.
 static int read_failed(struct savedir *sd, const char *what)
 ```
 
-Defined at lines 154 to 176.
+Defined at lines 155 to 177.
 
 Drop a listing whose stat or read failed, and map the errno to the AFP result.
 
@@ -105,7 +106,7 @@ Called by: [enumerate_in](enumerate.c.md#enumerate_in)
 static void sd_select(struct savedir *sd, uint16_t vid, uint32_t did)
 ```
 
-Defined at lines 189 to 222.
+Defined at lines 190 to 223.
 
 Bring a directory's saved listing into sd, or an empty slot.
 
@@ -130,7 +131,7 @@ Mentioned in the documentation of: [sd_fetch](enumerate.c.md#sd_fetch)
 static char sd_kind(const struct dirent *de)
 ```
 
-Defined at lines 231 to 248.
+Defined at lines 232 to 249.
 
 A saved name's kind as readdir() tells it.
 
@@ -147,7 +148,7 @@ Called by: [enumerate_loop](enumerate.c.md#enumerate_loop)
 static int sd_append(struct savedir *sd, const char *name, int len, char kind)
 ```
 
-Defined at lines 264 to 291.
+Defined at lines 265 to 292.
 
 Append a name to a listing's buffer.
 
@@ -169,7 +170,7 @@ Called by: [enumerate_loop](enumerate.c.md#enumerate_loop), [sd_fetch](enumerate
 static int enumerate_loop(struct dirent *de, char *mname, void *data)
 ```
 
-Defined at lines 301 to 306.
+Defined at lines 302 to 307.
 
 Append a directory entry name to the enumeration name buffer.
 
@@ -190,7 +191,7 @@ Called by: [sd_fetch](enumerate.c.md#sd_fetch)
 static void sd_leave(struct savedir *sd, char *name, int len)
 ```
 
-Defined at lines 316 to 323.
+Defined at lines 317 to 324.
 
 Leave a saved name out of the listing and have the folder's offspring counted again.
 
@@ -209,7 +210,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 static int sd_stat(const struct vol *vol, struct savedir *sd, char *name, int len, struct path *s_path)
 ```
 
-Defined at lines 342 to 393.
+Defined at lines 343 to 394.
 
 Stat a saved name, from its dircache entry when it has one.
 
@@ -236,7 +237,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md)
 bool enumerate_ctime_recent(const struct timespec *ctime, const struct timespec *now)
 ```
 
-Defined at lines 410 to 425.
+Defined at lines 411 to 426.
 
 Tell whether a change at a ctime can leave a later change's ctime as it is, for a read that begins at now.
 
@@ -256,7 +257,7 @@ Called by: [sd_fetch](enumerate.c.md#sd_fetch)
 static int sd_fetch(struct savedir *sd, const struct vol *vol, const struct stat *st, uint32_t sindex)
 ```
 
-Defined at lines 447 to 520.
+Defined at lines 448 to 521.
 
 The working folder's listing: the saved one while the folder keeps the listing's stamp, else the folder read from disk and saved.
 
@@ -282,7 +283,7 @@ Uses file-scope variables: `curdir` in [etc/afpd/directory.c](directory.c.md), `
 char * check_dirent(const struct vol *vol, char *name)
 ```
 
-Defined at lines 539 to 560.
+Defined at lines 540 to 561.
 
 Filter a directory entry for enumeration.
 
@@ -310,7 +311,7 @@ Calls through [`vfs_ops::vfs_validupath`](../../include/atalk/vfs.h.md#struct-vf
 int for_each_dirent(const struct vol *vol, char *name, dir_loop fn, void *data)
 ```
 
-Defined at lines 576 to 609.
+Defined at lines 577 to 610.
 
 Call fn for every entry of directory name that clients may see.
 
@@ -334,7 +335,7 @@ Called by: [offcnt_serve](directory.c.md#offcnt_serve), [reenumerate_id](file.c.
 static int enumerate_in(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen, int ext, struct savedir *own)
 ```
 
-Defined at lines 658 to 1093.
+Defined at lines 659 to 1094.
 
 Shared body of FPEnumerate, FPEnumerateExt, and FPEnumerateExt2.
 
@@ -367,7 +368,7 @@ Mentioned in the documentation of: [enumerate](enumerate.c.md#enumerate), [sd_se
 static int enumerate(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen, int ext)
 ```
 
-Defined at lines 1110 to 1116.
+Defined at lines 1111 to 1121.
 
 [enumerate_in()](enumerate.c.md#enumerate_in) with the volume root's listing, whose buffer stays from request to request while each request for the root reads the root into it again
 
@@ -381,7 +382,7 @@ Parameters:
 
 Returns: [enumerate_in()](enumerate.c.md#enumerate_in)'s result
 
-Calls: [enumerate_in](enumerate.c.md#enumerate_in)
+Calls: [enumerate_in](enumerate.c.md#enumerate_in), [tw_busy_tickle_off](tickle_worker.c.md#tw_busy_tickle_off), [tw_busy_tickle_on](tickle_worker.c.md#tw_busy_tickle_on)
 
 Called by: [afp_enumerate](enumerate.c.md#afp_enumerate), [afp_enumerate_ext](enumerate.c.md#afp_enumerate_ext), [afp_enumerate_ext2](enumerate.c.md#afp_enumerate_ext2)
 
@@ -393,7 +394,7 @@ Mentioned in the documentation of: [sd_fetch](enumerate.c.md#sd_fetch)
 int afp_enumerate(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1129 to 1133.
+Defined at lines 1134 to 1138.
 
 FPEnumerate: list directory entries with one-byte entry lengths.
 
@@ -416,7 +417,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_enumerate_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1146 to 1150.
+Defined at lines 1151 to 1155.
 
 FPEnumerateExt: list directory entries with two-byte entry lengths.
 
@@ -439,7 +440,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 int afp_enumerate_ext2(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1164 to 1168.
+Defined at lines 1169 to 1173.
 
 FPEnumerateExt2: list directory entries with a 32-bit start index and reply size limit.
 
@@ -462,7 +463,7 @@ Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 
 Struct to save directory reading context in.
 
-Defined at line 69.
+Defined at line 70.
 * `u_short sd_vid`
 * `uint32_t sd_did`
 * `size_t sd_buflen`
