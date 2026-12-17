@@ -17,7 +17,6 @@ Netatalk provides the following UAMs in its default configuration:
 - *SRP* ("Secure Remote Password", RFC 2945: strongest password encryption, resistant to man-in-the-middle attacks)
 - *DHX2* (Diffie-Hellman key exchange with 128-bit CAST in CBC mode: strong password encryption)
 - *DHCAST128* (a.k.a. DHX; Diffie-Hellman key exchange with 128-bit CAST: weak password encryption)
-- *Randnum exchange*/"*2-Way Randnum exchange*" (56-bit DES password encryption: weak password encryption)
 - *Cleartxt Passwrd* (no password encryption)
 - *No User Authent* (guest access without authentication)
 
@@ -63,22 +62,15 @@ then SRP is the best choice.
 
 - The "ClearTxt Passwrd" UAM is as bad as it sounds:
   passwords are sent unencrypted over the wire.
-  Avoid it on both the server and client side.
+  Avoid it on both the server and client side,
+  unless you serve Macs whose AppleShare client is older than 3.8.4
+  and lacks the DHCAST128 plug-in, for which it is the only password login.
 
     Note: If you want to provide Mac OS 8/9 clients with network boot services,
     you need uams_clrtxt.so since the AFP client integrated into
     the Mac's firmware can only handle this basic form of authentication.
 
-- "Randnum exchange"/"2-Way Randnum exchange" uses only 56-bit DES for encryption,
-  so it should also be avoided.
-  An additional disadvantage is that passwords are stored separately on the server:
-  DES-encrypted and hex-encoded with a required key file.
-
-    However, this is the strongest form of authentication available for
-    Macintosh System Software 7.1 or earlier.
-
-- "DHCAST128" ("DHX") is a significant improvement over Randnum,
-  but has weak encryption by today's standards.
+- "DHCAST128" ("DHX") has weak encryption by today's standards.
 
    This is the strongest form of authentication available for
    Mac OS 8/9 clients.
@@ -106,29 +98,14 @@ documentation.
 
 ## Password storage
 
-Randnum and SRP do not use system passwords directly. They use separate
-credential stores managed with **afppasswd**:
-
-- **Randnum** uses the legacy *afppasswd* file. It requires a key file
-  alongside the Randnum password file (same path with a `.key` suffix).
-  **afppasswd -r -c** creates this key file if it is missing and validates an
-  existing one; password updates refuse to proceed unless the key file is
-  present and valid. The Randnum UAM logs a startup warning when the key file
-  is missing or invalid, but authentication fails until it is fixed. Stored
-  passwords are DES-encrypted using that key. Randnum credentials can be reset
-  only by root.
-
-  The key file must contain exactly 16 hexadecimal characters, such as
-  `0123456789ABCDEF`, with an optional trailing newline. Generate a fresh
-  random key for each server instead of reusing this example value.
-
-- **SRP** uses the *afppasswd.srp* directory, with one mode-0600 salt and
-  verifier file per numeric uid. Initialize root-owned disabled placeholders
-  with **afppasswd -c**, then set each password as root with **afppasswd -a**
-  *username*. Setting a real verifier transfers ownership to the user and
-  enables SRP login; enrolled users can then update their own verifier without
-  an elevated executable. See **afppasswd**(1) for password-policy limits and
-  how to disable SRP access.
+SRP does not use system passwords directly. It uses the *afppasswd.srp*
+directory, managed with **afppasswd**, with one mode-0600 salt and verifier
+file per numeric uid. Initialize root-owned disabled placeholders with
+**afppasswd -c**, then set each password as root with **afppasswd -a**
+*username*. Setting a real verifier transfers ownership to the user and
+enables SRP login; enrolled users can then update their own verifier without
+an elevated executable. See **afppasswd**(1) for password-policy limits and
+how to disable SRP access.
 
 ## Using different authentication backends
 
@@ -165,13 +142,13 @@ and diagnose it separately from [ACL identity mapping](ACL.html).
 
 An overview of the officially supported UAMs on Macs.
 
-| UAM              | No User Auth  | Cleartxt Passwrd | RandNum Exchange | DHCAST128    | DHX2          | Kerberos V       | SRP              |
-| ---------------- | ------------- | ---------------- | ---------------- | ------------ | ------------- | ---------------- | ---------------- |
-| Password length  | guest access  | max 8 chars      | max 8 chars      | max 64 chars | max 255 chars | Kerberos tickets | max 255 chars    |
-| Client support   | built-in into all Mac OS versions | built-in in all Mac OS versions except 10.0; deprecated in 10.7 and later | built-in into almost all Mac OS versions; deprecated in 10.7 and later | built-in since AppleShare client 3.8.4, available as a plug-in for 3.8.3; deprecated in 10.7 and later | built-in since Mac OS X 10.2 | built-in since Mac OS X 10.2 | built-in since Mac OS X 10.7 |
-| Encryption       | Enables guest access without authentication between client and server. | Password will be sent in cleartext over the wire. Just as bad as it sounds, therefore avoid at all costs. | 8-byte random numbers are sent over the wire, comparable with DES, 56 bits. Vulnerable to offline dictionary attack. Requires separately stored server-side passwords. | Password will be encrypted with 128 bit CAST, user will be authenticated against the server but not vice versa. Therefore weak against man-in-the-middle attacks. | Password will be encrypted with 128 bit CAST in CBC mode. User will be authenticated against the server but not vice versa. Therefore weak against man-in-the-middle attacks. | Password is not sent over the network. Due to the service principal detection method, this authentication method is vulnerable to man-in-the-middle attacks. | Password is never sent; SRP uses a verifier and mutual proofs (M1/M2) to authenticate both client and server, providing protection against man‑in‑the‑middle attacks. |
-| Server support   | uams_guest.so | uams_clrtxt.so   | uams_randnum.so  | uams_dhx.so  | uams_dhx2.so  | uams_gss.so      | uams_srp.so      |
-| Password storage | None          | Either system auth or PAM | Separate *afppasswd* file (DES-encrypted) | Either system auth or PAM | Either system auth or PAM | At the Kerberos Key Distribution Center | Per-user files under *afppasswd.srp* |
+| UAM              | No User Auth  | Cleartxt Passwrd | DHCAST128    | DHX2          | Kerberos V       | SRP              |
+| ---------------- | ------------- | ---------------- | ------------ | ------------- | ---------------- | ---------------- |
+| Password length  | guest access  | max 8 chars      | max 64 chars | max 255 chars | Kerberos tickets | max 255 chars    |
+| Client support   | built-in into all Mac OS versions | built-in in all Mac OS versions except 10.0; deprecated in 10.7 and later | built-in since AppleShare client 3.8.4, available as a plug-in for 3.8.3; deprecated in 10.7 and later | built-in since Mac OS X 10.2 | built-in since Mac OS X 10.2 | built-in since Mac OS X 10.7 |
+| Encryption       | Enables guest access without authentication between client and server. | Password will be sent in cleartext over the wire. Just as bad as it sounds, therefore avoid at all costs. | Password will be encrypted with 128 bit CAST, user will be authenticated against the server but not vice versa. Therefore weak against man-in-the-middle attacks. | Password will be encrypted with 128 bit CAST in CBC mode. User will be authenticated against the server but not vice versa. Therefore weak against man-in-the-middle attacks. | Password is not sent over the network. Due to the service principal detection method, this authentication method is vulnerable to man-in-the-middle attacks. | Password is never sent; SRP uses a verifier and mutual proofs (M1/M2) to authenticate both client and server, providing protection against man‑in‑the‑middle attacks. |
+| Server support   | uams_guest.so | uams_clrtxt.so   | uams_dhx.so  | uams_dhx2.so  | uams_gss.so      | uams_srp.so      |
+| Password storage | None          | Either system auth or PAM | Either system auth or PAM | Either system auth or PAM | At the Kerberos Key Distribution Center | Per-user files under *afppasswd.srp* |
 
 See the Apple Support knowledge base article on [Connecting to legacy AFP services](https://support.apple.com/en-us/101137)
 on how to enable deprecated legacy UAM in macOS.
@@ -189,5 +166,8 @@ but the AFP client must also support and honor this flag.
 
 To allow users to change their passwords remotely through the client, set the **set password** option.
 This depends on the UAM in use and is not supported by all of them.
-Notably, the PAM-based UAMs support this feature, while those based on classic UNIX passwords do not.
-The legacy Randnum UAM supports password changes, but the SRP UAM does not.
+Notably, the PAM-based UAMs support this feature, while those based on classic UNIX passwords and the SRP UAM do not.
+A user's session never runs as root, so the afpd master changes the password with PAM in a short-lived root process.
+The change follows the password rules of the **netatalk** PAM service.
+On macOS its password line is *pam_permit.so*, which stores no password.
+Each user can change only their own password, and not while **force user** maps them to another account.

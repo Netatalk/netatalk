@@ -1224,8 +1224,9 @@ void chmod_database_path(const std::string &db_path)
         return;
     }
 
-    /* FIXME: refactor away global permissions: GitHub #3263 */
-    fchmod(dirfd, 0777);
+    /* every session writes the index through the group, which the
+     * set-group-ID bit hands each new entry */
+    fchmod(dirfd, 02770); //NOSONAR cpp:S5849: set-group-ID gives each new entry the sessions' group
     DIR *dir = fdopendir(dirfd);
 
     if (dir == nullptr) {
@@ -1262,8 +1263,7 @@ void chmod_database_path(const std::string &db_path)
             continue;
         }
 
-        /* FIXME: refactor away global permissions: GitHub #3263 */
-        fchmod(fd, S_ISDIR(st.st_mode) ? 0777 : 0666);
+        fchmod(fd, S_ISDIR(st.st_mode) ? 02770 : 0660);
         close(fd);
     }
 

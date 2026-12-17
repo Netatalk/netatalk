@@ -1,0 +1,2 @@
+# the group of the afpd sessions, which owns the shared volumes' state
+g @NETATALK_GROUP@ -

@@ -547,6 +547,7 @@ STATIC void test346()
     int  ofs =  3 * sizeof(uint16_t);
     struct afp_filedir_parms filedir = { 0 };
     uint16_t bitmap = 0;
+    unsigned int ret;
     const DSI *dsi = &Conn->dsi;
     ENTER_TEST
 
@@ -557,12 +558,6 @@ STATIC void test346()
 
     if (!(get_vol_attrib(vol) & VOLPBIT_ATTR_UNIXPRIV)) {
         test_skipped(T_UNIX_PREV);
-        goto test_exit;
-    }
-
-    /* a mode-0 file's metadata is read by root bypassing the mode */
-    if (NoRoot) {
-        test_skipped(T_NOROOT);
         goto test_exit;
     }
 
@@ -593,9 +588,14 @@ STATIC void test346()
         filedir.access[0] = 0;
         filedir.access[1] = filedir.access[2] = filedir.access[3] = 0;
         FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
+        /* a session deletes no file it cannot read, its own included */
+        ret = FPDelete(Conn, vol, dir, name);
 
-        if (FPDelete(Conn, vol, dir, name)) {
+        if (ntohl(AFPERR_ACCESS) != ret) {
             test_failed();
+        }
+
+        if (ret) {
             filedir.unix_priv = S_IRUSR | S_IWUSR;
             FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
             FAIL(FPDelete(Conn, vol, dir, name))
@@ -1027,12 +1027,6 @@ STATIC void test359()
         goto test_exit;
     }
 
-    /* a mode-0 file's metadata is read by root bypassing the mode */
-    if (NoRoot) {
-        test_skipped(T_NOROOT);
-        goto test_exit;
-    }
-
     if (!(dir = FPCreateDir(Conn, vol, DIRDID_ROOT, ndir))) {
         test_nottested();
         goto test_exit;
@@ -1063,26 +1057,12 @@ STATIC void test359()
     filedir.access[0] = 0;
     filedir.access[1] = filedir.access[2] = filedir.access[3] = 0;
     FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
-    bitmap = (1 << FILPBIT_ATTR);
-
-    if (FPGetFileDirParams(Conn, vol, dir, name, bitmap, 0)) {
-        test_failed();
-        goto fin2;
-    }
-
-    afp_filedir_unpack(Conn, &filedir, dsi->data + ofs, bitmap, 0);
-
-    if ((filedir.attr & ATTRBIT_NODELETE) != ATTRBIT_NODELETE) {
-        if (!Quiet) {
-            fprintf(stdout, "\tFAILED attribute not set\n");
-        }
-
-        test_failed();
-    }
-
+    /* mode 0 refuses its user both, ahead of the delete inhibit */
+    FAIL(ntohl(AFPERR_ACCESS) != FPGetFileDirParams(Conn, vol, dir, name,
+                                                    (1 << FILPBIT_ATTR), 0))
     ret = FPDelete(Conn, vol, dir, name);
 
-    if (ntohl(AFPERR_OLOCK) != ret) {
+    if (ntohl(AFPERR_ACCESS) != ret) {
         test_failed();
 
         if (!ret) {
@@ -1090,7 +1070,6 @@ STATIC void test359()
         }
     }
 
-fin2:
     filedir.unix_priv = S_IRUSR | S_IWUSR;
     bitmap = (1 << DIRPBIT_UNIXPR);
     FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
@@ -1117,7 +1096,6 @@ STATIC void test361()
     uint16_t vol = VolID;
     uint16_t vol2;
     const DSI *dsi = &Conn->dsi;
-    const DSI *dsi2;
     ENTER_TEST
 
     if (Conn->afp_version < 30) {
@@ -1135,7 +1113,6 @@ STATIC void test361()
         goto test_exit;
     }
 
-    dsi2 = &Conn2->dsi;
     vol2  = FPOpenVol(Conn2, Vol);
 
     if (vol2 == 0xffff) {
@@ -1174,25 +1151,12 @@ STATIC void test361()
     filedir.access[1] = filedir.access[2] = filedir.access[3] = 0;
     FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
     bitmap = (1 << FILPBIT_ATTR) | (1 << FILPBIT_FINFO);
-
-    if (FPGetFileDirParams(Conn2, vol2, dir, name, bitmap, 0)) {
-        test_failed();
-        goto fin2;
-    }
-
-    afp_filedir_unpack(Conn, &filedir, dsi2->data + ofs, bitmap, 0);
-
-    if ((filedir.attr & ATTRBIT_NODELETE) != ATTRBIT_NODELETE) {
-        if (!Quiet) {
-            fprintf(stdout, "\tFAILED attribute not set\n");
-        }
-
-        test_failed();
-    }
-
+    /* mode 0 refuses the other user both, ahead of the delete inhibit */
+    FAIL(ntohl(AFPERR_ACCESS) != FPGetFileDirParams(Conn2, vol2, dir, name,
+                                                    bitmap, 0))
     ret = FPDelete(Conn2, vol2,  dir, name);
 
-    if (ntohl(AFPERR_OLOCK) != ret) {
+    if (ntohl(AFPERR_ACCESS) != ret) {
         test_failed();
 
         if (!ret) {
@@ -1200,7 +1164,6 @@ STATIC void test361()
         }
     }
 
-fin2:
     filedir.unix_priv = S_IRUSR | S_IWUSR;
     bitmap = (1 << DIRPBIT_UNIXPR);
     FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))

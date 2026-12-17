@@ -25,6 +25,7 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -41,6 +42,11 @@
 #include <time.h>
 #include <unistd.h>
 
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+#include <acl/libacl.h>
+#include <sys/acl.h>
+#endif
+
 #include <sqlite3.h>
 
 #include <atalk/cnid.h>
@@ -53,6 +59,9 @@
 
 #include "afpfunc_helpers.h"
 #include "desktop.h"
+#ifdef SPOTLIGHT_BACKEND_XAPIAN
+#include "etc/spotlight/sl_backends.h"
+#endif
 #include "faultinject.h"
 #include "subtests_cnid.h"
 #include "subtests_conf.h"
@@ -60,10 +69,19 @@
 #include "test_capabilities.h"
 #include "volume.h"
 
-/*
- * A CNID path is predictable and its directory is intentionally writable by
- * local users. Verify that neither the main SQLite path nor a companion path
- * can redirect the backend's permission change to another file.
+/*! @brief A loaded volume's server object, with the stand-in sessions' group */
+static AFPObj *cnid_test_obj(void)
+{
+    static AFPObj obj;
+    obj.options.netatalk_gid = test_sessions_gid();
+    return &obj;
+}
+
+/*!
+ * @brief Root's preparation refuses a link at any database or companion name
+ *
+ * @returns 0, or the number of the first failed check, TEST_SKIP without root
+ *          or a scratch directory
  */
 int utest_cnid_sqlite_symlinks_rejected(void)
 {
@@ -76,6 +94,7 @@ int utest_cnid_sqlite_symlinks_rejected(void)
     char aux_wal[MAXPATHLEN];
     char aux_shm[MAXPATHLEN];
     char aux_journal[MAXPATHLEN];
+    char desktop[MAXPATHLEN + 16];
     char uuid_main[] = "11111111-2222-3333-4444-555555555555";
     char uuid_aux[] = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE";
     const char sentinel_data[] = "netatalk-sentinel";
@@ -89,7 +108,8 @@ int utest_cnid_sqlite_symlinks_rejected(void)
     len = snprintf(base, sizeof(base),
                    "%s/netatalk-cnid-symlink-XXXXXX", tmpdir());
 
-    if (len <= 0 || (size_t)len >= sizeof(base) || mkdtemp(base) == NULL) {
+    if (geteuid() != 0 || len <= 0 || (size_t)len >= sizeof(base)
+            || mkdtemp(base) == NULL) {
         return TEST_SKIP;
     }
 
@@ -134,6 +154,7 @@ int utest_cnid_sqlite_symlinks_rejected(void)
     }
 
     memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
     vol.v_dbpath = main_dir;
     vol.v_localname = "main";
     vol.v_path = main_dir;
@@ -173,6 +194,7 @@ int utest_cnid_sqlite_symlinks_rejected(void)
     }
 
     memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
     vol.v_dbpath = aux_dir;
     vol.v_localname = "aux";
     vol.v_path = aux_dir;
@@ -233,6 +255,11 @@ cleanup:
     unlink(aux_journal);
     unlink(aux_db);
     unlink(sentinel);
+    /* cnid_open() as root makes the desktop folder of a shared volume */
+    snprintf(desktop, sizeof(desktop), "%s/.AppleDesktop", main_dir);
+    rmdir(desktop);
+    snprintf(desktop, sizeof(desktop), "%s/.AppleDesktop", aux_dir);
+    rmdir(desktop);
     rmdir(main_dir);
     rmdir(aux_dir);
     rmdir(base);
@@ -259,7 +286,14 @@ static int cnid_scratch_setup(struct cnid_scratch *s, const char *tag,
     int len = snprintf(made, sizeof(made), "%s/netatalk-cnid-%s-XXXXXX",
                        tmpdir(), tag);
 
-    if (len <= 0 || (size_t)len >= sizeof(made) || mkdtemp(made) == NULL) {
+    /* a shared volume's state is root's: without root there is none */
+    if (geteuid() != 0) {
+        return -1;
+    }
+
+    /* a session's user must search it: the preparation widens no directory */
+    if (len <= 0 || (size_t)len >= sizeof(made) || mkdtemp(made) == NULL
+            || chmod(made, 0755) != 0) { //NOSONAR c:S2612: the test needs this mode
         return -1;
     }
 
@@ -274,6 +308,7 @@ static int cnid_scratch_setup(struct cnid_scratch *s, const char *tag,
     snprintf(s->dbfile, sizeof(s->dbfile), "%s/%s.sqlite", s->base, localname);
     snprintf(s->uuid, sizeof(s->uuid), "%s", uuid);
     memset(&s->vol, 0, sizeof(s->vol));
+    s->vol.v_obj = cnid_test_obj();
     s->vol.v_dbpath = s->base;
     s->vol.v_localname = localname;
     s->vol.v_path = s->base;
@@ -322,12 +357,1314 @@ static void cnid_scratch_cleanup(const struct cnid_scratch *s)
     }
 
     unlink(s->dbfile);
+    /* cnid_open() as root makes the desktop folder of a shared volume */
+    snprintf(companion, sizeof(companion), "%s/.AppleDesktop",
+             s->vol.v_dbpath);
+    rmdir(companion);
 
     if (s->dbdir[0] != '\0') {
         rmdir(s->dbdir);
     }
 
     rmdir(s->base);
+}
+
+static int cnid_scratch_sql(const struct cnid_scratch *s, const char *fmt);
+
+/*!
+ * @brief Whether a shared database file is as cnid_prepare() makes it
+ */
+static bool cnid_prepared_file(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0
+           && st.st_gid == test_sessions_gid() && st.st_size == 0
+           && (st.st_mode & 07777) == 0660;
+}
+
+/*!
+ * @brief cnid_prepare() makes a shared volume's state root's and its group's
+ *
+ * The scheme may be a 4.6 dbd one. A dotted path, a link or a user's database
+ * directory is refused; at each state name only root's entry stays.
+ *
+ * @returns 0, 1 when a mode, the move or a refusal went wrong, TEST_SKIP
+ *          without root or a scratch directory
+ */
+int utest_cnid_prepare_shared_sqlite(void)
+{
+    char base[MAXPATHLEN + 1];
+    char dbdir[MAXPATHLEN + 1];
+    char dbpath[MAXPATHLEN + 2];
+    char desktop[MAXPATHLEN + 1];
+    char olddesktop[MAXPATHLEN + 1];
+    char oldicon[MAXPATHLEN + 1];
+    char icon[MAXPATHLEN + 1];
+    char dbfile[MAXPATHLEN + 1];
+    char wal[MAXPATHLEN + 8];
+    char shm[MAXPATHLEN + 8];
+    char journal[MAXPATHLEN + 16];
+    char target[MAXPATHLEN + 1];
+    char kept[MAXPATHLEN + 16];
+    char kepticon[MAXPATHLEN + 32];
+    char aside[MAXPATHLEN + 48] = "";
+    char entry[MAXPATHLEN + 32] = "";
+    char jaside[MAXPATHLEN + 48] = "";
+    char jentry[MAXPATHLEN + 64];
+    char dotted[MAXPATHLEN + 8];
+    char localname[] = "prepare";
+    /* a 4.6 configuration's scheme, which sqlite serves */
+    char scheme[] = "dbd";
+    struct stat st;
+    struct vol vol;
+    ino_t squatted = 0;
+    int result = 1;
+    int len = snprintf(base, sizeof(base), "%s/netatalk-cnid-prepare-XXXXXX",
+                       tmpdir());
+
+    if (geteuid() != 0 || len <= 0 || (size_t)len >= sizeof(base)
+            || mkdtemp(base) == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dbdir, sizeof(dbdir), "%s/db", base);
+    /* as a [Global] 'vol dbpath' gives it */
+    snprintf(dbpath, sizeof(dbpath), "%s/", dbdir);
+    snprintf(desktop, sizeof(desktop), "%s/.AppleDesktop", dbdir);
+    snprintf(olddesktop, sizeof(olddesktop), "%s/.AppleDesktop", base);
+    snprintf(oldicon, sizeof(oldicon), "%s/icon", olddesktop);
+    snprintf(icon, sizeof(icon), "%s/icon", desktop);
+    snprintf(dbfile, sizeof(dbfile), "%s/prepare.sqlite", dbdir);
+    snprintf(wal, sizeof(wal), "%s-wal", dbfile);
+    snprintf(shm, sizeof(shm), "%s-shm", dbfile);
+    snprintf(journal, sizeof(journal), "%s-journal", dbfile);
+    snprintf(target, sizeof(target), "%s/target", base);
+    snprintf(kept, sizeof(kept), "%s/kept", base);
+    snprintf(kepticon, sizeof(kepticon), "%s/icon", kept);
+    memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
+    vol.v_path = base;
+    vol.v_dbpath = dbpath;
+    vol.v_localname = localname;
+    vol.v_cnidscheme = scheme;
+    snprintf(dotted, sizeof(dotted), "%s/./db", base);
+    vol.v_dbpath = dotted;
+
+    if (cnid_prepare(&vol) != -1 || lstat(dbdir, &st) == 0) {
+        fprintf(stderr, "cnid_prepare: %s passed\n", dotted);
+        goto out;
+    }
+
+    vol.v_dbpath = dbpath;
+
+    /* a Netatalk 2 desktop in the volume root, a user's */
+    if (mkdir(olddesktop, 0755) != 0 || create_disk_file(oldicon) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chown(olddesktop, 1, 1) != 0) { //NOSONAR c:S5847: the test's own fixture
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != 0 || cnid_prepare(&vol) != 0
+            || stat(dbdir, &st) != 0 || (st.st_mode & 07777) != 0750
+            || st.st_gid != test_sessions_gid()
+            || stat(desktop, &st) != 0 || !S_ISDIR(st.st_mode)
+            || st.st_uid != 0 || st.st_gid != test_sessions_gid()
+            || (st.st_mode & 07777) != 03770
+            || lstat(oldicon, &st) != 0 || lstat(icon, &st) == 0
+            || !cnid_prepared_file(dbfile) || !cnid_prepared_file(wal)
+            || !cnid_prepared_file(shm) || !cnid_prepared_file(journal)) {
+        fprintf(stderr, "cnid_prepare: state of %s not as shared\n", dbdir);
+        goto out;
+    }
+
+    /* a user's folder at the name moves aside for a new one of root's */
+    if (rename(desktop, kept) != 0 || mkdir(desktop, 0755) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || chown(desktop, 1, 1) != 0 || stat(desktop, &st) != 0) { //NOSONAR c:S5847: the test's own fixture
+        goto out;
+    }
+
+    squatted = st.st_ino;
+    snprintf(aside, sizeof(aside), "%s/.AppleDesktop.%ju", dbdir,
+             (uintmax_t)squatted);
+
+    if (cnid_prepare(&vol) != 0 || stat(desktop, &st) != 0 || st.st_uid != 0
+            || st.st_ino == squatted || (st.st_mode & 07777) != 03770
+            || stat(aside, &st) != 0 || st.st_uid != 1) {
+        fprintf(stderr, "cnid_prepare: a user's desktop folder in %s became "
+                        "root's\n", dbdir);
+        goto out;
+    }
+
+    /* and a user's directory with entries at the journal's name */
+    snprintf(entry, sizeof(entry), "%s/x", journal);
+
+    if (unlink(journal) != 0 || mkdir(journal, 0755) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(entry) != 0 || chown(journal, 1, 1) != 0 //NOSONAR c:S5847: the test's own fixture
+            || stat(journal, &st) != 0) {
+        goto out;
+    }
+
+    snprintf(jaside, sizeof(jaside), "%s.%ju", journal, (uintmax_t)st.st_ino);
+
+    if (cnid_prepare(&vol) != 0 || !cnid_prepared_file(journal)
+            || stat(jaside, &st) != 0) {
+        fprintf(stderr, "cnid_prepare: a user's directory at %s stayed\n",
+                journal);
+        goto out;
+    }
+
+    if (unlink(dbfile) != 0 || symlink(target, dbfile) != 0 //NOSONAR c:S5847: the test's own fixture
+            || cnid_prepare(&vol) != -1 || lstat(dbfile, &st) != 0
+            || !S_ISLNK(st.st_mode) || lstat(target, &st) == 0) {
+        fprintf(stderr, "cnid_prepare: a link as %s passed\n", dbfile);
+        goto out;
+    }
+
+    /* root's file takes a user's place at a database name; a user's database
+     * directory is refused */
+    if (unlink(dbfile) != 0 || create_disk_file(dbfile) != 0
+            || chown(dbfile, 1, 1) != 0 || unlink(shm) != 0 //NOSONAR c:S5847: the test's own fixture
+            || create_disk_file(shm) != 0 || chown(shm, 1, 1) != 0
+            || unlink(journal) != 0 || create_disk_file(journal) != 0
+            || chown(journal, 1, 1) != 0 || cnid_prepare(&vol) != 0
+            || !cnid_prepared_file(dbfile) || !cnid_prepared_file(shm)
+            || !cnid_prepared_file(journal) || unlink(dbfile) != 0
+            || unlink(wal) != 0 || unlink(shm) != 0 || unlink(journal) != 0
+            || chown(dbdir, 1, 1) != 0 || cnid_prepare(&vol) != -1
+            || lstat(dbfile, &st) == 0) {
+        fprintf(stderr, "cnid_prepare: a user's state in %s passed\n", dbdir);
+        goto out;
+    }
+
+    result = 0;
+out:
+    unlink(icon);
+    unlink(dbfile);
+    unlink(wal);
+    unlink(shm);
+    unlink(journal);
+    unlink(target);
+    rmdir(desktop);
+
+    if (aside[0] != '\0') {
+        rmdir(aside);
+    }
+
+    if (jaside[0] != '\0') {
+        snprintf(jentry, sizeof(jentry), "%s/x", jaside);
+        unlink(jentry);
+        rmdir(jaside);
+    }
+
+    if (entry[0] != '\0') {
+        unlink(entry);
+        rmdir(journal);
+    }
+
+    rmdir(dbdir);
+    unlink(kepticon);
+    rmdir(kept);
+    unlink(oldicon);
+    rmdir(olddesktop);
+    rmdir(base);
+    return result;
+}
+
+/*!
+ * @brief The mode of dir's first entry named prefix plus more, else -1
+ */
+static int cnid_entry_mode(const char *dir, const char *prefix)
+{
+    const size_t n = strlen(prefix);
+    const struct dirent *de;
+    struct stat st;
+    int mode = -1;
+    DIR *d = opendir(dir);
+
+    while (d != NULL && mode == -1 && (de = readdir(d)) != NULL) {
+        if (strncmp(de->d_name, prefix, n) == 0 && de->d_name[n] != '\0'
+                && fstatat(dirfd(d), de->d_name, &st, AT_SYMLINK_NOFOLLOW) //NOSONAR c:S5488: d is an open stream
+                == 0) {
+            mode = (int)(st.st_mode & 07777);
+        }
+    }
+
+    if (d != NULL) {
+        closedir(d);
+    }
+
+    return mode;
+}
+
+/*!
+ * @brief Remove a directory with its files and empty folders
+ */
+static void cnid_remove_flat(const char *dir)
+{
+    const struct dirent *de;
+    DIR *d = opendir(dir);
+
+    while (d != NULL && (de = readdir(d)) != NULL) {
+        if (strcmp(de->d_name, ".") != 0 && strcmp(de->d_name, "..") != 0
+                && unlinkat(dirfd(d), de->d_name, 0) != 0) { //NOSONAR c:S5488: d is an open stream
+            (void)unlinkat(dirfd(d), de->d_name, AT_REMOVEDIR); //NOSONAR c:S5488: d is an open stream
+        }
+    }
+
+    if (d != NULL) {
+        closedir(d);
+    }
+
+    rmdir(dir);
+}
+
+/*!
+ * @brief cnid_prepare() widens, renames and removes nothing sessions may hold
+ *
+ * A refused entry stays as it is; root's of one link take the sessions' group
+ * and mode in place, and a folder its group may not use moves aside.
+ *
+ * @returns 0, 1 when a mode changed or a refusal went wrong, -1 when the
+ *          setup failed, TEST_SKIP without root or a scratch directory
+ */
+int utest_cnid_prepare_widens_nothing(void)
+{
+    char base[MAXPATHLEN + 1];
+    char dbdir[MAXPATHLEN + 1];
+    char desktop[MAXPATHLEN + 16];
+    char journal[MAXPATHLEN + 32];
+    char wal[MAXPATHLEN + 32];
+    char sqlite[MAXPATHLEN + 32];
+    char foreign[MAXPATHLEN + 32];
+    char berkeley[MAXPATHLEN + 32];
+    char outside[MAXPATHLEN + 16];
+    char held[MAXPATHLEN + 16];
+    char linked[MAXPATHLEN + 16];
+    char taken[MAXPATHLEN + 48];
+    char prefix[64];
+    char logpath[64];
+    char localname[] = "widen";
+    char scheme[] = "sqlite";
+    struct stat st;
+    struct vol vol;
+    int result = -1;
+    int len = snprintf(base, sizeof(base), "%s/netatalk-cnid-widen-XXXXXX",
+                       tmpdir());
+
+    if (geteuid() != 0 || len <= 0 || (size_t)len >= sizeof(base)
+            || mkdtemp(base) == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dbdir, sizeof(dbdir), "%s/db", base);
+    snprintf(desktop, sizeof(desktop), "%s/.AppleDesktop", dbdir);
+    snprintf(journal, sizeof(journal), "%s/widen.sqlite-journal", dbdir);
+    snprintf(wal, sizeof(wal), "%s/widen.sqlite-wal", dbdir);
+    snprintf(sqlite, sizeof(sqlite), "%s/widen.sqlite", dbdir);
+    snprintf(foreign, sizeof(foreign), "%s/systemd-private", dbdir);
+    snprintf(berkeley, sizeof(berkeley), "%s/.AppleDB", dbdir);
+    snprintf(outside, sizeof(outside), "%s/outside", base);
+    snprintf(held, sizeof(held), "%s/held", base);
+    snprintf(linked, sizeof(linked), "%s/linked", base);
+    memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
+    vol.v_path = base;
+    vol.v_dbpath = dbdir;
+    vol.v_localname = localname;
+    vol.v_cnidscheme = scheme;
+
+    /* root's file of another mode at the journal's name, which sessions may
+     * hold, is refused and left as it is */
+    if (cnid_prepare(&vol) != 0 || unlink(journal) != 0
+            || write_disk_file(journal, "hashes", 6) != 0
+            || chmod(journal, 0600) != 0) {
+        goto out;
+    }
+
+    result = 1;
+
+    if (cnid_prepare(&vol) != -1 || stat(journal, &st) != 0
+            || (st.st_mode & 07777) != 0600 || st.st_size != 6) {
+        fprintf(stderr, "cnid_prepare: root's 0600 file at %s was not left "
+                        "as it is\n", journal);
+        goto out;
+    }
+
+    /* with a second name the refusal names no chmod, only a move aside */
+    if (conf_mklog(logpath, sizeof(logpath)) != 0 || link(journal, linked) != 0) { //NOSONAR c:S5847: the test's own fixture
+        result = -1;
+        goto out;
+    }
+
+    setuplog("default:info", logpath, true);
+    const int twice = cnid_prepare(&vol);
+    setuplog("default:note", "/dev/stderr", true);
+    const bool chmod_named = conf_log_contains(logpath, "chmod 0660") != 0
+                             || conf_log_contains(logpath, "move it aside") != 1;
+    unlink(logpath);
+    unlink(linked);
+
+    if (twice != -1 || chmod_named) {
+        fprintf(stderr, "cnid_prepare: root's file at %s with a second name "
+                        "drew a chmod remedy\n", journal);
+        goto out;
+    }
+
+    /* an earlier release's, root's 0666 file, keeps its bytes and takes the
+     * sessions' group and mode 0660 */
+    if (chown(journal, 0, 0) != 0 || chmod(journal, 0666) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || stat(journal, &st) != 0) {
+        result = -1;
+        goto out;
+    }
+
+    const ino_t earlier = st.st_ino;
+
+    if (cnid_prepare(&vol) != 0 || stat(journal, &st) != 0
+            || st.st_ino != earlier || st.st_size != 6
+            || st.st_gid != test_sessions_gid()
+            || (st.st_mode & 07777) != 0660) {
+        fprintf(stderr, "cnid_prepare: an earlier release's 0666 file at %s "
+                        "was not kept, or kept other users' access\n", journal);
+        goto out;
+    }
+
+    /* the master's file of another group, as a moved disk brings, the same */
+    if (chown(journal, 0, 54321) != 0) { //NOSONAR c:S5847: the test's own fixture
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != 0 || stat(journal, &st) != 0
+            || st.st_ino != earlier || st.st_size != 6
+            || st.st_gid != test_sessions_gid()
+            || (st.st_mode & 07777) != 0660) {
+        fprintf(stderr, "cnid_prepare: root's 0660 file of another group at "
+                        "%s was not kept, or not given to the sessions\n",
+                journal);
+        goto out;
+    }
+
+    /* a link to another file of root's at the WAL's name, the same */
+    if (unlink(journal) != 0 || write_disk_file(outside, "keep", 4) != 0
+            || chmod(outside, 0644) != 0 || unlink(wal) != 0 //NOSONAR c:S2612: the test needs this mode
+            || link(outside, wal) != 0) { //NOSONAR c:S5847: the test's own fixture
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != -1 || stat(outside, &st) != 0
+            || (st.st_mode & 07777) != 0644 || st.st_size != 4
+            || stat(wal, &st) != 0 || st.st_nlink != 2) {
+        fprintf(stderr, "cnid_prepare: the link at %s took a mode or a "
+                        "rename\n", wal);
+        goto out;
+    }
+
+    /* the master's WAL with a second name elsewhere is sound */
+    if (unlink(wal) != 0 || unlink(outside) != 0 || cnid_prepare(&vol) != 0
+            || link(wal, outside) != 0) { //NOSONAR c:S5847: the test's own fixture
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != 0 || stat(wal, &st) != 0 || st.st_nlink != 2) {
+        fprintf(stderr, "cnid_prepare: the master's %s with a second name was "
+                        "refused or renamed\n", wal);
+        goto out;
+    }
+
+    /* root's desktop folder that others may not use, whose first aside name
+     * another entry took */
+    if (rmdir(desktop) != 0 || mkdir(desktop, 0700) != 0 //NOSONAR c:S5847: the test's own fixture
+            || stat(desktop, &st) != 0) {
+        result = -1;
+        goto out;
+    }
+
+    snprintf(taken, sizeof(taken), "%s.%ju", desktop, (uintmax_t)st.st_ino);
+    snprintf(prefix, sizeof(prefix), ".AppleDesktop.%ju.",
+             (uintmax_t)st.st_ino);
+
+    if (create_disk_file(taken) != 0) {
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != 0 || stat(desktop, &st) != 0
+            || (st.st_mode & 07777) != 03770
+            || cnid_entry_mode(dbdir, prefix) != 0700) {
+        fprintf(stderr, "cnid_prepare: root's 0700 desktop folder in %s was "
+                        "widened or not moved aside\n", dbdir);
+        goto out;
+    }
+
+    /* root's folder that its group may use stays, given to the sessions,
+     * whether every user's or another group's, as a moved disk brings */
+    const ino_t open_folder = st.st_ino;
+
+    for (int other = 0; other < 2; other++) {
+        if (chown(desktop, 0, other ? 54321 : 0) != 0 //NOSONAR c:S5847: the test's own fixture
+                || chmod(desktop, other ? 01770 : 0777) != 0) {
+            result = -1;
+            goto out;
+        }
+
+        if (cnid_prepare(&vol) != 0 || stat(desktop, &st) != 0
+                || st.st_ino != open_folder
+                || st.st_gid != test_sessions_gid()
+                || (st.st_mode & 07777) != 03770) {
+            fprintf(stderr, "cnid_prepare: root's %s desktop folder in %s did "
+                            "not stay, or kept other users' access\n",
+                    other ? "01770" : "0777", dbdir);
+            goto out;
+        }
+    }
+
+    /* refused, keeping its mode: a directory others may write, or a sticky
+     * one without the volume's database, which the system may share */
+    if (unlink(outside) != 0 || chmod(dbdir, 0775) != 0 //NOSONAR c:S2612: the test needs this mode
+            || cnid_prepare(&vol) != -1 || stat(dbdir, &st) != 0
+            || (st.st_mode & 07777) != 0775 || chown(dbdir, 0, 0) != 0 //NOSONAR c:S5847: the test's own fixture
+            || chmod(dbdir, 01777) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || rename(sqlite, held) != 0 || cnid_prepare(&vol) != -1
+            || stat(dbdir, &st) != 0 || (st.st_mode & 07777) != 01777
+            || rename(held, sqlite) != 0) {
+        fprintf(stderr, "cnid_prepare: %s, 0775 or 01777 without the volume's "
+                        "database, was not refused as it is\n", dbdir);
+        goto out;
+    }
+
+    /* a sticky one with the volume's database beside another entry, as
+     * /var/tmp would hold, is refused and keeps its mode */
+    if (write_disk_file(foreign, "x", 1) != 0 || cnid_prepare(&vol) != -1
+            || stat(dbdir, &st) != 0 || (st.st_mode & 07777) != 01777
+            || unlink(foreign) != 0) {
+        fprintf(stderr, "cnid_prepare: %s, 01777 with the volume's database "
+                        "and another entry, was not refused as it is\n", dbdir);
+        goto out;
+    }
+
+    /* an earlier release's 01777 one with the database and a Berkeley DB folder
+     * keeps its mode while the journal has a second link, then narrows */
+    if (unlink(journal) != 0 || write_disk_file(outside, "kept", 4) != 0
+            || chmod(outside, 0666) != 0 || link(outside, journal) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || mkdir(berkeley, 0755) != 0) { //NOSONAR c:S2612: the test needs this mode
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != -1 || stat(dbdir, &st) != 0
+            || (st.st_mode & 07777) != 01777 || stat(journal, &st) != 0
+            || st.st_nlink != 2 || unlink(journal) != 0
+            || cnid_prepare(&vol) != 0 || stat(dbdir, &st) != 0
+            || (st.st_mode & 07777) != 0750 || st.st_gid != test_sessions_gid()
+            || stat(journal, &st) != 0
+            || st.st_nlink != 1 || st.st_size != 0 || stat(outside, &st) != 0
+            || st.st_nlink != 1 || st.st_size != 4) { //NOSONAR c:S1764: the stat() between the tests refills st
+        fprintf(stderr, "cnid_prepare: the mode of %s went wrong, or the "
+                        "refusal of the link did\n", dbdir);
+        goto out;
+    }
+
+    /* root's file at the desktop folder's name stays, refused */
+    cnid_remove_flat(desktop);
+
+    if (create_disk_file(desktop) != 0) {
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != 0 || lstat(desktop, &st) != 0
+            || !S_ISREG(st.st_mode)) {
+        fprintf(stderr, "cnid_prepare: root's file at %s did not stay\n",
+                desktop);
+        goto out;
+    }
+
+    result = 0;
+out:
+    cnid_remove_flat(desktop);
+    cnid_remove_flat(dbdir);
+    unlink(outside);
+    unlink(held);
+    rmdir(base);
+    return result;
+}
+
+/*!
+ * @brief On Linux cnid_prepare() refuses a 'vol dbpath' below a default ACL
+ *
+ * The directory and files it would make would take the ACL's named entries.
+ *
+ * @returns 0, 1 when it made the directory, -1 when the setup failed,
+ *          TEST_SKIP without root, libacl or ACLs on the scratch file system
+ */
+int utest_cnid_prepare_refuses_default_acl(void)
+{
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+    char base[MAXPATHLEN + 1];
+    char dbdir[MAXPATHLEN + 16];
+    char localname[] = "defacl";
+    char scheme[] = "sqlite";
+    struct vol vol;
+    acl_t acl;
+    int result;
+    int len = snprintf(base, sizeof(base), "%s/netatalk-cnid-defacl-XXXXXX",
+                       tmpdir());
+
+    if (geteuid() != 0 || len <= 0 || (size_t)len >= sizeof(base)
+            || mkdtemp(base) == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dbdir, sizeof(dbdir), "%s/db", base);
+
+    /* a default ACL with a named entry, nobody's */
+    if ((acl = acl_from_text("u::rwx,g::r-x,o::r-x,u:nobody:rwx,m::rwx"))
+            == NULL || chmod(base, 0755) != 0 //NOSONAR c:S2612: the test needs this mode
+            || acl_set_file(base, ACL_TYPE_DEFAULT, acl) != 0) {
+        if (acl != NULL) {
+            acl_free(acl);
+        }
+
+        rmdir(base);
+        return TEST_SKIP;
+    }
+
+    acl_free(acl);
+    memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
+    vol.v_path = base;
+    vol.v_dbpath = dbdir;
+    vol.v_localname = localname;
+    vol.v_cnidscheme = scheme;
+    result = cnid_prepare(&vol) == -1 && access(dbdir, F_OK) != 0 ? 0 : 1;
+
+    if (result != 0) {
+        fprintf(stderr, "cnid_prepare: made %s below a default ACL\n", dbdir);
+    }
+
+    (void)acl_delete_def_file(base);
+    rmdir(dbdir);
+    rmdir(base);
+    return result;
+#else
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief cnid_prepare() needs a 'vol dbpath' below a directory only root writes
+ *
+ * A user's directory, or root's that others may write, is refused.
+ *
+ * @returns 0, 1 when a refusal went wrong, -1 when the setup failed,
+ *          TEST_SKIP without root or a scratch directory
+ */
+int utest_cnid_prepare_refuses_open_parent(void)
+{
+    char base[MAXPATHLEN + 1];
+    char above[MAXPATHLEN + 16];
+    char dbdir[MAXPATHLEN + 32];
+    char localname[] = "parent";
+    char scheme[] = "sqlite";
+    struct stat st;
+    struct vol vol;
+    int result = -1;
+    int len = snprintf(base, sizeof(base), "%s/netatalk-cnid-parent-XXXXXX",
+                       tmpdir());
+
+    if (geteuid() != 0 || len <= 0 || (size_t)len >= sizeof(base)
+            || mkdtemp(base) == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(above, sizeof(above), "%s/above", base);
+    snprintf(dbdir, sizeof(dbdir), "%s/db", above);
+    memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
+    vol.v_path = base;
+    vol.v_dbpath = dbdir;
+    vol.v_localname = localname;
+    vol.v_cnidscheme = scheme;
+
+    if (mkdir(above, 0755) != 0 || chown(above, 1, 1) != 0) { //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+        goto out;
+    }
+
+    result = 1;
+
+    /* a user's directory above it, then root's that others may write */
+    if (cnid_prepare(&vol) != -1 || lstat(dbdir, &st) == 0
+            || chown(above, 0, 0) != 0 || chmod(above, 0775) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || cnid_prepare(&vol) != -1 || lstat(dbdir, &st) == 0) {
+        fprintf(stderr, "cnid_prepare: a vol dbpath below %s, a user's or "
+                        "open to others, was not refused\n", above);
+        goto out;
+    }
+
+    /* below root's directory that only root writes, it is made */
+    if (chmod(above, 0755) != 0 || cnid_prepare(&vol) != 0 //NOSONAR c:S2612: the test needs this mode
+            || stat(dbdir, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        fprintf(stderr, "cnid_prepare: %s below root's closed directory was "
+                        "not made\n", dbdir);
+        goto out;
+    }
+
+    result = 0;
+out:
+    cnid_remove_flat(dbdir);
+    rmdir(above);
+    rmdir(base);
+    return result;
+}
+
+/*!
+ * @brief Root refuses a 'vol dbpath' whose link leads into a user's directory
+ *
+ * The master and a tool both make nothing there, and take the path once every
+ * directory it resolves to is root's.
+ *
+ * @returns 0, 1 when a preparation or an open went wrong, -1 when the setup
+ *          failed, TEST_SKIP without root or a scratch directory
+ */
+int utest_cnid_prepare_resolves_links(void)
+{
+    char base[MAXPATHLEN + 1];
+    char userdir[MAXPATHLEN + 16];
+    char real[MAXPATHLEN + 32];
+    char state[MAXPATHLEN + 16];
+    char dbdir[MAXPATHLEN + 32];
+    char madedir[MAXPATHLEN + 48];
+    char desktop[MAXPATHLEN + 64];
+    char localname[] = "linked";
+    char scheme[] = "sqlite";
+    char uuid[] = "0F0F0F0F-1111-2222-3333-999999999999";
+    struct _cnid_db *cdb;
+    struct stat st;
+    struct vol vol;
+    int result = -1;
+    int len = snprintf(base, sizeof(base), "%s/netatalk-cnid-linked-XXXXXX",
+                       tmpdir());
+
+    if (geteuid() != 0 || len <= 0 || (size_t)len >= sizeof(base)
+            || mkdtemp(base) == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(userdir, sizeof(userdir), "%s/user", base);
+    snprintf(real, sizeof(real), "%s/real", userdir);
+    snprintf(state, sizeof(state), "%s/state", base);
+    snprintf(dbdir, sizeof(dbdir), "%s/db", state);
+    snprintf(madedir, sizeof(madedir), "%s/db", real);
+    snprintf(desktop, sizeof(desktop), "%s/.AppleDesktop", madedir);
+    memset(&vol, 0, sizeof(vol));
+    vol.v_obj = cnid_test_obj();
+    vol.v_path = base;
+    vol.v_dbpath = dbdir;
+    vol.v_localname = localname;
+    vol.v_cnidscheme = scheme;
+    vol.v_uuid = uuid;
+
+    /* root's link where only root writes, to root's directory in a user's */
+    if (mkdir(userdir, 0755) != 0 || chown(userdir, 1, 1) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || mkdir(real, 0755) != 0 || symlink(real, state) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    result = 1;
+
+    if (cnid_prepare(&vol) != -1 || lstat(madedir, &st) == 0) {
+        fprintf(stderr, "cnid_prepare: the master took %s, which leads "
+                        "through %s, or made its directory\n", dbdir, userdir);
+        goto out;
+    }
+
+    if ((cdb = cnid_open(&vol, scheme, 0)) != NULL
+            || lstat(madedir, &st) == 0) {
+        if (cdb != NULL) {
+            cnid_close(cdb);
+        }
+
+        fprintf(stderr, "cnid_open: a tool opened %s, which leads through %s, "
+                        "or made its directory\n", dbdir, userdir);
+        goto out;
+    }
+
+    if (chown(userdir, 0, 0) != 0) { //NOSONAR c:S5847: the test's own fixture
+        result = -1;
+        goto out;
+    }
+
+    if (cnid_prepare(&vol) != 0) {
+        fprintf(stderr, "cnid_prepare: the master refused %s, all root's\n",
+                dbdir);
+        goto out;
+    }
+
+    if ((cdb = cnid_open(&vol, scheme, 0)) == NULL) {
+        fprintf(stderr, "cnid_open: a tool refused %s, all root's\n", dbdir);
+        goto out;
+    }
+
+    cnid_close(cdb);
+    result = 0;
+out:
+    cnid_remove_flat(desktop);
+    cnid_remove_flat(madedir);
+    unlink(state);
+    rmdir(real);
+    rmdir(userdir);
+    rmdir(base);
+    return result;
+}
+
+/*!
+ * @brief The master gives the Spotlight state directories their exact modes
+ *
+ * It refuses either when root does not own it, and moves aside an index entry
+ * that is no folder of the sessions' group.
+ *
+ * @returns 0, 1 when a mode, a refusal or a move went wrong, -1 when the setup
+ *          failed, TEST_SKIP without root or xapian
+ */
+int utest_xapian_state_dirs_rooted(void)
+{
+#ifdef SPOTLIGHT_BACKEND_XAPIAN
+    char base[MAXPATHLEN + 1];
+    char root[MAXPATHLEN + 16];
+    char xapian[MAXPATHLEN + 24];
+    const char *const dirs[] = { root, xapian };
+    const gid_t gid = test_sessions_gid();
+    char err[256];
+    struct stat st;
+    int ret = 1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    /* a root of the test's own leaves an installed server's state alone */
+    snprintf(base, sizeof(base), "%s/netatalk-sl-XXXXXX", tmpdir());
+
+    if (mkdtemp(base) == NULL) {
+        return -1;
+    }
+
+    snprintf(root, sizeof(root), "%s/spotlight", base);
+    snprintf(xapian, sizeof(xapian), "%s/xapian", root);
+
+    if (sl_xapian_state_dirs(root, true, gid, err, sizeof(err)) != 0
+            || chmod(dirs[0], 0775) != 0) { //NOSONAR c:S2612: the test needs this mode
+        ret = -1;
+        goto out;
+    }
+
+    if (sl_xapian_state_dirs(root, true, gid, err, sizeof(err)) != 0
+            || stat(dirs[0], &st) != 0 || (st.st_mode & 07777) != 0755) {
+        fprintf(stderr, "xapian state: %s kept a mode beyond 0755\n", dirs[0]);
+        goto out;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (stat(dirs[i], &st) != 0 || chown(dirs[i], 1, st.st_gid) != 0) {
+            ret = -1;
+            goto out;
+        }
+
+        const int rc = sl_xapian_state_dirs(root, true, gid, err, sizeof(err));
+
+        if (chown(dirs[i], 0, st.st_gid) != 0) {
+            ret = -1;
+            goto out;
+        }
+
+        if (rc != -1) {
+            fprintf(stderr, "xapian state: %s of a user's passed\n", dirs[i]);
+            goto out;
+        }
+    }
+
+    /* an earlier release's index folder of another group, and a link at an
+     * index's name, move aside; the sessions' own folder stays */
+    char foreign[MAXPATHLEN + 1];
+    char stray[MAXPATHLEN + 1];
+    char own[MAXPATHLEN + 1];
+    snprintf(foreign, sizeof(foreign), "%s/rq-foreign", dirs[1]);
+    snprintf(stray, sizeof(stray), "%s/rq-stray", dirs[1]);
+    snprintf(own, sizeof(own), "%s/rq-own", dirs[1]);
+    struct stat fst;
+    struct stat pst;
+    char aside[MAXPATHLEN + 32];
+
+    if (mkdir(foreign, 0777) != 0 || chown(foreign, 1, 1) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || symlink("/tmp", stray) != 0 || mkdir(own, 02770) != 0 //NOSONAR c:S5443: a link to /tmp is the fixture the refusal needs
+            || chown(own, 1, gid) != 0 || lstat(foreign, &fst) != 0 //NOSONAR c:S5847: the test's own fixture
+            || lstat(stray, &pst) != 0) {
+        ret = -1;
+        goto out;
+    }
+
+    const int moved = sl_xapian_state_dirs(root, true, gid, err, sizeof(err));
+    const bool foreign_gone = lstat(foreign, &st) != 0;
+    const bool stray_gone = lstat(stray, &st) != 0;
+    const bool own_kept = lstat(own, &st) == 0;
+    (void)rmdir(own);
+    (void)unlink(stray);
+    (void)rmdir(foreign);
+    snprintf(aside, sizeof(aside), "%s/.aside.%ju", dirs[1],
+             (uintmax_t)pst.st_ino);
+    (void)unlink(aside);
+    snprintf(aside, sizeof(aside), "%s/.aside.%ju", dirs[1],
+             (uintmax_t)fst.st_ino);
+    (void)rmdir(aside);
+
+    if (moved != 0 || !foreign_gone || !stray_gone || !own_kept) {
+        fprintf(stderr, "xapian state: another group's folder %s, a link %s, "
+                        "the sessions' folder %s\n",
+                foreign_gone ? "moved" : "kept", stray_gone ? "moved" : "kept",
+                own_kept ? "kept" : "moved");
+        goto out;
+    }
+
+    ret = 0;
+out:
+    (void)rmdir(xapian);
+    (void)rmdir(root);
+    (void)rmdir(base);
+    return ret;
+#else
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief Open a scratch volume's database as uid 1, as a session does
+ *
+ * @param[in] s        scratch volume
+ * @param[in] logpath  the log the open writes to
+ * @param[in] grouped  the open has the sessions' group, as a session's does
+ * @param[in] needle   the line a refusal must log, or NULL for an open that
+ *                     must succeed
+ * @returns 1 when the open went as needle asks, else 0
+ */
+static int cnid_open_as_user(struct cnid_scratch *s, const char *logpath,
+                             bool grouped, const char *needle)
+{
+    static char scheme[] = "sqlite";
+    /* the user's own group, which the database's files do not have, first:
+     * a BSD kernel keeps the effective group in a list's first entry */
+    const gid_t own = 1;
+    const gid_t groups[2] = { own, test_sessions_gid() };
+    gid_t saved[256];
+    const int nsaved = getgroups(256, saved);
+    struct _cnid_db *cdb;
+    conf_log_truncate(logpath);
+
+    if (nsaved < 0 || setgroups(grouped ? 2 : 1, groups) != 0
+            || setegid(own) != 0 || seteuid(1) != 0) {
+        return 0;
+    }
+
+    cdb = cnid_open(&s->vol, scheme, 0);
+
+    if (seteuid(0) != 0 || setegid(0) != 0
+            || setgroups(nsaved, saved) != 0) {
+        AFP_PANIC("cnid_open_as_user: can't return to root");
+    }
+
+    if (cdb != NULL) {
+        cnid_close(cdb);
+        return needle == NULL;
+    }
+
+    return needle != NULL && conf_log_contains(logpath, needle) == 1;
+}
+
+/*!
+ * @brief A shared volume's opens use only the files cnid_prepare() made
+ *
+ * A root tool's close leaves root's companions; a session opens through them
+ * and refuses a missing one, a user's, or a directory others may rename in.
+ *
+ * @returns 0, or the number of the first failed check, TEST_SKIP without
+ *          root or a scratch directory
+ */
+int utest_cnid_shared_companions(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    struct stat st;
+    char parent[MAXPATHLEN + 1];
+    char logpath[64];
+    char wal[MAXPATHLEN + 8];
+    char shm[MAXPATHLEN + 8];
+    char journal[MAXPATHLEN + 16];
+    int result = 1;
+
+    if (geteuid() != 0 || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    if (cnid_scratch_setup(&s, "companions", "companionvol",
+                           "0F0F0F0F-1111-2222-3333-777777777777") != 0) {
+        unlink(logpath);
+        return TEST_SKIP;
+    }
+
+    /* uid 1 reaches the scratch volume through the process's 0700 directory */
+    snprintf(parent, sizeof(parent), "%s", tmpdir());
+    snprintf(wal, sizeof(wal), "%s-wal", s.dbfile);
+    snprintf(shm, sizeof(shm), "%s-shm", s.dbfile);
+    snprintf(journal, sizeof(journal), "%s-journal", s.dbfile);
+    setuplog("default:info", logpath, true);
+
+    if (chmod(parent, 0711) != 0 //NOSONAR c:S2612: the test needs this mode
+            || (cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        goto out;
+    }
+
+    cnid_close(cdb);
+    result = 2;
+
+    if (lstat(wal, &st) != 0 || st.st_uid != 0
+            || st.st_gid != test_sessions_gid()
+            || (st.st_mode & 07777) != 0660 || lstat(shm, &st) != 0
+            || st.st_uid != 0 || st.st_gid != test_sessions_gid()
+            || (st.st_mode & 07777) != 0660
+            || !cnid_prepared_file(journal)) { //NOSONAR c:S1764: the lstat() between the tests refills st
+        const char *names[] = { wal, shm, journal };
+
+        for (size_t i = 0; i < 3; i++) {
+            if (lstat(names[i], &st) == 0) {
+                fprintf(test_stream(), "# %s: uid %ju, gid %ju, mode %04o, "
+                        "%jd bytes\n", names[i], (uintmax_t)st.st_uid,
+                        (uintmax_t)st.st_gid,
+                        (unsigned int)(st.st_mode & 07777),
+                        (intmax_t)st.st_size);
+            }
+        }
+
+        goto out;
+    }
+
+    result = 3;
+
+    if (!cnid_open_as_user(&s, logpath, true, NULL)) {
+        goto out;
+    }
+
+    result = 4;
+
+    /* a user who is no session's has no way in, and the refusal names root
+     * for a tool and the group for a session */
+    if (!cnid_open_as_user(&s, logpath, false,
+                           "a tool must run as root, and a session needs "
+                           "group")) {
+        goto out;
+    }
+
+    result = 5;
+
+    if (chown(wal, 1, 1) != 0
+            || !cnid_open_as_user(&s, logpath, true,
+                                  "-wal: not a file of root and group")) {
+        goto out;
+    }
+
+    result = 6;
+
+    if (chown(wal, 0, test_sessions_gid()) != 0 || unlink(shm) != 0
+            || !cnid_open_as_user(&s, logpath, true, "the afpd master makes "
+                                  "it when it starts or reloads")) {
+        goto out;
+    }
+
+    result = 7;
+
+    /* the master's mode of an earlier scheme, open to every user */
+    if (create_disk_file(shm) != 0 || chown(shm, 0, test_sessions_gid()) != 0
+            || chmod(shm, 0666) != 0 //NOSONAR c:S2612: the test needs this mode
+            || !cnid_open_as_user(&s, logpath, true,
+                                  "-shm: not a file of root and group")) {
+        goto out;
+    }
+
+    result = 8;
+
+    /* root's file of another group */
+    if (chmod(shm, 0660) != 0 || chown(shm, 0, 0) != 0
+            || !cnid_open_as_user(&s, logpath, true,
+                                  "-shm: not a file of root and group")) {
+        goto out;
+    }
+
+    result = 9;
+
+    if (chown(shm, 0, test_sessions_gid()) != 0 || chown(journal, 1, 1) != 0
+            || !cnid_open_as_user(&s, logpath, true,
+                                  "-journal: not a file of root and group")) {
+        goto out;
+    }
+
+    result = 10;
+
+    /* a directory whose entries other users may rename */
+    if (chown(journal, 0, test_sessions_gid()) != 0 || chmod(s.base, 0775) != 0 //NOSONAR c:S2612: the test needs this mode
+            || !cnid_open_as_user(&s, logpath, true, "a user other than root "
+                                  "may rename what it holds")
+            || chmod(s.base, 0755) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    result = 0;
+out:
+    setuplog("default:note", "/dev/stderr", true);
+    chmod(parent, 0700);
+    unlink(logpath);
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
+ * @brief A shared volume below a directory others may not search is reported
+ *
+ * Root's preparing open warns, a session's refusal names the right it lacks;
+ * a directory the sessions search through their group draws no warning.
+ *
+ * @returns 0, or the number of the first failed check, TEST_SKIP without
+ *          root or a scratch directory
+ */
+int utest_cnid_unsearchable_reported(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    struct stat st;
+    char logpath[64];
+    char closed[MAXPATHLEN];
+    char named[MAXPATHLEN + 48];
+    int result = 1;
+
+    if (geteuid() != 0 || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    /* the walk names the directory as its canonical path */
+    if (realpath(tmpdir(), closed) == NULL || stat(closed, &st) != 0) {
+        unlink(logpath);
+        return TEST_SKIP;
+    }
+
+    snprintf(named, sizeof(named), "%s lets neither others nor group "
+             NETATALK_GROUP " search it", closed);
+
+    if (cnid_scratch_setup(&s, "unsearchable", "unsearchablevol",
+                           "0F0F0F0F-1111-2222-3333-B0B0B0B0B0B0") != 0) {
+        unlink(logpath);
+        return TEST_SKIP;
+    }
+
+    setuplog("default:info", logpath, true);
+
+    /* only root searches the process's scratch directory */
+    if (chmod(tmpdir(), 0700) != 0
+            || (cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        goto out;
+    }
+
+    cnid_close(cdb);
+    result = 2;
+
+    if (conf_log_contains(logpath, named) != 1) {
+        goto out;
+    }
+
+    result = 3;
+
+    if (!cnid_open_as_user(&s, logpath, true, "and a path the session may "
+                                              "search to it")) {
+        goto out;
+    }
+
+    result = 4;
+    conf_log_truncate(logpath);
+
+    /* the sessions search it through their group */
+    if (chown(closed, 0, test_sessions_gid()) != 0 || chmod(closed, 0750) != 0
+            || (cdb = cnid_open(&s.vol, scheme, 0)) == NULL) {
+        goto out;
+    }
+
+    cnid_close(cdb);
+    result = 5;
+
+    if (conf_log_contains(logpath, named) != 0
+            || !cnid_open_as_user(&s, logpath, true, NULL)) {
+        goto out;
+    }
+
+    result = 0;
+out:
+    setuplog("default:note", "/dev/stderr", true);
+    (void)chown(closed, st.st_uid, st.st_gid);
+    chmod(closed, st.st_mode & 07777);
+    unlink(logpath);
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+#ifndef SQLITE_OPEN_SUPER_JOURNAL
+#define SQLITE_OPEN_SUPER_JOURNAL SQLITE_OPEN_MASTER_JOURNAL
+#endif
+
+/*!
+ * @brief The CNID VFS deletes only a journal or WAL, and opens no super-journal
+ *
+ * Where only root writes, root's 0660 one is emptied in place, whatever its
+ * links; any other goes by its name.
+ *
+ * @returns 0, or the number of the first failed check, TEST_SKIP without a
+ *          scratch directory
+ */
+int utest_cnid_vfs_refuses_super_journal(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *cdb;
+    sqlite3_vfs *vfs;
+    sqlite3_file *file = NULL;
+    struct stat st;
+    char keep[MAXPATHLEN + 16];
+    char journal[MAXPATHLEN + 32] = "";
+    char wal[MAXPATHLEN + 32] = "";
+    char linked[MAXPATHLEN + 32] = "";
+    char owned[MAXPATHLEN + 32] = "";
+    char elsewhere[MAXPATHLEN + 16] = "";
+    char userdir[MAXPATHLEN + 16] = "";
+    char userwal[MAXPATHLEN + 48] = "";
+    char stickydir[MAXPATHLEN + 16] = "";
+    char stickywal[MAXPATHLEN + 48] = "";
+    int flags = 0;
+    int result = 1;
+
+    if (cnid_scratch_setup(&s, "vfs", "vfsvol",
+                           "0F0F0F0F-1111-2222-3333-888888888888") != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(keep, sizeof(keep), "%s/keep", s.base);
+
+    /* an open registers the VFS */
+    if ((cdb = cnid_open(&s.vol, scheme, 0)) == NULL
+            || create_disk_file(keep) != 0
+            || (vfs = sqlite3_vfs_find("netatalk-cnid")) == NULL
+            || (file = calloc(1, (size_t)vfs->szOsFile)) == NULL) {
+        goto out;
+    }
+
+    result = 2;
+
+    if (vfs->xDelete(vfs, keep, 0) != SQLITE_IOERR_DELETE
+            || access(keep, F_OK) != 0
+            || vfs->xOpen(vfs, keep, file, SQLITE_OPEN_SUPER_JOURNAL
+                          | SQLITE_OPEN_READONLY, &flags) != SQLITE_CANTOPEN) {
+        goto out;
+    }
+
+    /* the master's journal or WAL, root's 0660 file, keeps its name empty at
+     * a delete, the WAL even with a second name elsewhere */
+    snprintf(journal, sizeof(journal), "%s/other.sqlite-journal", s.base);
+    snprintf(wal, sizeof(wal), "%s/other.sqlite-wal", s.base);
+    snprintf(elsewhere, sizeof(elsewhere), "%s/elsewhere", s.base);
+    result = 3;
+
+    if (create_disk_file(journal) != 0 || chmod(journal, 0660) != 0
+            || truncate(journal, 4096) != 0
+            || vfs->xDelete(vfs, journal, 0) != SQLITE_OK
+            || stat(journal, &st) != 0 || st.st_size != 0) {
+        goto out;
+    }
+
+    result = 4;
+
+    if (create_disk_file(wal) != 0 || chmod(wal, 0660) != 0
+            || truncate(wal, 4096) != 0 || link(wal, elsewhere) != 0
+            || vfs->xDelete(vfs, wal, 0) != SQLITE_OK || stat(wal, &st) != 0
+            || st.st_size != 0) {
+        goto out;
+    }
+
+    /* a link to another file at a WAL's name goes, its other name keeping
+     * its bytes, and so does a user's journal */
+    snprintf(linked, sizeof(linked), "%s/linked.sqlite-wal", s.base);
+    snprintf(owned, sizeof(owned), "%s/owned.sqlite-journal", s.base);
+    result = 5;
+
+    if (truncate(keep, 4096) != 0 || link(keep, linked) != 0 //NOSONAR c:S5847: the test's own fixture
+            || vfs->xDelete(vfs, linked, 0) != SQLITE_OK
+            || access(linked, F_OK) == 0 || stat(keep, &st) != 0
+            || st.st_size != 4096) {
+        goto out;
+    }
+
+    result = 6;
+
+    if (create_disk_file(owned) != 0 || truncate(owned, 4096) != 0
+            || chown(owned, 1, 1) != 0
+            || vfs->xDelete(vfs, owned, 0) != SQLITE_OK
+            || access(owned, F_OK) == 0) {
+        goto out;
+    }
+
+    /* in a user's directory, as a private volume's, even root's 0660 WAL
+     * goes by its name, as a tool run as root leaves it there */
+    snprintf(userdir, sizeof(userdir), "%s/private", s.base);
+    snprintf(userwal, sizeof(userwal), "%s/private.sqlite-wal", userdir);
+    result = 7;
+
+    if (mkdir(userdir, 0700) != 0 || create_disk_file(userwal) != 0
+            || chmod(userwal, 0660) != 0 || chown(userdir, 1, 1) != 0 //NOSONAR c:S5847: the test's own fixture
+            || vfs->xDelete(vfs, userwal, 0) != SQLITE_OK
+            || access(userwal, F_OK) == 0) {
+        goto out;
+    }
+
+    /* in a root directory others may write, root's 0660 WAL with a second
+     * name goes by its name, the other keeping its bytes */
+    snprintf(stickydir, sizeof(stickydir), "%s/sticky", s.base);
+    snprintf(stickywal, sizeof(stickywal), "%s/sticky.sqlite-wal", stickydir);
+    result = 8;
+
+    if (mkdir(stickydir, 0755) != 0 || chmod(stickydir, 01777) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || truncate(elsewhere, 4096) != 0 || link(elsewhere, stickywal) != 0 //NOSONAR c:S5847: the test's own fixture
+            || vfs->xDelete(vfs, stickywal, 0) != SQLITE_OK
+            || access(stickywal, F_OK) == 0 || stat(elsewhere, &st) != 0
+            || st.st_size != 4096) {
+        goto out;
+    }
+
+    result = 0;
+out:
+    free(file);
+
+    if (cdb != NULL) {
+        cnid_close(cdb);
+    }
+
+    unlink(keep);
+    unlink(journal);
+    unlink(wal);
+    unlink(elsewhere);
+    unlink(linked);
+    unlink(owned);
+    unlink(userwal);
+    rmdir(userdir);
+    unlink(stickywal);
+    rmdir(stickydir);
+    cnid_scratch_cleanup(&s);
+    return result;
 }
 
 /*!
@@ -350,6 +1687,53 @@ int utest_cnid_open_unknown_scheme_uses_sqlite(void)
     if (cdb != NULL) {
         cnid_close(cdb);
         result = cnid_scratch_db_exists(&s) ? 0 : 2;
+    }
+
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
+ * @brief A reset is seen by a connection opened before it and by no other
+ *
+ * @returns 0, or the number of the first failed check, TEST_SKIP without a
+ *          scratch directory
+ */
+int utest_cnid_was_reset(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *before;
+    struct _cnid_db *after = NULL;
+    int result = 1;
+
+    if (cnid_scratch_setup(&s, "reset", "resetvol",
+                           "0F0F0F0F-1111-2222-3333-565656565656") != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((before = cnid_open(&s.vol, scheme, 0)) != NULL
+            && cnid_was_reset(before) == 0) {
+        result = 2;
+
+        if (cnid_scratch_sql(&s, "UPDATE volumes SET Depleted = 1 "
+                                 "WHERE VolUUID = '%1$s'") == 0
+                && cnid_was_reset(before) == 1) {
+            result = 3;
+            after = cnid_open(&s.vol, scheme, 0);
+
+            if (after != NULL && cnid_was_reset(after) == 0) {
+                result = 0;
+            }
+        }
+    }
+
+    if (after != NULL) {
+        cnid_close(after);
+    }
+
+    if (before != NULL) {
+        cnid_close(before);
     }
 
     cnid_scratch_cleanup(&s);
@@ -382,59 +1766,6 @@ int utest_cnid_open_missing_backend_refused(void)
     }
 
     if (cnid_scratch_db_exists(&s)) {
-        result = 2;
-    }
-
-    cnid_scratch_cleanup(&s);
-    return result;
-#endif
-}
-
-/*!
- * @brief A MySQL open that fails at the volume's folder gives up root
- *
- * The folder's parent is missing, so the open fails before it connects.
- *
- * @returns 0, 1 when the open succeeds, 2 when it leaves the euid at 0 or
- *          root does not come back, TEST_SKIP without the MySQL backend or
- *          root
- */
-int utest_cnid_mysql_open_drops_root(void)
-{
-#ifndef CNID_BACKEND_MYSQL
-    return TEST_SKIP;
-#else
-    static char scheme[] = "mysql";
-    char localname[64];
-    struct cnid_scratch s;
-    struct _cnid_db *cdb;
-    uid_t euid;
-    int result = 0;
-    snprintf(localname, sizeof(localname), "netatalk-test-%ld/euid",
-             (long)getpid());
-
-    if (getuid() != 0
-            || cnid_scratch_setup(&s, "euid", localname,
-                                  "0F0F0F0F-1111-2222-3333-777777777777")
-            != 0) {
-        return TEST_SKIP;
-    }
-
-    if (seteuid(1) != 0) {
-        cnid_scratch_cleanup(&s);
-        return TEST_SKIP;
-    }
-
-    cdb = cnid_open(&s.vol, scheme, 0);
-    euid = geteuid();
-
-    /* a lost hand-back would run the rest of the suite as uid 1 */
-    if (euid != 0 && seteuid(0) != 0) {
-        result = 2;
-    } else if (cdb != NULL) {
-        cnid_close(cdb);
-        result = 1;
-    } else if (euid != 1) {
         result = 2;
     }
 
@@ -557,7 +1888,10 @@ int utest_cnid_sqlite_open_failure_named(void)
 
     memset(page, 'x', sizeof(page));
 
+    /* as the master makes it, so the open gets as far as SQLite */
     if (write_disk_file(s.dbfile, page, sizeof(page)) != 0
+            || chown(s.dbfile, 0, test_sessions_gid()) != 0
+            || chmod(s.dbfile, 0660) != 0
             || conf_mklog(logpath, sizeof(logpath)) != 0) {
         cnid_scratch_cleanup(&s);
         return TEST_SKIP;
@@ -2053,6 +3387,7 @@ int utest_cnid_sqlite_schema_check(void)
 
     memset(&obj, 0, sizeof(obj));
     obj.options.configfile = conf;
+    obj.options.netatalk_gid = test_sessions_gid();
     s.vol.v_obj = &obj;
     snprintf(command, sizeof(command),
              "Volume 'schemavol'" CNID_SCHEMA_DIFFERS
@@ -3200,9 +4535,8 @@ int utest_cnid_volume_tag_identity(void)
 /*!
  * @brief Second connection to the volume's CNID database
  *
- * The view a peer session, or any other writer of the world-writable db file,
- * has. The sqlite backend keeps that file at v_dbpath/v_localname.sqlite, mode
- * 0666. NULL when the volume is not on the sqlite backend.
+ * The view a peer session has of v_dbpath/v_localname.sqlite, mode 0660, which
+ * every session writes; NULL when the volume is not on the sqlite backend.
  */
 static sqlite3 *cnid_peer_open(struct vol *vol)
 {
@@ -3974,8 +5308,7 @@ int utest_cnid_find_seeds_together(void)
  * @brief 64-bit rows that do not fit a CNID classify as corrupt, not truncate
  *
  * A narrowed rowid names an unrelated live file, to hand out or to delete
- * through, so an out-of-range Id or Did fails as CNID_ERR_CORRUPT. The db file
- * is mode 0666, so such a row is one plain INSERT away.
+ * through, so an out-of-range Id or Did fails as CNID_ERR_CORRUPT.
  */
 int utest_cnid_corrupt_row_classified(struct vol *vol)
 {
@@ -6092,14 +7425,13 @@ out:
 
 /*!
  * @brief A private volume's CNID state is its owner's and owner-only; a
- *        shared open widens it
+ *        shared open refuses it
  *
  * The test runs as root, so cnid_open() takes the owner's ids for the open:
  * the sqlite backend, as the owner, creates the directory 0700 and the
- * database 0600, and gives the same directory the shared modes (01777, 0666)
- * when a shared volume opens it. The owner is nobody, since root can't own a
- * private volume. An owner without an account fails the open before the
- * backend runs.
+ * database 0600. A shared open of that directory, not root's, fails and leaves
+ * both modes. The owner is nobody: root can't own a private volume. An owner
+ * without an account fails the open before the backend runs.
  *
  * @param[in] vol  the harness's open sqlite volume
  *
@@ -6162,16 +7494,13 @@ int utest_cnid_sqlite_owner_only(struct vol *vol)
     priv_vol.v_flags &= ~AFPVOL_PRIVATE;
 
     if (result == 0) {
-        if ((db = cnid_open(&priv_vol, vol->v_cnidscheme, 0)) == NULL) {
-            result = 4;
-        } else {
+        if ((db = cnid_open(&priv_vol, vol->v_cnidscheme, 0)) != NULL) {
             cnid_close(db);
-
-            if (stat(dbdir, &st) != 0 || (st.st_mode & 07777) != 01777) {
-                result = 5;
-            } else if (stat(dbfile, &st) != 0 || (st.st_mode & 0777) != 0666) {
-                result = 6;
-            }
+            result = 4;
+        } else if (stat(dbdir, &st) != 0 || (st.st_mode & 07777) != 0700) {
+            result = 5;
+        } else if (stat(dbfile, &st) != 0 || (st.st_mode & 0777) != 0600) {
+            result = 6;
         }
     }
 
@@ -6179,6 +7508,8 @@ int utest_cnid_sqlite_owner_only(struct vol *vol)
     snprintf(aux, sizeof(aux), "%s-wal", dbfile);
     unlink(aux);
     snprintf(aux, sizeof(aux), "%s-shm", dbfile);
+    unlink(aux);
+    snprintf(aux, sizeof(aux), "%s-journal", dbfile);
     unlink(aux);
     rmdir(dbdir);
 
@@ -6244,18 +7575,16 @@ static bool desktop_scratch_owned(const char *root, uid_t uid, gid_t gid)
 }
 
 /*!
- * @brief FPOpenDT on a private volume creates the desktop folder as the
- *        owner and hands root's ids back
+ * @brief The owner's FPOpenDT makes a private desktop folder as the owner
  *
- * The test runs as root, as an admin-group session does. For the call, the
- * harness's volume is private to nobody, with its root and CNID directory in
- * a directory nobody owns beside the harness's CNID directory.
+ * The harness's volume is private to nobody, in a directory nobody owns, and
+ * the harness takes nobody's euid and egid, as the owner's session has them.
  *
  * @param[in] obj  the harness's session
  * @param[in] vol  the harness's open volume
  *
- * @returns 0, 1 when FPOpenDT fails, 2 when euid 0, the egid or the groups do
- *          not come back, 3 when the folder is not the owner's
+ * @returns 0, 1 when FPOpenDT fails, 2 when the switch to the owner or back
+ *          fails, 3 when the folder is not the owner's
  */
 int utest_cnid_desktop_folder_as_owner(AFPObj *obj, struct vol *vol)
 {
@@ -6274,8 +7603,6 @@ int utest_cnid_desktop_folder_as_owner(AFPObj *obj, struct vol *vol)
     const struct passwd *owner;
     uid_t owner_uid;
     gid_t owner_gid;
-    gid_t *groups;
-    int ngroups;
     struct stat st;
     int result = 0;
 
@@ -6283,7 +7610,6 @@ int utest_cnid_desktop_folder_as_owner(AFPObj *obj, struct vol *vol)
         return TEST_SKIP;
     }
 
-    /* the record is the C library's, which the owner switch looks up again */
     owner_uid = owner->pw_uid;
     owner_gid = owner->pw_gid;
     snprintf(root, sizeof(root), "%s.desktop-XXXXXX", vol->v_dbpath);
@@ -6295,8 +7621,7 @@ int utest_cnid_desktop_folder_as_owner(AFPObj *obj, struct vol *vol)
     snprintf(dbdir, sizeof(dbdir), "%s/db", root);
     snprintf(dtdir, sizeof(dtdir), "%s/.AppleDesktop", dbdir);
 
-    if (!desktop_scratch_owned(root, owner_uid, owner_gid)
-            || (groups = cnid_groups(&ngroups)) == NULL) {
+    if (!desktop_scratch_owned(root, owner_uid, owner_gid)) {
         rmdir(dbdir);
         rmdir(root);
         return TEST_SKIP;
@@ -6308,18 +7633,16 @@ int utest_cnid_desktop_folder_as_owner(AFPObj *obj, struct vol *vol)
     vol->v_private_uid = owner_uid;
     memcpy(ibuf + 2, &vol->v_vid, sizeof(vol->v_vid));
 
-    if (afp_opendt(obj, ibuf, sizeof(ibuf), rbuf, &rbuflen) != AFP_OK) {
-        result = 1;
-    } else if (geteuid() != 0 || getegid() != egid
-               || !cnid_groups_are(groups, ngroups)) {
+    if (setegid(owner_gid) != 0 || seteuid(owner_uid) != 0) {
         result = 2;
+    } else if (afp_opendt(obj, ibuf, sizeof(ibuf), rbuf, &rbuflen) != AFP_OK) {
+        result = 1;
     } else if (stat(dtdir, &st) != 0 || st.st_uid != owner_uid) {
         result = 3;
     }
 
     /* a lost hand-back would run the rest of the suite as the owner */
-    if ((geteuid() != 0 && seteuid(0) != 0) || setegid(egid) != 0
-            || setgroups(ngroups, groups) != 0) {
+    if ((geteuid() != 0 && seteuid(0) != 0) || setegid(egid) != 0) {
         result = 2;
     }
 
@@ -6327,7 +7650,6 @@ int utest_cnid_desktop_folder_as_owner(AFPObj *obj, struct vol *vol)
     vol->v_dbpath = dbpath;
     vol->v_flags = flags;
     vol->v_private_uid = private_uid;
-    free(groups);
     rmdir(dtdir);
     rmdir(dbdir);
     rmdir(root);

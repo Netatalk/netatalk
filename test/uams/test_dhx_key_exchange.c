@@ -29,6 +29,7 @@
 #include <string.h>
 
 #define uam_afpserver_option dhx_key_exchange_uam_afpserver_option
+#define uam_change_password dhx_key_exchange_uam_change_password
 #define uam_checkuser dhx_key_exchange_uam_checkuser
 #define uam_getname dhx_key_exchange_uam_getname
 #define uam_register dhx_key_exchange_uam_register
@@ -61,6 +62,7 @@ static struct spwd *test_getspnam(const char *name);
 #error "Select one DHX implementation to test"
 #endif
 #undef uam_afpserver_option
+#undef uam_change_password
 #undef uam_checkuser
 #undef uam_getname
 #undef uam_register
@@ -110,6 +112,13 @@ int dhx_key_exchange_uam_afpserver_option(void *private _U_, const int what,
 
     memcpy(option, test_challenge, sizeof(test_challenge));
     return 0;
+}
+
+int dhx_key_exchange_uam_change_password(void *obj _U_, const char *user _U_,
+                                         const char *oldpw _U_,
+                                         const char *newpw _U_)
+{
+    return AFPERR_MISC;
 }
 
 #if defined(TEST_DHX_PASSWD) && defined(SHADOWPW)

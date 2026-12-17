@@ -650,7 +650,6 @@ int utest_access_delete_right_follows_parent(AFPObj *obj, uint16_t vid)
     int sticky;
     int linked;
     int forced;
-    int admin;
     int writer;
     int shared;
 #ifdef HAVE_NFSV4_ACLS
@@ -714,12 +713,9 @@ int utest_access_delete_right_follows_parent(AFPObj *obj, uint16_t vid)
     linked = checkaccess(obj, vid, fx.x_did, x_files[0], DARWIN_ACE_DELETE);
     fx.x->d_fullpath = folder_path;
     fx.vol->v_flags = flags;
-    /* the server acts as the forced user, who owns what the session made,
-     * or as root for an admin group member: the kernel lets both delete */
+    /* the forced user owns what the session made: the kernel lets it delete */
     obj->euid = getuid();
     forced = checkaccess(obj, vid, fx.x_did, x_files[0], DARWIN_ACE_DELETE);
-    obj->euid = 0;
-    admin = checkaccess(obj, vid, fx.x_did, x_files[0], DARWIN_ACE_DELETE);
     obj->euid = obj->uid;
 
     if (chmod(file, 0660) != 0) {
@@ -740,8 +736,8 @@ int utest_access_delete_right_follows_parent(AFPObj *obj, uint16_t vid)
     } else {
         ret = granted == AFP_OK && refused == AFPERR_ACCESS
               && sticky == AFPERR_ACCESS && linked == AFPERR_ACCESS
-              && forced == AFP_OK && admin == AFP_OK
-              && writer == writer_expected && shared == AFP_OK ? 0 : -1;
+              && forced == AFP_OK && writer == writer_expected
+              && shared == AFP_OK ? 0 : -1;
     }
 
 out:

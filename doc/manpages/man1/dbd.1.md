@@ -33,13 +33,22 @@ stamp for the new path.
 If the database cannot be opened, such as a damaged *sqlite* file, or the
 volume root cannot be read, **dbd** reports the error and wipes nothing.
 To build a new *sqlite* database from the volume instead, move the damaged
-file, with its *-wal* and *-shm* files, out of the way and run **dbd**.
+file, with its *-wal*, *-shm* and *-journal* files, out of the way and run
+**dbd**.
 An interrupted run exits with an error: before the wipe it leaves the table
 as it was, and after it the table is incomplete until **dbd -f** runs again.
 It can change IDs and invalidate Mac aliases or saved references. It is not
 a routine first diagnostic step for contention or a missing volume.
 A volume whose **cnid scheme** names a CNID backend this installation does not
 have is refused with a message naming the scheme; correct *afp.conf* first.
+Run as root on a shared volume, **dbd** prepares the CNID directory as
+**afpd** does, and refuses a **vol dbpath** unless every directory on its
+path, through any link, is root's and writable by root alone or sticky.
+Keep it out of a sticky one, as */var/tmp*.
+Its log
+line names the first directory that is not, such as a Homebrew prefix,
+which a user owns; set **vol dbpath** below directories that only root can
+write.
 
 # Options
 
@@ -72,7 +81,9 @@ and, under **ea = ad**, EA files whose size does not match their header.
 Database opening and CNID reconciliation can
 still create or update database state, including records. This is not a
 zero-write database dry run. It does not cancel a separately requested
-**-c** conversion or **-f** reset.
+**-c** conversion or **-f** reset. Run as root on a shared volume, **dbd**
+first prepares the volume's CNID directory as **afpd** does, with **-s**
+too.
 
 **-t**
 

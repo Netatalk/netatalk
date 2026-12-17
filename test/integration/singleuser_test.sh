@@ -46,7 +46,7 @@ STORE_DIAG="requires 'srp verifier path' to be a mode-0700 directory"
 # Two volumes: "single-user" is about privileges and accounts, not about how
 # many volumes the daemon may serve. Each is private to the serving user, as
 # the mode requires, so its CNID state lives inside it; the global vol dbpath
-# holds the signature and volume uuid files the server generates. Section
+# holds the signature file the server generates, and any afp_voluuid.conf. Section
 # names are lowercase because that is how iniparser stores them and how the
 # served volume name reads.
 write_conf() {
@@ -120,7 +120,7 @@ owner_afparg() {
 }
 
 # --- the state the root service keeps in the system state directory (the
-# generated signature, the volume uuids) lives under vol dbpath here, so a
+# generated signature) lives under vol dbpath here, so a
 # config without a [Global] vol dbpath has nowhere for it and is refused before
 # any volume loads: the system afp_voluuid.conf is never written by this mode.
 VOLUUID_CONF=$(afpd_buildinfo afp_voluuid.conf)
@@ -180,7 +180,7 @@ check_reject "config directory not private" \
     "chmod 755 $CONF" \
     "lives in a mode-0700 directory owned by that user"
 su $USER1 -c "chmod 700 $CONF"
-# the [Global] vol dbpath holds the signature and uuid files, so the parse
+# the [Global] vol dbpath holds the signature file, so the parse
 # itself refuses one it cannot create or one reached through a symbolic link;
 # a volume-level vol dbpath is the controller's per-volume clause
 check_reject "[Global] vol dbpath that cannot be created" \
@@ -317,29 +317,24 @@ owner_afparg -s backup -f FPEnumerateExt > /dev/null \
 grep -q "initgroups" $LOG1 \
     && fail "a single-user login tried to set the group list"
 
-# --- the signature and both volume uuids were generated into vol dbpath as
-# the owner's files, the way the root service fills its state directory, and
-# a restart reads the same ones back rather than generating again
+# --- the signature is generated once into vol dbpath, as the owner's file;
+# the volume uuids derive from it, and no afp_voluuid.conf is written
 SIG_CONF=$STATE/cnid/afp_signature.conf
 UUID_CONF=$STATE/cnid/afp_voluuid.conf
 [ -s "$SIG_CONF" ] || fail "no afp_signature.conf was generated under vol dbpath"
 [ "$(stat -c %U "$SIG_CONF")" = $USER1 ] || fail "afp_signature.conf is not the owner's"
-grep -q '^"files"' "$UUID_CONF" && grep -q '^"backup"' "$UUID_CONF" \
-    || fail "afp_voluuid.conf under vol dbpath lacks a volume's uuid"
-[ "$(stat -c %U "$UUID_CONF")" = $USER1 ] || fail "afp_voluuid.conf is not the owner's"
+[ ! -e "$UUID_CONF" ] || fail "afp_voluuid.conf was written under vol dbpath"
 # the fixture made the directory with the default umask; the server owns it
 # and keeps it, and so the files in it, owner-only
 owned $STATE/cnid "$USER1 700" \
     || fail "vol dbpath was left at mode $(stat -c %a $STATE/cnid)"
 cp "$SIG_CONF" /tmp/su_sig
-cp "$UUID_CONF" /tmp/su_uuid
 stop_netatalk $USER1
 start_singleuser
 owner_afparg -s files -f FPEnumerateExt > /dev/null \
     || fail "the volume did not open again after a restart"
 cmp -s "$SIG_CONF" /tmp/su_sig || fail "the signature changed across a restart"
-cmp -s "$UUID_CONF" /tmp/su_uuid || fail "a volume uuid changed across a restart"
-pass "the signature and volume uuids are generated once under vol dbpath and kept"
+pass "the signature is generated once under vol dbpath and kept"
 
 # --- a volume hook runs as the serving user: the process has no privilege
 # to drop, so afprun() runs the command as what it already is

@@ -14,10 +14,12 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
+#include <unistd.h>
 
 #include <bstrlib.h>
 
@@ -31,6 +33,7 @@
 #include "desktop.h"
 #include "directory.h"
 #include "file.h"
+#include "unix.h"
 #include "volume.h"
 
 static struct savedt	sa = { { 0, 0, 0, 0 }, -1, 0, 0};
@@ -55,8 +58,6 @@ static int pathcmp(char *p, int plen, char *q, int qlen)
  * One descriptor serves the APPL file of the last creator and volume. A
  * read-only open of the same file reuses it and keeps its read position, so
  * FPGetAPPL can walk the entries in order. Any other open closes it first.
- * With O_CREAT, a missing file also gets its two parent directories in the
- * desktop database.
  *
  * @param[in] vol      volume of the desktop database
  * @param[in] creator  creator code of the application
@@ -67,8 +68,6 @@ static int pathcmp(char *p, int plen, char *q, int qlen)
  */
 static int applopen(struct vol *vol, uint8_t creator[4], int flags, int mode)
 {
-    char	*dtf, *adt, *adts;
-
     if (sa.sdt_fd != -1) {
         if (!(flags & (O_RDWR | O_WRONLY)) &&
                 memcmp(sa.sdt_creator, creator, sizeof(CreatorType)) == 0 &&
@@ -80,32 +79,8 @@ static int applopen(struct vol *vol, uint8_t creator[4], int flags, int mode)
         sa.sdt_fd = -1;
     }
 
-    dtf = dtfile(vol, creator, ".appl");
-
-    if ((sa.sdt_fd = open(dtf, flags, ad_mode(dtf, mode))) < 0) {
-        if (errno == ENOENT && (flags & O_CREAT)) {
-            if ((adts = strrchr(dtf, '/')) == NULL) {
-                return AFPERR_PARAM;
-            }
-
-            *adts = '\0';
-
-            if ((adt = strrchr(dtf, '/')) == NULL) {
-                return AFPERR_PARAM;
-            }
-
-            *adt = '\0';
-            (void) ad_mkdir(dtf, DIRBITS | 0777);
-            *adt = '/';
-            (void) ad_mkdir(dtf, DIRBITS | 0777);
-            *adts = '/';
-
-            if ((sa.sdt_fd = open(dtf, flags, ad_mode(dtf, mode))) < 0) {
-                return AFPERR_PARAM;
-            }
-        } else {
-            return AFPERR_PARAM;
-        }
+    if ((sa.sdt_fd = dtopen(vol, creator, ".appl", flags, mode, NULL)) < 0) {
+        return AFPERR_PARAM;
     }
 
     memcpy(sa.sdt_creator, creator, sizeof(CreatorType));
@@ -204,6 +179,53 @@ static int copyapplfile(int sfd, int dfd, char *mpath, u_short mplen)
 }
 
 /*!
+ * @brief Rewrite the open APPL file: entry first, then all but mpath's entries
+ *
+ * The call closes the APPL file.
+ *
+ * @param[in] vol       volume of the desktop database
+ * @param[in] creator   creator code of the application
+ * @param[in] entry     new entry, or NULL
+ * @param[in] entrylen  length of entry
+ * @param[in] mpath     path whose old entries go
+ * @param[in] mplen     length of mpath
+ * @returns AFP_OK, or AFPERR_PARAM
+ */
+static int applrewrite(struct vol *vol, uint8_t creator[4], const void *entry,
+                       size_t entrylen, char *mpath, uint16_t mplen)
+{
+    char tname[DTNAMELEN];
+    char aname[DTNAMELEN];
+    int dirfd;
+    int ok;
+    const int tfd = dtopen(vol, creator, ".appl.temp", O_RDWR | O_CREAT, 0666,
+                           &dirfd);
+    dtname(creator, ".appl.temp", tname, sizeof(tname));
+    dtname(creator, ".appl", aname, sizeof(aname));
+    /* a temporary file that an earlier call left behind keeps no entry */
+    ok = tfd >= 0 && ftruncate(tfd, 0) == 0
+         && (entry == NULL
+             || write(tfd, entry, entrylen) == (ssize_t)entrylen)
+         && copyapplfile(sa.sdt_fd, tfd, mpath, mplen) == 0;
+    close(sa.sdt_fd);
+    sa.sdt_fd = -1;
+
+    if (tfd < 0) {
+        return AFPERR_PARAM;
+    }
+
+    close(tfd);
+
+    if (!ok || renameat(dirfd, tname, dirfd, aname) != 0) {
+        unlinkat(dirfd, tname, 0);
+        ok = 0;
+    }
+
+    close(dirfd);
+    return ok ? AFP_OK : AFPERR_PARAM;
+}
+
+/*!
  * @brief Build the volume path of a file backwards at the end of a buffer
  *
  * The result holds the long names of the directories below the volume root
@@ -277,18 +299,14 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 {
     struct vol		*vol;
     struct dir		*dir;
-    int			tfd;
-    int			cc;
     uint32_t           did;
     uint16_t		vid;
     uint16_t        mplen;
     struct path         *path;
-    const char          *dtf;
     char                *mp;
     unsigned char		creator[4];
     unsigned char		appltag[4];
     char		*mpath;
-    char		*tempfile;
     unsigned char entry_buffer[MAXPATHLEN + sizeof(appltag) + sizeof(uint16_t)];
     unsigned char *buf_ptr = entry_buffer;
     size_t remaining_space = sizeof(entry_buffer);
@@ -322,6 +340,11 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         return AFPERR_BADTYPE;
     }
 
+    if (path->st_errno == 0
+            && !file_readable(obj, path->u_name, &path->st)) {
+        return AFPERR_ACCESS;
+    }
+
     if (applopen(vol, creator, O_RDWR | O_CREAT, 0666) != AFP_OK) {
         return AFPERR_PARAM;
     }
@@ -330,25 +353,10 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         return AFPERR_PARAM;
     }
 
-    dtf = dtfile(vol, creator, ".appl.temp");
-
-    if (!dtf) {
-        return AFPERR_PARAM;
-    }
-
-    tempfile = obj->oldtmp;
-    strlcpy(tempfile, dtf, AFPOBJ_TMPSIZ + 1);
-
-    /* Renamed into the shared desktop DB: inherit parent permissions and umask. */
-    if ((tfd = open(tempfile, O_RDWR | O_CREAT, ad_mode(tempfile, 0666))) < 0) { //NOSONAR
-        return AFPERR_PARAM;
-    }
-
     mpath = obj->newtmp;
     mp = makemacpath(vol, mpath, AFPOBJ_TMPSIZ, curdir, path->m_name);
 
     if (!mp) {
-        close(tfd);
         return AFPERR_PARAM;
     }
 
@@ -356,8 +364,6 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 
     /* First add the appltag */
     if (remaining_space < sizeof(appltag)) {
-        close(tfd);
-        unlink(tempfile);
         return AFPERR_PARAM;
     }
 
@@ -369,8 +375,6 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
     uint16_t net_mplen = htons(mplen);
 
     if (remaining_space < sizeof(net_mplen)) {
-        close(tfd);
-        unlink(tempfile);
         return AFPERR_PARAM;
     }
 
@@ -381,36 +385,12 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 
     /* Finally add the path */
     if (remaining_space < mplen) {
-        close(tfd);
-        unlink(tempfile);
         return AFPERR_PARAM;
     }
 
     memcpy(buf_ptr, mp, mplen);
     total_size += mplen;
-
-    /* Write the complete buffer to the file */
-    if (write(tfd, entry_buffer, total_size) != total_size) {
-        close(tfd);
-        unlink(tempfile);
-        return AFPERR_PARAM;
-    }
-
-    cc = copyapplfile(sa.sdt_fd, tfd, mp, mplen);
-    close(tfd);
-    close(sa.sdt_fd);
-    sa.sdt_fd = -1;
-
-    if (cc < 0) {
-        unlink(tempfile);
-        return AFPERR_PARAM;
-    }
-
-    if (rename(tempfile, dtfile(vol, creator, ".appl")) < 0) {
-        return AFPERR_PARAM;
-    }
-
-    return AFP_OK;
+    return applrewrite(vol, creator, entry_buffer, total_size, mp, mplen);
 }
 
 /*!
@@ -434,16 +414,12 @@ int afp_rmvappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 {
     struct vol		*vol;
     struct dir		*dir;
-    int			tfd;
-    int			cc;
     uint32_t        did;
     uint16_t		vid;
     uint16_t		mplen;
     struct path    	*path;
-    const char      *dtf;
     char            *mp;
     unsigned char	creator[4];
-    char            *tempfile;
     char            *mpath;
     *rbuflen = 0;
     ibuf += 2;
@@ -472,6 +448,11 @@ int afp_rmvappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         return AFPERR_BADTYPE;
     }
 
+    if (path->st_errno == 0
+            && !file_readable(obj, path->u_name, &path->st)) {
+        return AFPERR_ACCESS;
+    }
+
     if (applopen(vol, creator, O_RDWR, 0666) != AFP_OK) {
         return AFPERR_NOOBJ;
     }
@@ -480,62 +461,18 @@ int afp_rmvappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         return AFPERR_PARAM;
     }
 
-    dtf = dtfile(vol, creator, ".appl.temp");
-
-    if (!dtf) {
-        close(sa.sdt_fd);
-        sa.sdt_fd = -1;
-        return AFPERR_PARAM;
-    }
-
-    /* Use existing tempfile buffers but check if the path fits */
-    tempfile = obj->oldtmp;
-
-    if (strnlen(dtf, AFPOBJ_TMPSIZ) >= AFPOBJ_TMPSIZ) {
-        close(sa.sdt_fd);
-        sa.sdt_fd = -1;
-        return AFPERR_PARAM;
-    }
-
-    strlcpy(tempfile, dtf, AFPOBJ_TMPSIZ + 1);
-
-    /* Renamed into the shared desktop DB: inherit parent permissions and umask. */
-    if ((tfd = open(tempfile, O_RDWR | O_CREAT, ad_mode(tempfile, 0666))) < 0) { //NOSONAR
-        close(sa.sdt_fd);
-        sa.sdt_fd = -1;
-        return AFPERR_PARAM;
-    }
-
     /* Use existing buffer for mpath */
     mpath = obj->newtmp;
     mp = makemacpath(vol, mpath, AFPOBJ_TMPSIZ, curdir, path->m_name);
 
     if (!mp) {
-        close(tfd);
         close(sa.sdt_fd);
         sa.sdt_fd = -1;
         return AFPERR_PARAM;
     }
 
     mplen =  mpath + AFPOBJ_TMPSIZ - mp;
-    cc = copyapplfile(sa.sdt_fd, tfd, mp, mplen);
-    close(tfd);
-    close(sa.sdt_fd);
-    sa.sdt_fd = -1;
-
-    if (cc < 0) {
-        unlink(tempfile);
-        return AFPERR_PARAM;
-    }
-
-    dtf = dtfile(vol, creator, ".appl");
-
-    if (rename(tempfile, dtf) < 0) {
-        unlink(tempfile);
-        return AFPERR_PARAM;
-    }
-
-    return AFP_OK;
+    return applrewrite(vol, creator, NULL, 0, mp, mplen);
 }
 
 /*!
@@ -693,7 +630,8 @@ int afp_getappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
         return AFPERR_NOITEM;
     }
 
-    if (path_isadir(path) || path->st_errno) {
+    if (path_isadir(path) || path->st_errno
+            || !file_readable(obj, path->u_name, &path->st)) {
         *rbuflen = 0;
         return AFPERR_NOITEM;
     }

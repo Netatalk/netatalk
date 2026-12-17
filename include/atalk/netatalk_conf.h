@@ -39,6 +39,7 @@ extern struct vol *getvolbypath(AFPObj *obj, const char *path);
 extern struct vol *getvolbyname(const char *name);
 extern void       volume_free(struct vol *vol);
 extern void       volume_unlink(struct vol *volume);
+extern void       uuid_file_prepare(const AFPObj *obj);
 /*! ceiling for dsireadbuf x server quantum per session (1 GiB) */
 #define NETATALK_READBUF_LIMIT ((uint64_t)1 << 30)
 

@@ -61,6 +61,7 @@
 #include <atalk/util.h>
 #include <atalk/vfs.h>
 
+#include "afprun.h"
 #include "desktop.h"
 #include "directory.h"
 #include "file.h"
@@ -69,8 +70,6 @@
 
 /* ONLY USED IN THIS FILE */
 #include "fce_api_internal.h"
-
-extern int afprun_bg(char *cmd);
 
 /* We store our connection data here */
 static struct udp_entry udp_socket_list[FCE_MAX_UDP_SOCKS];

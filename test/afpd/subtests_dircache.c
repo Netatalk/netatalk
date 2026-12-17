@@ -35,6 +35,7 @@
 #include <string.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <atalk/adouble.h>
@@ -1078,6 +1079,76 @@ int utest_dircache_hint_gone_folder_children(AFPObj *obj, struct vol *vol,
 
 out:
     dc_teardown(obj, vid, &fx);
+    return ret;
+}
+
+/* where a worker tells whether it ended or served on: under valgrind's leak
+ * check its exit status is valgrind's */
+static int dc_hint_verdict = -1;
+
+/*! @brief A session's end, told as 'e' */
+static void dc_hint_exit(int code)
+{
+    const char ended = 'e';
+    (void)code;
+    _exit(write(dc_hint_verdict, &ended, 1) == 1 ? 0 : 1);
+}
+
+/*!
+ * @brief At the hint pipe's EOF a worker ends only once its parent is gone
+ *
+ * @returns 0, 1 when a worker did otherwise, -1 when the fixture failed
+ */
+int utest_dircache_hint_eof_parent_gone(AFPObj *obj)
+{
+    int ret = 0;
+
+    for (int gone = 0; gone < 2; gone++) {
+        int fds[2];
+        int verdict[2];
+        char told = 0;
+        pid_t pid;
+
+        if (pipe(fds) != 0) {
+            return -1;
+        }
+
+        close(fds[1]);
+
+        if (pipe(verdict) != 0) {
+            close(fds[0]);
+            return -1;
+        }
+
+        if ((pid = fork()) == 0) {
+            const char served = 's';
+            AFPObj worker = *obj;
+            /* pid 1 is never this child's parent, which runs the test */
+            worker.pid = gone ? 1 : getppid();
+            worker.exit = dc_hint_exit;
+            worker.hint_fd = fds[0];
+            dc_hint_verdict = verdict[1];
+            process_cache_hints(&worker);
+            _exit(write(verdict[1], &served, 1) == 1 ? 0 : 1);
+        }
+
+        close(fds[0]);
+        close(verdict[1]);
+        const bool heard = pid > 0 && read(verdict[0], &told, 1) == 1;
+        close(verdict[0]);
+
+        if (pid < 0 || waitpid(pid, NULL, 0) != pid || !heard) {
+            return -1;
+        }
+
+        if (told != (gone ? 'e' : 's')) {
+            fprintf(stderr, "hint pipe EOF with the parent %s: the worker %s\n",
+                    gone ? "gone" : "alive",
+                    told == 'e' ? "ended" : "served on");
+            ret = 1;
+        }
+    }
+
     return ret;
 }
 

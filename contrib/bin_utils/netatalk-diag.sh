@@ -233,6 +233,11 @@ case $os in
         note "no session lookup on $os: the capture alone"
         ;;
 esac
+# a root login's worker is the one afpd child of the pid afpstats lists
+if [ "$lookup" -eq 1 ] && [ -n "$pid" ] \
+    && [ "$(pgrep -P "$pid" -x afpd 2> /dev/null | wc -l | tr -d ' ')" -eq 1 ]; then
+    pid=$(pgrep -P "$pid" -x afpd)
+fi
 if [ "$lookup" -eq 1 ]; then
     list_sessions | awk -v u="$user" -v c="$client" -v p="$pid" \
         '(u == "" || $2 == u) && (c == "" || $3 == c) \

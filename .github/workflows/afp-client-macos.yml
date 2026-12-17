@@ -81,12 +81,14 @@ jobs:
           sudo chown "$AFP_USER:$AFP_GROUP" /private/tmp/afp-native-share
           sudo chmod 0700 /private/tmp/afp-native-share
           mkdir -p "$AFP_MOUNT"
+          sudo mkdir -p /var/netatalk/CNID
           sudo tee "$(brew --prefix)/etc/afp.conf" > /dev/null <<AFPCONF
           [Global]
           server name = Netatalk Native Client CI
           uam list = uams_dhx2.so
           afp listen = 127.0.0.1:5548
           cnid scheme = sqlite
+          vol dbpath = /var/netatalk/CNID/
           log level = default:info
           log file = /private/tmp/afp-native.log
 

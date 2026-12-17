@@ -42,6 +42,8 @@ if have_acls
     libatalk_deps += acl_deps
 endif
 
+libatalk_deps += state_acl_deps
+
 if libunwind.found()
     libatalk_deps += libunwind
 endif

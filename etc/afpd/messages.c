@@ -61,9 +61,7 @@ int setmessage(const char *message)
  * @brief Load the server message for a session from its message file
  *
  * The file SERVERTEXT/message.pid of the session comes first, then the shared
- * SERVERTEXT/message. The call turns line breaks into spaces, stops at the
- * message size limit of the transport, and deletes the file as root. A build
- * without SERVERTEXT does nothing.
+ * SERVERTEXT/message, read with the session's ids and left in place.
  *
  * @param[in] obj  session object
  */
@@ -74,7 +72,6 @@ void readmessage(AFPObj *obj)
     FILE *message;
     char filename[MAXPATHLEN + 1];
     unsigned int i;
-    int rc;
     static int c;
     uint32_t maxmsgsize;
     maxmsgsize = (obj->proto == AFPPROTO_DSI) ? MIN(MAX(obj->dsi->attn_quantum,
@@ -106,23 +103,7 @@ void readmessage(AFPObj *obj)
         }
 
         servermesg[i] = 0;
-        /* cleanup */
         fclose(message);
-        become_root();
-
-        if ((rc = unlink(filename)) != 0) {
-            LOG(log_error, logtype_afpd, "File '%s' could not be deleted",
-                strerror(errno));
-        }
-
-        unbecome_root();
-
-        if (rc < 0) {
-            LOG(log_error, logtype_afpd, "Error deleting %s: %s", filename, strerror(rc));
-        } else {
-            LOG(log_debug9, logtype_afpd, "Deleted %s", filename);
-        }
-
         LOG(log_debug9, logtype_afpd, "Set server message to \"%s\"", servermesg);
     }
 

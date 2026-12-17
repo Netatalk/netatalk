@@ -62,6 +62,7 @@ flags and session context affect the result:
 | `LV_DEFAULT` | Load in session context with authorization filtering |
 | `LV_ALL` | Load without ordinary user authorization filtering |
 | `LV_FORCE` | Force loading past the modification-time check |
+| `LV_PARSED` | Build every section from the dictionary already parsed, without reading afp.conf |
 
 Construction resolves presets, authorization, paths, storage selection,
 charsets, UUIDs, and flags. Substitution through volxlate() depends on the
@@ -81,11 +82,15 @@ Reload signaling and process actions are described in
 The loader's treatment of existing volume objects limits what those
 actions can change.
 
-creatvol() retains an existing matching volume's options. Removed volumes
-are handled according to their open/deleted state and `close vol` policy.
-Reloading therefore does not guarantee that changed access, storage, or
-other volume settings take effect in an already-loaded session. A fresh
-session or restart can be necessary to construct fresh volume state.
+A session never reads afp.conf: it builds its volumes once from the
+settings its master parsed before the fork. A reload restarts each session
+once it holds no open fork and its client has paused for a tickle interval;
+an AFP 3 client reconnects to a session with the new settings. A session of
+an AFP 2 or ASP client, which cannot reconnect, keeps its settings until it
+logs out. The afpd master builds the volumes of the same
+parse to prepare their shared state, and frees them. In the netatalk
+controller, creatvol() retains an existing matching volume's options on
+reload.
 
 ## Adding or changing an option
 

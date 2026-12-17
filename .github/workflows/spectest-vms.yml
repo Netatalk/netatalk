@@ -90,6 +90,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build
             meson install -C build
             netatalk -V
@@ -185,6 +186,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build --no-rebuild
             meson install -C build --no-rebuild
             netatalk -V
@@ -280,6 +282,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build --no-rebuild
             meson install -C build --no-rebuild
             netatalk -V
@@ -376,6 +379,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build --no-rebuild
             meson install -C build --no-rebuild
             netatalk -V
@@ -480,6 +484,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build
             meson install -C build
             netatalk -V
@@ -577,6 +582,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build
             meson install -C build
             /usr/local/sbin/netatalk -V
@@ -680,6 +686,7 @@ jobs:
               -Dwith-tests=true \
               -Dwith-testsuite=true
             meson compile -C build
+            sh config/create-netatalk-group.sh _netatalk
             meson test -C build
             meson install -C build
             export PATH=/usr/local/sbin:/usr/local/bin:$PATH

@@ -197,6 +197,12 @@ Each volume uses a database under:
 _PATH_STATEDIR/spotlight/xapian/<volume uuid>
 ```
 
+The afpd master makes `spotlight/xapian` root's and the sessions' group's
+with mode 03770 at each start and reload when a section names the xapian
+backend: every session writes the index
+through the group, which the set-group-ID bit hands each new entry, and no
+other user reaches it.
+
 On first query for a volume, the backend reconciles the Xapian database by
 walking the volume, indexing visible regular files and directories, and
 deleting stale documents. Each Xapian document stores the path, type,

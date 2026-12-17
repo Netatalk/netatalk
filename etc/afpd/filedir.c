@@ -125,7 +125,7 @@ static int virtual_icon_reply(const AFPObj *obj, struct vol *vol,
  * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_PARAM for an unknown volume, or another
  *          AFPERR_* code
  */
-int afp_getfildirparams(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+int afp_getfildirparams(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                         char *rbuf, size_t *rbuflen)
 {
     struct stat     *st;
@@ -235,6 +235,10 @@ int afp_getfildirparams(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         /* this is a directory */
         *(rbuf + 2 * sizeof(uint16_t)) = (char) FILDIRBIT_ISDIR;
     } else {
+        if (!file_readable(obj, s_path->u_name, st)) {
+            return AFPERR_ACCESS;
+        }
+
         if (fbitmap && AFP_OK != (ret = getfilparams(obj, vol, fbitmap, s_path, curdir,
                                                      rbuf + 3 * sizeof(uint16_t), &buflen, 0))) {
             return ret;
@@ -543,6 +547,12 @@ static int moveandrename(const AFPObj *obj,
         /* Pre-rename: read metadata via cache (strict=true for write/change path) */
         struct dir *src_cached = isdir ? sdir : NULL;
 
+        if (!isdir && path.st_errno == 0
+                && !file_readable(obj, oldunixname, &path.st)) {
+            rc = AFPERR_ACCESS;
+            goto exit;
+        }
+
         /* an open fork's adouble is the live copy: the cache would overwrite
          * its header */
         if (!isdir && !opened) {
@@ -563,6 +573,10 @@ static int moveandrename(const AFPObj *obj,
                 rc = AFPERR_OLOCK;
                 goto exit;
             }
+        } else if (errno == EACCES || errno == EPERM) {
+            /* metadata the user cannot read hides its rename inhibit */
+            rc = AFPERR_ACCESS;
+            goto exit;
         }
     }
 
@@ -1135,6 +1149,10 @@ int afp_delete(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         default:
             return AFPERR_MISC;
         }
+    }
+
+    if (!path_isadir(s_path) && !file_readable(obj, upath, &s_path->st)) {
+        return AFPERR_ACCESS;
     }
 
     if (path_isadir(s_path)) {

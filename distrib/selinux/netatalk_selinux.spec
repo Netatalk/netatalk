@@ -11,7 +11,7 @@ done; \
 %define selinux_policyver 41.44-1
 
 Name: netatalk_selinux
-Version: 1.2.0
+Version: 1.2.1
 Release: 1%{?dist}
 Summary: SELinux policy module for Netatalk with SQLite CNID
 

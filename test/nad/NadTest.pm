@@ -41,6 +41,8 @@ sub new {
     make_path($self->{volume}, $self->{db}, $self->{outside});
     my $ea = $ENV{NAD_TEST_EA} // 'sys';
     BAIL_OUT('NAD_TEST_EA must be sys or ad') unless $ea =~ /\A(?:sys|ad)\z/;
+    # only root keeps a shared volume's state
+    my $private = $> == 0 ? '' : 'private = ' . getpwuid($>);
     open(my $config, '>', $self->{conf})
         or BAIL_OUT("Cannot write $self->{conf}: $!");
     print $config <<"CONF";
@@ -53,6 +55,7 @@ cnid scheme = sqlite
 vol dbpath = $self->{db}
 ea = $ea
 volume uuid = 11111111-1111-4111-8111-111111111111
+$private
 CONF
     close $config or BAIL_OUT("Cannot close $self->{conf}: $!");
     return $self;

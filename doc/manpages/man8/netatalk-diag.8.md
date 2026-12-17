@@ -44,7 +44,7 @@ records the capture and the configuration only.
 : Trace the session of this user.
 
 **-p** *pid*
-: Trace the **afpd** session process with this pid.
+: Trace the **afpd** session with this pid, as **afpstats** lists it.
 
 **-i** *interface*
 : Capture on this interface. The default is the interface of the route to
