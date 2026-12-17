@@ -64,6 +64,7 @@
 #include "acls.h"
 #include "afp_config.h"
 #include "afpfunc_helpers.h"
+#include "desktop.h"
 #include "dircache.h"
 #include "directory.h"
 #include "extattrs.h"
@@ -74,6 +75,7 @@
 #include "subtests.h"
 #include "switch.h"
 #include "test.h"
+#include "tickle_worker.h"
 #include "virtual_icon.h"
 #include "volume.h"
 
@@ -273,6 +275,49 @@ int delete (AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
     PUSHVAL(p, cnid_t, did, len);
     len += push_path(&p, name);
     return afp_delete(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*! @brief FPGetComment of name in did */
+int getcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    len += push_path(&p, name);
+    return afp_getcomment(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*! @brief FPAddComment of a one-byte comment to name in did */
+int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    len += push_path(&p, name);
+    pad_even(&p, &len);
+    *p++ = 1;
+    *p = 'c';
+    len += 2;
+    return afp_addcomment(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*! @brief FPRemoveComment of name in did */
+int rmvcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    len += push_path(&p, name);
+    return afp_rmvcomment(obj, buf, len, rbuf, &rbuflen);
 }
 
 /*! @brief FPRename of name in did to newname */
@@ -619,6 +664,9 @@ static char *dsi_test_cnid_resolve(struct _cnid_db *cdb _U_, cnid_t *id _U_,
 
 uid_t dsi_test_closed_euid = (uid_t) -1;
 uint8_t dsi_test_closed_in_root;
+void (*dsi_test_close_hook)(void);
+bool dsi_test_preauth;
+AFPCmd *dsi_test_preauth_table;
 
 /*!
  * @brief cnid_close() of a session process's CNID backend, which holds
@@ -631,6 +679,10 @@ static void dsi_test_cnid_close(struct _cnid_db *cdb _U_)
     char cwd[2];
     dsi_test_closed_euid = geteuid();
     dsi_test_closed_in_root = getcwd(cwd, sizeof(cwd)) != NULL;
+
+    if (dsi_test_close_hook != NULL) {
+        dsi_test_close_hook();
+    }
 }
 
 /* the CNID backend of a session process: the calls a fork's and a volume's
@@ -652,8 +704,8 @@ static struct _cnid_db dsi_test_cnid = {
  * meets the SQLite state fork() copied from the harness, which fails on
  * macOS. With uid 0 it ends as afp_over_dsi() ends a session that never
  * logged in, at the end of its stream; with another uid it is logged in, and
- * enters the disconnected state there until a termination. ipc_fd stands for
- * its connection to the master afpd, -1 for none.
+ * enters the disconnected state there until a termination. ipc_fd, a socket,
+ * serves as its IPC and descriptor channels to the master afpd, -1 for none.
  *
  * @returns the session process's pid, or -1 with errno and nothing started
  */
@@ -688,10 +740,10 @@ pid_t dsi_test_serve_as(const AFPObj *obj, uid_t uid, int ipc_fd,
         session.dsi = dsi;
         session.proto = AFPPROTO_DSI;
         session.ipc_fd = ipc_fd;
+        session.pass_fd = ipc_fd >= 0 ? dup(ipc_fd) : -1;
         session.hint_fd = -1;
         session.uid = uid;
-        /* the harness's euid: under root, as login() leaves a member of
-         * the admin group */
+        /* the harness's ids, which login() would give up */
         session.euid = geteuid();
         /* programs the session starts run without the preloaded interposer,
          * which not every build's shell can load */
@@ -699,10 +751,19 @@ pid_t dsi_test_serve_as(const AFPObj *obj, uid_t uid, int ipc_fd,
         dsi->AFPobj = &session;
         dsi->proto_close = dsi_test_close_socket;
         dsi->flags |= flags;
-        /* the table login sets up for an AFP 3 client */
-        afp_switch = postauth_switch;
+        /* the table before a login, or the one login sets up for AFP 3 */
+        afp_switch = dsi_test_preauth ? dsi_test_preauth_table
+                     : postauth_switch;
         postauth_switch[AFP_READ_EXT] = afp_read_ext;
         postauth_switch[AFP_WRITE_EXT] = afp_write_ext;
+#ifndef DEBUGGING
+
+        /* the thread login() starts, for a session that skips the login */
+        if (!dsi_test_preauth) {
+            tw_init(dsi);
+        }
+
+#endif /* DEBUGGING */
         afp_over_dsi(&session);
         _exit(0);
     }
@@ -1316,6 +1377,57 @@ int setacl(AFPObj *obj _U_, uint16_t vid _U_, cnid_t did _U_,
     static char buf[256] = { 0 };
     int reqlen = params_request(buf, vid, did, name, bitmap, body, len);
     return afp_setacl(obj, buf, reqlen, rbuf, &rbuflen);
+#else
+    return -1;
+#endif
+}
+
+/*!
+ * @brief FPAddAPPL, or FPRmvAPPL with remove, of name in did, creator "test"
+ *
+ * @returns the AFP result
+ */
+int applcall(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+             bool remove)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    PUSHBUF(p, "test", 4, len);
+
+    if (!remove) {
+        /* the application tag */
+        PUSHVAL(p, uint32_t, 0, len);
+    }
+
+    len += push_path(&p, name);
+    return remove ? afp_rmvappl(obj, buf, len, rbuf, &rbuflen)
+           : afp_addappl(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*!
+ * @brief FPGetACL on name under did, for the parts bitmap selects
+ *
+ * @returns the AFP result, or -1 in a build without ACLs
+ */
+int getacl(AFPObj *obj _U_, uint16_t vid _U_, cnid_t did _U_,
+           const char *name _U_, uint16_t bitmap _U_)
+{
+#ifdef HAVE_ACLS
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int reqlen = 0;
+    ADD(p, reqlen, 2);
+    PUSHVAL(p, uint16_t, vid, reqlen);
+    PUSHVAL(p, cnid_t, did, reqlen);
+    PUSHVAL(p, uint16_t, htons(bitmap), reqlen);
+    /* MaxReplySize */
+    ADD(p, reqlen, 4);
+    reqlen += push_path(&p, name);
+    return afp_getacl(obj, buf, reqlen, rbuf, &rbuflen);
 #else
     return -1;
 #endif

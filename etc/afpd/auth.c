@@ -34,18 +34,39 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <limits.h>
+#ifdef HAVE_LINUX_CAPABILITY_H
+#include <linux/capability.h>
+#endif
 #include <netdb.h>
+#include <poll.h>
+#ifdef HAVE_SETPPRIV
+#include <priv.h>
+#endif
+#include <pthread.h>
 #include <pwd.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <sys/param.h>
+#if defined(HAVE_PR_SET_NO_NEW_PRIVS) || defined(HAVE_PR_SET_PDEATHSIG)
+#include <sys/prctl.h>
+#endif
+#if defined(HAVE_PROC_NO_NEW_PRIVS_CTL) || defined(HAVE_PROC_TRACE_CTL) \
+    || defined(HAVE_PROC_PDEATHSIG_CTL)
+#include <sys/procctl.h>
+#endif
+#include <sys/socket.h>
 #include <sys/stat.h>
+#ifdef HAVE_LINUX_CAPABILITY_H
+#include <sys/syscall.h>
+#endif
+#include <sys/time.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -72,11 +93,14 @@
 #include "acls.h"
 #endif
 
+#include "afprun.h"
 #include "auth.h"
 #include "extattrs.h"
 #include "fork.h"
+#include "idle_worker.h"
 #include "status.h"
 #include "switch.h"
+#include "tickle_worker.h"
 #include "uam_auth.h"
 
 /* Deferred SIGTERM flag — defined in afp_dsi.c */
@@ -449,18 +473,572 @@ bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
 }
 
 /*!
+ * @brief Make uid and gid the real, effective and saved ids for good
+ *
+ * With euid 0, setgid() and setuid() set all three ids. On Linux, securebits
+ * or a capability grant keep capabilities past setuid().
+ *
+ * @param[in] uid  user of the session, never 0
+ * @param[in] gid  group of the session
+ * @returns 0, or -1 with the reason logged
+ */
+static int drop_root(uid_t uid, gid_t gid)
+{
+#ifdef HAVE_LINUX_CAPABILITY_H
+    struct __user_cap_header_struct caphdr = { _LINUX_CAPABILITY_VERSION_3, 0 };
+    struct __user_cap_data_struct caps[2] = { { 0 } };
+#endif
+
+    if (setgid(gid) != 0 || setuid(uid) != 0) {
+        LOG(log_error, logtype_afpd, "login: can't switch to uid %ju gid %ju: %s",
+            (uintmax_t)uid, (uintmax_t)gid, strerror(errno));
+        return -1;
+    }
+
+#ifdef HAVE_LINUX_CAPABILITY_H
+
+    if (syscall(SYS_capset, &caphdr, caps) != 0) {
+        LOG(log_error, logtype_afpd, "login: capset: %s", strerror(errno));
+        return -1;
+    }
+
+#endif
+
+    /* root taken back by either call means the switch did not hold */
+    if (getuid() != uid || geteuid() != uid || getgid() != gid
+            || getegid() != gid || setuid(0) == 0 || seteuid(0) == 0) {
+        LOG(log_error, logtype_afpd, "login: uid %ju gid %ju did not hold",
+            (uintmax_t)uid, (uintmax_t)gid);
+        return -1;
+    }
+
+#if defined(HAVE_GETRESUID) && defined(HAVE_GETRESGID)
+    uid_t ruid, euid, suid;
+    gid_t rgid, egid, sgid;
+
+    if (getresuid(&ruid, &euid, &suid) != 0 || suid != uid
+            || getresgid(&rgid, &egid, &sgid) != 0 || sgid != gid) {
+        LOG(log_error, logtype_afpd, "login: saved uid or gid is not %ju/%ju",
+            (uintmax_t)uid, (uintmax_t)gid);
+        return -1;
+    }
+
+#endif
+#ifdef HAVE_PR_SET_NO_NEW_PRIVS
+
+    /* Linux before 3.5 lacks the control; the ids are already the user's */
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+        if (errno != EINVAL) {
+            LOG(log_error, logtype_afpd, "login: no_new_privs: %s",
+                strerror(errno));
+            return -1;
+        }
+
+        LOG(log_warning, logtype_afpd,
+            "login: the kernel has no no_new_privs: a setuid program run by "
+            "the session's scripts keeps its privileges");
+    }
+
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) {
+        LOG(log_error, logtype_afpd, "login: prctl: %s", strerror(errno));
+        return -1;
+    }
+
+#endif
+#ifdef HAVE_PROC_NO_NEW_PRIVS_CTL
+    int nnp = PROC_NO_NEW_PRIVS_ENABLE;
+
+    if (procctl(P_PID, getpid(), PROC_NO_NEW_PRIVS_CTL, &nnp) != 0) {
+        LOG(log_error, logtype_afpd, "login: no_new_privs: %s",
+            strerror(errno));
+        return -1;
+    }
+
+#endif
+#ifdef HAVE_PROC_TRACE_CTL
+    int trace = PROC_TRACE_CTL_DISABLE;
+
+    if (procctl(P_PID, getpid(), PROC_TRACE_CTL, &trace) != 0) {
+        LOG(log_error, logtype_afpd, "login: trace control: %s",
+            strerror(errno));
+        return -1;
+    }
+
+#endif
+#ifdef HAVE_LINUX_CAPABILITY_H
+
+    if (syscall(SYS_capget, &caphdr, caps) != 0) {
+        LOG(log_error, logtype_afpd, "login: capget: %s", strerror(errno));
+        return -1;
+    }
+
+    if (caps[0].permitted || caps[1].permitted || caps[0].effective
+            || caps[1].effective) {
+        LOG(log_error, logtype_afpd, "login: the session keeps capabilities "
+                                     "it dropped; refused");
+        return -1;
+    }
+
+#endif
+#ifdef HAVE_SETPPRIV
+    /* exec of a setuid program gains no privilege past the basic set */
+    priv_set_t *basic = priv_allocset();
+
+    if (basic == NULL) {
+        LOG(log_error, logtype_afpd, "login: priv_allocset: %s", strerror(errno));
+        return -1;
+    }
+
+    priv_basicset(basic);
+
+    if (setppriv(PRIV_SET, PRIV_LIMIT, basic) != 0) {
+        LOG(log_error, logtype_afpd, "login: setppriv: %s", strerror(errno));
+        priv_freeset(basic);
+        return -1;
+    }
+
+    priv_freeset(basic);
+#endif
+    return 0;
+}
+
+/* the signals the master sends a session, which a watching parent passes on */
+static const int watched_signals[] = {
+    SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGURG, SIGUSR1, SIGUSR2
+};
+
+/* the worker that the watching parent passes them to */
+static volatile sig_atomic_t watched_worker;
+
+/*!
+ * @brief Pass a signal the master sent the session on to its worker
+ *
+ * @param[in] sig  the signal
+ */
+static void pass_to_worker(int sig)
+{
+    const int err = errno;
+
+    if (watched_worker > 0) {
+        (void)kill((pid_t)watched_worker, sig);
+    }
+
+    errno = err;
+}
+
+/* the pipe through which SIGCHLD wakes the watching parent's poll() */
+static int watch_wake[2] = { -1, -1 };
+
+/*!
+ * @brief Wake the watching parent for a child that changed state
+ *
+ * @param[in] sig  unused
+ */
+static void wake_watcher(int sig)
+{
+    const int err = errno;
+    (void)sig;
+
+    if (write(watch_wake[1], "", 1) < 0) {
+        /* a full pipe holds a wake already */
+    }
+
+    errno = err;
+}
+
+/*!
+ * @brief Run a worker's command as the user, outside the sessions' group
+ *
+ * Runs in a child of the watching parent; never returns.
+ *
+ * @param[in,out] obj  session object with the user's groups, the child's copy
+ * @param[in]     gid  the session's group
+ * @param[in]     cmd  shell command line
+ */
+static void hook_exec(AFPObj *obj, gid_t gid, const char *cmd)
+{
+    struct sigaction dfl;
+    int n = 0;
+
+    for (int i = 0; i < obj->ngroups; i++) {
+        if (obj->groups[i] != obj->options.netatalk_gid) {
+            obj->groups[n++] = obj->groups[i];
+        }
+    }
+
+    /* the child inherits the parent's ignored SIGALRM and PAM's umask */
+    memset(&dfl, 0, sizeof(dfl));
+    dfl.sa_handler = SIG_DFL;
+    sigemptyset(&dfl.sa_mask);
+    (void)sigaction(SIGALRM, &dfl, NULL);
+    (void)umask(obj->options.umask);
+
+    if (setgroups(n, obj->groups) != 0 || drop_root(obj->euid, gid) != 0) {
+        exit(81);
+    }
+
+    afprun_exec(cmd);
+}
+
+/* a worker's request: the header, then the command's bytes */
+#define HOOK_REQ_MAX (sizeof(struct afprun_request) + AFPRUN_CMD_MAX)
+
+/*!
+ * @brief Read a worker's request, and start its command once it is whole
+ *
+ * fd is non-blocking; a partial request stays in buf for the next call.
+ *
+ * @param[in,out] obj   session object
+ * @param[in]     fd    the parent's end of the socket to the worker
+ * @param[in]     gid   the session's group
+ * @param[in,out] buf   the request so far, HOOK_REQ_MAX + 1 bytes
+ * @param[in,out] have  the bytes of it in buf
+ * @param[out]    pid   receives the command's pid, or 0
+ * @param[out]    wait  set when the worker waits for the exit status
+ * @returns 1 when bytes came, 0 when none had, -1 at the socket's end or for
+ *          a bad request
+ */
+static int hook_take(AFPObj *obj, int fd, gid_t gid, char *buf, size_t *have,
+                     pid_t *pid, bool *wait)
+{
+    struct afprun_request req;
+    size_t want = sizeof(req);
+    ssize_t got;
+    *pid = 0;
+
+    if (*have >= sizeof(req)) {
+        memcpy(&req, buf, sizeof(req));
+        want += req.len;
+    }
+
+    if ((got = read(fd, buf + *have, want - *have)) <= 0) {
+        return got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK
+                           || errno == EINTR) ? 0 : -1;
+    }
+
+    *have += (size_t)got;
+    memcpy(&req, buf, sizeof(req));
+
+    if (*have >= sizeof(req) && (req.len == 0 || req.len > AFPRUN_CMD_MAX)) {
+        LOG(log_error, logtype_afpd,
+            "afprun: a request of %u bytes from the worker; its hooks end",
+            (unsigned int)req.len);
+        return -1;
+    }
+
+    if (*have < sizeof(req) || *have < sizeof(req) + req.len) {
+        return 1;
+    }
+
+    buf[*have] = '\0'; //NOSONAR csecurity:S9340: *have is at most HOOK_REQ_MAX, and buf holds HOOK_REQ_MAX + 1 bytes
+    *have = 0;
+    *wait = req.wait != 0;
+
+    if ((*pid = fork()) == 0) {
+        hook_exec(obj, gid, buf + sizeof(req));
+    }
+
+    if (*pid < 0) {
+        const int32_t answer = errno;
+        LOG(log_error, logtype_afpd, "afprun(\"%s\"): fork: %s",
+            buf + sizeof(req), strerror(errno));
+
+        if (*wait) {
+            (void)!write(fd, &answer, sizeof(answer));
+        }
+
+        *pid = 0;
+    }
+
+    return 1;
+}
+
+/*!
+ * @brief Run the worker's commands until it ends, then log the user out
+ *
+ * Holds root's ids and the PAM session for the logout; never returns.
+ *
+ * @param[in,out] obj     session object
+ * @param[in]     worker  the worker's pid
+ * @param[in]     mask    the signal mask the session had
+ * @param[in]     hooks   the parent's end of the socket to the worker
+ * @param[in]     gid     the session's group
+ */
+static void watch_worker(AFPObj *obj, pid_t worker, const sigset_t *mask,
+                         int hooks, gid_t gid)
+{
+    const struct itimerval off = { { 0, 0 }, { 0, 0 } };
+    static char req[HOOK_REQ_MAX + 1];
+    struct sigaction action;
+    struct pollfd pfd[2] = {
+        { .fd = watch_wake[0], .events = POLLIN },
+        { .fd = hooks, .events = POLLIN },
+    };
+    size_t have = 0;
+    bool lost = false;
+    bool done = false;
+    bool wait = false;
+    pid_t waited = 0;
+    pid_t hook;
+    int status = 0;
+    int st;
+    pid_t got;
+    (void)setitimer(ITIMER_REAL, &off, NULL);
+    (void)setnonblock(hooks, 1);
+    close(obj->ipc_fd);
+    close(obj->pass_fd);
+
+    if (obj->hint_fd >= 0) {
+        close(obj->hint_fd);
+    }
+
+    if (obj->proto == AFPPROTO_DSI) {
+        close(obj->dsi->socket);
+#ifndef NO_DDP
+    } else {
+        close(atp_fileno(((ASP)obj->handle)->asp_atp));
+#endif
+    }
+
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = SIG_IGN;
+    sigemptyset(&action.sa_mask);
+    (void)sigaction(SIGALRM, &action, NULL);
+    action.sa_flags = SA_RESTART;
+    action.sa_handler = wake_watcher;
+    (void)sigaction(SIGCHLD, &action, NULL);
+    action.sa_handler = pass_to_worker;
+    watched_worker = worker;
+
+    for (size_t i = 0; i < sizeof(watched_signals) / sizeof(watched_signals[0]);
+            i++) {
+        (void)sigaction(watched_signals[i], &action, NULL);
+    }
+
+    pthread_sigmask(SIG_SETMASK, mask, NULL);
+
+    while (!done && !lost) {
+        while ((got = waitpid(-1, &st, WNOHANG | WUNTRACED)) > 0) {
+            if (WIFSTOPPED(st)) {
+                LOG(log_note, logtype_afpd,
+                    "session %d: %s %d stopped by signal %d; ended",
+                    (int)getpid(), got == worker ? "worker" : "command",
+                    (int)got, WSTOPSIG(st));
+                (void)kill(got, SIGKILL);
+            } else if (got == worker) {
+                /* the reaped pid may go to another process */
+                watched_worker = 0;
+                status = st;
+                done = true;
+            } else if (got == waited) {
+                const int32_t answer = WIFEXITED(st) ? WEXITSTATUS(st) : st;
+                (void)!write(pfd[1].fd, &answer, sizeof(answer));
+                waited = 0;
+            }
+        }
+
+        if (done) {
+            break;
+        }
+
+        const int ready = got < 0 ? -1 : poll(pfd, 2, -1);
+
+        if (ready < 0 && got == 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (ready < 0) {
+            LOG(log_error, logtype_afpd,
+                "session worker %d: %s: %s; its parent logs out and exits",
+                (int)worker, got < 0 ? "waitpid" : "poll", strerror(errno));
+            lost = true;
+            break;
+        }
+
+        if (pfd[0].revents & POLLIN) {
+            char drain[32];
+
+            while (read(watch_wake[0], drain, sizeof(drain)) > 0) {
+                continue;
+            }
+        }
+
+        if (pfd[1].revents != 0) {
+            if (hook_take(obj, pfd[1].fd, gid, req, &have, &hook, &wait) < 0) {
+                close(pfd[1].fd);
+                pfd[1].fd = -1;
+            } else if (hook > 0 && wait) {
+                waited = hook;
+            }
+        }
+    }
+
+    /* run what the worker sent as it ended, such as FCE's logout event */
+    while (!lost && pfd[1].fd >= 0
+            && hook_take(obj, pfd[1].fd, gid, req, &have, &hook, &wait) > 0) {
+        continue;
+    }
+
+    watched_worker = 0;
+
+    if (!lost && WIFSIGNALED(status)) {
+        LOG(log_note, logtype_afpd, "session worker %d: ended by signal %d",
+            (int)worker, WTERMSIG(status));
+    }
+
+    if (obj->logout != NULL) {
+        auth_logout(obj);
+    }
+
+    exit(!lost && WIFEXITED(status) ? WEXITSTATUS(status) : EXITERR_SYS);
+}
+
+/*!
+ * @brief Fork a session with root's ids into a watching parent and a worker
+ *
+ * In the parent the call does not return.
+ *
+ * @param[in,out] obj  session object
+ * @param[in]     gid  the session's group
+ * @returns 0 in the worker, or -1 with the reason logged
+ */
+static int fork_worker(AFPObj *obj, gid_t gid)
+{
+    struct sigaction dfl;
+    struct sigaction reaping;
+    sigset_t watched;
+    sigset_t mask;
+    int hooks[2];
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, hooks) != 0) {
+        LOG(log_error, logtype_afpd, "login: socketpair: %s", strerror(errno));
+        return -1;
+    }
+
+    if (pipe(watch_wake) != 0
+            || fcntl(watch_wake[0], F_SETFL, O_NONBLOCK) != 0
+            || fcntl(watch_wake[1], F_SETFL, O_NONBLOCK) != 0) {
+        LOG(log_error, logtype_afpd, "login: pipe: %s", strerror(errno));
+        close(hooks[0]);
+        close(hooks[1]);
+        return -1;
+    }
+
+    /* PAM's programs at the parent's logout get no copy */
+    (void)fcntl(hooks[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(watch_wake[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(watch_wake[1], F_SETFD, FD_CLOEXEC);
+    /* blocked across fork() until the parent has its own handlers */
+    sigemptyset(&watched);
+    sigaddset(&watched, SIGCHLD);
+    sigaddset(&watched, SIGALRM);
+
+    for (size_t i = 0; i < sizeof(watched_signals) / sizeof(watched_signals[0]);
+            i++) {
+        sigaddset(&watched, watched_signals[i]);
+    }
+
+    pthread_sigmask(SIG_BLOCK, &watched, &mask);
+    /* the parent reaps the worker */
+    memset(&dfl, 0, sizeof(dfl));
+    dfl.sa_handler = SIG_DFL;
+    sigemptyset(&dfl.sa_mask);
+    (void)sigaction(SIGCHLD, &dfl, &reaping);
+
+    if ((pid = fork()) > 0) {
+        close(hooks[1]);
+        watch_worker(obj, pid, &mask, hooks[0], gid);
+    }
+
+    if (pid < 0) {
+        LOG(log_error, logtype_afpd, "login: fork: %s", strerror(errno));
+    } else {
+        /* the parent logs out; obj->pid stays the pid the master knows */
+        obj->logout = NULL;
+        afprun_via(hooks[1], obj->ending);
+    }
+
+    (void)sigaction(SIGCHLD, &reaping, NULL);
+    pthread_sigmask(SIG_SETMASK, &mask, NULL);
+
+    if (pid == 0 && fd_neuter_new(hooks[1]) != 0) {
+        LOG(log_error, logtype_afpd, "login: the worker cannot close the "
+                                     "descriptors the login opened: %s; the "
+                                     "login ends", strerror(errno));
+        return -1;
+    }
+
+    if (pid < 0) {
+        close(hooks[0]);
+        close(hooks[1]);
+        close(watch_wake[0]);
+        close(watch_wake[1]);
+    }
+
+    return pid == 0 ? 0 : -1;
+}
+
+/*!
+ * @brief Have the kernel kill the worker when its watching parent ends, where
+ *        the system has a parent death signal
+ *
+ * getppid() catches a parent that ended before the call.
+ *
+ * @param[in] watcher  the parent's pid
+ * @returns 0, or -1 with the reason logged
+ */
+static int die_with_watcher(pid_t watcher)
+{
+#if defined(HAVE_PR_SET_PDEATHSIG)
+
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0) {
+        LOG(log_error, logtype_afpd, "login: parent death signal: %s",
+            strerror(errno));
+        return -1;
+    }
+
+#elif defined(HAVE_PROC_PDEATHSIG_CTL)
+    int sig = SIGKILL;
+
+    if (procctl(P_PID, getpid(), PROC_PDEATHSIG_CTL, &sig) != 0) {
+        LOG(log_error, logtype_afpd, "login: parent death signal: %s",
+            strerror(errno));
+        return -1;
+    }
+
+#endif
+
+    if (getppid() != watcher) {
+        LOG(log_error, logtype_afpd, "login: the session's parent ended");
+        return -1;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief End a session whose login failed after the UAM opened it
+ *
+ * A worker has no logout: its parent logs out.
+ *
+ * @param[in] obj  session object
+ */
+static void login_abort(const AFPObj *obj)
+{
+    if (obj->logout != NULL) {
+        auth_logout(obj);
+    }
+
+    exit(EXITERR_SYS);
+}
+
+/*!
  * @brief Finish a login after the UAM accepted the user
  *
- * The call records the UAM's logout first, unless an earlier login holds one,
- * so a session it refuses still logs out at its end. It refuses root, a user
- * that a single-user server may not serve, and a login past the connection
- * limit. It sets the groups and switches the euid and egid to the user. A
- * member of the admin group keeps the root euid instead. The force user and
- * force group options then override the switch.
- *
- * Next the call installs the command table and reports the login with the
- * client address to the master afpd. It resets the umask, because PAM may
- * change it. A DSI session also installs its signal handlers again.
+ * A session with root's ids forks: the parent keeps the session's pid and logs
+ * out once its worker child ends. The DSI threads start after the switch to
+ * the user's ids.
  *
  * @param[in,out] obj      session object
  * @param[in]     pwd      password entry of the user
@@ -471,15 +1049,12 @@ bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
 static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
                  int expired)
 {
-    bool admin = false;
-    int i;
-
-    /* an earlier login's logout stays until this one succeeds */
+    /* the logout of a login refused before this one stays */
     if (obj->logout == NULL) {
         obj->logout = logout;
     }
 
-    /* don't allow root login */
+    /* don't allow root login; the parse ignores a force user of root */
     if (pwd->pw_uid == 0) {
         LOG(log_error, logtype_afpd, "login: root login denied!");
         return AFPERR_NOTAUTH;
@@ -499,66 +1074,51 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
         return AFPERR_MAXSESS;
     }
 
-    LOG(log_note, logtype_afpd, "Login by %s (%s)",
-        pwd->pw_name, afp_versions[afp_version_index].av_name);
-
     if (set_groups(obj, pwd) != 0) {
         return AFPERR_BADUAM;
     }
 
-    LOG(log_debug, logtype_afpd, "obj->options.admingid == %d",
-        obj->options.admingid);
+    obj->uid = pwd->pw_uid;
+    obj->euid = obj->options.force_user ? obj->options.force_uid : pwd->pw_uid;
+    obj->pid = getpid();
+    /* the master records the session's user from the first report on its
+     * pipe, sent while the session still has root's ids */
+    const char *address = client_address(obj);
 
-    if (obj->options.admingid != 0) {
-        for (i = 0; i < obj->ngroups; i++) {
-            if (obj->groups[i] == obj->options.admingid) {
-                admin = true;
-            }
-        }
+    if (obj->ipc_fd >= 0
+            && ipc_child_write(obj, IPC_LOGINDONE,
+                               strnlen(address, IPC_MAXMSGSIZE - IPC_HEADERLEN),
+                               address) != 0) {
+        LOG(log_error, logtype_afpd, "login: the master got no login report");
+        login_abort(obj);
     }
 
-    if (admin) {
-        ad_setfuid(0);
-        LOG(log_info, logtype_afpd, "admin login -- %s", pwd->pw_name);
-    } else {
-        if (setegid(pwd->pw_gid) < 0 || seteuid(pwd->pw_uid) < 0) {
-            LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
-            return AFPERR_BADUAM;
-        }
+    const pid_t watcher = geteuid() == 0 ? getpid() : 0;
+    const gid_t gid = obj->options.force_group ? obj->options.force_gid
+                      : pwd->pw_gid;
+
+    if ((watcher != 0 && fork_worker(obj, gid) != 0)
+            || drop_root(obj->euid, gid) != 0
+            || (watcher != 0 && die_with_watcher(watcher) != 0)) {
+        login_abort(obj);
     }
 
-    if (obj->options.force_user) {
-        if (seteuid(obj->options.force_uid) < 0) {
-            LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
-            return AFPERR_BADUAM;
-        }
-
-        LOG(log_info, logtype_afpd, "login: force uid: %ju",
-            (uintmax_t)obj->options.force_uid);
+    /* where the group list starts with the effective gid, as on macOS and on
+     * FreeBSD before 15, setgid() replaced the user's primary group there */
+    if ((obj->ngroups = getgroups(obj->ngroups, obj->groups)) < 0) {
+        LOG(log_error, logtype_afpd, "login: getgroups: %s", strerror(errno));
+        login_abort(obj);
     }
 
-    if (obj->options.force_group) {
-        if (setegid(obj->options.force_gid) < 0) {
-            LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
-            return AFPERR_BADUAM;
-        }
-
-        LOG(log_info, logtype_afpd, "login: force gid: %ju",
-            (uintmax_t)obj->options.force_gid);
-    }
-
+    /* the worker logs it, so that one line names its pid and the session's */
+    LOG(log_note, logtype_afpd, "Login by %s (%s), session %d", pwd->pw_name,
+        afp_versions[afp_version_index].av_name,
+        (int)(watcher != 0 ? watcher : getpid()));
     LOG(log_debug, logtype_afpd, "login: supplementary groups: %s",
         print_groups(obj->ngroups, obj->groups));
     set_auth_switch(obj, expired);
-    obj->logout = logout;
-    obj->uid = pwd->pw_uid;
-    obj->euid = geteuid();
-    obj->pid = getpid();
-    /* report to parent */
-    const char *address = client_address(obj);
-    ipc_child_write(obj, IPC_LOGINDONE,
-                    strnlen(address, IPC_MAXMSGSIZE - IPC_HEADERLEN),
-                    address);
+    /* a watched session's parent logs it out */
+    obj->logout = watcher != 0 ? NULL : logout;
 
     if (obj->proto == AFPPROTO_ASP) {
         ipc_child_state(obj, ASP_RUNNING);
@@ -570,6 +1130,11 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
     /* Some PAM module might have reset our signal handlers and timer, so we need to reestablish them */
     if (obj->proto == AFPPROTO_DSI) {
         afp_over_dsi_sighandlers(obj);
+        /* failure is non-fatal: the synchronous fallback serves */
+        (void)iw_init();
+#ifndef DEBUGGING
+        tw_init(obj->dsi);
+#endif /* DEBUGGING */
     }
 
 #ifdef WITH_FCE
@@ -580,32 +1145,25 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
 }
 
 /*!
- * @brief Run the UAM's logout with root's euid and the real gid, as its login
- * ran, and with SIGCHLD's default action
+ * @brief Run the UAM's logout with default SIGCHLD, leaving signals blocked
  *
- * A PAM module's close can need the rights its open had: FreeBSD's pam_xdg
- * removes its session file only as root. The supplementary groups stay the
- * session's. A module that waits for a helper needs the exit status, which
- * the session's SIGCHLD action has the kernel discard. A server that does
- * not run as root has one set of ids and switches none.
+ * pam_close_session() may signal its caller, and a PAM helper's exit status
+ * needs SIGCHLD's default action; POSIX leaves a blocked fault undefined.
  *
  * @param[in] obj  session object with a logout hook
  */
 void auth_logout(const AFPObj *obj)
 {
-    const uid_t euid = geteuid();
-    const gid_t egid = getegid();
-    const bool root = getuid() == 0;
     struct sigaction dfl;
     struct sigaction reaping;
-
-    if (root && (seteuid(0) < 0 || setegid(getgid()) < 0)) {
-        LOG(log_error, logtype_afpd,
-            "auth_logout: euid %u and egid %u, not euid 0 and egid %u: %s",
-            (unsigned int)geteuid(), (unsigned int)getegid(),
-            (unsigned int)getgid(), strerror(errno));
-    }
-
+    sigset_t sigs;
+    sigfillset(&sigs);
+    sigdelset(&sigs, SIGSEGV);
+    sigdelset(&sigs, SIGBUS);
+    sigdelset(&sigs, SIGFPE);
+    sigdelset(&sigs, SIGILL);
+    sigdelset(&sigs, SIGTRAP);
+    pthread_sigmask(SIG_BLOCK, &sigs, NULL);
     memset(&dfl, 0, sizeof(dfl));
     dfl.sa_handler = SIG_DFL;
     sigemptyset(&dfl.sa_mask);
@@ -614,38 +1172,6 @@ void auth_logout(const AFPObj *obj)
 
     if (reset) {
         sigaction(SIGCHLD, &reaping, NULL);
-    }
-
-    if (root) {
-        /* the egid while the euid is root's, then the euid even where that
-         * failed */
-        const bool egid_back = setegid(egid) == 0;
-
-        if (seteuid(euid) < 0 || !egid_back) {
-            LOG(log_error, logtype_afpd,
-                "auth_logout: can't switch back to euid %u and egid %u: %s",
-                (unsigned int)euid, (unsigned int)egid, strerror(errno));
-        }
-    }
-}
-
-/*!
- * @brief Switch back to the euid login() gave a session, for its close
- *
- * That euid is the forced user's under force user, root's for a member of
- * the admin group, else the login user's. The switch is a guard: a close
- * reached between become_root() and unbecome_root() would find the euid at
- * 0.
- *
- * @param[in] obj  session object
- */
-void auth_switch_back(const AFPObj *obj)
-{
-    /* before a login there is no euid to switch back to */
-    if (obj->uid != 0 && geteuid() != obj->euid && seteuid(obj->euid) < 0) {
-        LOG(log_error, logtype_afpd, "can't seteuid(%u) back from %u: %s",
-            (unsigned int)obj->euid, (unsigned int)geteuid(), strerror(errno));
-        exit(EXITERR_SYS);
     }
 }
 
@@ -952,16 +1478,6 @@ void auth_due_tick(struct itimerval *kept, bool notice)
  * session that owns a token
  *
  * A client sends it on a new connection to resume a disconnected session.
- * The call stops the session's timer and sends the token, the DSI request ID,
- * and the client socket to the master afpd. The master passes them to the old
- * session, which answers the request, and sends SIGTERM to this one. A
- * termination pending by the end of the 5-second wait marks success: the
- * process closes its session and exits.
- *
- * A handoff that fails with a termination pending ends the same way. Any
- * other failed handoff leaves DSI_RECONINPROG set, so the next connection
- * error ends this session, and the timer the call stopped runs on with the
- * time it had left.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -979,7 +1495,6 @@ int afp_disconnect(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
     uint16_t           type;
     uint32_t           tklen;
     const char         *token;
-    struct timespec    left = { .tv_sec = 5 };
     struct itimerval   kept = {{0, 0}, {0, 0}};
     *rbuflen = 0;
 
@@ -1025,50 +1540,43 @@ int afp_disconnect(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
     /* the tickle's timer or a shutdown notice's */
     const struct itimerval none = {{0, 0}, {0, 0}};
     setitimer(ITIMER_REAL, &none, &kept);
+    /* the master answers with a pair to the old session, or a refusal */
+    char handoff[SESSIONTOKEN_LEN + sizeof(dsi->header.dsi_requestID)];
+    int pair = -1;
+    memcpy(handoff, token, SESSIONTOKEN_LEN);
+    memcpy(handoff + SESSIONTOKEN_LEN, &dsi->header.dsi_requestID,
+           sizeof(dsi->header.dsi_requestID));
 
-    /* check for old session, possibly transferring session from here to there */
-    if (ipc_child_write(obj, IPC_DISCOLDSESSION, tklen, token) != 0) {
+    if (ipc_child_write(obj, IPC_DISCOLDSESSION, sizeof(handoff), handoff) != 0
+            || (pair = ipc_passed(obj, IPC_PASS_HANDOFF, NULL, true)) == -1) {
+        LOG(log_debug, logtype_afpd, "afp_disconnect: no session takes the "
+                                     "connection");
         goto exit;
     }
 
-    /* write uint16_t DSI request ID */
-    if (writet(obj->ipc_fd, &dsi->header.dsi_requestID, 2, 0, 2) != 2) {
-        LOG(log_error, logtype_afpd, "afp_disconnect: couldn't send DSI request ID");
+    /* the old session answers the request on the connection */
+    if (send_fd(pair, "", 1, dsi->socket, 0) != 0) {
+        LOG(log_error, logtype_afpd, "afp_disconnect: no hand-off to the old "
+                                     "session: %s", strerror(errno));
+        /* the master holds a copy: the shutdown tells the old session */
+        shutdown(pair, SHUT_RDWR);
+        close(pair);
         goto exit;
     }
 
-    /* now send our connected AFP client socket */
-    if (send_fd(obj->ipc_fd, dsi->socket) != 0) {
-        goto exit;
-    }
-
-    /* Wait out the window in which master may SIGTERM us if the session
-     * transferred to Child A. */
-    while (!die_pending && nanosleep(&left, &left) != 0 && errno == EINTR) {
-        /* another signal, such as a reload's SIGHUP: wait the time left */
-    }
-
-    /* any termination counts, not only the master's */
-    if (die_pending) {
-        die_pending = 0;
-        dsi->flags &= ~DSI_RECONINPROG;
-    }
-
-    if (!(dsi->flags & DSI_RECONINPROG)) {
-        sleep(2); /* let the reconnecting session settle */
-        LOG(log_note, logtype_afpd, "afp_disconnect: primary reconnect succeeded");
-        /* this copy alone: a session handed the socket holds its own */
-        dsi->proto_close(dsi);
-        afp_dsi_end(obj);
-        exit(0);
-    }
-
+    /* held until the old session has it: XNU's collector shuts a socket
+     * that only a message in flight holds */
+    (void)atalk_sigpipe_wait(pair, obj->ending);
+    close(pair);
+    LOG(log_note, logtype_afpd, "afp_disconnect: primary reconnect succeeded");
+    /* this copy alone: the old session holds its own */
+    dsi->proto_close(dsi);
+    afp_dsi_end(obj);
+    exit(0);
 exit:
 
-    /* The handoff failures jump here too, and the master may still pass the
-     * socket to Child A, so nothing may go out on it: no afp_dsi_die().  Keep
-     * its exit mapping so a non-SIGTERM signal (e.g. SIGQUIT) keeps its
-     * diagnostic exit status. */
+    /* a termination during the hand-off sends the client nothing more, and
+     * keeps its signal's exit status */
     if (die_pending) {
         int sig = die_pending;
         die_pending = 0;
@@ -1771,6 +2279,15 @@ int auth_load(AFPObj *obj, const char *path, const char *list)
     }
 
     while (p) {
+        /* an older install may leave the Randnum module in the folder */
+        if (strncmp(p, "uams_randnum", 12) == 0) {
+            LOG(log_warning, logtype_afpd,
+                "uam: the Randnum UAM is retired; '%s' in 'uam list' is ignored",
+                p);
+            p = strtok_r(NULL, ", ", &last);
+            continue;
+        }
+
         strlcpy(name + len, p, sizeof(name) - len);
         LOG(log_debug, logtype_afpd, "uam: loading (%s)", name);
 

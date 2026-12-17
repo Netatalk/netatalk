@@ -2,6 +2,19 @@
 
 ## Upgrading to Netatalk 4.7
 
+Before you start Netatalk 4.7 for the first time:
+
+- Make sure the group **_netatalk** exists and has no members.
+  `meson install` run as root creates it, and **afpd**(8) shows how to
+  create it by hand. Without it, no shared volume opens.
+- If you set **vol dbpath** for a shared volume, keep it outside every
+  volume, below directories that only root can write. **afpd** refuses a
+  volume that holds it, and a database below a directory others may
+  write.
+- Remove **admin group**, **close vol**, **force xattr with sticky bit**
+  and **passwd file** from *afp.conf*, and **uams_randnum.so** from
+  **uam list**.
+
 ### Berkeley DB (dbd) CNID backend removal
 
 Netatalk 4.7 ships two CNID backends, *sqlite* (always built, the default)
@@ -36,9 +49,14 @@ central CNID store, by default in a *.AppleDB* directory inside the home.
 The home's owner owns that directory. A home's former CNID directory, or
 its MySQL table, is no longer read and can be deleted.
 
-To keep the homes shared, as before, set **private =** with no value in
-**[Homes]**. Private homes on NFS, or on a filesystem or quota unsuited to
-SQLite, need a **[Homes]** **vol dbpath** with **$u**. The Private volumes
+Shared homes are gone: **afpd** skips **[Homes]** under **force user** or
+with **private =** empty, and so a shared volume whose path, name or **vol
+dbpath** holds **$u**, **$g**, **$f**, **$c** or **$i**; each login logs a
+warning naming the cause. To serve homes, remove **force user** or the empty
+**private**; give a volume that names its user a section per user, with
+**private** naming that user, or serve those folders through **[Homes]**
+and its **path**. Private homes on NFS, or on a filesystem or
+quota unsuited to SQLite, need a **[Homes]** **vol dbpath** with **$u**. The Private volumes
 section of the [Configuration](Configuration.html) chapter has the
 details. If a home does not open, its log line names the command that
 fixes it.
@@ -54,6 +72,181 @@ When Netatalk encodes a filename for a Mac Roman AFP 2.x client, both signs
 use `0xDB`. Mac OS 8.5 through 9.x display `€`, and earlier versions use
 `¤`. Names stored with `¤` get a `#<CNID>` suffix on these clients so
 they can coexist with each other.
+
+### Sessions follow Unix permissions
+
+In Netatalk 4.7, the process that serves each user's session gives up root
+for good at login, so it can do only what the user's Unix permissions
+allow. A few things are
+stricter than in a shell, as
+[File permissions](Configuration.html#file-permissions) says:
+
+- A file whose permissions refuse the user read stays out of folder
+  listings and search results, catalog search and Spotlight alike, and
+  asked for by name it answers "access denied". The user cannot open,
+  copy, rename, delete or replace it either, even where the folder's
+  permissions would allow that in a shell. This holds for the user's own
+  files too: a file its owner sets to No Access in the Finder disappears
+  from the owner's view, and only a shell, or a client that names the file,
+  gives it a read bit back. A folder that holds such a file cannot be
+  deleted, a copy of the folder leaves the file out, and a new file cannot
+  take its name.
+- A folder the user cannot read stays listed, without its label or custom
+  icon, but Spotlight search leaves it out.
+- Exchanging two files, as an application's safe save does, leaves each
+  name holding the other file's data with that data's owner, so a document
+  saved this way becomes the saving user's. Where that user is in the
+  document's group, the saved data takes the document's group, permissions
+  and POSIX access ACL, so a document shared through a group stays shared;
+  otherwise it keeps those of the application's temporary file.
+- **admin group**, **close vol** and **force xattr with sticky bit** are
+  ignored with a deprecation warning; remove them from *afp.conf*. Members
+  of the admin group work with their own rights, so give them access
+  through group ownership or ACLs. On Linux, the label, comment and icon of
+  a folder with the sticky bit, such as a public drop folder, then come from
+  its owner alone.
+- **force user** with a user of uid 0, such as root, and **force group**
+  with a group of gid 0, such as root, or wheel on BSD and macOS, are
+  ignored with a warning, so every user acts as themselves. With **force
+  user**, **set password** is off. Each password change runs the password
+  rules of the **netatalk** PAM service for the user, as **passwd**(1) does,
+  so a password those rules refuse is refused. On macOS that service's
+  password line is *pam_permit.so*, which stores no password.
+- Edits to *afp.conf* reach sessions only with a reload. Each session of a
+  Mac with AFP 3 (Mac OS X and later) then restarts once it has no file
+  open and its client has paused, and the Mac reconnects with the new
+  settings; a session of Mac OS 9 and earlier, or of an AppleTalk client,
+  which cannot reconnect, keeps its settings until it logs out. Until then
+  a session keeps the volumes it had, and **close
+  vol** no longer applies: to cut off a removed volume at once, end its
+  sessions with `kill` (SIGTERM) on their **afpd** processes.
+- **preexec**, **postexec** and the **fce notify script** run as the user,
+  with the user's groups but without the sessions' group. On Linux and
+  FreeBSD, setuid programs such as **sudo** gain them no privileges; on
+  illumos and Solaris such a program gains no privilege beyond the basic
+  set, but still takes its owner's ids.
+- Each logged-in session of a server run as root runs as two **afpd**
+  processes. The one the master started keeps root's rights to close the
+  login's PAM session at logout and to start those commands as the user;
+  its child serves the user. The first's
+  PID names the session: **afpstats** and the master's log lines show it,
+  and signals, the server message file, FCE events and **netatalk-diag -p**
+  take it. The child's own log lines and debug files carry its own PID,
+  which `pgrep -P PID -x afpd` prints. The first passes SIGHUP, SIGINT, SIGQUIT,
+  SIGTERM, SIGURG, SIGUSR1 and SIGUSR2 on to its child. A SIGKILL does not
+  pass: `kill -KILL -- -PID` ends both. A child that its user stops is
+  ended.
+- Sessions carry a supplementary group, **_netatalk** (the build option
+  **with-netatalk-group** names another), which owns the shared volumes'
+  state, so that other local users cannot open it. **nad** run by a user
+  no longer opens a shared *sqlite* volume: run it as root. Add no account
+  to the group: a member reads and rewrites every shared volume's
+  databases outside **afpd**. `meson install`
+  run as root creates the group; a package must create it, and a systemd
+  install ships a *sysusers.d* file for that. Without the group, or with a
+  group of gid 0, **afpd**
+  skips every shared volume and logs each one: create the group with a gid
+  other than 0 (see **afpd**(8)) and reload. A user already in as many groups as the system
+  allows (16 on macOS, NetBSD, OpenBSD and DragonFly, and by default on
+  illumos and Solaris, where *ngroups_max* raises it) gets no sessions'
+  group, and no shared volume opens for that user; the log says so. Take
+  the user out of a group. **force group** may not name the sessions'
+  group.
+- Sessions open a shared volume's CNID database as the user, so every
+  directory above it must let all users, or the group **_netatalk**,
+  search it.
+  **afpd** makes a new **vol dbpath** directory root's and the group's with
+  mode 0750, and the SQLite files in it with mode 0660. It refuses a volume
+  that holds a shared volume's **vol dbpath**: set every **vol dbpath**
+  outside every volume.
+  It gives the group
+  to an earlier release's directory, mode 1777 with the volume's database
+  in it and nothing but its state, and takes other users' access from it,
+  unless a file of root's there has a second name, which it names: remove
+  that name and leave its other
+  names alone. It refuses any other directory others may add files to: a
+  sticky one that holds other entries, as */tmp* does (set **vol dbpath**
+  to a directory of the volume's own), one without the volume's database
+  (if only this volume uses it, move it aside and the master makes it
+  again), and one without the sticky bit (`chmod 755` it). An older
+  release's Berkeley DB folder, *.AppleDB*, the desktop folder,
+  *.AppleDesktop*, and SQLite files beside the database count as the
+  volume's state, also with a number appended to their names. It refuses a
+  directory that another user owns (set **vol dbpath** to a directory of
+  root's). A volume given a new **vol dbpath** starts its CNIDs over,
+  unless netatalk is stopped and its *.sqlite*, *-wal*, *-shm* and
+  *-journal* files are moved (`mv`, not `cp`) there first. The permissions
+  of existing shared databases are tightened to root and **_netatalk**:
+  root's files there of mode 0666, as an earlier release left them, or
+  0660, of any group and with one link, take the group and mode 0660,
+  keeping the volume's CNIDs. It replaces a file a user left there, and refuses a file
+  of root's of another mode or with a second name, naming it. For a file
+  of one name, `chmod 0660` and `chgrp _netatalk` it to keep the volume's
+  CNIDs. Move a file with a second name aside, as the other name may be
+  another file, and the master makes the file again. A link
+  or another entry of root's there it refuses too: remove it, and the
+  master makes the file again, with the volume's CNIDs starting over.
+  **afpd** refuses a **vol dbpath**
+  unless every directory above it is root's and writable by root alone or
+  sticky, along the path as written and through any link, and so do
+  **dbd** and **nad** run as root. Keep it below directories only root can
+  write, not in a sticky one such as */var/tmp*. On FreeBSD, NetBSD, illumos
+  and Solaris, a directory whose ACL goes beyond its mode counts as
+  writable by others. On macOS, a directory with any ACL counts as such,
+  and on Linux and the BSDs one with a default ACL, which the database
+  would take. Remove the ACL entries:
+  `setfacl -b` on FreeBSD and NetBSD, `chmod -N` on macOS, `chmod A-` on
+  illumos and Solaris, and a default ACL with `setfacl -k`. On an install whose prefix a user owns, such as
+  Homebrew's, the default **vol dbpath** fails that test: set **vol
+  dbpath** in **[Global]** to a directory below root's, such as
+  */var/netatalk/CNID/*, which root creates, and move the volumes' CNID
+  directories there.
+- A shared volume's desktop database, the *.AppleDesktop* folder in its
+  **vol dbpath** directory that holds icons and the application list, is
+  root's, with the group and mode 03770, so that every folder made in it
+  takes the group. Root's folder that every user may use, or that its own
+  group may, takes the group and mode 03770 in place, whatever group it
+  had. Other users lose their access to it. A folder that a user owns, such
+  as a Netatalk 2 folder that an earlier release moved in from the volume
+  root, and one of root's that neither every user nor its group may use,
+  get a number appended to their name, and an empty folder takes their
+  place. A Netatalk 2 folder still in the volume root stays there unused.
+  To keep a folder's contents, stop netatalk, remove the empty folder, give
+  the old one back its name, `chown root:_netatalk` it and `chmod 3770` it,
+  and start netatalk.
+- The server no longer writes *afp_voluuid.conf*. A volume with a line
+  there keeps its UUID; a volume without one takes a UUID derived from the
+  server signature and its name, which changes with the host name unless
+  **signature** is set. A new UUID starts the volume's CNIDs over at its
+  first open, and Time Machine takes the volume for a new disk. To pin it,
+  add the line that the master logs for the volume at start. A volume
+  whose line holds a malformed UUID is
+  refused, and the log names the file. The master takes group and other
+  write from the file.
+- **convert appledouble** converts only the files that the user who lists
+  them owns and may write; **dbd -c** run as root converts a shared volume
+  in one pass. Both leave a version 2 file of a user other than the data
+  file's owner and root, or with a second link, and **dbd -c** names each:
+  if it holds the file's own metadata, give it the file's owner, or
+  replace one with a second link by a copy, and run **dbd -c** again.
+- The server message file stays after delivery until you remove it, and
+  while it exists it replaces every **veto message** notice.
+
+### Randnum UAM removal
+
+Netatalk 4.7 no longer ships the Randnum UAM (*Randnum exchange* and
+*2-Way Randnum exchange*), and **afppasswd** no longer has its **-r**
+mode. Remove **uams_randnum.so** from **uam list**: **afpd** skips it with
+a warning. The **passwd file** option is ignored with a warning, and the
+*afppasswd* and *afppasswd.key* files it named can be deleted. A
+third-party UAM that asks for the option no longer gets it. A third-party
+UAM's password change runs with the user's ids, so one that needs root
+fails; its logout runs with root's, as its login did.
+
+Clients that used Randnum can log in with DHX2, DHX or SRP where they
+support it. Randnum was the strongest login of a Mac whose AppleShare
+client is older than 3.8.4 and lacks the DHCAST128 plug-in; such a Mac now
+needs **uams_clrtxt.so**, which sends the password unencrypted.
 
 ## Upgrading to Netatalk 4.6
 
@@ -164,21 +357,25 @@ A handful of options in *afp.conf* have been changed or removed incrementally
 throughout the Netatalk v4 release history.
 See the table of old and new option names below for details.
 
-| v3 afp.conf        | v4 afp.conf      | Change in | Remarks                                                  |
-| ------------------ | ---------------- | --------- | -------------------------------------------------------- |
-| afp read locks     | strict locking   | 4.6.0     | old name is a deprecated synonym that logs a warning     |
-| appledouble        | -                | 4.2.0     | controlled solely by 'ea' now                            |
-| cnid listen        | -                | 4.7.0     | dbd CNID backend removed                                 |
-| cnid server        | -                | 4.7.0     | dbd CNID backend removed                                 |
-| dircachesize       | dircache size    | 4.5.0     | -                                                        |
-| fce ignore names   | fce ignore names | 4.2.0     | comma delineation rather than forward slash delineation  |
-| root postexec      | -                | 4.1.0     | use 'postexec' instead                                   |
-| root preexec       | -                | 4.1.0     | use 'preexec' instead                                    |
-| root preexec close | -                | 4.1.0     | use 'preexec close' instead                              |
-| start dbus         | -                | 4.1.0     | D-Bus is controlled with 'spotlight'                     |
-| start tracker      | -                | 4.1.0     | Tracker/Localsearch is controlled with 'spotlight'       |
-| vol dbnest         | -                | 4.7.0     | dbd CNID backend removed                                 |
-| zeroconf name      | server name      | 4.2.0     | now applies to Classic Mac OS clients too                |
+| v3 afp.conf                 | v4 afp.conf      | Change in | Remarks                                                     |
+| --------------------------- | ---------------- | --------- | ----------------------------------------------------------- |
+| admin group                 | -                | 4.7.0     | ignored with a deprecation warning; no session runs as root |
+| afp read locks              | strict locking   | 4.6.0     | old name is a deprecated synonym that logs a warning        |
+| appledouble                 | -                | 4.2.0     | controlled solely by 'ea' now                               |
+| close vol                   | -                | 4.7.0     | ignored with a deprecation warning; no in-place reload      |
+| cnid listen                 | -                | 4.7.0     | dbd CNID backend removed                                    |
+| cnid server                 | -                | 4.7.0     | dbd CNID backend removed                                    |
+| dircachesize                | dircache size    | 4.5.0     | -                                                           |
+| fce ignore names            | fce ignore names | 4.2.0     | comma delineation rather than forward slash delineation     |
+| force xattr with sticky bit | -                | 4.7.0     | ignored with a deprecation warning; no session runs as root |
+| passwd file                 | -                | 4.7.0     | ignored with a deprecation warning; Randnum UAM retired     |
+| root postexec               | -                | 4.1.0     | 'postexec' runs as the user, without root                   |
+| root preexec                | -                | 4.1.0     | 'preexec' runs as the user, without root                    |
+| root preexec close          | -                | 4.1.0     | 'preexec close' applies to the user's 'preexec'             |
+| start dbus                  | -                | 4.1.0     | D-Bus is controlled with 'spotlight'                        |
+| start tracker               | -                | 4.1.0     | Tracker/Localsearch is controlled with 'spotlight'          |
+| vol dbnest                  | -                | 4.7.0     | dbd CNID backend removed                                    |
+| zeroconf name               | server name      | 4.2.0     | now applies to Classic Mac OS clients too                   |
 
 ### afpstats breaking changes
 
@@ -357,7 +554,7 @@ Mappings from afpd.conf to afp.conf
 | -hostname          | hostname        | -                        | -                        | (G)     | use gethostname() by default         |
 | -loginmesg         | login message   | -                        | -                        | (G)/(V) | -                                    |
 | -guestname         | guest account   | nobody                   | nobody                   | (G)     | -                                    |
-| -passwdfile        | passwd file     | afppasswd                | afppasswd                | (G)     | -                                    |
+| -passwdfile        | -               | afppasswd                | -                        | (G)     | ignored in 4.7.0                     |
 | -passwdminlen      | passwd minlen   | -                        | -                        | (G)     | -                                    |
 | -tickleval         | tickleval       | 30                       | 30                       | (G)     | -                                    |
 | -timeout           | timeout         | 4                        | 4                        | (G)     | -                                    |
@@ -367,7 +564,7 @@ Mappings from afpd.conf to afp.conf
 | -volnamelen        | volnamelen      | 80                       | 80                       | (G)     | -                                    |
 | -setuplog          | log level       | default log_note         | default:note             | (G)     | -                                    |
 | -setuplog          | log file        | -                        | -                        | (G)     | -                                    |
-| -admingroup        | admingroup      | -                        | -                        | (G)     | -                                    |
+| -admingroup        | -               | -                        | -                        | (G)     | ignored in 4.7.0                     |
 | -k5service         | k5 service      | -                        | -                        | (G)     | -                                    |
 | -k5realm           | k5 realm        | -                        | -                        | (G)     | -                                    |
 | -k5keytab          | k5 keytab       | -                        | -                        | (G)     | -                                    |
@@ -379,7 +576,7 @@ Mappings from afpd.conf to afp.conf
 | -fqdn              | fqdn            | -                        | -                        | (G)     | -                                    |
 | -unixcodepage      | unix charset    | LOCALE                   | UTF8                     | (G)     | -                                    |
 | -maccodepage       | mac charset     | MAC_ROMAN                | MAC_ROMAN                | (G)/(V) | -                                    |
-| -closevol          | close vol       | -                        | no                       | (G)     | -                                    |
+| -closevol          | -               | -                        | -                        | (G)     | ignored in 4.7.0                     |
 | -ntdomain          | nt domain       | -                        | -                        | (G)     | -                                    |
 | -ntseparator       | nt separator    | -                        | -                        | (G)     | -                                    |
 | -dircachesize      | dircache size   | 8192                     | 65536                    | (G)     | -                                    |

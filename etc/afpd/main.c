@@ -31,27 +31,33 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/param.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <atalk/adouble.h>
 #include <atalk/afp.h>
 #include <atalk/atp.h>
 #include <atalk/asp.h>
+#include <atalk/cnid.h>
 #include <atalk/compat.h>
 #include <atalk/dsi.h>
 #include <atalk/errchk.h>
 #include <atalk/globals.h>
+#include <atalk/iniparser_util.h>
 #include <atalk/logger.h>
 #include <atalk/nbp.h>
 #include <atalk/netatalk_conf.h>
@@ -59,12 +65,19 @@
 #include <atalk/server_ipc.h>
 #include <atalk/unix.h>
 #include <atalk/util.h>
+#include <atalk/volume.h>
 
 #include "afp_config.h"
 #include "afpstats.h"
 #include "fork.h"
+#ifdef HAVE_PAM
+#include "passwd_service.h"
+#endif
 #include "status.h"
 #include "uam_auth.h"
+#ifdef SPOTLIGHT_BACKEND_XAPIAN
+#include "etc/spotlight/sl_backends.h"
+#endif
 
 #define ASEV_THRESHHOLD 10
 
@@ -93,12 +106,99 @@ static void afp_exit(int ret)
     exit(ret);
 }
 
+#ifdef SPOTLIGHT_BACKEND_XAPIAN
+/*!
+ * @brief Whether an afp.conf section names the xapian Spotlight backend
+ *
+ * @param[in] config  the parsed afp.conf
+ * @returns true when one does
+ */
+static bool names_xapian(INIPARSER_DICTIONARY *config)
+{
+    for (int i = 0; i < iniparser_getnsec(config); i++) {
+        const char *backend = INIPARSER_GETSTR(config,
+                                               iniparser_getsecname(config, i),
+                                               "spotlight backend", NULL);
+
+        if (backend != NULL && strcasecmp(backend, "xapian") == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+#endif
+
+#ifdef HAVE_PAM
+/*!
+ * @brief Offer sessions the password service when 'set password' is on
+ *
+ * The parse turns set password off under force user.
+ *
+ * @param[in] obj  the master's DSI object
+ */
+static void offer_password_service(const AFPObj *obj)
+{
+    server_children->servch_changepw = (obj->options.passwdbits & PASSWD_SET)
+                                       ? pwsrv_start : NULL; //NOSONAR c:S936: a function's name is its address
+}
+#endif
+
+/*!
+ * @brief Make the shared state that sessions, with a user's ids, cannot make
+ *
+ * The volume load changes the flags and the dircache validation frequency;
+ * both go back once the volumes unload, and each session loads its own.
+ *
+ * @param[in,out] obj  the master's DSI object
+ */
+static void prepare_volume_state(AFPObj *obj)
+{
+    const int flags = obj->options.flags;
+    const int validation_freq = obj->options.dircache_validation_freq;
+
+    if (geteuid() != 0) {
+        /* a single-user server serves private volumes alone */
+        if (!(flags & OPTION_SINGLEUSER)) {
+            LOG(log_warning, logtype_afpd,
+                "afpd runs without root, which a shared volume's state needs; "
+                "sessions refuse every shared volume: start afpd as root, or "
+                "set 'private' and 'volume uuid' on each volume");
+        }
+
+        return;
+    }
+
+    if (load_afp_conf_vols(obj, LV_ALL | LV_PARSED) == 0) {
+        for (const struct vol *vol = getvolumes(); vol; vol = vol->v_next) {
+            (void)cnid_prepare(vol);
+        }
+    }
+
+    uuid_file_prepare(obj);
+#ifdef SPOTLIGHT_BACKEND_XAPIAN
+    char errbuf[512];
+
+    if (names_xapian(obj->iniconfig)
+            && sl_xapian_state_dirs(SL_XAPIAN_STATE_ROOT, true,
+                                    obj->options.netatalk_gid, errbuf,
+                                    sizeof(errbuf)) != 0) {
+        LOG(log_error, logtype_sl,
+            "xapian backend: can't prepare the state directory: %s", errbuf);
+    }
+
+#endif
+    unload_volumes(obj);
+    obj->options.flags = flags;
+    obj->options.dircache_validation_freq = validation_freq;
+}
+
 /*!
  * @brief Allocate the event set of the master afpd and add the listening
  * sockets
  *
  * Each call allocates a new set that keeps the entries of the set it
- * replaces, on a reload the sessions' IPC sockets and the stats socket, with
+ * replaces, on a reload the sessions' IPC pipes and the stats socket, with
  * room for the connection limit, every DSI listener, and ASEV_THRESHHOLD more
  * descriptors.
  *
@@ -201,19 +301,13 @@ static void afp_end_sessions(void)
 /*!
  * @brief Signal handler of the master afpd
  *
- * With AppleTalk the signal also goes to the ASP sessions. SIGTERM and SIGQUIT
- * end every session and exit. SIGUSR1 refuses new logins, unloads the UAMs,
- * and passes the shutdown notice to the sessions. SIGHUP and SIGCHLD only set
- * flags for the main loop.
+ * SIGTERM and SIGQUIT end every session, AppleTalk's too, and exit. SIGHUP
+ * and SIGCHLD only set flags for the main loop.
  *
  * @param[in] sig  signal number
  */
 static void afp_goaway(int sig)
 {
-#ifndef NO_DDP
-    asp_kill(sig);
-#endif /* ! NO_DDP */
-
     switch (sig) {
     case SIGTERM:
     case SIGQUIT:
@@ -249,11 +343,77 @@ static void afp_goaway(int sig)
     return;
 }
 
+/* the child preparing the latest reload's state, or 0 */
+static pid_t preparing;
+
 /*!
- * @brief Reap every exited session child of the master afpd
+ * @brief Prepare a reload's shared state in a child of the master
  *
- * The call logs the exit status or the signal of each child. It removes the
- * child from the session table and drops its IPC socket from the event set.
+ * A stalled volume root holds the child, not the master's loop. The sessions
+ * get SIGHUP once the child ends; see child_handler().
+ *
+ * @param[in] obj  the master's DSI object, with the reloaded parse
+ */
+static void prepare_reload_state(AFPObj *obj)
+{
+    static const int caught[] = {
+        SIGALRM, SIGCHLD, SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1
+    };
+    const pid_t pid = fork();
+    sigset_t none;
+
+    if (pid == 0) {
+        for (size_t i = 0; i < sizeof(caught) / sizeof(caught[0]); i++) {
+            signal(caught[i], SIG_DFL);
+        }
+
+        sigemptyset(&none);
+        pthread_sigmask(SIG_SETMASK, &none, NULL);
+        /* a child that stalls keeps no session's channel, nor a listener a
+         * restarted master would bind */
+        server_child_free(server_children);
+        server_children = NULL;
+
+        for (DSI *dsi = dsi_obj.dsi; dsi != NULL; dsi = dsi->next) {
+            if (dsi->serversock >= 0) {
+                close(dsi->serversock);
+            }
+        }
+
+        if (afpstats_listen_fd >= 0) {
+            close(afpstats_listen_fd);
+        }
+
+#ifndef NO_DDP
+
+        if (asp_obj.handle) {
+            configfree(&asp_obj, NULL);
+        }
+
+#endif
+        prepare_volume_state(obj);
+        _exit(0);
+    }
+
+    if (pid > 0) {
+        preparing = pid;
+        return;
+    }
+
+    LOG(log_error, logtype_afpd, "reload: fork: %s; the master prepares the "
+                                 "volumes' state itself", strerror(errno));
+    prepare_volume_state(obj);
+
+    if (server_children) {
+        server_child_kill(server_children, SIGHUP);
+    }
+}
+
+/*!
+ * @brief Reap every exited child of the master afpd
+ *
+ * The master ends a stopped password helper, and sends the sessions SIGHUP
+ * once the latest reload's preparing child ends.
  */
 static void child_handler(void)
 {
@@ -264,7 +424,23 @@ static void child_handler(void)
 #define WAIT_ANY (-1)
 #endif /* ! WAIT_ANY */
 
-    while ((pid = waitpid(WAIT_ANY, &status, WNOHANG)) > 0) {
+    while ((pid = waitpid(WAIT_ANY, &status, WNOHANG | WUNTRACED)) > 0) {
+        if (WIFSTOPPED(status)) {
+            if (server_children) {
+                server_child_helper_stopped(server_children, pid);
+            }
+
+            continue;
+        }
+
+        if (pid == preparing) {
+            preparing = 0;
+
+            if (server_children) {
+                server_child_kill(server_children, SIGHUP);
+            }
+        }
+
         if (WIFEXITED(status)) {
             if (WEXITSTATUS(status)) {
                 LOG(log_info, logtype_afpd, "child[%d]: exited %d", pid, WEXITSTATUS(status));
@@ -283,6 +459,7 @@ static void child_handler(void)
         fd = server_child_remove(server_children, pid);
 
         if (fd == -1) {
+            server_child_helper_done(server_children, pid);
             continue;
         }
 
@@ -418,8 +595,8 @@ static int setlimits(void)
  * steps:
  *
  * 1. Reap exited children after SIGCHLD.
- * 2. Retry poll after EINTR, and leave the loop on another poll error.
- * 3. Reload the configuration after SIGHUP and pass SIGHUP to the sessions.
+ * 2. Retry poll after EINTR unless a reload is due; leave on another error.
+ * 3. Reload the configuration after SIGHUP, and prepare its state in a child.
  * 4. Fork a session for each new connection, read the IPC messages of the
  *    sessions, and answer afpstats clients.
  * 5. Pass buffered cache hints to the sessions once 50 ms passed or the
@@ -459,6 +636,9 @@ int main(int ac, char **av)
         afp_exit(EXITERR_SYS);
     }
 
+#ifdef HAVE_PAM
+    offer_password_service(&dsi_obj);
+#endif
 #ifndef NO_DDP
 
     /* initialize appletalk protocol support if enabled */
@@ -583,6 +763,7 @@ int main(int ac, char **av)
     pthread_sigmask(SIG_UNBLOCK, &sigs, NULL);
     /* Initialize */
     cnid_init();
+    prepare_volume_state(&dsi_obj);
 
     /* watch atp, dsi sockets and ipc parent/child file descriptor. */
     if (!(init_listening_sockets(&dsi_obj, &asp_obj))) {
@@ -637,15 +818,15 @@ int main(int ac, char **av)
         /* 2. Error handling — use saveerrno because child_handler()
          *    clobbers errno via waitpid/close/asev_del_fd.
          *    EINTR is the most frequent non-event (every signal during poll),
-         *    so short-circuit back to poll immediately. */
-        if (ret < 0) {
-            if (saveerrno == EINTR) {
-                continue;
-            }
-
+         *    so short-circuit back to poll unless a reload is due. */
+        if (ret < 0 && saveerrno != EINTR) {
             LOG(log_error, logtype_afpd, "main: can't wait for input: %s",
                 strerror(saveerrno));
             break;
+        }
+
+        if (ret < 0 && !reloadconfig) {
+            continue;
         }
 
         /* 3. Config reload */
@@ -674,6 +855,9 @@ int main(int ac, char **av)
                 afp_exit(EXITERR_CONF);
             }
 
+#ifdef HAVE_PAM
+            offer_password_service(&dsi_obj);
+#endif
 #ifndef NO_DDP
 
             /* initialize appletalk protocol support if enabled */
@@ -698,14 +882,10 @@ int main(int ac, char **av)
                 afp_exit(EXITERR_CONF);
             }
 
+            prepare_reload_state(&dsi_obj);
             nologin = 0;
             reloadconfig = 0;
             errno = saveerrno;
-
-            if (server_children) {
-                server_child_kill(server_children, SIGHUP);
-            }
-
             continue;
         }
 
@@ -764,7 +944,7 @@ int main(int ac, char **av)
                         LOG(log_debug, logtype_afpd, "main: IPC request from child[%u]",
                             child->afpch_pid);
 
-                        if (ipc_server_read(server_children, child->afpch_ipc_fd) != 0) {
+                        if (ipc_server_read(server_children, child) != 0) {
                             if (!(asev_del_fd(asev, child->afpch_ipc_fd))) {
                                 LOG(log_error, logtype_afpd,
                                     "child[%u]: no IPC fd", child->afpch_pid);
@@ -835,11 +1015,62 @@ static void master_out_of_fds(const server_child_t *children)
         "out of descriptors for %ld seconds with %d sessions, %d fds open of %d: "
         "ending every session and exiting for the supervisor to restart afpd",
         (long)(now - fds_starved_since), children->servch_count, fds, fdlimit);
-#ifndef NO_DDP
-    asp_kill(SIGTERM);
-#endif /* ! NO_DDP */
     afp_end_sessions();
     afp_exit(EXITERR_SYS);
+}
+
+/*!
+ * @brief Detach a new session from the master's terminal and listeners
+ *
+ * setsid() leaves the controlling terminal. A terminal on 1 or 2, which the
+ * log writes, opens again write-only, and 0 becomes /dev/null.
+ *
+ * @param[in] proto  the session's transport
+ */
+static void session_leave_master(int proto)
+{
+    (void)setsid();
+
+    for (int fd = 0; fd <= 2; fd++) {
+        const bool tty = isatty(fd) != 0;
+        const char *name = fd != 0 && tty ? ttyname(fd) : NULL;
+        int to;
+
+        if (fd != 0 && !tty) {
+            continue;
+        }
+
+        if (name == NULL || (to = open(name, O_WRONLY | O_NOCTTY)) < 0) {
+            to = open("/dev/null", O_RDWR);
+        }
+
+        if (to >= 0 && to != fd) {
+            (void)dup2(to, fd);
+            close(to);
+        }
+    }
+
+    if (afpstats_listen_fd >= 0) {
+        close(afpstats_listen_fd);
+        afpstats_listen_fd = -1;
+    }
+
+#ifndef NO_DDP
+
+    if (proto == AFPPROTO_ASP) {
+        for (DSI *p = dsi_obj.dsi; p; p = p->next) {
+            if (p->serversock >= 0) {
+                close(p->serversock);
+                p->serversock = -1;
+            }
+        }
+    } else if (asp_obj.handle) {
+        configfree(&asp_obj, NULL);
+    }
+
+#else
+    (void)proto;
+#endif /* no afp/asp */
 }
 
 /*!
@@ -873,6 +1104,7 @@ static afp_child_t *dsi_start(AFPObj *obj, DSI *dsi,
     /* we've forked. */
     if (child == NULL) {
         configfree(obj, dsi);
+        session_leave_master(AFPPROTO_DSI);
         afp_over_dsi(obj); /* start a session */
         exit(0);
     }
@@ -904,6 +1136,7 @@ static afp_child_t *asp_start(AFPObj *obj, server_child_t *active_children)
     }
 
     if (asp->child) {
+        session_leave_master(AFPPROTO_ASP);
         afp_over_asp(obj);
         exit(0);
     }

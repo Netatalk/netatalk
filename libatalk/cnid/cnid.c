@@ -27,14 +27,27 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/param.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+
+#if defined(HAVE_ACL_IS_TRIVIAL_NP) || defined(HAVE_ACL_TYPE_EXTENDED) \
+    || defined(HAVE_FACL_GET)
+#include <sys/acl.h>
+#elif defined(__linux__)
+#include <sys/xattr.h>
+#endif
 
 #include <atalk/cnid.h>
 #include <atalk/cnid_private.h>
@@ -63,6 +76,28 @@ static const cnid_module *cnid_module_named(const char *name)
 
     return NULL;
 }
+
+/*!
+ * @brief The backend that serves a CNID scheme
+ *
+ * @param[in] type  scheme name, or NULL
+ * @returns the backend module, DEFAULT_CNID_SCHEME's for an unknown scheme,
+ *          or NULL when none serves it, as with mysql in a build without it
+ */
+static const cnid_module *cnid_module_serving(const char *type)
+{
+    const cnid_module *mod = type ? cnid_module_named(type) : NULL;
+#ifndef CNID_BACKEND_MYSQL
+
+    if (mod == NULL && type != NULL && 0 == strcasecmp(type, "mysql")) {
+        return NULL;
+    }
+
+#endif
+    return mod ? mod : cnid_module_named(DEFAULT_CNID_SCHEME);
+}
+
+static int prepare_state(const struct vol *vol, const cnid_module *mod);
 
 /*!
  * @brief Tell whether cnid_register added a CNID backend of a name
@@ -122,30 +157,19 @@ void cnid_register(struct _cnid_module *module)
 struct _cnid_db *cnid_open(struct vol *vol, char *type, int flags)
 {
     struct _cnid_db *db;
-    const cnid_module *mod = cnid_module_named(type);
-
-    if (NULL == mod) {
-#ifndef CNID_BACKEND_MYSQL
-
-        if (0 == strcasecmp(type, "mysql")) {
-            LOG(log_error, logtype_afpd,
-                "CNID backend [%s] for volume %s is not compiled in",
-                type, vol->v_path);
-            return NULL;
-        }
-
-#endif
-        LOG(log_warning, logtype_afpd,
-            "Unknown cnid scheme [%s] for volume %s, using [%s]",
-            type, vol->v_path, DEFAULT_CNID_SCHEME);
-        mod = cnid_module_named(DEFAULT_CNID_SCHEME);
-    }
+    const cnid_module *mod = cnid_module_serving(type);
 
     if (NULL == mod) {
         LOG(log_error, logtype_afpd,
-            "Cannot find module named [%s] in registered module list!",
-            DEFAULT_CNID_SCHEME);
+            "CNID backend [%s] for volume %s is not compiled in",
+            type, vol->v_path);
         return NULL;
+    }
+
+    if (type == NULL || 0 != strcasecmp(mod->name, type)) {
+        LOG(log_warning, logtype_afpd,
+            "Unknown cnid scheme [%s] for volume %s, using [%s]",
+            type, vol->v_path, mod->name);
     }
 
     struct cnid_open_args args =  {
@@ -153,10 +177,14 @@ struct _cnid_db *cnid_open(struct vol *vol, char *type, int flags)
         .cnid_args_vol   = vol
     };
 
-    /* private state is its owner's: euid 0, an admin session or root's
-     * tool, becomes the owner for the open */
-    const bool as_owner = (vol->v_flags & AFPVOL_PRIVATE) && geteuid() == 0;
+    /* a tool run as root makes a shared volume's state, as the master does */
+    if (geteuid() == 0 && !(vol->v_flags & AFPVOL_PRIVATE)
+            && prepare_state(vol, mod) != 0) {
+        return NULL;
+    }
 
+    /* private state is its owner's, whom root becomes for the open */
+    const bool as_owner = (vol->v_flags & AFPVOL_PRIVATE) && geteuid() == 0;
     gid_t egid = 0;
 
     if (as_owner && become_owner(vol->v_private_uid, &egid) != 0) {
@@ -182,6 +210,749 @@ struct _cnid_db *cnid_open(struct vol *vol, char *type, int flags)
     }
 
     return db;
+}
+
+/*!
+ * @brief Open a directory below another, following a link only root could make
+ *
+ * macOS's /var and FreeBSD's /home are such links.
+ *
+ * @param[in] fd    the directory above
+ * @param[in] name  one component
+ * @returns the descriptor, or -1 with errno set
+ */
+static int open_below_trusted(int fd, const char *name)
+{
+    struct stat dir;
+    struct stat link;
+    int next = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+                      | O_CLOEXEC);
+    const int err = errno;
+
+    if (next < 0 && fstatat(fd, name, &link, AT_SYMLINK_NOFOLLOW) == 0
+            && S_ISLNK(link.st_mode) && link.st_uid == 0
+            && fstat(fd, &dir) == 0 && dir.st_uid == 0
+            && !(dir.st_mode & (S_IWGRP | S_IWOTH))) {
+        return openat(fd, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    }
+
+    errno = err;
+    return next;
+}
+
+/* what open_parent() finds of every directory on the way */
+/*! each passes cnid_dir_rooted() */
+#define WALK_ROOTS 1
+/*! every session may search each */
+#define WALK_SEARCH 2
+
+/*!
+ * @brief Whether a directory's ACL may grant more than its mode shows
+ *
+ * A POSIX ACL's mask shows in the group bits, but not its default ACL, which
+ * new entries take. A failed read counts, unless the filesystem has no ACLs.
+ *
+ * @param[in] fd  the directory
+ * @returns true for such an ACL
+ */
+static bool acl_beyond_mode(int fd)
+{
+#if defined(HAVE_ACL_IS_TRIVIAL_NP)
+    int trivial = 0;
+    acl_entry_t entry;
+    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_NFS4);
+
+    if (acl != NULL) {
+        const bool beyond = acl_is_trivial_np(acl, &trivial) != 0 || !trivial;
+        acl_free(acl);
+        return beyond;
+    }
+
+    if (errno != EINVAL) {
+        return errno != EOPNOTSUPP;
+    }
+
+    /* a POSIX.1e file system: a default ACL, as on Linux */
+    if ((acl = acl_get_fd_np(fd, ACL_TYPE_DEFAULT)) == NULL) {
+        return errno != EINVAL && errno != EOPNOTSUPP;
+    }
+
+    const bool beyond = acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) == 1;
+    acl_free(acl);
+    return beyond;
+#elif defined(HAVE_ACL_TYPE_EXTENDED)
+    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
+
+    if (acl == NULL) {
+        return errno != ENOENT && errno != ENOTSUP && errno != EOPNOTSUPP;
+    }
+
+    acl_free(acl);
+    return true;
+#elif defined(HAVE_FACL_GET)
+    acl_t *acl = NULL;
+
+    if (facl_get(fd, ACL_NO_TRIVIAL, &acl) != 0) {
+        return errno != ENOSYS && errno != ENOTSUP;
+    }
+
+    if (acl == NULL) {
+        return false;
+    }
+
+    acl_free(acl);
+    return true;
+#elif defined(__linux__)
+
+    if (fgetxattr(fd, "system.posix_acl_default", NULL, 0) > 0) {
+        return true;
+    }
+
+    return errno != ENODATA && errno != ENOTSUP && errno != EOPNOTSUPP;
+#else
+    (void)fd;
+    return false;
+#endif
+}
+
+/*!
+ * @brief Whether only root may rename root's entries in a directory
+ *
+ * @param[in] fd  the directory
+ * @param[in] st  its stat
+ * @returns true for such a directory
+ */
+bool cnid_dir_rooted(int fd, const struct stat *st)
+{
+    return st->st_uid == 0
+           && (!(st->st_mode & (S_IWGRP | S_IWOTH)) || (st->st_mode & S_ISVTX))
+           && !acl_beyond_mode(fd);
+}
+
+/*!
+ * @brief cnid_dir_rooted() and cnid_dir_closed() with one ACL read
+ *
+ * @param[in]  fd      the directory
+ * @param[in]  st      its stat
+ * @param[out] closed  cnid_dir_closed()'s verdict
+ * @returns cnid_dir_rooted()'s verdict
+ */
+bool cnid_dir_trust(int fd, const struct stat *st, bool *closed)
+{
+    const bool rooted = cnid_dir_rooted(fd, st);
+    *closed = rooted && !(st->st_mode & (S_IWGRP | S_IWOTH));
+    return rooted;
+}
+
+/*!
+ * @brief Whether only root may add an entry to a directory
+ *
+ * @param[in] fd  the directory
+ * @param[in] st  its stat
+ * @returns true for such a directory
+ */
+bool cnid_dir_closed(int fd, const struct stat *st)
+{
+    bool closed;
+    return cnid_dir_trust(fd, st, &closed) && closed;
+}
+
+/*!
+ * @brief The WALK_* bits of a directory on a walk
+ *
+ * @param[in] fd   the directory
+ * @param[in] gid  the sessions' group
+ * @returns the bits, 0 also when fstat() fails
+ */
+static unsigned int walk_bits(int fd, gid_t gid)
+{
+    struct stat st;
+
+    if (fstat(fd, &st) != 0) {
+        return 0;
+    }
+
+    const bool searched = (st.st_mode & S_IXOTH)
+                          || (st.st_gid == gid && (st.st_mode & S_IXGRP));
+    return (cnid_dir_rooted(fd, &st) ? WALK_ROOTS : 0)
+           | (searched ? WALK_SEARCH : 0);
+}
+
+/*!
+ * @brief Whether an O_NOFOLLOW open's errno says it met a link
+ *
+ * The errno varies by platform.
+ *
+ * @returns true for such an errno
+ */
+static bool link_errno(int err)
+{
+#ifdef EFTYPE
+
+    if (err == EFTYPE) {
+        return true;
+    }
+
+#endif
+    return err == ELOOP || err == EMLINK;
+}
+
+/*!
+ * @brief Open a path's parent directory, following no link but a trusted one
+ *
+ * @param[in,out] path    absolute path without a trailing slash or a . or ..
+ *                        component, restored on return
+ * @param[in]     follow  follow a link open_below_trusted() trusts
+ * @param[in]     gid     the sessions' group, for WALK_SEARCH
+ * @param[out]    last    receives its last component, inside path
+ * @param[out]    seen    receives the walk_bits() every directory on the way
+ *                        has
+ * @param[out]    shaken  receives the length of the path of the first
+ *                        directory on the way without WALK_ROOTS, or 0
+ * @param[out]    closed  the same for WALK_SEARCH
+ * @returns the descriptor, or -1 with errno set, EINVAL for a relative path
+ */
+static int open_parent(char *path, bool follow, gid_t gid, const char **last,
+                       unsigned int *seen, size_t *shaken, size_t *closed)
+{
+    const char *name = path + 1;
+    char *slash;
+    int fd;
+
+    if (*path != '/') {
+        errno = EINVAL;
+        return -1;
+    }
+
+    if ((fd = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0) {
+        return -1;
+    }
+
+    *seen = walk_bits(fd, gid);
+    *shaken = *seen & WALK_ROOTS ? 0 : 1;
+    *closed = *seen & WALK_SEARCH ? 0 : 1;
+
+    while ((slash = strchr(name, '/')) != NULL) {
+        int next = fd;
+        *slash = '\0';
+
+        if (*name != '\0') {
+            next = follow ? open_below_trusted(fd, name)
+                   : openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+                            | O_CLOEXEC);
+        }
+
+        *slash = '/';
+
+        if (next != fd) {
+            const int err = errno;
+            close(fd);
+            errno = err;
+        }
+
+        if (next < 0) {
+            return -1;
+        }
+
+        if (next != fd) {
+            const unsigned int bits = walk_bits(next, gid);
+
+            if (*shaken == 0 && !(bits & WALK_ROOTS)) {
+                *shaken = (size_t)(slash - path);
+            }
+
+            if (*closed == 0 && !(bits & WALK_SEARCH)) {
+                *closed = (size_t)(slash - path);
+            }
+
+            *seen &= bits;
+        }
+
+        fd = next;
+        name = slash + 1;
+    }
+
+    *last = name;
+    return fd;
+}
+
+/*!
+ * @brief Whether each directory above dir's real path passes cnid_dir_rooted()
+ *
+ * @param[in] dbpath  the 'vol dbpath' that dir leads to, for the log
+ * @param[in] dir     a directory that exists
+ * @returns true for such a path, or false after a LOG line
+ */
+static bool resolved_rooted(const char *dbpath, const char *dir)
+{
+    char *real = realpath_safe(dir);
+    const char *last;
+    unsigned int seen = 0;
+    size_t shaken = 0;
+    size_t closed;
+    const int fd = real != NULL
+                   ? open_parent(real, false, (gid_t) -1, &last, &seen,
+                                 &shaken, &closed)
+                   : -1;
+    const bool rooted = fd >= 0 && (seen & WALK_ROOTS);
+
+    if (fd >= 0) {
+        close(fd);
+    } else {
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s: %s", dir,
+            strerror(errno));
+    }
+
+    if (fd >= 0 && !rooted) {
+        LOG(log_error, logtype_cnid,
+            "cnid_prepare: %s: %.*s above it is a user's, or its mode or ACL "
+            "lets others write it; refused: set 'vol dbpath' below directories "
+            "only root can write", dbpath, (int)shaken, real);
+    }
+
+    free(real);
+    return rooted;
+}
+
+/*!
+ * @brief Whether an entry is a regular file of root's with a second name
+ *
+ * @returns true for such an entry
+ */
+static bool root_file_linked(int dirfd, const char *name)
+{
+    struct stat st = { 0 };
+    return fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0
+           && S_ISREG(st.st_mode) && st.st_uid == 0 && st.st_nlink > 1;
+}
+
+/*!
+ * @brief Whether an entry is none of a volume's state, even moved aside
+ *
+ * @returns true for such an entry
+ */
+static bool no_state(int dirfd, const char *name)
+{
+    (void)dirfd;
+    return strstr(name, ".sqlite") == NULL
+           && strncmp(name, ".AppleDesktop", 13) != 0
+           && strncmp(name, ".AppleDB", 8) != 0
+           && strcmp(name, ".") != 0 && strcmp(name, "..") != 0;
+}
+
+/*!
+ * @brief Find the first entry of a directory that a test picks
+ *
+ * @param[in]  dirfd  the directory
+ * @param[in]  pick   the test
+ * @param[out] name   receives the entry's name
+ * @param[in]  len    size of name
+ * @returns 1 when the directory holds one, 0 when not, -1 with errno set
+ *          when it cannot be read
+ */
+static int find_entry(int dirfd, bool (*pick)(int, const char *), char *name,
+                      size_t len)
+{
+    const int fd = dup(dirfd);
+    /* the duplicate shares the offset an earlier scan left at the end, which
+     * illumos' rewinddir() of a new stream keeps */
+    DIR *d = fd >= 0 && lseek(fd, 0, SEEK_SET) == 0 ? fdopendir(fd) : NULL;
+    const struct dirent *de;
+    int found = 0;
+
+    if (d == NULL) {
+        const int err = errno;
+
+        if (fd >= 0) {
+            close(fd);
+        }
+
+        errno = err;
+        return -1;
+    }
+
+    while (!found && (de = readdir(d)) != NULL) {
+        if ((found = pick(dirfd, de->d_name))) {
+            snprintf(name, len, "%s", de->d_name);
+        }
+    }
+
+    closedir(d);
+    return found;
+}
+
+/*!
+ * @brief Whether a database directory holds an earlier release's SQLite file
+ *
+ * @param[in] vol    shared volume
+ * @param[in] dirfd  its database directory
+ * @returns true for such a directory
+ */
+static bool holds_earlier_state(const struct vol *vol, int dirfd)
+{
+    char name[MAXPATHLEN];
+    struct stat st = { 0 };
+    return snprintf(name, sizeof(name), "%s.sqlite", vol->v_localname)
+           < (int)sizeof(name)
+           && fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0
+           && S_ISREG(st.st_mode) && st.st_uid == 0 && st.st_nlink == 1;
+}
+
+/*!
+ * @brief Move an entry of a shared volume's database directory aside
+ *
+ * @param[in] vol    shared volume
+ * @param[in] dirfd  its database directory
+ * @param[in] name   the entry
+ * @param[in] st     the entry's stat
+ * @param[in] why    what the entry is, for the log
+ * @returns 0, or -1 after a LOG line
+ */
+int cnid_move_aside(const struct vol *vol, int dirfd, const char *name,
+                    const struct stat *st, const char *why)
+{
+    char aside[MAXPATHLEN];
+    uint32_t salt;
+    int rc;
+    snprintf(aside, sizeof(aside), "%s.%ju", name, (uintmax_t)st->st_ino);
+
+    if ((rc = renameat(dirfd, name, dirfd, aside)) != 0
+            && (errno == EEXIST || errno == ENOTEMPTY || errno == ENOTDIR
+                || errno == EISDIR)) {
+        randombytes(&salt, sizeof(salt));
+        snprintf(aside, sizeof(aside), "%s.%ju.%08x", name,
+                 (uintmax_t)st->st_ino, (unsigned int)salt);
+        rc = renameat(dirfd, name, dirfd, aside);
+    }
+
+    if (rc != 0) {
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s/%s: %s",
+            vol->v_dbpath, name, strerror(errno));
+        return -1;
+    }
+
+    LOG(log_warning, logtype_cnid, "cnid_prepare: %s/%s, %s, moved to %s",
+        vol->v_dbpath, name, why, aside);
+    return 0;
+}
+
+/*!
+ * @brief Give a shared volume's database directory its desktop folder
+ *
+ * Mode 03770 lets every session add creator folders, which take the group,
+ * and remove no other session's.
+ *
+ * @param[in] vol    shared volume
+ * @param[in] dirfd  its database directory
+ * @returns 0, or -1 after a LOG line
+ */
+static int prepare_desktop(const struct vol *vol, int dirfd)
+{
+    const gid_t sessions = vol->v_obj->options.netatalk_gid;
+    struct stat st;
+    int fd;
+
+    if (fstatat(dirfd, ".AppleDesktop", &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (!S_ISDIR(st.st_mode) && st.st_uid == 0) {
+            LOG(log_error, logtype_cnid,
+                "cnid_prepare: %s/.AppleDesktop: root's, and no folder; "
+                "refused: remove it, and the master makes the folder",
+                vol->v_dbpath);
+            return -1;
+        }
+
+        if (!S_ISDIR(st.st_mode)) {
+            LOG(log_warning, logtype_cnid,
+                "cnid_prepare: %s/.AppleDesktop: a user's, and no folder; "
+                "replaced", vol->v_dbpath);
+
+            if (unlinkat(dirfd, ".AppleDesktop", 0) != 0) {
+                LOG(log_error, logtype_cnid,
+                    "cnid_prepare: unlink %s/.AppleDesktop: %s", vol->v_dbpath,
+                    strerror(errno));
+                return -1;
+            }
+        } else if ((st.st_uid != 0 || (st.st_mode & 0770) != 0770)
+                   && cnid_move_aside(vol, dirfd, ".AppleDesktop", &st,
+                                      st.st_uid != 0 ? "a user's"
+                                      : "root's but closed to its group")
+                   != 0) {
+            return -1;
+        }
+    }
+
+    if (mkdirat(dirfd, ".AppleDesktop", 03770) != 0 && errno != EEXIST) {
+        LOG(log_error, logtype_cnid, "cnid_prepare: mkdir %s/.AppleDesktop: %s",
+            vol->v_dbpath, strerror(errno));
+        return -1;
+    }
+
+    if ((fd = openat(dirfd, ".AppleDesktop",
+                     O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)) < 0
+            || fstat(fd, &st) != 0) {
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s/.AppleDesktop: %s",
+            vol->v_dbpath, strerror(errno));
+
+        if (fd >= 0) {
+            close(fd);
+        }
+
+        return -1;
+    }
+
+    if (st.st_uid != 0) {
+        LOG(log_error, logtype_cnid,
+            "cnid_prepare: %s/.AppleDesktop: a user's folder took the name; "
+            "refused", vol->v_dbpath);
+        close(fd);
+        return -1;
+    }
+
+    /* the umask may narrow a new folder, and an existing one keeps its own */
+    if ((st.st_gid != sessions && fchown(fd, (uid_t) -1, sessions) != 0)
+            || ((st.st_mode & 07777) != 03770 && fchmod(fd, 03770) != 0)) { //NOSONAR c:S5849: set-group-ID gives each entry the sessions' group, and the sticky bit keeps entries to their owners
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s/.AppleDesktop: %s",
+            vol->v_dbpath, strerror(errno));
+        close(fd);
+        return -1;
+    }
+
+    close(fd);
+    return 0;
+}
+
+/*!
+ * @brief Make the state a shared volume's sessions cannot make
+ *
+ * The master calls it at euid 0 after each load of afp.conf, as does
+ * cnid_open() in a tool run as root. A private volume's owner makes its own.
+ *
+ * @param[in] vol  volume
+ * @param[in] mod  backend that serves the volume, or NULL
+ * @returns 0, or -1 after a LOG line
+ */
+static int prepare_state(const struct vol *vol, const cnid_module *mod)
+{
+    char linked[MAXPATHLEN];
+    char path[MAXPATHLEN];
+    char parent[MAXPATHLEN];
+    const char *last;
+    struct stat st;
+    unsigned int seen;
+    size_t shaken;
+    size_t closed;
+    bool dir_closed;
+    mode_t before;
+    int parentfd;
+    int dirfd;
+    int linkrc;
+    int ret = 0;
+
+    if ((vol->v_flags & AFPVOL_PRIVATE) || vol->v_dbpath == NULL) {
+        return 0;
+    }
+
+    const gid_t sessions = vol->v_obj->options.netatalk_gid;
+    /* a trailing slash, or a . or .., lets an open follow a link */
+    errno = EINVAL;
+
+    if (snprintf(path, sizeof(path), "%s", vol->v_dbpath) >= (int)sizeof(path)
+            || *(last = stripped_slashes_basename(path)) == '\0'
+            || path_has_dot_component(path, 1)
+            || (parentfd = open_parent(path, true, sessions, &last, &seen,
+                                       &shaken, &closed)) < 0) {
+        const int err = errno;
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s: %s%s",
+            vol->v_dbpath, strerror(err), *vol->v_dbpath != '/'
+            ? "; give 'vol dbpath' as an absolute path" : err == ENOENT
+            ? "; make the directories above it, root's with mode 0755"
+            : err == EINVAL
+            ? "; name a directory below / with no . or .. component"
+            : link_errno(err)
+            ? "; name the directory itself in 'vol dbpath', with no link on "
+            "the way" : "");
+        return -1;
+    }
+
+    if (!(seen & WALK_ROOTS)) {
+        LOG(log_error, logtype_cnid,
+            "cnid_prepare: %s: %.*s above it is a user's, or its mode or ACL "
+            "lets others write it; refused: set 'vol dbpath' below directories "
+            "only root can write", vol->v_dbpath, (int)shaken, path);
+        close(parentfd);
+        return -1;
+    }
+
+    /* sessions reach the directory with their users' ids */
+    if (!(seen & WALK_SEARCH)) {
+        LOG(log_warning, logtype_cnid,
+            "cnid_prepare: %s: %.*s lets neither others nor group "
+            NETATALK_GROUP " search it, so other users' sessions cannot open "
+            "the volume: set 'vol dbpath' below directories they may search",
+            vol->v_dbpath, (int)closed, path);
+    }
+
+    /* SQLite opens the files by path, through any link the walk followed */
+    snprintf(parent, sizeof(parent), "%.*s", (int)(last - path - 1), path);
+
+    if (!resolved_rooted(vol->v_dbpath, parent[0] != '\0' ? parent : "/")) {
+        close(parentfd);
+        return -1;
+    }
+
+    const bool made = mkdirat(parentfd, last, 0750) == 0;
+
+    if (!made && errno != EEXIST) {
+        LOG(log_error, logtype_cnid, "cnid_prepare: mkdir %s: %s", path,
+            strerror(errno));
+        close(parentfd);
+        return -1;
+    }
+
+    dirfd = openat(parentfd, last, O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+                   | O_CLOEXEC);
+
+    if (dirfd < 0 || fstat(dirfd, &st) != 0) {
+        const int err = errno;
+        struct stat link;
+        const bool symlink = fstatat(parentfd, last, &link,
+                                     AT_SYMLINK_NOFOLLOW) == 0
+                             && S_ISLNK(link.st_mode);
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s: %s%s", path,
+            strerror(err), symlink ? "; name the directory itself in 'vol "
+            "dbpath', with no link on the way" : "");
+
+        if (dirfd >= 0) {
+            close(dirfd);
+        }
+
+        close(parentfd);
+        return -1;
+    }
+
+    close(parentfd);
+
+    if (st.st_uid != 0) {
+        LOG(log_error, logtype_cnid,
+            "cnid_prepare: %s: owned by uid %ju, not root; refused: set 'vol "
+            "dbpath' to a directory of root's", path, (uintmax_t)st.st_uid);
+        close(dirfd);
+        return -1;
+    }
+
+    if (!cnid_dir_trust(dirfd, &st, &dir_closed)) {
+        LOG(log_error, logtype_cnid,
+            "cnid_prepare: %s: mode %04o, or an ACL beyond it, lets other "
+            "users rename what it holds; refused: chmod go-w it and clear its "
+            "ACL", path, (unsigned int)(st.st_mode & 07777));
+        close(dirfd);
+        return -1;
+    }
+
+    /* an earlier release left each shared volume's directory at mode 1777,
+     * holding only its state; another such, as /var/tmp, is no volume's */
+    if (!dir_closed) {
+        before = st.st_mode & 07777;
+
+        if (!holds_earlier_state(vol, dirfd)) {
+            LOG(log_error, logtype_cnid,
+                "cnid_prepare: %s: mode %04o lets other users add entries; "
+                "refused: if only this volume uses it, move it aside and the "
+                "master makes it again, else set 'vol dbpath' to a directory "
+                "of the volume's own", path, (unsigned int)before);
+            close(dirfd);
+            return -1;
+        }
+
+        if ((linkrc = find_entry(dirfd, no_state, linked, sizeof(linked)))
+                != 0) {
+            LOG(log_error, logtype_cnid,
+                "cnid_prepare: %s: mode %04o lets other users add entries, "
+                "and it holds %s, no volume's state; refused: set 'vol "
+                "dbpath' to a directory of the volume's own", path,
+                (unsigned int)before, linkrc < 0 ? strerror(errno) : linked);
+            close(dirfd);
+            return -1;
+        }
+
+        if (fchown(dirfd, (uid_t) -1, sessions) != 0
+                || fchmod(dirfd, before & 0750) != 0) {
+            LOG(log_error, logtype_cnid, "cnid_prepare: %s: %s", path,
+                strerror(errno));
+            close(dirfd);
+            return -1;
+        }
+
+        /* scanned after the narrowing, when only root may add a name */
+        if ((linkrc = find_entry(dirfd, root_file_linked, linked,
+                                 sizeof(linked))) != 0) {
+            const int err = errno;
+            (void)fchmod(dirfd, before);
+
+            if (linkrc < 0) {
+                LOG(log_error, logtype_cnid, "cnid_prepare: %s: %s; refused",
+                    path, strerror(err));
+            } else {
+                LOG(log_error, logtype_cnid,
+                    "cnid_prepare: %s/%s: root's, with a second name made "
+                    "while every user could write the directory; refused: "
+                    "remove this name, and leave its other names alone", path,
+                    linked);
+            }
+
+            close(dirfd);
+            return -1;
+        }
+
+        LOG(log_note, logtype_cnid,
+            "cnid_prepare: %s: mode %04o narrowed to %04o, group %s", path,
+            (unsigned int)before, (unsigned int)(before & 0750),
+            NETATALK_GROUP);
+        st.st_mode = (st.st_mode & ~07777) | (before & 0750);
+        st.st_gid = sessions;
+    }
+
+    /* sessions open the directory with their users' ids and the group */
+    if (!made && (st.st_mode & (S_IROTH | S_IXOTH)) != (S_IROTH | S_IXOTH)
+            && (st.st_gid != sessions
+                || (st.st_mode & (S_IRGRP | S_IXGRP)) != (S_IRGRP | S_IXGRP))) {
+        LOG(log_warning, logtype_cnid,
+            "cnid_prepare: %s: mode %04o lets neither group %s nor other users "
+            "read it, so sessions cannot open the volume: chgrp %s it, and "
+            "chmod g+rx it", path, (unsigned int)(st.st_mode & 07777),
+            NETATALK_GROUP, NETATALK_GROUP);
+    }
+
+    /* a tool's umask must not keep the sessions out of a new directory */
+    if (made && (fchown(dirfd, (uid_t) -1, sessions) != 0
+                 || ((st.st_mode & 07777) != 0750 && fchmod(dirfd, 0750) != 0))) {
+        LOG(log_error, logtype_cnid, "cnid_prepare: %s: %s", path,
+            strerror(errno));
+        close(dirfd);
+        return -1;
+    }
+
+    /* the database opens whatever the desktop folder's state */
+    (void)prepare_desktop(vol, dirfd);
+
+    if (mod != NULL && mod->cnid_prepare != NULL
+            && mod->cnid_prepare(vol, dirfd) != 0) {
+        ret = -1;
+    }
+
+    close(dirfd);
+    return ret;
+}
+
+/*!
+ * @brief Make the state a shared volume's sessions cannot make, for its backend
+ *
+ * @param[in] vol  volume
+ * @returns 0, or -1 after a LOG line
+ */
+int cnid_prepare(const struct vol *vol)
+{
+    return prepare_state(vol, cnid_module_serving(vol->v_cnidscheme));
 }
 
 /*!
@@ -684,6 +1455,18 @@ int cnid_getstamp(struct _cnid_db *cdb,  void *buffer, const size_t len)
     errno = 0;
     ret = cdb->cnid_getstamp(cdb, buffer, len);
     return ret;
+}
+
+/*!
+ * @brief Whether the CNID table was emptied after this connection opened
+ *
+ * @param[in] cdb  CNID database
+ * @returns 1, 0 also from a backend that cannot tell, or -1 when the backend
+ *          cannot read its state
+ */
+int cnid_was_reset(struct _cnid_db *cdb)
+{
+    return cdb && cdb->cnid_was_reset ? cdb->cnid_was_reset(cdb) : 0;
 }
 
 /*!

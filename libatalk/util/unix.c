@@ -35,7 +35,11 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <sys/time.h>
 #include <sys/types.h>
 #include <time.h>
@@ -59,17 +63,37 @@
 #include <atalk/vfs.h>
 
 /*!
- * @brief Close every descriptor from fd up to the _SC_OPEN_MAX limit
+ * @brief Close every descriptor from fd up to the process's limit
  *
  * @param[in] fd  lowest descriptor to close
  */
-static void closeall(int fd)
+void closeall(int fd)
 {
-    int fdlimit = sysconf(_SC_OPEN_MAX);
+#ifdef HAVE_CLOSEFROM
+    closefrom(fd);
+#else
+#ifdef SYS_close_range
+
+    /* musl and glibc before 2.34 have no closefrom(); Linux 5.9 has this */
+    if (syscall(SYS_close_range, (unsigned int)fd, ~0U, 0) == 0) {
+        return;
+    }
+
+#endif
+    long fdlimit = sysconf(_SC_OPEN_MAX);
+    struct rlimit rl;
+
+    /* no limit sysconf can name: the soft limit, or the largest a master sets */
+    if (fdlimit < 0) {
+        fdlimit = getrlimit(RLIMIT_NOFILE, &rl) == 0
+                  && rl.rlim_cur != RLIM_INFINITY ? (long)rl.rlim_cur : RLIM_MAX;
+    }
 
     while (fd < fdlimit) {
         close(fd++);
     }
+
+#endif
 }
 
 /*!
@@ -242,6 +266,187 @@ int count_open_fds(int *limit)
 }
 
 /*!
+ * @brief Append fd to the list fds of n entries with room for cap
+ *
+ * @returns false when the list could not grow
+ */
+static bool fds_add(int **fds, size_t *n, size_t *cap, int fd)
+{
+    if (*n == *cap) {
+        const size_t room = *cap != 0 ? *cap * 2 : 64;
+        int *grown = realloc(*fds, room * sizeof(**fds));
+
+        if (grown == NULL) {
+            return false;
+        }
+
+        *fds = grown;
+        *cap = room;
+    }
+
+    (*fds)[(*n)++] = fd;
+    return true;
+}
+
+/*!
+ * @brief Order two descriptors for qsort() and bsearch()
+ *
+ * @returns -1, 0 or 1 as *a is below, equal to or above *b
+ */
+static int fd_cmp(const void *a, const void *b)
+{
+    const int x = *(const int *)a;
+    const int y = *(const int *)b;
+    return (x > y) - (x < y);
+}
+
+/*!
+ * @brief List the descriptors the process has open, ascending
+ *
+ * Reads /proc/self/fd where procfs lists every descriptor; otherwise scans
+ * the descriptors below the limit as count_fds_polled() does.
+ *
+ * @param[out] len  number of descriptors listed
+ *
+ * @returns a malloc()ed list, or NULL with errno set
+ */
+static int *open_fds(size_t *len)
+{
+    const int max = getdtablesize();
+    int *fds = NULL;
+    size_t cap = 0;
+    size_t n = 0;
+    bool listed = false;
+#if defined(__linux__) || defined(__sun)
+    DIR *dp = opendir("/proc/self/fd");
+
+    if (dp != NULL) {
+        const int self = dirfd(dp);
+        const struct dirent *de;
+        listed = true;
+
+        while (listed && (de = readdir(dp)) != NULL) {
+            const int fd = atoi(de->d_name);
+            listed = de->d_name[0] == '.' || fd == self
+                     || fds_add(&fds, &n, &cap, fd);
+        }
+
+        closedir(dp);
+
+        if (!listed) {
+            free(fds);
+            return NULL;
+        }
+
+        if (n > 1) {
+            qsort(fds, n, sizeof(*fds), fd_cmp);
+        }
+    }
+
+#endif
+
+    for (int base = 0; !listed && base < max; base += FD_POLL_CHUNK) {
+        struct pollfd pfd[FD_POLL_CHUNK];
+        const int count = max - base < FD_POLL_CHUNK ? max - base : FD_POLL_CHUNK;
+        bool polled = false;
+
+        for (int i = 0; i < count; i++) {
+            pfd[i].fd = base + i;
+            pfd[i].events = 0;
+            pfd[i].revents = 0;
+        }
+
+#if !defined(__APPLE__) && !defined(__DragonFly__)
+        polled = poll(pfd, (nfds_t)count, 0) >= 0;
+#endif
+
+        for (int i = 0; i < count; i++) {
+            if ((polled ? !(pfd[i].revents & POLLNVAL)
+                    : fcntl(base + i, F_GETFD) != -1)
+                    && !fds_add(&fds, &n, &cap, base + i)) {
+                free(fds);
+                return NULL;
+            }
+        }
+    }
+
+    *len = n;
+    /* a process with no descriptor gets an empty list, not NULL */
+    return fds != NULL ? fds : calloc(1, sizeof(*fds));
+}
+
+/* the descriptors open at fd_snapshot(), ascending */
+static int *fd_kept;
+static size_t fd_kept_len;
+
+/*!
+ * @brief Record the open descriptors, which fd_neuter_new() leaves alone
+ *
+ * @returns 0, or -1 with errno set
+ */
+int fd_snapshot(void)
+{
+    size_t len = 0;
+    int *fds = open_fds(&len);
+
+    if (fds == NULL) {
+        return -1;
+    }
+
+    free(fd_kept);
+    fd_kept = fds;
+    fd_kept_len = len;
+    return 0;
+}
+
+/*!
+ * @brief Put /dev/null on each descriptor opened since fd_snapshot(), but one
+ *
+ * Code that holds such a descriptor reaches nothing through it, and its
+ * number stays taken, so no later open lands where that code still writes.
+ *
+ * @param[in] keep  a descriptor to leave as it is, or -1
+ * @returns 0, or -1 with errno set, EINVAL when no snapshot was taken
+ */
+int fd_neuter_new(int keep)
+{
+    size_t len = 0;
+    int *fds;
+    int null;
+    int ret = 0;
+
+    if (fd_kept == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    if ((fds = open_fds(&len)) == NULL) {
+        return -1;
+    }
+
+    if ((null = open("/dev/null", O_RDWR | O_CLOEXEC)) < 0) {
+        free(fds);
+        return -1;
+    }
+
+    for (size_t i = 0; i < len && ret == 0; i++) {
+        if (fds[i] != null && fds[i] != keep
+                && bsearch(&fds[i], fd_kept, fd_kept_len, sizeof(*fd_kept),
+                           fd_cmp) == NULL
+                && dup2(null, fds[i]) < 0) {
+            ret = -1;
+        }
+    }
+
+    close(null);
+    free(fds);
+    free(fd_kept);
+    fd_kept = NULL;
+    fd_kept_len = 0;
+    return ret;
+}
+
+/*!
  * @brief Log a failed PAM step with the errno it left and the fds in use
  *
  * The descriptor count tells a module that cannot open its files from a
@@ -373,56 +578,6 @@ bool usage_level_update(int *level, int64_t used, int64_t limit)
 int usage_level_pct(int level)
 {
     return usage_warn_pct[level - 1];
-}
-
-static uid_t saved_uid = -1;
-static int root_nesting = 0;
-
-/*!
- * seteuid(0) and back, if either fails and panic != 0 we PANIC.
- * Nesting is tracked: only the outermost become_root() elevates privileges
- * and only the matching unbecome_root() drops them.
- */
-void become_root(void)
-{
-    if (getuid() == 0) {
-        int outermost = (root_nesting == 0);
-        root_nesting++;
-
-        if (outermost) {
-            saved_uid = geteuid();
-
-            if (seteuid(0) != 0) {
-                AFP_PANIC("Can't seteuid(0)");
-            }
-        }
-    }
-}
-
-/*!
- * @brief Drop the root privileges of the matching become_root call
- *
- * Only the outermost unbecome_root restores the saved euid. The call does
- * nothing in a process whose real uid is not root. An unmatched call or a
- * failed seteuid panics.
- */
-void unbecome_root(void)
-{
-    if (getuid() == 0) {
-        if (root_nesting <= 0) {
-            AFP_PANIC("unbecome_root: nesting underflow");
-        }
-
-        root_nesting--;
-
-        if (root_nesting == 0) {
-            if (saved_uid == -1 || seteuid(saved_uid) < 0) {
-                AFP_PANIC("Can't seteuid back");
-            }
-
-            saved_uid = -1;
-        }
-    }
 }
 
 /* the supplementary groups become_owner() replaces, which unbecome_owner()
@@ -861,6 +1016,23 @@ int ochmod(char *path, mode_t mode, const struct stat *st, int options)
     } else {
         return chmod(path, mode);
     }
+}
+
+/*!
+ * @brief Change the mode of an open file, with ochmod()'s ACL options
+ *
+ * @param[in] fd       descriptor
+ * @param[in] mode     requested mode
+ * @param[in] options  O_NETATALK_ACL and O_IGNORE bits
+ * @returns 0 for a skipped change, or the result of fchmod_acl or fchmod
+ */
+int ofchmod(int fd, mode_t mode, int options)
+{
+    if (options & O_IGNORE) {
+        return 0;
+    }
+
+    return (options & O_NETATALK_ACL) ? fchmod_acl(fd, mode) : fchmod(fd, mode);
 }
 
 /*!
@@ -1489,20 +1661,23 @@ char *strtok_quote(char *s, const char *delim)
 /*!
  * @brief Load the supplementary groups of a user into the process and into obj
  *
- * Only root runs initgroups, and a failed initgroups only logs an error. The
- * call then reads the group list of the process with getgroups.
+ * Only root runs initgroups, and then adds the sessions' group, which opens
+ * the shared volumes' state.
  *
  * @param[in,out] obj  AFP object, receives the group list
  * @param[in]     pwd  user entry
- * @returns 0, or -1 when getgroups or calloc fails
+ * @returns 0, or -1 when initgroups, getgroups or calloc fails
  */
 int set_groups(AFPObj *obj, struct passwd *pwd)
 {
+    const gid_t sessions = obj->options.netatalk_gid;
+
     /* only root may set the group list; a server started by its user
      * already carries that user's groups */
     if (getuid() == 0 && initgroups(pwd->pw_name, pwd->pw_gid) < 0) {
         LOG(log_error, logtype_afpd, "initgroups(%s, %d): %s", pwd->pw_name,
             pwd->pw_gid, strerror(errno));
+        return -1;
     }
 
     if ((obj->ngroups = getgroups(0, NULL)) < 0) {
@@ -1515,7 +1690,8 @@ int set_groups(AFPObj *obj, struct passwd *pwd)
         free(obj->groups);
     }
 
-    if (NULL == (obj->groups = calloc(obj->ngroups, sizeof(gid_t)))) {
+    /* one more for the sessions' group */
+    if (NULL == (obj->groups = calloc(obj->ngroups + 1, sizeof(gid_t)))) {
         LOG(log_error, logtype_afpd, "login: calloc(%d) failed", obj->ngroups);
         return -1;
     }
@@ -1524,6 +1700,27 @@ int set_groups(AFPObj *obj, struct passwd *pwd)
         LOG(log_error, logtype_afpd, "login: %s getgroups: %s", pwd->pw_name,
             strerror(errno));
         return -1;
+    }
+
+    if (getuid() != 0 || sessions == (gid_t) -1
+            || gmem(sessions, obj->ngroups, obj->groups)) {
+        return 0;
+    }
+
+    obj->groups[obj->ngroups] = sessions; //NOSONAR c:S3519: obj->groups holds ngroups + 1 entries
+
+    if (setgroups(obj->ngroups + 1, obj->groups) == 0) {
+        obj->ngroups++;
+    } else if (errno == EINVAL) {
+        LOG(log_error, logtype_afpd,
+            "login: %s: in %d groups, the most the system allows, so group "
+            "'%s' is not added and shared volumes stay closed to the session: "
+            "take the user out of a group", pwd->pw_name, obj->ngroups,
+            NETATALK_GROUP);
+    } else {
+        LOG(log_warning, logtype_afpd,
+            "login: %s: group '%s' not added: %s; shared volumes stay closed "
+            "to the session", pwd->pw_name, NETATALK_GROUP, strerror(errno));
     }
 
     return 0;

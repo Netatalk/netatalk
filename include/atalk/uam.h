@@ -46,7 +46,7 @@
 /* options */
 #define UAM_OPTION_USERNAME     (1 << 0) /*!< get space for username */
 #define UAM_OPTION_GUEST        (1 << 1) /*!< get guest user */
-#define UAM_OPTION_PASSWDOPT    (1 << 2) /*!< get the password file */
+#define UAM_OPTION_PASSWDOPT    (1 << 2) /*!< get a password option that len selects */
 #define UAM_OPTION_SIGNATURE    (1 << 3) /*!< get server signature */
 #define UAM_OPTION_RANDNUM      (1 << 4) /*!< request a random number */
 #define UAM_OPTION_HOSTNAME     (1 << 5) /*!< get host name */
@@ -62,7 +62,6 @@
 
 /* some password options. you pass these in the length parameter and
  * get back the corresponding option. not all of these are implemented. */
-#define UAM_PASSWD_FILENAME     (1 << 0)
 #define UAM_PASSWD_MINLENGTH    (1 << 1)
 #define UAM_PASSWD_SRP_VERIFIER_PATH (1 << 2)
 #define UAM_PASSWD_EXPIRETIME   (1 << 3) /*!< not implemented yet. */
@@ -112,5 +111,8 @@ extern UAM_MODULE_EXPORT int uam_afp_read(void *, char *, size_t *,
                                           int (*)(void *, void *, const int));
 extern UAM_MODULE_EXPORT int uam_afpserver_option(void *, const int, void *,
                                                   size_t *);
+extern UAM_MODULE_EXPORT int uam_change_password(void *obj, const char *user,
+                                                 const char *oldpw,
+                                                 const char *newpw);
 
 #endif

@@ -519,22 +519,6 @@ int uam_afpserver_option(void *private, const int what, void *option,
         }
 
         switch (*len) {
-        case UAM_PASSWD_FILENAME:
-            if (!obj->options.passwdfile) {
-                *buf = NULL;
-                *len = 0;
-                break;
-            }
-
-            *buf = obj->options.passwdfile;
-            *len = strnlen(obj->options.passwdfile, MAXPATHLEN + 1);
-
-            if (*len > MAXPATHLEN) {
-                return -1;
-            }
-
-            break;
-
         case UAM_PASSWD_SRP_VERIFIER_PATH:
             if (!obj->options.srpverifierpath) {
                 *buf = NULL;

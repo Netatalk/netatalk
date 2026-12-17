@@ -2528,6 +2528,48 @@ EC_CLEANUP:
 }
 
 /*!
+ * @brief Whether the volume's table was emptied after this connection opened
+ *
+ * A connection that saw the volume depleted at its open, or depleted it
+ * itself, cannot tell a later reset and answers 0.
+ *
+ * @param[in] cdb  CNID database
+ * @returns 1, 0, or -1 when the volumes row cannot be read
+ */
+static int cnid_mysql_was_reset(struct _cnid_db *cdb)
+{
+    CNID_mysql_private *db = cdb->cnid_db_private;
+    MYSQL_RES *result = NULL;
+    MYSQL_ROW row;
+    char *sql = NULL;
+    int ret = -1;
+
+    if (db->cnid_mysql_flags & CNID_MYSQL_FLAG_DEPLETED) {
+        return 0;
+    }
+
+    if (asprintf(&sql, "SELECT Depleted FROM volumes WHERE VolUUID='%s'",
+                 db->cnid_mysql_voluuid_str) >= 0
+            && cnid_mysql_execute(db->cnid_mysql_con, sql) == 0
+            && (result = mysql_store_result(db->cnid_mysql_con)) != NULL) {
+        row = mysql_fetch_row(result);
+        ret = row && row[0] && atoi(row[0]) != 0;
+    }
+
+    if (ret < 0) {
+        LOG(log_error, logtype_cnid, "cnid_mysql_was_reset: %s",
+            mysql_error(db->cnid_mysql_con));
+    }
+
+    if (result) {
+        mysql_free_result(result);
+    }
+
+    free(sql);
+    return ret;
+}
+
+/*!
  * @brief Read the stamp of a volume from the volumes table
  *
  * The stamp is the time the volume first entered the table.
@@ -3305,6 +3347,7 @@ static struct _cnid_db *cnid_mysql_new(struct vol *vol)
     cdb->cnid_find_narrows = cnid_mysql_find_narrows;
     cdb->cnid_resolve = cnid_mysql_resolve;
     cdb->cnid_getstamp = cnid_mysql_getstamp;
+    cdb->cnid_was_reset = cnid_mysql_was_reset;
     cdb->cnid_update = cnid_mysql_update;
     cdb->cnid_close = cnid_mysql_close;
     cdb->cnid_wipe = cnid_mysql_wipe;
@@ -3314,9 +3357,8 @@ static struct _cnid_db *cnid_mysql_new(struct vol *vol)
 /*!
  * @brief Open the MySQL CNID backend for a volume
  *
- * The call creates the state directory of the volume as root, connects to the
- * server, and creates the database when missing. It then creates the volumes
- * table and the CNID table of the volume, named by the volume UUID. It drops
+ * The call connects to the server and creates the database when missing, then
+ * the volumes table and the volume's CNID table, named by its UUID. It drops
  * the tables and rows of the same path under another UUID. The volume row
  * gets its stamp on first use, and a depleted flag carries into the
  * connection.
@@ -3330,42 +3372,10 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
     CNID_mysql_private *db = NULL;
     struct _cnid_db *cdb = NULL;
     char *sql = NULL;
-    char dirpath[PATH_MAX];
     MYSQL_RES *result = NULL;
     MYSQL_ROW row;
     struct vol *vol = args->cnid_args_vol;
     MYSQL *temp_conn = NULL;
-    struct stat st;
-    int dir_errno = 0;
-    snprintf(dirpath, sizeof(dirpath), "%sCNID/%s", _PATH_STATEDIR,
-             vol->v_localname);
-    become_root();
-
-    /* We need the volume dir under CNID to store .AppleDesktop,
-       although this backend does not keep any database file here. */
-    if (mkdir(dirpath, 0755) != 0) { //NOSONAR: AFP users need desktop directory access; only the owner can write.
-        dir_errno = errno;
-
-        if (dir_errno == EEXIST) {
-            dir_errno = stat(dirpath, &st) == 0 && S_ISDIR(st.st_mode) ? 0
-                        : ENOTDIR;
-        }
-    }
-
-    /* before any failure, which would leave the session root */
-    unbecome_root();
-
-    if (dir_errno == ENOTDIR) {
-        LOG(log_error, logtype_cnid, "'%s' exists but is not a directory", dirpath);
-        EC_FAIL;
-    }
-
-    if (dir_errno != 0) {
-        LOG(log_error, logtype_cnid, "Failed to create volume directory '%s': %s",
-            dirpath, strerror(dir_errno));
-        EC_FAIL;
-    }
-
     EC_NULL(cdb = cnid_mysql_new(vol));
     EC_NULL(db = (CNID_mysql_private *)calloc(1, sizeof(CNID_mysql_private)));
     cdb->cnid_db_private = db;
@@ -3524,12 +3534,8 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
                                                        vol->v_path));
     free(sql);
     sql = NULL;
-    /*
-     * Clean up stale volume entries for the same path but with a different UUID.
-     * This can happen when the UUID config file is rewritten without the entry
-     * for this volume (e.g. [Homes] volumes not loaded during load_afp_conf_vols),
-     * causing a new UUID to be generated on the next open.
-     */
+    /* a path's row under another UUID is stale: the volume's UUID changed,
+     * as an edit of the UUID file or of 'volume uuid' changes it */
     EC_NEG1(asprintf(&sql,
                      "SELECT VolUUID FROM volumes WHERE VolPath='%s' AND VolUUID != '%s'",
                      db->cnid_mysql_volpath, db->cnid_mysql_voluuid_str));

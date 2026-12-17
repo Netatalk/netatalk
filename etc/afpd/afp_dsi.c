@@ -87,7 +87,6 @@
 #include "fork.h"
 #include "idle_worker.h"
 #include "switch.h"
-#include "tickle_worker.h"
 
 #ifndef SOL_TCP
 #define SOL_TCP IPPROTO_TCP
@@ -148,44 +147,31 @@ static pid_t session_master = 0;
  * @brief Close a DSI session's volumes, log out, and log its statistics,
  * leaving its connection alone
  *
- * The IPC descriptor closes first, so the master hands the ending session no
- * reconnect. A DSICloseSession closes its volumes before this call: a
- * reconnect the master hands it meanwhile is lost.
- *
- * A session with a logout blocks its signals from the logout on, so a signal
- * from PAM cannot interrupt it. The signals a fault or a trap raises stay
- * deliverable: POSIX leaves the effect of a blocked fault signal undefined.
+ * Closing the IPC pipe and the descriptor socket first stops reconnects; one
+ * handed after a DSICloseSession closed the volumes is lost.
  *
  * @param[in,out] obj  session object
  */
 void afp_dsi_end(AFPObj *obj)
 {
     const DSI *dsi = obj->dsi;
-    sigset_t sigs;
     /* no grant is live here: see iw_revoke_signal_safe() */
     iw_revoke_signal_safe();
     /* Log idle worker stats AFTER stop but BEFORE log_dircache_stat() */
     iw_log_stats();
     close(obj->ipc_fd);
     obj->ipc_fd = -1;
+    close(obj->pass_fd);
+    obj->pass_fd = -1;
 
     if (obj->hint_fd >= 0) {
         close(obj->hint_fd);
         obj->hint_fd = -1;
     }
 
-    auth_switch_back(obj);
     close_all_vol(obj);
 
     if (obj->logout) {
-        /* pam_close_session(), or what it calls, may signal its caller */
-        sigfillset(&sigs);
-        sigdelset(&sigs, SIGSEGV);
-        sigdelset(&sigs, SIGBUS);
-        sigdelset(&sigs, SIGFPE);
-        sigdelset(&sigs, SIGILL);
-        sigdelset(&sigs, SIGTRAP);
-        pthread_sigmask(SIG_BLOCK, &sigs, NULL);
         auth_logout(obj);
     }
 
@@ -308,34 +294,35 @@ static void afp_dsi_transfer_handler(int sig _U_)
 /*!
  * @brief Take over the connection of a reconnecting client after SIGURG
  *
- * The master afpd sends the DSI request ID and the new socket over the IPC
- * socket. The session swaps its socket, resets the read-ahead buffer, and
- * answers the FPDisconnectOldSession that the transfer interrupted. Any
- * failure ends the session. The SIGURG handler only records the event, and
- * the main loop runs this function.
+ * Before its SIGURG the master passes this session the DSI request ID and one
+ * end of a pair; the new session, which holds the other end, sends the
+ * client's socket over it.
  *
  * @param[in,out] obj  session object
  */
 static void handle_transfer_session(AFPObj *obj)
 {
     uint16_t dsiID;
-    int socket;
+    char byte;
+    int pair;
+    int socket = -1;
     DSI *dsi = obj->dsi;
     LOG(log_debug, logtype_afpd,
         "handle_transfer_session: got SIGURG, trying to receive session");
 
-    if (readt(obj->ipc_fd, &dsiID, 2, 0, 2) != 2) {
-        LOG(log_error, logtype_afpd,
-            "handle_transfer_session: couldn't receive DSI id, goodbye");
-        afp_dsi_close(obj);
-        exit(EXITERR_SYS);
+    /* the wait ends with the new session's send, shutdown or end */
+    if ((pair = ipc_passed(obj, IPC_PASS_TAKEOVER, &dsiID, false)) != -1) {
+        socket = recv_fd(pair, &byte, 1, 0);
+        /* the master holds a copy: the shutdown tells the new session */
+        shutdown(pair, SHUT_RDWR);
+        close(pair);
     }
 
-    if ((socket = recv_fd(obj->ipc_fd, 1)) == -1) {
-        LOG(log_error, logtype_afpd,
-            "handle_transfer_session: couldn't receive session fd, goodbye");
-        afp_dsi_close(obj);
-        exit(EXITERR_SYS);
+    if (socket == -1) {
+        LOG(log_note, logtype_afpd,
+            "handle_transfer_session: no client socket came; the session "
+            "stays as it was");
+        return;
     }
 
     LOG(log_debug, logtype_afpd, "handle_transfer_session: received socket fd: %i",
@@ -441,12 +428,12 @@ static void handle_timedown(AFPObj *obj)
 }
 
 /*!
- * SIGHUP: reload configuration file — async-signal-safe
+ * SIGHUP: the master reloaded afp.conf — async-signal-safe
  */
 volatile sig_atomic_t reload_request = 0;
 
 /*!
- * @brief SIGHUP handler that requests a reload of the volume configuration
+ * @brief SIGHUP handler that asks the session to end after a reload
  *
  * @param[in] sig  unused
  */
@@ -461,19 +448,28 @@ static void afp_dsi_reload(int sig _U_)
  */
 static volatile sig_atomic_t debug_request = 0;
 
+/* the uid besides root's whose SIGINT counts: a single-user server's owner */
+static uid_t debug_owner;
+
 /*!
  * @brief SIGINT handler that requests a debug dump and a switch of the log
  * level
  *
  * The main loop then dumps the dircache and the UUID cache and toggles
- * maxdebug logging into a temporary file.
+ * maxdebug logging. Only a kill() by root or debug_owner counts.
  *
  * @param[in] sig  unused
+ * @param[in] si   sender of the signal
+ * @param[in] uc   unused
  */
-static void afp_dsi_debug(int sig _U_)
+static void afp_dsi_debug(int sig _U_, siginfo_t *si, void *uc _U_)
 {
-    debug_request = 1;
-    atalk_sigpipe_notify();
+    /* the kernel fills si_uid for kill(): SI_USER, or si_code 0 on macOS */
+    if (si != NULL && (si->si_code == SI_USER || si->si_code == 0)
+            && (si->si_uid == 0 || si->si_uid == debug_owner)) {
+        debug_request = 1;
+        atalk_sigpipe_notify();
+    }
 }
 
 /*!
@@ -693,6 +689,19 @@ static int process_deferred_signals(AFPObj *obj)
         return 1;
     }
 
+    /* SIGHUP ends an idle session, whose client reconnects; a tickle interval
+     * outlasts a copy's pause between files, and AFP 2 cannot reconnect */
+    struct pollfd request = { .fd = obj->dsi->socket, .events = POLLIN };
+
+    if (reload_request && obj->afp_version >= 30 && !of_any_open()
+            && obj->dsi->tickle > 0 && obj->dsi->start == obj->dsi->eof
+            && poll(&request, 1, 0) == 0) {
+        reload_request = 0;
+        LOG(log_note, logtype_afpd,
+            "afp.conf reloaded: session ends for the new settings");
+        afp_dsi_die(0);
+    }
+
     /* Server going down (SIGUSR1) */
     if (timedown_pending) {
         timedown_pending = 0;
@@ -787,7 +796,7 @@ static void afp_dsi_log_disconnect(const AFPObj *obj, int rx_errno,
  * the main loop. The login code calls it again, because a PAM module may reset
  * the handlers or the timer. A failed install ends the session.
  *
- * - SIGHUP reloads the volumes.
+ * - SIGHUP restarts the session once it is idle.
  * - SIGURG takes over a reconnecting client.
  * - SIGTERM and SIGQUIT end the session.
  * - SIGUSR1 announces a shutdown, and SIGUSR2 a server message.
@@ -857,13 +866,16 @@ void afp_over_dsi_sighandlers(AFPObj *obj)
     }
 
     /*  SIGINT - enable max_debug LOGging to /tmp/afpd.PID.XXXXXX */
-    action.sa_handler = afp_dsi_debug;
+    debug_owner = (obj->options.flags & OPTION_SINGLEUSER) ? getuid() : 0;
+    action.sa_sigaction = afp_dsi_debug;
+    action.sa_flags = SA_RESTART | SA_SIGINFO;
 
     if (sigaction(SIGINT, &action, NULL) < 0) {
         LOG(log_error, logtype_afpd, "afp_over_dsi: sigaction: %s", strerror(errno));
         afp_dsi_die(EXITERR_SYS);
     }
 
+    action.sa_flags = SA_RESTART;
 #ifndef DEBUGGING
     /* SIGALRM - tickle handler */
     action.sa_handler = alarm_handler;
@@ -905,8 +917,8 @@ static bool afp_write_command(uint8_t function)
 /*!
  * @brief Serve the AFP requests of a DSI session until the session ends
  *
- * The call never returns. Setup installs the signal handlers, creates the
- * dircache, and starts the idle worker and, outside DEBUGGING builds, the
+ * The call never returns. Setup installs the signal handlers and creates the
+ * dircache; login() starts the idle worker and, outside DEBUGGING builds, the
  * tickle thread. It then sets the TCP buffer sizes and TCP_NODELAY and opens
  * the signal pipe. Each pass of the loop runs 4 stages:
  *
@@ -916,7 +928,7 @@ static bool afp_write_command(uint8_t function)
  *    the client socket, the cache hint pipe, or the signal pipe, at most a
  *    second while a write is due. A request the due write's attention read
  *    ahead skips the wait.
- * 2. Receive a request and apply a pending volume reload or debug toggle. A
+ * 2. Receive a request and apply a pending debug toggle. A
  *    failed receive enters the disconnected state, which serves the deferred
  *    signal work and then waits on the signal pipe until a primary
  *    reconnect, a termination or the disconnect timer ends it.
@@ -945,18 +957,12 @@ void afp_over_dsi(AFPObj *obj)
     dsi->stop_wait = &transfer_pending;
     /* a termination cuts a reply's wait to a short grace for its client */
     dsi->ending = &die_pending;
+    obj->ending = &die_pending;
     afp_over_dsi_sighandlers(obj);
 
     if (dircache_init(obj->options.dircachesize) != 0) {
         afp_dsi_die(EXITERR_SYS);
     }
-
-    /* Start idle worker thread — failure is non-fatal (synchronous fallback) */
-    (void)iw_init();
-#ifndef DEBUGGING
-    /* the tickle timer is off in DEBUGGING builds too */
-    tw_init(dsi);
-#endif /* DEBUGGING */
 
     /* set TCP snd/rcv buf */
     if (obj->options.tcp_rcvbuf) {
@@ -1005,6 +1011,13 @@ void afp_over_dsi(AFPObj *obj)
         /* Fatal — without the pipe, signals cannot wake poll() reliably */
         LOG(log_error, logtype_afpd, "afp_over_dsi: signal pipe: %s",
             strerror(errno));
+        exit(EXITERR_SYS);
+    }
+
+    /* what the session holds before a login, which its worker keeps */
+    if (fd_snapshot() != 0) {
+        LOG(log_error, logtype_afpd, "afp_over_dsi: can't list the session's "
+                                     "descriptors: %s", strerror(errno));
         exit(EXITERR_SYS);
     }
 
@@ -1216,11 +1229,6 @@ void afp_over_dsi(AFPObj *obj)
             ipc_child_state(obj, DSI_RUNNING);
         }
 
-        if (reload_request) {
-            reload_request = 0;
-            load_afp_conf_vols(AFPobj, LV_FORCE);
-        }
-
         /* The first SIGINT enables debugging, the next restores the config */
         if (debug_request) {
             static int debugging = 0;
@@ -1240,7 +1248,10 @@ void afp_over_dsi(AFPObj *obj)
             } else {
                 char logstr[MAXPATHLEN + 1];
                 debugging = 1;
-                snprintf(logstr, sizeof(logstr) - 1, "%s/afpd.%u.XXXXXX", tmpdir(), obj->pid);
+                /* getpid(): a worker's obj->pid is its parent's */
+                snprintf(logstr, sizeof(logstr) - 1, "%s/afpd.%u.XXXXXX", tmpdir(),
+                         (unsigned int)getpid());
+                log_hold_default();
                 setuplog("default:maxdebug", logstr, true);
             }
         }

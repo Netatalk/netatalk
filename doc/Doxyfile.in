@@ -2547,11 +2547,13 @@ PREDEFINED             = ATOMIC_INT_LOCK_FREE=2 \
                          HAVE_LISTXATTR=1 \
                          HAVE_MDNS=1 \
                          HAVE_NFSV4_ACLS=1 \
+                         HAVE_PAM=1 \
                          HAVE_POSIX_ACLS=1 \
                          HAVE_SIGALTSTACK=1 \
                          HAVE_USABLE_ICONV=1 \
                          SERVERTEXT=1 \
                          SPOTLIGHT_BACKEND_LOCALSEARCH=1 \
+                         SPOTLIGHT_BACKEND_XAPIAN=1 \
                          TCPWRAP=1 \
                          USE_CRACKLIB=1 \
                          WITH_DTRACE=1 \

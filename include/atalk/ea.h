@@ -235,8 +235,6 @@ extern int ea_chmod_file(const struct vol *vol, const char *name, mode_t mode,
                          struct stat *st);
 extern int ea_chmod_file_strict(const struct vol *vol, const char *name,
                                 mode_t mode, struct stat *st);
-extern int ea_chmod_dir(const struct vol *vol, const char *name, mode_t mode,
-                        struct stat *st);
 
 /* native EAs */
 extern int sys_get_easize(const struct vol *vol, char *rbuf, size_t *rbuflen,

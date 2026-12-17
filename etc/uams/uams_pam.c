@@ -53,9 +53,6 @@ static pam_handle_t *pamh = NULL;
 static const char *hostname;
 static char *PAM_username;
 static char *PAM_password;
-static char *PAM_oldpassword;
-static int PAM_chauthtok_mode;
-static int PAM_chauthtok_count;
 
 /*XXX in etc/papd/file.h */
 struct papfile;
@@ -65,9 +62,7 @@ extern UAM_MODULE_EXPORT void append(struct papfile *, const char *, int);
  * @brief Answer PAM prompts with the user name and the password of the login
  *
  * An echo-on prompt gets PAM_username and an echo-off prompt PAM_password.
- * During a password change without root, the first echo-off prompt gets the
- * old password instead. Info and binary prompts get no answer, and an error
- * message or an unknown style fails the conversation.
+ * Info and binary prompts get no answer; another style fails the conversation.
  *
  * @param[in]  num_msg      number of messages
  * @param[in]  msg          PAM messages
@@ -111,12 +106,7 @@ static int PAM_conv(int num_msg,
             break;
 
         case PAM_PROMPT_ECHO_OFF:
-            if (PAM_chauthtok_mode && PAM_chauthtok_count == 0) {
-                string = COPY_STRING(PAM_oldpassword);
-                PAM_chauthtok_count++;
-            } else {
-                string = COPY_STRING(PAM_password);
-            }
+            string = COPY_STRING(PAM_password);
 
             if (!string) {
                 goto pam_fail_conv;
@@ -460,35 +450,27 @@ static void pam_logout(void)
 }
 
 /*!
- * @brief Change a cleartext password with PAM
+ * @brief Change a cleartext password through the master's password service
  *
  * The request holds the old and the new password, 8 bytes each, and the call
- * clears them from the request at once. Equal passwords fail with
- * AFPERR_PWDSAME. PAM authenticates the old password and runs acct_mgmt and
- * chauthtok, as root when seteuid allows it. Without root, the first echo-off
- * prompt of chauthtok gets the old password.
+ * clears them from the request at once.
  *
- * @param[in]     obj       session object, unused
+ * @param[in]     obj       session object
  * @param[in]     username  user name
  * @param[in]     pwd       user entry, unused
  * @param[in,out] ibuf      UAM data of the request, cleared on return
  * @param[in]     ibuflen   length of ibuf, unused
  * @param[out]    rbuf      reply block, unused
  * @param[out]    rbuflen   unused
- * @returns AFP_OK, AFPERR_PWDSAME, AFPERR_NOTAUTH, AFPERR_ACCESS when chauthtok
- *          fails, or AFPERR_PARAM
+ * @returns AFPERR_PWDSAME, or the result of uam_change_password()
  */
-static int pam_changepw(void *obj _U_, char *username,
+static int pam_changepw(void *obj, char *username,
                         struct passwd *pwd _U_, char *ibuf, size_t ibuflen _U_,
                         char *rbuf _U_, size_t *rbuflen _U_)
 {
     char oldpw[PASSWDLEN + 1];
     char newpw[PASSWDLEN + 1];
-    pam_handle_t *lpamh;
-    uid_t uid;
-    int PAM_error;
     int ret;
-    int is_root;
     /* Copy both passwords into stack buffers upfront */
     memcpy(oldpw, ibuf, PASSWDLEN);
     oldpw[PASSWDLEN] = '\0';
@@ -504,97 +486,7 @@ static int pam_changepw(void *obj _U_, char *username,
         return AFPERR_PWDSAME;
     }
 
-    /* Set up for pam_authenticate conv: needs old password */
-    PAM_username = username;
-    PAM_password = oldpw;
-    PAM_error = pam_start("netatalk", username, &PAM_conversation,
-                          &lpamh);
-
-    if (PAM_error != PAM_SUCCESS) {
-        clrtxt_log_pam_error(log_error, NULL, username, "pam_start", PAM_error);
-        ret = AFPERR_PARAM;
-        goto changepw_done;
-    }
-
-    pam_set_item(lpamh, PAM_TTY, "afpd");
-    pam_set_item(lpamh, PAM_RHOST, hostname);
-    /* We might need to do this as root */
-    uid = geteuid();
-    is_root = (seteuid(0) == 0);
-
-    if (!is_root) {
-        LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", 0);
-    }
-
-    struct sigaction sa_dfl2 = {0}, sa_old2;
-    int sigchld_saved2;
-    sa_dfl2.sa_handler = SIG_DFL;
-    sigemptyset(&sa_dfl2.sa_mask);
-    sigchld_saved2 = (sigaction(SIGCHLD, &sa_dfl2, &sa_old2) == 0);
-    PAM_error = pam_authenticate(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        clrtxt_log_pam_error(log_info, lpamh, username, "pam_authenticate",
-                             PAM_error);
-
-        if (sigchld_saved2) {
-            sigaction(SIGCHLD, &sa_old2, NULL);
-        }
-
-        ret = AFPERR_NOTAUTH;
-        goto changepw_restore_uid;
-    }
-
-    PAM_error = pam_acct_mgmt(lpamh, 0);
-
-    if (sigchld_saved2) {
-        sigaction(SIGCHLD, &sa_old2, NULL);
-    }
-
-    if (PAM_error != PAM_SUCCESS) {
-        clrtxt_log_pam_error(log_info, lpamh, username, "pam_acct_mgmt", PAM_error);
-        ret = AFPERR_NOTAUTH;
-        goto changepw_restore_uid;
-    }
-
-    /*
-     * Set up for pam_chauthtok conv: needs new password, and
-     * possibly old password if PAM prompts for the current password.
-     *
-     * As root, pam_unix won't prompt for the current password,
-     * so all ECHO_OFF prompts should return the new password.
-     *
-     * Not as root, pam_unix prompts for the current password first,
-     * so the first ECHO_OFF returns old, subsequent return new.
-     */
-    PAM_password = newpw;
-
-    if (!is_root) {
-        PAM_oldpassword = oldpw;
-        PAM_chauthtok_mode = 1;
-        PAM_chauthtok_count = 0;
-    }
-
-    PAM_error = pam_chauthtok(lpamh, 0);
-    PAM_chauthtok_mode = 0;
-
-    if (PAM_error != PAM_SUCCESS) {
-        clrtxt_log_pam_error(log_info, lpamh, username, "pam_chauthtok", PAM_error);
-        ret = AFPERR_ACCESS;
-        goto changepw_restore_uid;
-    }
-
-    ret = AFP_OK;
-changepw_restore_uid:
-
-    if (is_root && seteuid(uid) < 0) {
-        LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
-    }
-
-    pam_end(lpamh, PAM_error);
-changepw_done:
-    PAM_password = NULL;
-    PAM_oldpassword = NULL;
+    ret = uam_change_password(obj, username, oldpw, newpw);
     explicit_bzero(oldpw, PASSWDLEN);
     explicit_bzero(newpw, PASSWDLEN);
     return ret;

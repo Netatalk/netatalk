@@ -261,6 +261,14 @@ if 'systemd' in init_style
             install_tag: 'runtime',
         )
     endforeach
+    configure_file(
+        input: 'systemd.netatalk.sysusers.in',
+        output: 'netatalk.conf',
+        configuration: {'NETATALK_GROUP': netatalk_group},
+        install: true,
+        install_dir: '/usr/lib/sysusers.d',
+        install_tag: 'runtime',
+    )
     if install_init_hooks
         meson.add_install_script(find_program('systemctl'), 'daemon-reload')
     endif

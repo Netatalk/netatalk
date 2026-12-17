@@ -172,6 +172,8 @@ RUN meson setup build \
     -Dwith-testsuite=true \
 &&  meson compile -C build
 
+RUN sh config/create-netatalk-group.sh _netatalk
+
 RUN meson test -C build --print-errorlogs
 
 RUN meson install --destdir=/staging/ -C build

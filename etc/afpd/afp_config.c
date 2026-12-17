@@ -151,7 +151,6 @@ int configinit(AFPObj *dsi_obj, AFPObj *asp_obj)
     int family _U_, s _U_;
     static char interfaddr[NI_MAXHOST] _U_;
     auth_load(dsi_obj, dsi_obj->options.uampath, dsi_obj->options.uamlist);
-    set_signature(&dsi_obj->options);
     dsi_obj->proto = AFPPROTO_DSI;
 #ifdef HAVE_LDAP
     acl_ldap_freeconfig();
@@ -242,7 +241,6 @@ int configinit(AFPObj *dsi_obj, AFPObj *asp_obj)
             goto serv_free_return;
         }
 
-        set_signature(&asp_obj->options);
         asp_obj->proto = AFPPROTO_ASP;
         asp_obj->fd = atp_fileno(atp);
         asp_obj->handle = asp;

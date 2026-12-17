@@ -70,6 +70,7 @@
 #include "directory.h"
 #include "fork.h"
 #include "mangle.h"
+#include "unix.h"
 #include "volume.h"
 
 #define EXEC_MODE (S_IXGRP | S_IXUSR | S_IXOTH)
@@ -78,9 +79,7 @@
  * @brief Apply a volume root mode change to the desktop database folder
  *
  * The call changes .AppleDesktop, its one- and two-character subdirectories,
- * and their entries. Directories get DIRBITS and mode, files mode without the
- * execute bits. The call refuses a mode that takes read or search access from
- * the owner. It ignores EPERM, and other chmod failures only log.
+ * and their entries, on a private volume only, following no link.
  *
  * @param[in] vol   volume of the desktop database
  * @param[in] mode  new mode of the volume root
@@ -94,6 +93,10 @@ int setdeskmode(const struct vol *vol, const mode_t mode)
     char		modbuf[MAXPATHLEN + 1];
     struct dirent	*deskp, *subp;
     DIR			*desk, *sub;
+
+    if (!(vol->v_flags & AFPVOL_PRIVATE)) {
+        return 0;
+    }
 
     if (!dir_rx_set(mode)) {
         /* want to remove read and search access to owner it will screw the volume */
@@ -122,7 +125,9 @@ int setdeskmode(const struct vol *vol, const mode_t mode)
             continue;
         }
 
-        if ((sub = opendir(deskp->d_name)) == NULL) {
+        if (fstatat(dirfd(desk), deskp->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0
+                || !S_ISDIR(st.st_mode)
+                || (sub = opendir(deskp->d_name)) == NULL) {
             continue;
         }
 
@@ -145,7 +150,7 @@ int setdeskmode(const struct vol *vol, const mode_t mode)
                 if (ochmod(modbuf,
                            DIRBITS | mode,
                            &st,
-                           vol_syml_opt(vol) | vol_chmod_opt(vol)
+                           O_NOFOLLOW | vol_chmod_opt(vol)
                           ) < 0 && errno != EPERM) {
                     LOG(log_error, logtype_afpd, "setdeskmode: chmod %s: %s", fullpathname(modbuf),
                         strerror(errno));
@@ -153,7 +158,7 @@ int setdeskmode(const struct vol *vol, const mode_t mode)
             } else if (ochmod(modbuf,
                               mode & ~EXEC_MODE,
                               &st,
-                              vol_syml_opt(vol) | vol_chmod_opt(vol)
+                              O_NOFOLLOW | vol_chmod_opt(vol)
                              ) < 0 && errno != EPERM) {
                 LOG(log_error, logtype_afpd, "setdeskmode: chmod %s: %s", fullpathname(modbuf),
                     strerror(errno));
@@ -166,7 +171,7 @@ int setdeskmode(const struct vol *vol, const mode_t mode)
         if (ochmod(deskp->d_name,
                    DIRBITS | mode,
                    NULL,
-                   vol_syml_opt(vol) | vol_chmod_opt(vol)
+                   O_NOFOLLOW | vol_chmod_opt(vol)
                   ) < 0 && errno != EPERM) {
             LOG(log_error, logtype_afpd, "setdeskmode: chmod %s: %s",
                 fullpathname(deskp->d_name), strerror(errno));
@@ -201,18 +206,22 @@ EC_CLEANUP:
  * The call walks .AppleDesktop like setdeskmode and changes the owner and
  * group of every entry. It ignores EPERM, and other chown failures only log.
  *
- * @param[in] vol  volume of the desktop database
- * @param[in] uid  new owner, or -1 to keep it
- * @param[in] gid  new group, or -1 to keep it
+ * @param[in] vol   volume of the desktop database
+ * @param[in] uid   new owner, or -1 to keep it
+ * @param[in] want  new group, or -1 to keep it
  * @returns 0, or -1 when getcwd, chdir, or opendir fails
  */
-int setdeskowner(const struct vol *vol, uid_t uid, gid_t gid)
+int setdeskowner(const struct vol *vol, uid_t uid, gid_t want)
 {
     EC_INIT;
     char		wd[MAXPATHLEN + 1];
-    char		modbuf[MAXPATHLEN + 1];
     struct dirent	*deskp, *subp;
     DIR			*desk, *sub;
+    const gid_t gid = owner_gid(vol, want);
+
+    if (!(vol->v_flags & AFPVOL_PRIVATE)) {
+        return 0;
+    }
 
     if (getcwd(wd, MAXPATHLEN) == NULL) {
         return -1;
@@ -237,7 +246,15 @@ int setdeskowner(const struct vol *vol, uid_t uid, gid_t gid)
             continue;
         }
 
-        if ((sub = opendir(deskp->d_name)) == NULL) {
+        const int subfd = openat(dirfd(desk), deskp->d_name,
+                                 O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+        if (subfd < 0) {
+            continue;
+        }
+
+        if ((sub = fdopendir(subfd)) == NULL) {
+            close(subfd);
             continue;
         }
 
@@ -247,19 +264,17 @@ int setdeskowner(const struct vol *vol, uid_t uid, gid_t gid)
                 continue;
             }
 
-            snprintf(modbuf, sizeof(modbuf), "%s/%s", deskp->d_name, subp->d_name);
-
-            /* XXX: add special any uid, ignore group bits */
-            if (chown(modbuf, uid, gid) < 0 && errno != EPERM) {
-                LOG(log_error, logtype_afpd, "setdeskown: chown %s: %s", fullpathname(modbuf),
-                    strerror(errno));
+            if (fchownat(subfd, subp->d_name, uid, gid, AT_SYMLINK_NOFOLLOW) < 0
+                    && errno != EPERM) {
+                LOG(log_error, logtype_afpd, "setdeskowner: chown %s/%s: %s",
+                    deskp->d_name, subp->d_name, strerror(errno));
             }
         }
 
         closedir(sub);
 
-        /* XXX: add special any uid, ignore group bits */
-        if (chown(deskp->d_name, uid, gid) < 0 && errno != EPERM) {
+        if (fchownat(dirfd(desk), deskp->d_name, uid, gid,
+                     AT_SYMLINK_NOFOLLOW) < 0 && errno != EPERM) {
             LOG(log_error, logtype_afpd, "setdeskowner: chown %s: %s",
                 deskp->d_name, strerror(errno));
         }
@@ -272,9 +287,9 @@ int setdeskowner(const struct vol *vol, uid_t uid, gid_t gid)
         EC_FAIL;
     }
 
-    if (chown(cfrombstr(dtpath), uid, gid) < 0 && errno != EPERM) {
+    if (lchown(cfrombstr(dtpath), uid, gid) < 0 && errno != EPERM) {
         LOG(log_error, logtype_afpd, "setdeskowner: chown %s: %s",
-            fullpathname(".AppleDouble"), strerror(errno));
+            cfrombstr(dtpath), strerror(errno));
     }
 
 EC_CLEANUP:
@@ -286,9 +301,7 @@ EC_CLEANUP:
  * @brief Make sure the desktop database folder of a volume exists
  *
  * When the database path lacks .AppleDesktop, the call moves the folder from
- * the volume root. Without either folder, or when the move fails, it creates
- * a new one with mode 0777 under the umask. On a shared volume it works as
- * root, and on a private volume as the owner, as cnid_open() does.
+ * the volume root or creates it; cnid_prepare() makes a shared volume's.
  *
  * @param[in] vol  volume of the desktop database
  */
@@ -296,20 +309,9 @@ static void create_appledesktop_folder(const struct vol *vol)
 {
     bstring olddtpath = NULL, dtpath = NULL;
     struct stat st;
-    const bool priv = (vol->v_flags & AFPVOL_PRIVATE) != 0;
-    const bool as_owner = priv && geteuid() == 0;
-    gid_t egid = 0;
 
-    if (as_owner && become_owner(vol->v_private_uid, &egid) != 0) {
-        LOG(log_error, logtype_afpd,
-            "can't create the desktop database of volume \"%s\" as its "
-            "owner, uid %ju: %s", vol->v_path, (uintmax_t)vol->v_private_uid,
-            strerror(errno));
+    if (!(vol->v_flags & AFPVOL_PRIVATE)) {
         return;
-    }
-
-    if (!priv) {
-        become_root();
     }
 
     olddtpath = bfromcstr(vol->v_path);
@@ -324,22 +326,14 @@ static void create_appledesktop_folder(const struct vol *vol)
                     "moving .AppleDesktop from \"%s\" failed: %s; creating new "
                     "dir \"%s\"", bdata(olddtpath), strerror(errno),
                     bdata(dtpath));
-                /* shared with the volume's users; umask applies */
-                mkdir(cfrombstr(dtpath), 0777); //NOSONAR
+                mkdir(cfrombstr(dtpath), 0700);
             }
         } else {
             LOG(log_debug, logtype_afpd,
                 "no valid .AppleDesktop dir found; creating new dir \"%s\"",
                 bdata(dtpath));
-            /* shared with the volume's users; umask applies */
-            mkdir(cfrombstr(dtpath), 0777); //NOSONAR
+            mkdir(cfrombstr(dtpath), 0700);
         }
-    }
-
-    if (as_owner) {
-        unbecome_owner(egid);
-    } else if (!priv) {
-        unbecome_root();
     }
 
     bdestroy(dtpath);
@@ -349,8 +343,8 @@ static void create_appledesktop_folder(const struct vol *vol)
 /*!
  * @brief FPOpenDT: open the desktop database of a volume
  *
- * The call creates the desktop folder when needed and answers with the volume
- * ID as the desktop reference.
+ * The call creates a private volume's desktop folder when needed and answers
+ * with the volume ID as the desktop reference.
  *
  * @param[in]  obj      session object, unused
  * @param[in]  ibuf     request block
@@ -459,8 +453,7 @@ static int icon_open_failed(const char *fn, struct vol *vol,
  * @brief Open the icon file of a creator in the desktop database
  *
  * One descriptor serves the icon file of the last creator and volume, and an
- * open of the same file reuses it with its position. Any other open closes it
- * first. With O_CREAT, a missing file also gets its two parent directories.
+ * open of the same file reuses it with its position; others close it first.
  *
  * @param[in] vol      volume of the desktop database
  * @param[in] creator  creator code
@@ -471,9 +464,6 @@ static int icon_open_failed(const char *fn, struct vol *vol,
  */
 static int iconopen(struct vol *vol, uint8_t creator[4], int flags, int mode)
 {
-    const char	*dtf;
-    char	*adt, *adts;
-
     if (si.sdt_fd != -1
             && memcmp(si.sdt_creator, creator, sizeof(CreatorType)) == 0
             && si.sdt_vid == vol->v_vid) {
@@ -481,32 +471,9 @@ static int iconopen(struct vol *vol, uint8_t creator[4], int flags, int mode)
     }
 
     icon_close();
-    dtf = icon_dtfile(vol, creator);
 
-    if ((si.sdt_fd = open(dtf, flags, ad_mode(dtf, mode))) < 0) {
-        if (errno == ENOENT && (flags & O_CREAT)) {
-            if ((adts = strrchr(dtf, '/')) == NULL) {
-                return -1;
-            }
-
-            *adts = '\0';
-
-            if ((adt = strrchr(dtf, '/')) == NULL) {
-                return -1;
-            }
-
-            *adt = '\0';
-            (void) ad_mkdir(dtf, DIRBITS | 0777);
-            *adt = '/';
-            (void) ad_mkdir(dtf, DIRBITS | 0777);
-            *adts = '/';
-
-            if ((si.sdt_fd = open(dtf, flags, ad_mode(dtf, mode))) < 0) {
-                return -1;
-            }
-        } else {
-            return -1;
-        }
+    if ((si.sdt_fd = dtopen(vol, creator, ".icon", flags, mode, NULL)) < 0) {
+        return -1;
     }
 
     memcpy(si.sdt_creator, creator, sizeof(CreatorType));
@@ -1023,6 +990,45 @@ int afp_geticon(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
 static const char		hexdig[] = "0123456789abcdef";
 
 /*!
+ * @brief Write a creator code byte into a name, itself or as two hex digits
+ *
+ * @param[out] p  where the byte goes
+ * @param[in]  c  the byte
+ * @returns the position after it
+ */
+static char *dtbyte(char *p, uint8_t c)
+{
+    if (!isprint(c) || c == '/') {
+        *p++ = hexdig[(c & 0xf0) >> 4];
+        *p++ = hexdig[c & 0x0f];
+    } else {
+        *p++ = c;
+    }
+
+    return p;
+}
+
+/*!
+ * @brief Write the name of a creator's file in its desktop database folder
+ *
+ * @param[in]  creator  creator code
+ * @param[in]  ext      extension of the name
+ * @param[out] buf      receives the name
+ * @param[in]  len      size of buf, DTNAMELEN for any extension in use
+ */
+void dtname(const uint8_t creator[4], const char *ext, char *buf, size_t len)
+{
+    char *p = buf;
+
+    for (unsigned int i = 0; i < sizeof(CreatorType); i++) {
+        p = dtbyte(p, creator[i]);
+    }
+
+    *p = '\0';
+    strlcat(buf, ext, len);
+}
+
+/*!
  * @brief Build the path of a desktop database file for a creator
  *
  * The path is v_dbpath/.AppleDesktop, then a directory named by the first
@@ -1038,44 +1044,116 @@ static const char		hexdig[] = "0123456789abcdef";
 char *dtfile(const struct vol *vol, uint8_t creator[], char *ext)
 {
     static char	path[MAXPATHLEN + 1];
+    char	name[DTNAMELEN];
     char	*p;
-    unsigned int i;
 
     if (vol == NULL || vol->v_dbpath == NULL) {
         LOG(log_error, logtype_afpd, "dtfile: bad volume parameter");
         return NULL;
     }
 
-    if (snprintf(path, MAXPATHLEN + 1, "%s/" APPLEDESKTOP "/",
-                 vol->v_dbpath) >= MAXPATHLEN + 1) {
+    /* room for the folder's two digits and its slash */
+    if (snprintf(path, sizeof(path), "%s/" APPLEDESKTOP "/",
+                 vol->v_dbpath) >= (int)sizeof(path) - 3) {
         LOG(log_error, logtype_afpd, "dtfile: path too long");
         return NULL;
     }
 
-    for (p = path; *p != '\0'; p++)
-        ;
-
-    if (!isprint(creator[0]) || creator[0] == '/') {
-        *p++ = hexdig[(creator[0] & 0xf0) >> 4];
-        *p++ = hexdig[creator[0] & 0x0f];
-    } else {
-        *p++ = creator[0];
-    }
-
+    p = dtbyte(path + strlen(path), creator[0]);
     *p++ = '/';
+    *p = '\0';
+    dtname(creator, ext, name, sizeof(name));
+    strlcat(path, name, sizeof(path));
+    return path;
+}
 
-    for (i = 0; i < sizeof(CreatorType); i++) {
-        if (!isprint(creator[i]) || creator[i] == '/') {
-            *p++ = hexdig[(creator[i] & 0xf0) >> 4];
-            *p++ = hexdig[creator[i] & 0x0f];
-        } else {
-            *p++ = creator[i];
-        }
+/*!
+ * @brief Open a creator's file in the desktop database, following no link
+ *
+ * With O_CREAT only the creator's folder is made; .AppleDesktop is the afpd
+ * master's or FPOpenDT's to make.
+ *
+ * @param[in]  vol      volume of the desktop database
+ * @param[in]  creator  creator code
+ * @param[in]  ext      extension of the file's name
+ * @param[in]  flags    open flags
+ * @param[in]  mode     creation mode
+ * @param[out] dirfd    receives the creator folder's descriptor, or NULL to
+ *                      close it
+ * @returns the file's descriptor, or -1 with errno set
+ */
+int dtopen(const struct vol *vol, const uint8_t creator[4], const char *ext,
+           int flags, mode_t mode, int *dirfd)
+{
+    const int dirflags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+    char path[MAXPATHLEN];
+    char folder[3];
+    char name[DTNAMELEN];
+    struct stat st;
+    int topfd;
+    int cfd;
+    int fd;
+    int err;
+
+    if (vol->v_dbpath == NULL
+            || snprintf(path, sizeof(path), "%s/" APPLEDESKTOP, vol->v_dbpath)
+            >= (int)sizeof(path)) {
+        errno = ENAMETOOLONG;
+        return -1;
     }
 
-    *p = '\0';
-    strlcat(path, ext, sizeof(path));
-    return path;
+    *dtbyte(folder, creator[0]) = '\0';
+    dtname(creator, ext, name, sizeof(name));
+
+    if ((topfd = open(path, dirflags)) < 0) {
+        return -1;
+    }
+
+    /* the master makes a shared volume's folder as root */
+    if (!(vol->v_flags & AFPVOL_PRIVATE)
+            && (fstat(topfd, &st) != 0 || st.st_uid != 0)) {
+        close(topfd);
+        errno = EACCES;
+        return -1;
+    }
+
+    if ((cfd = openat(topfd, folder, dirflags)) < 0 && errno == ENOENT
+            && (flags & O_CREAT) && fstat(topfd, &st) == 0
+            && (mkdirat(topfd, folder, (DIRBITS | 0777) & st.st_mode) == 0
+                || errno == EEXIST)) {
+        cfd = openat(topfd, folder, dirflags);
+    }
+
+    err = errno;
+    close(topfd);
+
+    if (cfd < 0) {
+        errno = err;
+        return -1;
+    }
+
+    /* the folder's mode limits only a file the open makes */
+    const mode_t mask = !(flags & O_CREAT) ? 0
+                        : fstat(cfd, &st) == 0 ? st.st_mode : 07700;
+
+    if ((fd = openat(cfd, name, flags | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC,
+                     mode & mask)) < 0) {
+        err = errno;
+    } else if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)
+               || st.st_nlink != 1) {
+        close(fd);
+        fd = -1;
+        err = EINVAL;
+    }
+
+    if (fd < 0 || dirfd == NULL) {
+        close(cfd);
+    } else {
+        *dirfd = cfd;
+    }
+
+    errno = err;
+    return fd;
 }
 
 /*!
@@ -1186,6 +1264,28 @@ utompath_error:
 }
 
 /*!
+ * @brief Whether a comment request names a file the user cannot read
+ *
+ * @param[in]     obj   session object
+ * @param[in]     vol   volume of the path
+ * @param[in,out] path  the request's path, its stat filled when missing
+ * @returns true for such a file
+ */
+static bool comment_hidden(const AFPObj *obj, const struct vol *vol,
+                           struct path *path)
+{
+    if (path_isadir(path)) {
+        return false;
+    }
+
+    if (!path->st_valid) {
+        of_stat(vol, path);
+    }
+
+    return path->st_errno == 0 && !file_readable(obj, path->u_name, &path->st);
+}
+
+/*!
  * @brief Store a Finder comment in the AppleDouble metadata of a file or
  * directory
  *
@@ -1292,8 +1392,8 @@ static int ad_addcomment(const AFPObj *obj, struct vol *vol, struct path *path,
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
- * @returns the result of ad_addcomment, AFPERR_PARAM for an unknown volume, or
- *          the error of the directory or path lookup
+ * @returns the result of ad_addcomment, AFPERR_ACCESS for an unreadable file,
+ *          AFPERR_PARAM for an unknown volume, or the error of the lookup
  */
 int afp_addcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
                    size_t *rbuflen)
@@ -1321,6 +1421,10 @@ int afp_addcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 
     if (NULL == (path = cname(vol, dir, &ibuf))) {
         return get_afp_errno(AFPERR_NOOBJ);
+    }
+
+    if (comment_hidden(obj, vol, path)) {
+        return AFPERR_ACCESS;
     }
 
     if ((intptr_t)ibuf & 1) {
@@ -1415,15 +1519,15 @@ static int ad_getcomment(struct vol *vol, struct path *path, char *rbuf,
 /*!
  * @brief FPGetComment: return the Finder comment of a file or directory
  *
- * @param[in]  obj      session object, unused
+ * @param[in]  obj      session object
  * @param[in]  ibuf     request block
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
- * @returns the result of ad_getcomment, AFPERR_PARAM for an unknown volume, or
- *          the error of the directory or path lookup
+ * @returns the result of ad_getcomment, AFPERR_ACCESS for an unreadable file,
+ *          AFPERR_PARAM for an unknown volume, or the error of the lookup
  */
-int afp_getcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
+int afp_getcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
                    size_t *rbuflen)
 {
     struct vol		*vol;
@@ -1449,6 +1553,10 @@ int afp_getcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
 
     if (NULL == (s_path = cname(vol, dir, &ibuf))) {
         return get_afp_errno(AFPERR_NOOBJ);
+    }
+
+    if (comment_hidden(obj, vol, s_path)) {
+        return AFPERR_ACCESS;
     }
 
     return ad_getcomment(vol, s_path, rbuf, rbuflen);
@@ -1549,10 +1657,10 @@ static int ad_rmvcomment(const AFPObj *obj, struct vol *vol, struct path *path)
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
- * @returns the result of ad_rmvcomment, AFPERR_PARAM for an unknown volume, or
- *          the error of the directory or path lookup
+ * @returns the result of ad_rmvcomment, AFPERR_ACCESS for an unreadable file,
+ *          AFPERR_PARAM for an unknown volume, or the error of the lookup
  */
-int afp_rmvcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+int afp_rmvcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                    char *rbuf _U_, size_t *rbuflen)
 {
     struct vol		*vol;
@@ -1578,6 +1686,10 @@ int afp_rmvcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
 
     if (NULL == (s_path = cname(vol, dir, &ibuf))) {
         return get_afp_errno(AFPERR_NOOBJ);
+    }
+
+    if (comment_hidden(obj, vol, s_path)) {
+        return AFPERR_ACCESS;
     }
 
     return ad_rmvcomment(obj, vol, s_path);

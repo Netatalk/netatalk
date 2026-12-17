@@ -29,6 +29,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <inttypes.h>
 #include <netinet/in.h>
 #include <pwd.h>
@@ -37,6 +38,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __linux__
+#include <sys/fsuid.h>
+#endif
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -50,6 +54,7 @@
 #include <atalk/globals.h>
 #include <atalk/logger.h>
 #include <atalk/netatalk_conf.h>
+#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -63,7 +68,9 @@
 /* Fixture files live in the working directory (the meson build dir, like
  * the harness's own test.conf), not /tmp: no world-writable-dir exposure,
  * and the build dir's filesystem reliably supports user xattrs where a
- * tmpfs /tmp may not.  The conf tests run before the harness chdirs. */
+ * tmpfs /tmp may not.  The conf tests run before the harness chdirs into a
+ * volume; a working directory whose files keep no owners gives way at its
+ * start to a folder of /var. */
 
 /* Write ini text to a fresh temp file; returns malloc'd path or NULL. */
 static char *conf_write_tmp(const char *ini_text)
@@ -171,6 +178,7 @@ static int conf_parse_fixture_proto(AFPObj *obj, const char *ini_body,
         return -1;
     }
 
+    obj->options.netatalk_gid = test_sessions_gid();
     return 0;
 }
 
@@ -341,6 +349,7 @@ int utest_conf_uuid_skips_full_buffer_lines(void)
 
         free(obj.options.uuidconf);
         obj.options.uuidconf = strdup(uuidpath);
+        conf_testutil_uuid_reload(&obj);
 
         if (obj.options.uuidconf == NULL) {
             conf_teardown(&obj, NULL);
@@ -354,9 +363,18 @@ int utest_conf_uuid_skips_full_buffer_lines(void)
 
         if (loaded != 0 || volume == NULL || volume->v_uuid == NULL
                 || strcmp(volume->v_uuid, expected) != 0) {
-            fprintf(test_stream(),
-                    "# volume UUID: full-buffer %s line hid the valid UUID\n",
-                    quoted ? "quoted" : "plain");
+            fprintf(stderr, "volume UUID: full-buffer %s line: load %d, "
+                            "volume %s, UUID %s\n", quoted ? "quoted" : "plain",
+                    loaded, volume != NULL ? "found" : "missing",
+                    volume != NULL && volume->v_uuid != NULL
+                    ? volume->v_uuid : "none");
+            char *log = conf_slurp(logpath);
+
+            if (log != NULL) {
+                fputs(log, stderr);
+                free(log);
+            }
+
             conf_teardown(&obj, NULL);
             unlink(uuidpath);
             free(uuidpath);
@@ -371,6 +389,415 @@ int utest_conf_uuid_skips_full_buffer_lines(void)
     failed = 0;
 cleanup:
     unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief A user's UUID file of two links names no volume; root's always does
+ *
+ * @returns 0, -1 when a leg went wrong, TEST_SKIP without scratch files
+ */
+int utest_conf_uuid_file_one_link(void)
+{
+    static const char line[] =
+        "\"utestvol\"\t00112233-4455-6677-8899-AABBCCDDEEFF\n";
+    static const char uuid[] = "00112233-4455-6677-8899-AABBCCDDEEFF";
+    char body[512];
+    char logpath[64];
+    char second[64];
+    char *voldir = conf_mkvoldir();
+    char *uuidpath = NULL;
+    int failed = -1;
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    snprintf(body, sizeof(body), "[utestvol]\npath = %s\n", voldir);
+
+    if ((uuidpath = conf_write_tmp(line)) == NULL) {
+        goto cleanup;
+    }
+
+    snprintf(second, sizeof(second), "%s.link", uuidpath);
+
+    /* one link, a second, and the second on a file that is not root's */
+    for (int leg = 0; leg < 3; leg++) {
+        AFPObj obj;
+        struct stat st;
+
+        if ((leg == 1 && link(uuidpath, second) != 0) //NOSONAR c:S5847: the test's own fixture
+                || (leg == 2 && geteuid() == 0 && chown(uuidpath, 1, 1) != 0) //NOSONAR c:S5847: the test's own fixture
+                || stat(uuidpath, &st) != 0
+                || conf_parse_fixture(&obj, body, logpath) != 0) {
+            goto cleanup;
+        }
+
+        const bool trusted = st.st_nlink == 1 || st.st_uid == 0;
+        free(obj.options.uuidconf);
+        obj.options.uuidconf = strdup(uuidpath);
+        conf_testutil_uuid_reload(&obj);
+        const int loaded = obj.options.uuidconf != NULL
+                           ? load_afp_conf_vols(&obj, LV_ALL) : -1;
+        const struct vol *volume = conf_vol_by_name("utestvol");
+        /* the file's own UUID, not a derived one */
+        const bool read = volume != NULL && volume->v_uuid != NULL
+                          && strcmp(volume->v_uuid, uuid) == 0;
+        const bool none = volume != NULL && volume->v_uuid == NULL;
+        conf_teardown(&obj, NULL);
+
+        if (loaded != 0 || !(trusted ? read : none)) {
+            fprintf(test_stream(), "# volume UUID: a file of uid %ju and %ju "
+                    "links %s\n", (uintmax_t)st.st_uid,
+                    (uintmax_t)st.st_nlink,
+                    read ? "named the volume" : "named it otherwise");
+            goto cleanup;
+        }
+    }
+
+    failed = 0;
+cleanup:
+
+    if (uuidpath != NULL) {
+        unlink(second);
+        unlink(uuidpath);
+        free(uuidpath);
+    }
+
+    unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief A volume's line in the UUID file wins, else the derived UUID names it
+ *
+ * That one follows from the signature and the name, the same at each load;
+ * nothing is written to the file.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without scratch files
+ */
+int utest_conf_uuid_line_else_derived(void)
+{
+    static const char lines[] =
+        "# volume UUIDs\n\"utestvol\"\t0F0F0F0F-1111-2222-3333-444455556666\n";
+    char body[512];
+    char logpath[64];
+    char *voldir = conf_mkvoldir();
+    char *voldir2 = NULL;
+    char *uuidpath = NULL;
+    char *derived = NULL;
+    char *first = NULL;
+    struct stat before;
+    struct stat after;
+    int failed = -1;
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    if ((voldir2 = conf_mkvoldir()) == NULL) {
+        goto cleanup;
+    }
+
+    snprintf(body, sizeof(body),
+             "signature = utestsig\n[utestvol]\npath = %s\n[utestvol2]\n"
+             "path = %s\n", voldir, voldir2);
+    /* a date long past, which any write of the file replaces */
+    const struct timespec past[2] = { { 1000000000, 0 }, { 1000000000, 0 } };
+
+    if ((uuidpath = conf_write_tmp(lines)) == NULL
+            || utimensat(AT_FDCWD, uuidpath, past, 0) != 0
+            || stat(uuidpath, &before) != 0) {
+        goto cleanup;
+    }
+
+    for (int load = 0; load < 2; load++) {
+        AFPObj obj;
+
+        if (conf_parse_fixture(&obj, body, logpath) != 0) {
+            goto cleanup;
+        }
+
+        free(obj.options.uuidconf);
+        obj.options.uuidconf = strdup(uuidpath);
+        conf_testutil_uuid_reload(&obj);
+        (void)load_afp_conf_vols(&obj, LV_ALL);
+        const struct vol *lined = conf_vol_by_name("utestvol");
+        const struct vol *other = conf_vol_by_name("utestvol2");
+        free(derived);
+        derived = conf_testutil_derive_vol_uuid(obj.options.signature,
+                                                "utestvol2");
+        const bool ok = lined != NULL && lined->v_uuid != NULL
+                        && strcmp(lined->v_uuid,
+                                  "0F0F0F0F-1111-2222-3333-444455556666") == 0
+                        && other != NULL && other->v_uuid != NULL
+                        && derived != NULL
+                        && strcmp(other->v_uuid, derived) == 0
+                        && (first == NULL || strcmp(first, derived) == 0);
+
+        if (ok && first == NULL) {
+            first = strdup(derived);
+        }
+
+        if (!ok) {
+            fprintf(test_stream(), "# volume UUID: load %d: utestvol %s, "
+                    "utestvol2 %s, derived %s\n", load,
+                    lined && lined->v_uuid ? lined->v_uuid : "(none)",
+                    other && other->v_uuid ? other->v_uuid : "(none)",
+                    derived ? derived : "(none)");
+        }
+
+        conf_teardown(&obj, NULL);
+
+        if (!ok) {
+            goto cleanup;
+        }
+    }
+
+    /* a rewrite of the same bytes moves the date, a replacement the inode */
+    if (stat(uuidpath, &after) != 0 || after.st_size != before.st_size
+            || after.st_ino != before.st_ino
+            || after.st_mtime != before.st_mtime) {
+        fprintf(test_stream(), "# volume UUID: the file was written\n");
+        goto cleanup;
+    }
+
+    failed = 0;
+cleanup:
+
+    if (uuidpath != NULL) {
+        unlink(uuidpath);
+        free(uuidpath);
+    }
+
+    free(derived);
+    free(first);
+    unlink(logpath);
+
+    if (voldir2 != NULL) {
+        rmdir(voldir2);
+        free(voldir2);
+    }
+
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief A quoted UUID names its volume, a malformed one none, with a log line
+ *
+ * The master's load logs a derived UUID with the line that would keep it.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without scratch files
+ */
+int utest_conf_uuid_quoted_or_malformed(void)
+{
+    static const char *const files[] = {
+        "\"utestvol\" \"00112233-4455-6677-8899-AABBCCDDEEFF\"\n",
+        "\"utestvol\" \"00112233-4455-6677-8899-AABBCCDDEEFF\n",
+        "\"utestvol\" 00112233-4455-6677-8899-AABBCCDDEEFG\n",
+        "\"utestvol\" 00112233-4455-6677-8899-AABBCCDDEE\n",
+    };
+    static const char uuid[] = "00112233-4455-6677-8899-AABBCCDDEEFF";
+    static const char malformed[] = "holds no 8-4-4-4-12 hex digits";
+    char body[512];
+    char logpath[64] = "";
+    char kept[128];
+    char *voldir = conf_mkvoldir();
+    char *voldir2 = NULL;
+    char *uuidpath = NULL;
+    char *derived = NULL;
+    int failed = -1;
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if ((voldir2 = conf_mkvoldir()) == NULL) {
+        goto cleanup;
+    }
+
+    snprintf(body, sizeof(body),
+             "signature = utestsig\n[utestvol]\npath = %s\n[utestvol2]\n"
+             "path = %s\n", voldir, voldir2);
+
+    for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+        AFPObj obj;
+
+        if (conf_mklog(logpath, sizeof(logpath)) != 0
+                || (uuidpath = conf_write_tmp(files[i])) == NULL
+                || conf_parse_fixture(&obj, body, logpath) != 0) {
+            goto cleanup;
+        }
+
+        free(obj.options.uuidconf);
+        obj.options.uuidconf = strdup(uuidpath);
+        conf_testutil_uuid_reload(&obj);
+        (void)load_afp_conf_vols(&obj, LV_ALL);
+        const struct vol *lined = conf_vol_by_name("utestvol");
+        free(derived);
+        derived = conf_testutil_derive_vol_uuid(obj.options.signature,
+                                                "utestvol2");
+        snprintf(kept, sizeof(kept), "\"utestvol2\" %s",
+                 derived ? derived : "");
+        const bool named = lined != NULL && lined->v_uuid != NULL
+                           && strcmp(lined->v_uuid, uuid) == 0;
+        const bool refused = lined != NULL && lined->v_uuid == NULL
+                             && conf_log_contains(logpath, malformed) == 1;
+        const bool told = derived != NULL
+                          && conf_log_contains(logpath, kept) == 1;
+        conf_teardown(&obj, NULL);
+        unlink(uuidpath);
+        free(uuidpath);
+        uuidpath = NULL;
+        unlink(logpath);
+
+        if (!(i == 0 ? named : refused) || !told) {
+            fprintf(test_stream(), "# volume UUID: line %zu %s; derived UUID "
+                    "%s\n", i, named ? "named the volume"
+                    : refused ? "was refused" : "named it otherwise",
+                    told ? "logged" : "not logged");
+            goto cleanup;
+        }
+    }
+
+    failed = 0;
+cleanup:
+
+    if (uuidpath != NULL) {
+        unlink(uuidpath);
+        free(uuidpath);
+    }
+
+    free(derived);
+
+    if (logpath[0] != '\0') {
+        unlink(logpath);
+    }
+
+    if (voldir2 != NULL) {
+        rmdir(voldir2);
+        free(voldir2);
+    }
+
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief A one-run signature derives no UUID; a volume's line still names it
+ *
+ * A derived UUID would open another CNID table at each start.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without scratch files
+ */
+int utest_conf_uuid_one_run_signature(void)
+{
+    static const char lines[] =
+        "\"utestvol\"\t0F0F0F0F-1111-2222-3333-444455556666\n";
+    char body[512];
+    char logpath[64];
+    char *voldir = conf_mkvoldir();
+    char *voldir2 = NULL;
+    char *uuidpath = NULL;
+    AFPObj obj;
+    bool parsed = false;
+    int failed = -1;
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    if ((voldir2 = conf_mkvoldir()) == NULL
+            || (uuidpath = conf_write_tmp(lines)) == NULL) {
+        goto cleanup;
+    }
+
+    snprintf(body, sizeof(body), "[utestvol]\npath = %s\n[utestvol2]\n"
+                                 "path = %s\n", voldir, voldir2);
+
+    if (conf_parse_fixture(&obj, body, logpath) != 0) {
+        goto cleanup;
+    }
+
+    parsed = true;
+    free(obj.options.uuidconf);
+    free(obj.options.sigconffile);
+    free(obj.options.signatureopt);
+    obj.options.uuidconf = strdup(uuidpath);
+    obj.options.sigconffile = strdup("/nonexistent/afp_signature.conf");
+    obj.options.signatureopt = strdup("");
+
+    if (obj.options.uuidconf == NULL || obj.options.sigconffile == NULL
+            || obj.options.signatureopt == NULL) {
+        goto cleanup;
+    }
+
+    if (conf_testutil_set_signature(&obj.options)) {
+        fprintf(test_stream(), "# volume UUID: a signature no file keeps "
+                "lasts\n");
+        goto cleanup;
+    }
+
+    conf_testutil_uuid_reload(&obj);
+    (void)load_afp_conf_vols(&obj, LV_ALL);
+    const struct vol *lined = conf_vol_by_name("utestvol");
+    const struct vol *other = conf_vol_by_name("utestvol2");
+
+    if (lined == NULL || lined->v_uuid == NULL
+            || strcmp(lined->v_uuid, "0F0F0F0F-1111-2222-3333-444455556666") != 0
+            || other == NULL || other->v_uuid != NULL) {
+        fprintf(test_stream(), "# volume UUID: one-run signature: utestvol "
+                "%s, utestvol2 %s\n",
+                lined && lined->v_uuid ? lined->v_uuid : "(none)",
+                other == NULL ? "(not loaded)"
+                : other->v_uuid ? other->v_uuid : "(none)");
+        goto cleanup;
+    }
+
+    failed = 0;
+cleanup:
+
+    if (parsed) {
+        conf_teardown(&obj, NULL);
+    }
+
+    if (uuidpath != NULL) {
+        unlink(uuidpath);
+        free(uuidpath);
+    }
+
+    unlink(logpath);
+
+    if (voldir2 != NULL) {
+        rmdir(voldir2);
+        free(voldir2);
+    }
+
     rmdir(voldir);
     free(voldir);
     return failed;
@@ -867,10 +1294,7 @@ int utest_conf_vol_dbnest_ignored(void)
                                      "in section [global]\n");
 
     if (vol == NULL || vol->v_dbpath == NULL
-            || strcmp(vol->v_dbpath, voldir) == 0
-            || strncmp(vol->v_dbpath, _PATH_STATEDIR "CNID/",
-                       strlen(_PATH_STATEDIR "CNID/")) != 0
-            || strstr(vol->v_dbpath, "/utestvol/") == NULL
+            || strcmp(vol->v_dbpath, _PATH_STATEDIR "CNID/utestvol") != 0
             || dbnest_named != 1) {
         fprintf(test_stream(),
                 "# utest_conf_vol_dbnest_ignored: volume %s, dbpath %s, "
@@ -878,6 +1302,204 @@ int utest_conf_vol_dbnest_ignored(void)
                 vol == NULL ? "did not load" : "loaded",
                 vol == NULL || vol->v_dbpath == NULL ? "(none)" : vol->v_dbpath,
                 dbnest_named);
+        conf_teardown(&obj, NULL);
+        goto cleanup;
+    }
+
+    conf_teardown(&obj, NULL);
+    failed = 0;
+cleanup:
+    unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief The UUID a signature and name imply is fixed: version 8, one per pair
+ *
+ * The UUID names a volume's CNID table: a new derivation gives every volume
+ * without a line a new table.
+ *
+ * @returns 0, 1 when the UUID changed, TEST_SKIP without memory
+ */
+int utest_conf_derived_uuid_pinned(void)
+{
+    static const unsigned char sig[16] = {
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+    };
+    static const unsigned char other[16] = { 15 };
+    char *alice = conf_testutil_derive_vol_uuid(sig, "alice's home");
+    char *again = conf_testutil_derive_vol_uuid(sig, "alice's home");
+    char *bob = conf_testutil_derive_vol_uuid(sig, "bob's home");
+    char *elsewhere = conf_testutil_derive_vol_uuid(other, "alice's home");
+    int ret = TEST_SKIP;
+
+    if (alice != NULL && again != NULL && bob != NULL && elsewhere != NULL) {
+        ret = strcmp(alice, "4B1D76D8-74DC-8F05-9CAC-D1FC818B7FE5") == 0
+              && strcmp(alice, again) == 0 && strcmp(alice, bob) != 0
+              && strcmp(alice, elsewhere) != 0 && alice[14] == '8'
+              && strchr("89AB", alice[19]) != NULL ? 0 : 1;
+
+        if (ret != 0) {
+            fprintf(stderr, "derived UUID of \"alice's home\": %s\n", alice);
+        }
+    }
+
+    free(alice);
+    free(again);
+    free(bob);
+    free(elsewhere);
+    return ret;
+}
+
+/*!
+ * @brief Retired options and a root force user or group are ignored, logged
+ *
+ * 'admin group', 'close vol', 'passwd file' and 'force xattr with sticky bit'
+ * load their volume; each option and section is named in a warning.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without scratch files
+ */
+int utest_conf_deprecated_options_ignored(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    int failed = -1;
+    int admin_named;
+    int closevol_named;
+    int passwd_named;
+    int sticky_named;
+    int root_named;
+    int rootgroup_named;
+    char body[1024];
+    char group0[64];
+    char rootgroup[160];
+    const struct vol *vol;
+    /* gid 0 is root on Linux, wheel on the BSDs and macOS */
+    const struct group *gr = getgrgid(0);
+    char *voldir = conf_mkvoldir();
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(group0, sizeof(group0), "%s", gr != NULL ? gr->gr_name : "root");
+    snprintf(rootgroup, sizeof(rootgroup),
+             "'force group = %s' names root's group; ignored", group0);
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    snprintf(body, sizeof(body),
+             "admin group = staff\n"
+             "close vol = yes\n"
+             "force user = root\n"
+             "force group = %s\n"
+             "passwd file = /etc/netatalk/afppasswd\n"
+             "[utestvol]\n"
+             "path = %s\n"
+             "force xattr with sticky bit = yes\n",
+             group0, voldir);
+
+    if (conf_parse_fixture_vols(&obj, body, logpath) != 0) {
+        goto cleanup;
+    }
+
+    vol = conf_vol_by_name("utestvol");
+    admin_named = conf_log_contains(logpath,
+                                    "deprecated option 'admin group' "
+                                    "in section [global]\n");
+    closevol_named = conf_log_contains(logpath,
+                                       "deprecated option 'close vol' "
+                                       "in section [global]\n");
+    passwd_named = conf_log_contains(logpath,
+                                     "deprecated option 'passwd file' "
+                                     "in section [global]\n");
+    sticky_named = conf_log_contains(logpath,
+                                     "deprecated option 'force xattr with "
+                                     "sticky bit' in section [utestvol]\n");
+    root_named = conf_log_contains(logpath,
+                                   "'force user = root' names root; ignored");
+    rootgroup_named = conf_log_contains(logpath, rootgroup);
+
+    if (vol == NULL || admin_named != 1 || closevol_named != 1
+            || passwd_named != 1 || sticky_named != 1 || root_named != 1
+            || rootgroup_named != 1 || obj.options.force_user
+            || obj.options.force_group) {
+        fprintf(test_stream(),
+                "# utest_conf_deprecated_options_ignored: volume %s, "
+                "admin group in log: %d, close vol in log: %d, "
+                "passwd file in log: %d, sticky option in log: %d, "
+                "root force user in log: %d, root force group in log: %d, "
+                "force user %s, force group %s\n",
+                vol == NULL ? "did not load" : "loaded", admin_named,
+                closevol_named, passwd_named, sticky_named, root_named,
+                rootgroup_named, obj.options.force_user ? "set" : "unset",
+                obj.options.force_group ? "set" : "unset");
+        conf_teardown(&obj, NULL);
+        goto cleanup;
+    }
+
+    conf_teardown(&obj, NULL);
+    failed = 0;
+cleanup:
+    unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief With 'force user', 'set password' is off, with a warning
+ *
+ * @returns 0, -1 on a failed check, TEST_SKIP where nobody is missing or
+ *          root's, or without scratch files
+ */
+int utest_conf_force_user_no_password_change(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    char body[1024];
+    int failed = -1;
+    int named;
+    const struct passwd *pw = getpwnam("nobody");
+    char *voldir;
+
+    if (pw == NULL || pw->pw_uid == 0 || (voldir = conf_mkvoldir()) == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    snprintf(body, sizeof(body),
+             "force user = nobody\n"
+             "set password = yes\n"
+             "[utestvol]\n"
+             "path = %s\n",
+             voldir);
+
+    if (conf_parse_fixture_vols(&obj, body, logpath) != 0) {
+        goto cleanup;
+    }
+
+    named = conf_log_contains(logpath, "'set password' does not apply with "
+                                       "'force user'; ignored");
+
+    if (!obj.options.force_user || (obj.options.passwdbits & PASSWD_SET)
+            || named != 1) {
+        fprintf(test_stream(),
+                "# utest_conf_force_user_no_password_change: force user %s, "
+                "set password %s, warning in log: %d\n",
+                obj.options.force_user ? "set" : "unset",
+                (obj.options.passwdbits & PASSWD_SET) ? "on" : "off", named);
         conf_teardown(&obj, NULL);
         goto cleanup;
     }
@@ -968,6 +1590,285 @@ int utest_conf_singleuser_dbpath_volume_root(void)
                 "# utest_conf_singleuser_dbpath_volume_root: refusal in log "
                 "%d, mode %o\n", named, (unsigned int)(st.st_mode & 0777));
         goto cleanup;
+    }
+
+    failed = 0;
+cleanup:
+    unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief A volume path that does not exist is logged with its error
+ *
+ * One that names the session, which only a session resolves, logs nothing.
+ *
+ * @returns 0, -1 when a line went wrong, TEST_SKIP without root or a log
+ */
+int utest_conf_unreachable_path_logged(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    int named;
+    int session;
+
+    if (geteuid() != 0 || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    if (conf_parse_fixture(&obj, "[utestvol]\npath = /nonexistent/utestvol\n"
+                                 "[utestvol2]\npath = /nonexistent/$u\n",
+                           logpath) != 0) {
+        unlink(logpath);
+        return -1;
+    }
+
+    (void)load_afp_conf_vols(&obj, LV_ALL);
+    conf_teardown(&obj, NULL);
+    setuplog("default:note", "/dev/stderr", true);
+    named = conf_log_contains(logpath, "/nonexistent/utestvol: No such file "
+                                       "or directory; skipped");
+    session = conf_log_contains(logpath, "volume \"utestvol2\"");
+    unlink(logpath);
+
+    if (named != 1 || session != 0) {
+        fprintf(test_stream(), "# an unreachable volume path: error in log "
+                "%d, the session's path logged %d\n", named, session);
+        return -1;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief A shared volume whose path root may not search loads from that path
+ *
+ * As on NFS with root squashing, which setfsuid() stands for here.
+ *
+ * @returns 0, -1 when it did not load, TEST_SKIP off Linux, without root,
+ *          scratch files or the squash
+ */
+int utest_conf_unsearchable_path_loaded(void)
+{
+#ifdef __linux__
+    AFPObj obj;
+    char logpath[64];
+    char volpath[MAXPATHLEN + 8];
+    char body[MAXPATHLEN + 64];
+    bool squashed;
+    bool loaded;
+    char *probe;
+    char *voldir;
+
+    if (geteuid() != 0 || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((voldir = conf_mkvoldir()) == NULL) {
+        unlink(logpath);
+        return TEST_SKIP;
+    }
+
+    /* mkdtemp() made voldir 0700, which nobody may search */
+    snprintf(volpath, sizeof(volpath), "%s/vol", voldir);
+    snprintf(body, sizeof(body), "[utestvol]\npath = %s\n", volpath);
+
+    if (mkdir(volpath, 0755) != 0 //NOSONAR c:S2612: the test needs this mode
+            || conf_parse_fixture(&obj, body, logpath) != 0) {
+        rmdir(volpath);
+        rmdir(voldir);
+        free(voldir);
+        unlink(logpath);
+        return -1;
+    }
+
+    /* root squashed: the kernel checks access as nobody */
+    (void)setfsuid(65534);
+    errno = 0;
+    probe = realpath(volpath, NULL);
+    squashed = probe == NULL && errno == EACCES;
+    free(probe);
+
+    /* as the master loads, from the parsed afp.conf */
+    if (squashed) {
+        (void)load_afp_conf_vols(&obj, LV_ALL | LV_PARSED);
+    }
+
+    (void)setfsuid(0);
+    loaded = conf_vol_by_name("utestvol") != NULL;
+    conf_teardown(&obj, logpath);
+    rmdir(volpath);
+    rmdir(voldir);
+    free(voldir);
+
+    if (!squashed) {
+        return TEST_SKIP;
+    }
+
+    if (!loaded) {
+        fprintf(test_stream(), "# a volume path root may not search: not "
+                "loaded\n");
+        return -1;
+    }
+
+    return 0;
+#else
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief A volume that holds a shared volume's 'vol dbpath' is refused
+ *
+ * Its own, one below it made or still to make, or another volume's, before or
+ * after it; the volume whose database it holds loads.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without scratch files
+ */
+int utest_conf_dbpath_in_volume_refused(void)
+{
+    /* the sections, with %1$s the volume folder, the refused volume and the
+     * one that loads */
+    static const char *const cases[][3] = {
+        { "[utestvol]\npath = %1$s\nvol dbpath = %1$s\n", "utestvol", NULL },
+        {
+            "[utestvol]\npath = %1$s\nvol dbpath = %1$s/cnid\n", "utestvol",
+            NULL
+        },
+        {
+            "[utestvol]\npath = %1$s\nvol dbpath = %1$s/new/\n", "utestvol",
+            NULL
+        },
+        {
+            "[other]\npath = %1$s/cnid\n[utestvol]\npath = %1$s/b\n"
+            "vol dbpath = %1$s/cnid/db\n", "other", "utestvol"
+        },
+        {
+            "[other]\npath = %1$s/b\nvol dbpath = %1$s/cnid/db\n"
+            "[utestvol]\npath = %1$s/cnid\n", "utestvol", "other"
+        },
+    };
+    AFPObj obj;
+    char logpath[64];
+    char sub[MAXPATHLEN + 8];
+    char side[MAXPATHLEN + 8];
+    char body[4 * MAXPATHLEN + 128];
+    bool loaded;
+    bool kept;
+    int named;
+    int failed = -1;
+    char *voldir = conf_mkvoldir();
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    snprintf(sub, sizeof(sub), "%s/cnid", voldir);
+    snprintf(side, sizeof(side), "%s/b", voldir);
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0 || mkdir(sub, 0755) != 0 //NOSONAR c:S2612: the test needs this mode
+            || mkdir(side, 0755) != 0) { //NOSONAR c:S2612: the test needs this mode
+        unlink(logpath);
+        rmdir(sub);
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        snprintf(body, sizeof(body), cases[i][0], voldir); //NOSONAR c:S5281: the formats are this test's literals
+
+        if (truncate(logpath, 0) != 0
+                || conf_parse_fixture(&obj, body, logpath) != 0) {
+            goto cleanup;
+        }
+
+        (void)load_afp_conf_vols(&obj, LV_ALL);
+        loaded = conf_vol_by_name(cases[i][1]) != NULL;
+        kept = cases[i][2] == NULL || conf_vol_by_name(cases[i][2]) != NULL;
+        conf_teardown(&obj, NULL);
+        setuplog("default:note", "/dev/stderr", true);
+        named = conf_log_contains(logpath, "holds the 'vol dbpath'");
+
+        if (loaded || !kept || named != 1) {
+            fprintf(test_stream(), "# vol dbpath case %zu: the holder loaded "
+                    "%d, the other loaded %d, refusal in log %d\n", i, loaded,
+                    kept, named);
+            goto cleanup;
+        }
+    }
+
+    failed = 0;
+cleanup:
+    unlink(logpath);
+    rmdir(side);
+    rmdir(sub);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
+/*!
+ * @brief A shared volume whose 'vol dbpath' names its user is skipped, logged
+ *
+ * Its own or [Global]'s: no master can list the users to make that state. A
+ * fixed one beside it loads.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without scratch files
+ */
+int utest_conf_session_variables_refused(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    char body[3 * MAXPATHLEN + 96];
+    bool skipped;
+    bool kept;
+    int named;
+    int failed = -1;
+    char *voldir = conf_mkvoldir();
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    for (int global = 0; global < 2; global++) {
+        if (global) {
+            snprintf(body, sizeof(body),
+                     "vol dbpath = %s/cnid/$u/\n[peruser]\npath = %s\n",
+                     voldir, voldir);
+        } else {
+            snprintf(body, sizeof(body),
+                     "[peruser]\npath = %s\nvol dbpath = %s/cnid/$u\n"
+                     "[fixed]\npath = %s\n", voldir, voldir, voldir);
+        }
+
+        if (truncate(logpath, 0) != 0
+                || conf_parse_fixture(&obj, body, logpath) != 0) {
+            goto cleanup;
+        }
+
+        (void)load_afp_conf_vols(&obj, LV_ALL);
+        skipped = conf_vol_by_name("peruser") == NULL;
+        kept = global || conf_vol_by_name("fixed") != NULL;
+        conf_teardown(&obj, NULL);
+        setuplog("default:note", "/dev/stderr", true);
+        named = conf_log_contains(logpath, "names its user or client");
+
+        if (!skipped || !kept || named != 1) {
+            fprintf(test_stream(), "# a shared volume naming its user%s: "
+                    "skipped %d, the fixed one loaded %d, warnings in log "
+                    "%d\n", global ? " in [Global]" : "", skipped, kept,
+                    named);
+            goto cleanup;
+        }
     }
 
     failed = 0;
@@ -2320,6 +3221,187 @@ static const struct passwd *conf_nonroot_user(void)
 }
 
 /*!
+ * @brief Root loads only private volumes from a config with a user's state
+ *
+ * A single-user server's config keeps its state in its user's directory.
+ *
+ * @returns 0, -1 when a volume loaded wrongly or the setup failed, TEST_SKIP
+ *          without root or another account
+ */
+int utest_conf_user_state_loads_private_only(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    char body[4 * MAXPATHLEN];
+    const struct passwd *owner = conf_nonroot_user();
+    char *state = NULL;
+    char *shared = NULL;
+    char *mine = NULL;
+    bool flagged = false;
+    bool loaded = true;
+    bool kept = false;
+    int failed = -1;
+
+    if (geteuid() != 0 || owner == NULL
+            || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((state = conf_mkvoldir()) == NULL || (shared = conf_mkvoldir()) == NULL
+            || (mine = conf_mkvoldir()) == NULL
+            || chown(state, owner->pw_uid, owner->pw_gid) != 0) {
+        goto cleanup;
+    }
+
+    /* the state directory: the user's, owner-only as mkdtemp() made it */
+    snprintf(body, sizeof(body),
+             "vol dbpath = %s\n[utestshared]\npath = %s\n"
+             "[utestmine]\npath = %s\nprivate = %s\n",
+             state, shared, mine, owner->pw_name);
+
+    if (conf_parse_fixture(&obj, body, logpath) != 0) {
+        goto cleanup;
+    }
+
+    flagged = (obj.options.flags & OPTION_USER_STATE) != 0;
+    (void)load_afp_conf_vols(&obj, LV_ALL);
+    loaded = conf_vol_by_name("utestshared") != NULL;
+    kept = conf_vol_by_name("utestmine") != NULL;
+    conf_teardown(&obj, NULL);
+    failed = flagged && !loaded && kept ? 0 : -1;
+
+    if (failed != 0) {
+        fprintf(test_stream(), "# a user's state directory: flagged %d, the "
+                "shared volume loaded %d, the private one %d\n", flagged,
+                loaded, kept);
+    }
+
+cleanup:
+    unlink(logpath);
+
+    if (state != NULL) {
+        rmdir(state);
+        free(state);
+    }
+
+    if (shared != NULL) {
+        rmdir(shared);
+        free(shared);
+    }
+
+    if (mine != NULL) {
+        rmdir(mine);
+        free(mine);
+    }
+
+    return failed;
+}
+
+/*!
+ * @brief A private volume linked to "/" alone is refused; the shared one loads
+ *
+ * Through the link it holds every shared volume's 'vol dbpath'.
+ *
+ * @returns 0, -1 when a volume loaded wrongly or the line is missing,
+ *          TEST_SKIP without another account
+ */
+int utest_conf_private_link_refuses_itself(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    char link[MAXPATHLEN + 8];
+    char body[4 * MAXPATHLEN];
+    char owner_name[MAXUSERLEN];
+    /* root can't own a private volume, so a root run names another account */
+    const struct passwd *owner = conf_nonroot_user();
+    char *shared = NULL;
+    char *side = NULL;
+    bool loaded = false;
+    bool mine = true;
+    int named = -1;
+
+    if (owner == NULL || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    strlcpy(owner_name, owner->pw_name, sizeof(owner_name));
+
+    if ((shared = conf_mkvoldir()) == NULL || (side = conf_mkvoldir()) == NULL) {
+        free(shared);
+        unlink(logpath);
+        return TEST_SKIP;
+    }
+
+    /* the private section comes first, so no loaded volume nests in it */
+    snprintf(link, sizeof(link), "%s/afp", side);
+    snprintf(body, sizeof(body),
+             "[utestmine]\npath = %s\nprivate = %s\n"
+             "[utestshared]\npath = %s\nvol dbpath = %s/db\n",
+             link, owner_name, shared, side);
+
+    if (symlink("/", link) == 0 && conf_parse_fixture(&obj, body, logpath) == 0) {
+        (void)load_afp_conf_vols(&obj, LV_ALL);
+        loaded = conf_vol_by_name("utestshared") != NULL;
+        mine = conf_vol_by_name("utestmine") != NULL;
+        conf_teardown(&obj, NULL);
+        named = conf_log_contains(logpath, "holds the 'vol dbpath'");
+    }
+
+    unlink(link);
+    unlink(logpath);
+    rmdir(side);
+    rmdir(shared);
+    free(side);
+    free(shared);
+
+    if (!loaded || mine || named != 1) {
+        fprintf(test_stream(), "# a private link to /: the shared volume "
+                "loaded %d, the private one %d, refusal in log %d\n", loaded,
+                mine, named);
+        return -1;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief The master logs an unresolved shared volume, not a private one
+ *
+ * The owner's session resolves the private one.
+ *
+ * @returns 0, 1 when a line went wrong, -1 when the fixture failed,
+ *          TEST_SKIP without root or another account
+ */
+int utest_conf_private_unresolved_quiet(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    char body[512];
+    const struct passwd *owner = conf_nonroot_user();
+    int failed = -1;
+
+    if (geteuid() != 0 || owner == NULL
+            || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(body, sizeof(body),
+             "[utestgone]\npath = /nonexistent/utestgone\nprivate = %s\n"
+             "[utestgoneshared]\npath = /nonexistent/utestgoneshared\n",
+             owner->pw_name);
+
+    if (conf_parse_fixture_vols(&obj, body, logpath) == 0) {
+        failed = conf_log_contains(logpath, "volume \"utestgone\":") != 0
+                 || conf_log_contains(logpath, "volume \"utestgoneshared\": "
+                                      "/nonexistent/utestgoneshared") != 1;
+        conf_teardown(&obj, NULL);
+    }
+
+    unlink(logpath);
+    return failed;
+}
+
+/*!
  * @brief A private volume belongs to its named owner, with its state inside it
  *
  * Its CNID directory is .AppleDB inside it whatever the global or a preset's
@@ -2481,7 +3563,7 @@ int utest_conf_private_volume_state(void)
     }
 
     /* the shared volume keeps the scheme, path and backend the file gives */
-    snprintf(expected, sizeof(expected), "%s/utestshared/", dbdir);
+    snprintf(expected, sizeof(expected), "%s/utestshared", dbdir);
 
     if (strcmp(vol->v_cnidscheme, "mysql") != 0
             || strcmp(vol->v_dbpath, expected) != 0
@@ -2539,6 +3621,129 @@ cleanup:
 
     unlink(logpath);
     return failed;
+}
+
+/*!
+ * @brief Without the sessions' group only private volumes load
+ *
+ * The startup load names the missing group.
+ *
+ * @returns 0, -1 when a check failed, TEST_SKIP without another account or
+ *          scratch files
+ */
+int utest_conf_shared_volume_needs_group(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    char body[3 * MAXPATHLEN];
+    char owner_name[MAXUSERLEN];
+    char *shared = NULL;
+    char *mine = NULL;
+    /* root can't own a private volume, so a root run names another account */
+    const struct passwd *owner = conf_nonroot_user();
+    int failed = -1;
+
+    if (owner == NULL || conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    strlcpy(owner_name, owner->pw_name, sizeof(owner_name));
+
+    if ((shared = conf_mkvoldir()) == NULL || (mine = conf_mkvoldir()) == NULL) {
+        failed = TEST_SKIP;
+        goto cleanup;
+    }
+
+    snprintf(body, sizeof(body),
+             "[utestshared]\npath = %s\n[utestmine]\npath = %s\nprivate = %s\n",
+             shared, mine, owner_name);
+
+    if (conf_parse_fixture(&obj, body, logpath) != 0) {
+        goto cleanup;
+    }
+
+    obj.options.netatalk_gid = (gid_t) -1;
+    (void)load_afp_conf_vols(&obj, LV_ALL);
+
+    if (conf_vol_by_name("utestshared") != NULL
+            || conf_vol_by_name("utestmine") == NULL
+            || conf_log_contains(logpath, "group '" NETATALK_GROUP
+                                 "' does not exist") != 1) {
+        fprintf(test_stream(), "# no sessions' group: the shared volume %s, "
+                "the private one %s\n",
+                conf_vol_by_name("utestshared") ? "loaded" : "skipped",
+                conf_vol_by_name("utestmine") ? "loaded" : "skipped");
+    } else {
+        failed = 0;
+    }
+
+    conf_teardown(&obj, NULL);
+cleanup:
+
+    if (shared != NULL) {
+        rmdir(shared);
+        free(shared);
+    }
+
+    if (mine != NULL) {
+        rmdir(mine);
+        free(mine);
+    }
+
+    unlink(logpath);
+    return failed;
+}
+
+/*!
+ * @brief Root's set_groups() adds the sessions' group, when there is one
+ *
+ * @returns 0, 1 when the group was missing or wrongly added, TEST_SKIP without
+ *          root or nobody's entry
+ */
+int utest_set_groups_adds_sessions_group(void)
+{
+    /* any gid serves, whether a group has it or not */
+    const gid_t sessions = (gid_t) 54321;
+    const struct passwd *nobody = getpwnam("nobody");
+    gid_t saved[256];
+    gid_t now[256];
+    const int nsaved = getgroups(256, saved);
+    AFPObj obj;
+    struct passwd pw;
+    bool added;
+    bool none;
+    int n;
+
+    if (getuid() != 0 || nobody == NULL || nsaved < 0) {
+        return TEST_SKIP;
+    }
+
+    pw = *nobody;
+    memset(&obj, 0, sizeof(obj));
+    obj.options.netatalk_gid = sessions;
+    added = set_groups(&obj, &pw) == 0
+            && gmem(sessions, obj.ngroups, obj.groups)
+            && (n = getgroups(256, now)) > 0 && gmem(sessions, n, now)
+            && gmem(pw.pw_gid, n, now);
+    obj.options.netatalk_gid = (gid_t) -1;
+    none = set_groups(&obj, &pw) == 0
+           && !gmem(sessions, obj.ngroups, obj.groups)
+           && (n = getgroups(256, now)) >= 0 && !gmem(sessions, n, now);
+
+    if (setgroups(nsaved, saved) != 0) {
+        AFP_PANIC("utest_set_groups_adds_sessions_group: can't restore the "
+                  "groups");
+    }
+
+    free(obj.groups);
+
+    if (!added || !none) {
+        fprintf(test_stream(), "# set_groups: the sessions' group %s, none "
+                "%s\n", added ? "added" : "missing", none ? "kept out" : "added");
+        return 1;
+    }
+
+    return 0;
 }
 
 /*!
@@ -3183,7 +4388,11 @@ int utest_conf_singleuser_state_paths(void)
     char state[MAXPATHLEN + 16];
     char want[MAXPATHLEN + 32];
     char *voldir;
-    const struct passwd *nobody;
+    char *real_file = NULL;
+    char nobody_name[MAXUSERLEN] = "";
+    struct passwd nobody_pw = { .pw_name = nobody_name };
+    const struct passwd *const nobody = &nobody_pw;
+    const struct passwd *found;
     struct stat st;
     int failed = -1;
 
@@ -3327,6 +4536,7 @@ int utest_conf_singleuser_state_paths(void)
     }
 
     conf_teardown(&obj, NULL);
+
     /* the serving user's own tools: no flag, a real uid that is not 0. With
      * the directory theirs the paths follow it; with it root's they stay.
      * mkdtemp made voldir 0700: the child's group gets search permission on
@@ -3334,12 +4544,16 @@ int utest_conf_singleuser_state_paths(void)
      * decides, not access. A tree root cannot hand over (a mount that squashes
      * root) or that the child cannot reach (a build directory under a home
      * closed to other users) cannot host these two cases, which say so. */
-    nobody = getpwnam("nobody");
-
-    if (nobody == NULL) {
+    /* the parses below call getpwuid(), which may unmap this result, as
+     * OpenBSD's does */
+    if ((found = getpwnam("nobody")) == NULL) {
         failed = 0;
         goto cleanup;
     }
+
+    nobody_pw.pw_uid = found->pw_uid;
+    nobody_pw.pw_gid = found->pw_gid;
+    strlcpy(nobody_name, found->pw_name, sizeof(nobody_name));
 
     if (chown(voldir, 0, nobody->pw_gid) != 0 || chmod(voldir, 0750) != 0
             || chown(state, nobody->pw_uid, nobody->pw_gid) != 0) {
@@ -3350,26 +4564,72 @@ int utest_conf_singleuser_state_paths(void)
         goto cleanup;
     }
 
-    /* root's tools on a user's owner-only state use that user's files */
-    if (conf_parse_fixture_flags(&obj, body, logpath, 0) != 0) {
-        setuplog("default:note", "/dev/stderr", true);
-        afp_config_free(&obj);
-        fprintf(test_stream(),
-                "# utest_conf_singleuser_state_paths: the root parse on a user's vol dbpath failed\n");
+    /* root's tools read a user's owner-only state and write it nothing: the
+     * signature file as a link, as a file without a line, and missing */
+    snprintf(want, sizeof(want), "%s/afp_signature.conf", state);
+    char target[MAXPATHLEN + 1];
+
+    /* the fixture file's path is the working directory's, the link's
+     * target the link's directory's */
+    if ((real_file = conf_write_tmp("keep\n")) == NULL
+            || realpath(real_file, target) == NULL
+            || (unlink(want) != 0 && errno != ENOENT)
+            || symlink(target, want) != 0) { //NOSONAR c:S5847: the test's own fixture
         goto cleanup;
     }
 
-    if (obj.options.sigconffile == NULL
-            || strstr(obj.options.sigconffile, state) == NULL
-            || obj.options.uuidconf == NULL
-            || strstr(obj.options.uuidconf, state) == NULL) {
-        fprintf(test_stream(),
-                "# utest_conf_singleuser_state_paths: a root-run tool did not take the paths under the user's owner-only vol dbpath\n");
+    for (int leg = 0; leg < 3; leg++) {
+        static const char *const wrote[] = {
+            "through a link at the signature file's name",
+            "a line to the user's signature file",
+            "a missing signature file"
+        };
+        FILE *f = NULL;
+
+        if ((leg == 1 && (unlink(want) != 0
+                          || (f = fopen(want, "w")) == NULL //NOSONAR c:S5847: the test's own fixture
+                          || fputs("# none\n", f) < 0 || fclose(f) != 0))
+                || (leg == 2 && unlink(want) != 0)) {
+            goto cleanup;
+        }
+
+        conf_log_truncate(logpath);
+
+        if (conf_parse_fixture_flags(&obj, body, logpath, 0) != 0) {
+            setuplog("default:note", "/dev/stderr", true);
+            afp_config_free(&obj);
+            fprintf(test_stream(),
+                    "# utest_conf_singleuser_state_paths: the root parse on a "
+                    "user's vol dbpath failed\n");
+            goto cleanup;
+        }
+
+        char *kept = conf_slurp(leg == 1 ? want : real_file);
+        const bool untouched = kept != NULL
+                               && strcmp(kept, leg == 1 ? "# none\n"
+                                         : "keep\n") == 0
+                               && (leg == 0 ? lstat(want, &st) == 0
+                                   && S_ISLNK(st.st_mode)
+                                   && conf_log_contains(logpath,
+                                                        "Cannot read") == 1
+                                   : leg == 1 || lstat(want, &st) != 0);
+        free(kept);
+
+        if (!untouched || obj.options.sigconffile == NULL
+                || strstr(obj.options.sigconffile, state) == NULL
+                || obj.options.uuidconf == NULL
+                || strstr(obj.options.uuidconf, state) == NULL
+                || !(obj.options.flags & OPTION_USER_STATE)) {
+            fprintf(test_stream(),
+                    "# utest_conf_singleuser_state_paths: a root-run tool did "
+                    "not take the paths under the user's owner-only vol "
+                    "dbpath, or read or wrote %s\n", wrote[leg]);
+            conf_teardown(&obj, NULL);
+            goto cleanup;
+        }
+
         conf_teardown(&obj, NULL);
-        goto cleanup;
     }
-
-    conf_teardown(&obj, NULL);
 
     switch (conf_paths_as_user(nobody, body, logpath, state, 1)) {
     case 1:
@@ -3405,6 +4665,14 @@ int utest_conf_singleuser_state_paths(void)
 
     failed = 0;
 cleanup:
+
+    if (real_file != NULL) {
+        unlink(real_file);
+        free(real_file);
+    }
+
+    snprintf(want, sizeof(want), "%s/afp_signature.conf", state);
+    unlink(want);
     rmdir(state);
     rmdir(voldir);
     free(voldir);
@@ -3519,10 +4787,10 @@ int utest_signature_rejects_stale_line_bytes(void)
     options.hostname = "target";
     options.signatureopt = "";
     options.sigconffile = path;
-    set_signature(&options);
+    const bool kept = conf_testutil_set_signature(&options);
     got = conf_slurp(path);
 
-    if (got != NULL && strncmp(got, contents, sizeof(contents) - 1) == 0
+    if (kept && got != NULL && strncmp(got, contents, sizeof(contents) - 1) == 0
             && strncmp(got + sizeof(contents) - 1, "\n\"target\"\t",
                        sizeof("\n\"target\"\t") - 1) == 0) {
         failed = 0;
@@ -3578,8 +4846,8 @@ int utest_signature_skips_full_buffer_lines(void)
         options.hostname = "target";
         options.signatureopt = "";
         options.sigconffile = path;
-        set_signature(&options);
-        failed = memcmp(options.signature, expected, sizeof(expected)) != 0
+        failed = !conf_testutil_set_signature(&options)
+                 || memcmp(options.signature, expected, sizeof(expected)) != 0
                  || stat(path, &st) != 0
                  || st.st_size != (off_t)strlen(contents);
 

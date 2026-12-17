@@ -28,9 +28,14 @@ methods.
 The worker is forked before login. afp_login() or afp_login_ext() validate
 the request and select a registered UAM. Multi-round exchanges continue
 through afp_logincont(). A successful callback supplies an account for the
-internal login path, which rejects UID 0, applies groups/effective identity
-and configured policy, and enables the appropriate authenticated command
-table. It reports completed login to the parent over IPC.
+internal login path, which rejects UID 0, sets the groups, reports the
+login to the parent over IPC while still root, and forks: the worker's
+process keeps root's ids and the UAM's PAM handle, and runs the UAM's logout
+once its child exits. The child gives up root for good: the real,
+effective and saved ids become the user's, proven by a failing setuid(0),
+with no_new_privs where the system has it. It then enables the appropriate
+authenticated command table. See [AFP Daemon](afpd.md) for the split, and
+for the parent's password service, where password changes run.
 
 Password-expired accounts can enter a restricted command state while a
 supported password-change exchange runs. UAM error mapping and cleanup
@@ -45,7 +50,6 @@ forks and volumes and updates session state.
 | Guest | Maps to the configured Unix guest account without a password |
 | Cleartext, DHX, DHX2 | Separate PAM and Unix-password implementations |
 | Kerberos / Client Krb v2 | GSSAPI context establishment and principal-to-local-account mapping |
-| Randnum | Legacy per-user challenge/response using its own credential file |
 | SRP | Proof exchange using per-user verifier records |
 
 PAM variants use the `netatalk` service with platform-specific policy.
@@ -60,7 +64,7 @@ record structure, account association, file/directory ownership and modes,
 and link policy. The format and group constants are shared through
 `include/atalk/srp.h`. Keep the verifier reader and `afppasswd` writer in
 agreement; changing the configuration pathname does not migrate an older
-flat store. `afppasswd` defaults to SRP, with explicit legacy Randnum mode.
+flat store.
 
 ## Session keys and reconnect
 

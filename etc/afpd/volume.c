@@ -88,6 +88,7 @@
 #endif
 
 #include "acls.h"
+#include "afprun.h"
 #include "dircache.h"
 #include "directory.h"
 #include "file.h"
@@ -103,8 +104,6 @@
 #define TM_USED_CACHETIME 60
 #define QUOTA_CACHETIME 10
 #define VOLPASSLEN  8
-
-extern int afprun(char *cmd, int *outfd);
 
 /*!
  * @brief Read band-size info from Info.plist XML file of an TM sparsebundle

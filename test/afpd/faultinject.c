@@ -413,6 +413,33 @@ ssize_t write(int fd, const void *buf, size_t count)
     return real_write(fd, buf, fi_cap(count, fi.write_max));
 }
 
+typedef ssize_t (*sendmsg_fn)(int, const struct msghdr *, int);
+static sendmsg_fn real_sendmsg;
+
+/*!
+ * @brief sendmsg() interposer that hands write_hook a call's first buffer
+ */
+ssize_t sendmsg(int fd, const struct msghdr *msg, int flags)
+{
+    if (!real_sendmsg) {
+#if defined(__sun) && defined(_XPG4_2)
+        /* X/Open sockets rename sendmsg(), this definition included */
+        real_sendmsg = (sendmsg_fn)dlsym(RTLD_NEXT, "__xnet_sendmsg");
+#else
+        real_sendmsg = (sendmsg_fn)dlsym(RTLD_NEXT, "sendmsg");
+#endif
+    }
+
+    if (fi.write_hook != NULL && msg->msg_iovlen > 0
+            && fi.write_hook(fd, msg->msg_iov[0].iov_base,
+                             msg->msg_iov[0].iov_len) == 1) {
+        errno = EPIPE;
+        return -1;
+    }
+
+    return real_sendmsg(fd, msg, flags);
+}
+
 typedef ssize_t (*pread_fn)(int, void *, size_t, off_t);
 static pread_fn real_pread;
 
@@ -1333,6 +1360,81 @@ int rename(const char *oldpath, const char *newpath)
     }
 
     return ret;
+}
+
+typedef int (*fchown_fn)(int, uid_t, gid_t);
+typedef int (*lchown_fn)(const char *, uid_t, gid_t);
+static fchown_fn real_fchown;
+static lchown_fn real_lchown;
+
+/*! @brief Run fi.chown_hook once, ahead of a chown */
+static void chown_hooked(void)
+{
+    void (*fn)(void) = fi.chown_hook;
+
+    if (fn != NULL) {
+        const int saved_errno = errno;
+        fi.chown_hook = NULL;
+        fn();
+        errno = saved_errno;
+    }
+}
+
+/*!
+ * @brief fchown() interposer that runs fi.chown_hook first, then fails an
+ *        armed call on the file of inode fi.fchown_ino
+ */
+int fchown(int fd, uid_t owner, gid_t group)
+{
+    struct stat st;
+
+    if (!real_fchown) {
+        real_fchown = (fchown_fn)dlsym(RTLD_NEXT, "fchown");
+    }
+
+    chown_hooked();
+
+    /* the descriptor's number is the caller's own; its file names it */
+    if (fi.fchown.armed && fstat(fd, &st) == 0 && st.st_ino == fi.fchown_ino
+            && fi_call_fire(&fi.fchown)) {
+        return -1;
+    }
+
+    return real_fchown(fd, owner, group);
+}
+
+/*!
+ * @brief lchown() interposer that runs fi.chown_hook first
+ */
+int lchown(const char *path, uid_t owner, gid_t group)
+{
+    if (!real_lchown) {
+        real_lchown = (lchown_fn)dlsym(RTLD_NEXT, "lchown");
+    }
+
+    chown_hooked();
+    return real_lchown(path, owner, group);
+}
+
+struct adouble;
+typedef int (*ad_copy_header_fn)(struct adouble *, struct adouble *);
+static ad_copy_header_fn real_ad_copy_header;
+
+/*!
+ * @brief ad_copy_header() interposer: counts and fails armed calls
+ */
+int ad_copy_header(struct adouble *add, struct adouble *ads)
+{
+    if (!real_ad_copy_header) {
+        real_ad_copy_header = (ad_copy_header_fn)dlsym(RTLD_NEXT,
+                                                       "ad_copy_header");
+    }
+
+    if (fi_call_fire(&fi.ad_copy_header)) {
+        return -1;
+    }
+
+    return real_ad_copy_header(add, ads);
 }
 
 typedef int (*unlink_fn)(const char *);

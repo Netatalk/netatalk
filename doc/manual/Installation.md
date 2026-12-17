@@ -118,7 +118,7 @@ functionality.
 
 - CrackLib
 
-    When using the Random Number UAMs and netatalk's own **afppasswd**
+    When using the SRP UAM and netatalk's own **afppasswd**
     password manager, CrackLib can help protect against setting weak
     passwords for authentication with netatalk.
 
@@ -305,6 +305,14 @@ directly (as root), and kill it with SIGTERM when you are done with it.
 Additionally, make sure that the configuration file *afp.conf* is in the
 right place. You can inquire netatalk where it is expecting the file to
 be by running the **netatalk -V** command.
+
+The AFP sessions need their own group, which owns the shared volumes'
+state: **_netatalk**, unless the build option **with-netatalk-group** names
+another. A `meson install` run as root creates it. A package must create it
+itself, and a systemd install ships a *sysusers.d* file for that. The
+[afpd](afpd.8.html) manual page lists the commands that create it. Add no
+account to the group: a member reads and rewrites every shared volume's
+databases outside **afpd**.
 
 If you want to run AppleTalk services, you also need to start the
 **atalkd** daemon, plus the optional **papd**, **timelord**, and **a2boot**

@@ -110,6 +110,16 @@ extern int utest_readonly_volume_open_adds_no_cnid(AFPObj *obj,
                                                    struct vol *vol);
 extern int utest_exchange_held_file_keeps_locks(AFPObj *obj, struct vol *vol);
 extern int utest_exchange_keeps_posix_acls(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_names_keep_group(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_refused_step_keeps_data(AFPObj *obj,
+                                                  struct vol *vol);
+extern int utest_exchange_link_mode_kept(AFPObj *obj, struct vol *vol);
+extern int utest_sessions_group_kept_from_files(AFPObj *obj,
+                                                struct vol *vol);
+extern int utest_sidecar_links_kept(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_swapped_name_kept(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_refused_swap_keeps_access(AFPObj *obj,
+                                                    struct vol *vol);
 extern int utest_exchange_bare_held_destination(AFPObj *obj, struct vol *vol);
 extern int utest_exchange_held_symlink_kept(AFPObj *obj, struct vol *vol);
 extern int utest_exchange_refused_header_has_cnid(AFPObj *obj,
@@ -131,7 +141,8 @@ extern int utest_exchange_keeps_posix_acls_chmod_options(AFPObj *obj,
                                                          struct vol *vol);
 #endif
 extern int utest_exchange_v2_names_kept(AFPObj *obj, struct vol *vol);
-extern int utest_exchange_chmod_eperm(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_owner_group_move(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_foreign_files_move(AFPObj *obj, struct vol *vol);
 extern int utest_sidecar_names_refused(AFPObj *obj, struct vol *vol);
 extern int utest_listing_keeps_sidecar_locks(AFPObj *obj, struct vol *vol);
 extern int utest_listing_passes_fifo(AFPObj *obj, struct vol *vol);
@@ -151,7 +162,23 @@ extern int utest_rfork_cache_stale_length_reads_fork(AFPObj *obj,
 extern int utest_rfork_cache_finds_name_on_disk(AFPObj *obj,
                                                 struct vol *vol);
 extern int utest_rfork_cache_checks_identity(AFPObj *obj, struct vol *vol);
+extern int utest_ipc_sender_from_pipe(void);
+extern int utest_ipc_channels_pass_down_only(void);
+extern int utest_ipc_handoff_same_user_only(void);
+extern int utest_ipc_handoff_past_shadowed_token(void);
+#ifdef HAVE_PAM
+extern int utest_ipc_changepw_served(void);
+extern int utest_pwsrv_check_request(void);
+extern int utest_pwsrv_one_change_per_session(void);
+extern int utest_pwsrv_failed_pass_refused(const struct vol *vol);
+extern int utest_pwsrv_stopped_helper_killed(void);
+extern int utest_pwsrv_refuses_other_account(void);
+extern int utest_pwsrv_helper_keeps_log(void);
+extern int utest_pwsrv_session_end_stops_wait(void);
+extern int utest_pwsrv_waits_for_helper_close(void);
+#endif
 extern int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol);
+extern int utest_hint_relay_resets_per_sender(AFPObj *obj, struct vol *vol);
 extern int utest_fork_first_change_hints_siblings(AFPObj *obj,
                                                   struct vol *vol);
 extern int utest_rfork_cache_drops_every_link_name(AFPObj *obj,

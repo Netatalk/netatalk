@@ -40,6 +40,7 @@
 #include <atalk/compat.h>
 #include <atalk/fce_api.h>
 #include <atalk/logger.h>
+#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/globals.h>
 #include <atalk/netatalk_conf.h>
@@ -61,7 +62,6 @@ static AFPObj *child;
 static void afp_asp_close(AFPObj *obj)
 {
     ASP asp = obj->handle;
-    auth_switch_back(obj);
     close_all_vol(obj);
 
     if (obj->logout) {
@@ -178,22 +178,6 @@ static void afp_asp_timedown_now(void)
     }
 }
 
-/* ---------------------------------
- * SIGHUP reload configuration file
-*/
-extern volatile sig_atomic_t reload_request;
-
-/*!
- * @brief SIGHUP handler that requests a reload of the volume configuration
- *
- * @param[in] sig  unused
- */
-static void afp_asp_reload(int sig _U_)
-{
-    reload_request = 1;
-    atalk_sigpipe_notify();
-}
-
 /* ---------------------- */
 #ifdef SERVERTEXT
 /*!
@@ -210,10 +194,8 @@ static void afp_asp_getmesg_now(void)
 /* --- handlers: record and wake, nothing more ---
  *
  * All of these keep SA_RESTART, as the DSI handlers do. Clearing it would make
- * every interruptible syscall in the child fail with EINTR: a SIGHUP config
- * reload delivered while atp_sresp() blocks in netddp_sendto() would surface as
- * asp_cmdreply() < 0, which the loop treats as a dead client, so a reload would
- * terminate healthy sessions. The self-pipe is what makes the wake-up reliable,
+ * every interruptible syscall in the child fail with EINTR, which the loop
+ * takes for a dead client. The self-pipe is what makes the wake-up reliable,
  * and it is sufficient because the loop only ever blocks in poll(). */
 
 /*!
@@ -258,12 +240,10 @@ static void afp_asp_getmesg(int sig _U_)
  * @brief Act on the signals that the handlers recorded while the loop was busy
  * or waiting
  *
- * A pending exit runs first and does not return. A shutdown notice, a
- * configuration reload, and a server message follow.
- *
- * @param[in,out] obj  session object
+ * A pending exit runs first and does not return. A shutdown notice and a
+ * server message follow.
  */
-static void asp_process_deferred_signals(AFPObj *obj)
+static void asp_process_deferred_signals(void)
 {
     if (asp_die_pending) {
         int sig = asp_die_pending;
@@ -274,11 +254,6 @@ static void asp_process_deferred_signals(AFPObj *obj)
     if (asp_timedown_pending) {
         asp_timedown_pending = 0;
         afp_asp_timedown_now();
-    }
-
-    if (reload_request) {
-        reload_request = 0;
-        load_afp_conf_vols(obj, LV_FORCE);
     }
 
 #ifdef SERVERTEXT
@@ -294,8 +269,8 @@ static void asp_process_deferred_signals(AFPObj *obj)
 /*!
  * @brief Run an AFP session over ASP until the client closes it
  *
- * The session adopts the connection counters, the IPC socket, and the hint
- * pipe that asp_getsess prepared before the fork. Signal handlers only record
+ * The session adopts the connection counters and the IPC channels that
+ * asp_getsess prepared before the fork. Signal handlers only record
  * their event and wake poll through the self-pipe. The resource fork cache
  * stays off for ASP sessions.
  *
@@ -321,14 +296,13 @@ void afp_over_asp(AFPObj *obj)
     obj->attention = (int (*)(void *, AFPUserBytes)) asp_attention;
     child = obj;
     asp = (ASP) obj->handle;
-    /* Adopt the connection snapshot, IPC socketpair and dircache hint pipe
-     * that asp_getsess created before fork(). This mirrors what dsi_getsess
-     * does for DSI children and keeps login limits plus IPC reporting valid
-     * for ASP sessions. */
+    /* what asp_getsess made before fork(), as dsi_getsess does for DSI */
     obj->cnx_cnt = asp->asp_cnx_cnt;
     obj->cnx_max = asp->asp_cnx_max;
     obj->ipc_fd  = asp->asp_ipc_fd;
+    obj->pass_fd = asp->asp_pass_fd;
     obj->hint_fd = asp->asp_hint_fd;
+    obj->ending = &asp_die_pending;
 
     if (atalk_sigpipe_init() != 0) {
         LOG(log_error, logtype_afpd, "afp_over_asp: signal pipe: %s",
@@ -336,12 +310,19 @@ void afp_over_asp(AFPObj *obj)
         exit(EXITERR_SYS);
     }
 
+    /* what the session holds before a login, which its worker keeps */
+    if (fd_snapshot() != 0) {
+        LOG(log_error, logtype_afpd, "afp_over_asp: can't list the session's "
+                                     "descriptors: %s", strerror(errno));
+        exit(EXITERR_SYS);
+    }
+
     /* install signal handlers
      * With ASP tickle handler is done in the parent process
     */
     memset(&action, 0, sizeof(action));
-    /* install SIGHUP */
-    action.sa_handler = afp_asp_reload;
+    /* SIGHUP ignored: an AppleTalk client cannot reconnect to new settings */
+    action.sa_handler = SIG_IGN;
     sigemptyset(&action.sa_mask);
     sigaddset(&action.sa_mask, SIGTERM);
     sigaddset(&action.sa_mask, SIGUSR1);
@@ -443,7 +424,7 @@ void afp_over_asp(AFPObj *obj)
          */
         while (1) {
             /* [A0] Process deferred signals before any blocking I/O */
-            asp_process_deferred_signals(obj);
+            asp_process_deferred_signals();
             /* [A1] Release what the hints pruned. DSI does this after each
              * command; ASP does it here so an idle session still sheds other
              * clients' churn while it is receiving nothing but hints. */
@@ -502,7 +483,7 @@ void afp_over_asp(AFPObj *obj)
             }
 
             if (pfds[sigpipe_idx].revents & POLLIN) {
-                asp_process_deferred_signals(obj);
+                asp_process_deferred_signals();
             }
 
             /* [F] Hint pipe handling — ahead of [H], so a sibling's

@@ -44,7 +44,9 @@ events are appended to that file instead.
 : Source path for move or rename events.
 
 **-p** *pid*
-: Process id of the **afpd** process that emitted the event.
+: Process id of the AFP session that emitted the event, as **afpstats**(1)
+lists it. On a server run as root, the session's one **afpd** child serves
+the user.
 
 **-u** *user*
 : AFP session user that emitted the event.

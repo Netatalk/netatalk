@@ -137,7 +137,8 @@ struct vol {
 typedef enum {
     LV_DEFAULT = 0,
     LV_ALL = 1,      /*!< Skip access checks */
-    LV_FORCE = 2     /*!< Reload even if unchanged */
+    LV_FORCE = 2,    /*!< Reload even if unchanged */
+    LV_PARSED = 4    /*!< Build every section from the dictionary already parsed */
 } lv_flags_t;
 
 /* volume flags */
@@ -156,7 +157,6 @@ typedef enum {
 #define AFPVOL_RO        (1 << 8)    /*!< read-only volume */
 #define AFPVOL_CHMOD_PRESERVE_ACL (1 << 9) /*!< try to preserve ACLs */
 #define AFPVOL_CHMOD_IGNORE (1 << 10) /*!< try to preserve ACLs */
-#define AFPVOL_FORCE_STICKY_XATTR (1 << 11) /*!< write metadata xattr as root on sticky dirs */
 #define AFPVOL_LIMITSIZE (1 << 12)   /*!< limit size for older macs */
 #define AFPVOL_A2VOL     (1 << 13)   /*!< prodos volume */
 #define AFPVOL_MULTIPROTO (1 << 14)  /*!< other processes mutate the volume: coherency defaults apply */

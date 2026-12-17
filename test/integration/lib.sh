@@ -225,3 +225,10 @@ netatalk_confdir() {
     dirname "$(afpd_buildinfo afp.conf)"
     return $?
 }
+
+# Make the sessions' group, which owns the shared volumes' state: the image's
+# install, into a staging tree, leaves it to the system, as a package's does.
+sessions_group() {
+    getent group _netatalk > /dev/null 2>&1 || addgroup -S _netatalk
+    return $?
+}

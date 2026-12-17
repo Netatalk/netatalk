@@ -96,6 +96,9 @@ extern int create_disk_file_stat(const char *path, struct stat *st);
 extern int write_disk_file(const char *path, const void *data, size_t len);
 extern int disk_file_is(const char *path, const void *want, size_t len);
 extern int delete (AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int getcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int rmvcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
 extern int renameobj(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
                      const char *newname);
 extern int copyfileobj(AFPObj *obj, uint16_t vid, cnid_t sdid,
@@ -133,6 +136,12 @@ extern void dsi_test_close_socket(DSI *dsi);
 extern uid_t dsi_test_closed_euid;
 /* whether that close ran in the root directory */
 extern uint8_t dsi_test_closed_in_root;
+/* what a session process runs at each such close, or NULL */
+extern void (*dsi_test_close_hook)(void);
+/* whether the next session process logs in itself, from the pre-login table */
+extern bool dsi_test_preauth;
+/* the pre-login table, which afp_switch names when the harness starts */
+extern AFPCmd *dsi_test_preauth_table;
 extern pid_t dsi_test_serve_as(const AFPObj *obj, uid_t uid, int ipc_fd,
                                uint32_t flags, int *peer);
 extern pid_t dsi_test_serve(const AFPObj *obj, int *peer);
@@ -178,6 +187,10 @@ extern int exchangefiles(AFPObj *obj, uint16_t vid, cnid_t sid, cnid_t did,
                          const char *name1, const char *name2);
 extern int setacl(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
                   uint16_t bitmap, const void *body, size_t len);
+extern int getacl(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                  uint16_t bitmap);
+extern int applcall(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                    bool remove);
 extern int flushvol(AFPObj *obj, uint16_t vid);
 extern int setforkparams(AFPObj *obj, uint16_t refnum, uint32_t len);
 extern int getforkparams(AFPObj *obj, uint16_t refnum, uint16_t bitmap);

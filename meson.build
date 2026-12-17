@@ -362,7 +362,6 @@ endif
 # Per target
 
 afpd = '-D_PATH_AFPD="' + sbindir + '/afpd"'
-afpdpwfile = '-D_PATH_AFPDPWFILE="' + pkgconfdir + '/afppasswd"'
 afpdsrpverifierpath = '-D_PATH_AFPSRPVERIFIERPATH="' + pkgconfdir + '/afppasswd.srp"'
 confdir = '-D_PATH_CONFDIR="' + pkgconfdir + '/"'
 dversion = '-DVERSION="' + netatalk_version + '"'
@@ -540,9 +539,12 @@ endforeach
 check_functions = [
     'asprintf',
     'backtrace_symbols',
+    'closefrom',
     'dirfd',
     'explicit_bzero',
     'getpwnam_shadow',
+    'getresgid',
+    'getresuid',
     'memset_explicit',
     'rresvport',
     'sigaltstack',
@@ -564,6 +566,49 @@ endif
 
 if cc.has_function('getifaddrs', dependencies: socket)
     cdata.set('HAVE_GETIFADDRS', 1)
+endif
+
+# once an afpd session gives up root, exec gains no privilege and tracing is off
+if cc.has_header_symbol('sys/prctl.h', 'PR_SET_NO_NEW_PRIVS')
+    cdata.set('HAVE_PR_SET_NO_NEW_PRIVS', 1)
+endif
+
+if cc.has_header_symbol(
+    'sys/procctl.h',
+    'PROC_NO_NEW_PRIVS_CTL',
+    prefix: '#include <sys/types.h>',
+)
+    cdata.set('HAVE_PROC_NO_NEW_PRIVS_CTL', 1)
+endif
+
+if cc.has_header_symbol(
+    'sys/procctl.h',
+    'PROC_TRACE_CTL',
+    prefix: '#include <sys/types.h>',
+)
+    cdata.set('HAVE_PROC_TRACE_CTL', 1)
+endif
+
+# a login's worker dies with the root parent that watches it
+if cc.has_header_symbol('sys/prctl.h', 'PR_SET_PDEATHSIG')
+    cdata.set('HAVE_PR_SET_PDEATHSIG', 1)
+endif
+
+if cc.has_header_symbol(
+    'sys/procctl.h',
+    'PROC_PDEATHSIG_CTL',
+    prefix: '#include <sys/types.h>',
+)
+    cdata.set('HAVE_PROC_PDEATHSIG_CTL', 1)
+endif
+
+# the worker proves it holds no capability, and on illumos caps what exec gains
+if cc.has_header_symbol('linux/capability.h', '_LINUX_CAPABILITY_VERSION_3')
+    cdata.set('HAVE_LINUX_CAPABILITY_H', 1)
+endif
+
+if cc.has_function('setppriv', prefix: '#include <priv.h>')
+    cdata.set('HAVE_SETPPRIV', 1)
 endif
 
 at_functions = [
@@ -1614,6 +1659,56 @@ else
 endif
 
 #
+# Calls that tell an ACL beyond a directory's mode, for the state directory
+# checks; Linux needs none, reading a default ACL as an extended attribute
+#
+
+state_acl_deps = []
+acl_trivial_np_code = '''
+    #include <sys/types.h>
+    #include <sys/acl.h>
+    int main(void) {
+        int trivial;
+        acl_t acl = acl_get_fd_np(0, ACL_TYPE_NFS4);
+        return acl_is_trivial_np(acl, &trivial) + acl_free(acl);
+    }
+'''
+acl_extended_code = '''
+    #include <sys/types.h>
+    #include <sys/acl.h>
+    int main(void) {
+        return acl_free(acl_get_fd_np(0, ACL_TYPE_EXTENDED));
+    }
+'''
+facl_get_code = '''
+    #include <sys/types.h>
+    #include <sys/acl.h>
+    int main(void) {
+        acl_t *acl = NULL;
+        int rc = facl_get(0, ACL_NO_TRIVIAL, &acl);
+        acl_free(acl);
+        return rc;
+    }
+'''
+
+if cc.links(acl_trivial_np_code, name: 'acl_is_trivial_np with NFSv4 ACLs')
+    cdata.set('HAVE_ACL_IS_TRIVIAL_NP', 1)
+elif cc.links(acl_extended_code, name: 'acl_get_fd_np with ACL_TYPE_EXTENDED')
+    cdata.set('HAVE_ACL_TYPE_EXTENDED', 1)
+elif host_os.contains('sunos')
+    libsec = cc.find_library('sec', required: false)
+
+    if cc.links(
+        facl_get_code,
+        dependencies: libsec,
+        name: 'facl_get with ACL_NO_TRIVIAL',
+    )
+        cdata.set('HAVE_FACL_GET', 1)
+        state_acl_deps += libsec
+    endif
+endif
+
+#
 # Check for LDAP support, for client-side ACL visibility
 #
 
@@ -1823,6 +1918,7 @@ else
     )
 
     if have_pam
+        cdata.set('HAVE_PAM', 1)
         uams_options += 'pam'
         if fs.exists(pam_d_dir / 'common-auth')
             # Debian/SuSE
@@ -1992,6 +2088,18 @@ cdata.set(
     '"' + lockfile_path + '/netatalk' + lockfile_suffix + '"',
 )
 cdata.set('PATH_PAPD_LOCK', '"' + lockfile_path + '/papd' + lockfile_suffix + '"')
+
+#
+# Group of the afpd sessions, which owns the shared volumes' state
+#
+
+netatalk_group = get_option('with-netatalk-group')
+
+if netatalk_group == ''
+    error('with-netatalk-group must name a group')
+endif
+
+cdata.set_quoted('NETATALK_GROUP', netatalk_group)
 
 #
 # Check for largefle support
@@ -2579,7 +2687,6 @@ summary_info = {
     '  DHX2': have_libgcrypt,
     '  Guest': true,
     '  Kerberos V': have_krb5_uam,
-    '  RandNum': have_libgcrypt,
     '  SRP': have_libgcrypt,
 }
 summary(summary_info, bool_yn: true, section: '  User Authentication Methods:')

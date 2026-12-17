@@ -46,9 +46,9 @@ persistent records without sharing these objects in memory.
 User/group and host restrictions filter availability. Read-only policy,
 per-user write lists, Unix permissions, and ACLs govern operations after
 authentication. Share policy does not grant filesystem access that the
-effective serving identity lacks. Forced user/group and admin identity
-controls have process-level implications; they are not arbitrary local
-overrides on an individual request.
+effective serving identity lacks. Forced user and group controls have
+process-level implications; they are not arbitrary local overrides on an
+individual request.
 
 Unix mode/ACL translation is handled in the AFP and shared ACL code. Keep
 advertised protocol capabilities distinct from the permissions of an actual
@@ -68,8 +68,12 @@ does not migrate its existing metadata. See
 
 The resolved database path and volume UUID identify persistent CNID state.
 A Global database base path and a per-volume directory have different
-interpretations. UUID generation uses a registry; an unavailable registry
-can prevent a volume's database opening. See [Persistent File Identity](cnid.md).
+interpretations. A volume's UUID is its line in the registry the parent
+process read at its last parse, which sessions inherit, else the one the
+server signature and the volume name imply; an unreadable registry, or a
+line whose UUID is malformed, gives no UUID, and the volume's database does
+not open. See
+[Persistent File Identity](cnid.md).
 
 `multi protocol` adjusts coherency defaults for external writers. Some
 effects are process-wide, while resource-fork admission is per volume.
@@ -87,10 +91,10 @@ precedence. Details belong in [Indexed Spotlight Search](indexing.md) and
 
 ## Reload and close
 
-On reload, matching loaded volumes retain their options. Removed volumes
-are marked or removed according to open state and `close vol` policy. A
-reloaded dictionary does not imply that an existing session uses new volume
-settings; fresh construction can require reconnect or restart.
+A session builds its volumes once and never reloads them: a reload restarts
+it once it holds no open fork and its client has paused; see [Configuration
+Internals](configuration.md). In the netatalk controller, matching loaded
+volumes retain their options on reload, and removed ones go.
 
 Close releases runtime handles and cache state, including deferred cleanup
 and parent-directory descriptors. Review open forks, query ownership,

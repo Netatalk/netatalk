@@ -28,7 +28,6 @@ afppasswd_test = executable(
     dependencies: afppasswd_test_deps,
     link_with: libatalk,
     c_args: [
-        afpdpwfile,
         afpdsrpverifierpath,
         dversion,
     ],

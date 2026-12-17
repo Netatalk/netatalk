@@ -40,6 +40,8 @@ for u in alice bob; do
     id $u > /dev/null 2>&1 || adduser -D $u
 done
 
+sessions_group || fail "the sessions' group could not be made"
+
 # carol's passwd record outgrows the buffer the loader starts with, 16 KiB
 # where the C library names no size
 id carol > /dev/null 2>&1 \
@@ -160,15 +162,16 @@ grep -q "\"$PRIV_DIR\" is not inside an AFP volume" $NAD_OUT \
     || fail "bob's nad was given alice's private volume"
 pass "root's nad opens the state as the owner, and another account's nad gets no volume"
 
-# --- a fresh shared CNID directory ends 01777 whatever the umask of the tool
-# that creates it
+# --- a fresh shared CNID directory ends root's and the sessions' group's,
+# 0750, whatever the umask of the tool that creates it
 SHARED_CNID="$(afpd_buildinfo 'state directory')CNID/shared"
 rm -rf "$SHARED_CNID"
 mkdir -p "$(dirname "$SHARED_CNID")"
-(umask 022 && nad -F "$CONF" ls /srv/shared > /dev/null) \
+(umask 077 && nad -F "$CONF" ls /srv/shared > /dev/null) \
     || fail "root's nad could not open the shared volume"
-owned "$SHARED_CNID" "root 1777" || fail "a fresh shared CNID directory is not 01777"
-pass "a fresh shared CNID directory is 01777 whatever the tool's umask"
+[ "$(stat -c '%U %G %a' "$SHARED_CNID")" = "root _netatalk 750" ] \
+    || fail "a fresh shared CNID directory is not root:_netatalk 0750"
+pass "a fresh shared CNID directory is root:_netatalk 0750 whatever the tool's umask"
 
 # --- bob's nad reaches alice's home through [Homes], which is built with
 # alice's record, but the load is bob's, so it does not get the volume. The
@@ -333,29 +336,31 @@ grep -q "needs \$u" $LOG && fail "an empty [Homes] vol dbpath was logged"
 pass "a [Homes] vol dbpath names each owner with \$u, or is passed over"
 
 # --- force user makes every session act as one account: a private volume is
-# skipped at the load, and the homes are shared. A session of a non-admin
-# account does not log in under force user at all, so nad is the load that
-# builds a home here
+# skipped at the load, and so are the homes, which it would share
 rm -rf $HOME_DB
 serve_conf Global 'force user = bob'
 grep -q "\"$PRIV\": $REFUSED force user" $LOG \
     || fail "a private volume under force user was not refused"
-nad -F "$CONF" ls $HOME_DIR > /dev/null \
-    || fail "root's nad was not given a home under force user"
-[ ! -e $HOME_DB ] || fail "a home under force user kept its state inside it"
-pass "force user skips private volumes and shares the homes"
+nad -F "$CONF" ls $HOME_DIR > $NAD_OUT 2>&1 \
+    && fail "root's nad was given a home under force user"
+grep -q "'force user' shares the homes" $LOG $NAD_OUT \
+    || fail "a home under force user was not logged as skipped"
+[ ! -e $HOME_DB ] || fail "a home under force user left state inside it"
+pass "force user skips private volumes and the homes"
 
-# --- '[Homes] private =' shares the homes; a name there is logged and the
-# homes stay private
+# --- '[Homes] private =' would share the homes, which are skipped; a name
+# there is logged and the homes stay private
 serve_conf Homes 'private ='
-afp_can_open alice $PASS1 "$HOME_VOL" || fail "alice could not open her shared home"
-[ ! -e $HOME_DB ] || fail "a shared home kept its state inside it"
+afp_can_open alice $PASS1 "$HOME_VOL" && fail "alice opened a shared home"
+grep -q "an empty 'private' shares the homes" $LOG \
+    || fail "a home with an empty 'private' was not logged as skipped"
+[ ! -e $HOME_DB ] || fail "a skipped home left state inside it"
 serve_conf Homes 'private = bob'
 afp_can_open alice $PASS1 "$HOME_VOL" || fail "alice could not open her home"
 grep -q "\[Homes\] 'private' takes no name" $LOG \
     || fail "a name in [Homes] 'private' was not logged"
 alice_state $HOME_DB
-pass "'[Homes] private =' shares the homes, and a name there is passed over"
+pass "'[Homes] private =' skips the homes, and a name there is passed over"
 
 # --- the next open makes widened state owner-only
 serve_conf
@@ -424,20 +429,21 @@ grep -q "moving .AppleDesktop from \"$PRIV_DIR/.AppleDesktop\" failed: Permissio
 rm -rf $PRIV_DIR/.AppleDesktop
 pass "a .AppleDesktop in the volume root moves into the private state when the owner can move it"
 
-# --- an admin-group session runs as root and creates the private state and
-# the desktop database as the owner
+# --- admin group is ignored: alice's session, with her own ids, creates the
+# private state and the desktop database
 addgroup afpadmins 2> /dev/null || true
 addgroup alice afpadmins 2> /dev/null || true
 id -nG alice | grep -qw afpadmins || fail "alice is not in afpadmins"
 rm -rf $PRIV_DB
 serve_conf Global 'admin group = afpadmins' Global 'log level = default:info'
+grep -q "Ignoring deprecated option 'admin group' in section \[global\]" $LOG \
+    || fail "admin group was not ignored with its warning"
 afp_can_open alice $PASS1 $PRIV 548 FPOpenDT \
-    || fail "FPOpenDT failed in alice's admin session"
-grep -q "admin login -- alice" $LOG || fail "alice's session was not an admin login"
+    || fail "FPOpenDT failed in alice's session"
 alice_state $PRIV_DB
 [ "$(stat -c %U $PRIV_DB/.AppleDesktop 2> /dev/null)" = alice ] \
-    || fail "the desktop database an admin session created is not alice's"
-pass "an admin-group session creates the private state and the .AppleDesktop folder as the owner"
+    || fail "the desktop database alice's session created is not alice's"
+pass "admin group is ignored, and the owner's session creates the private state and the .AppleDesktop folder"
 
 # --- root's nad takes the owner's groups too: alice's state is created in her
 # group, under a directory that only her supplementary group afpadmins can write
@@ -496,13 +502,19 @@ wait_for 10 grep -q "netatalk\[[0-9]*\] .*\"ghost\": 'private' user" $LOG \
 pass "a reload request makes the controller read an unchanged afp.conf again"
 
 # --- a volume renamed on its path is built at the same reload request: the
-# controller's second read finds the path free and records the new name's uuid
-VOLUUID_CONF=$(afpd_buildinfo afp_voluuid.conf)
-[ -n "$VOLUUID_CONF" ] || fail "afpd -V does not report afp_voluuid.conf"
+# controller's second read finds the path free
+serve_conf Global 'log level = default:debug'
 sed -i '/^\[shared\]/a volume name = sharedrenamed' "$CONF"
 pkill -HUP -x netatalk
-wait_for 10 grep -q '^"sharedrenamed"' "$VOLUUID_CONF" \
+wait_for 10 grep -q "netatalk\[[0-9]*\] .*volume \"sharedrenamed\" path \"/srv/shared\": built" $LOG \
     || fail "the reload request did not build the volume renamed on its path"
 pass "a reload request builds a volume renamed on its path"
+
+# --- the parse ignores a force group that names the sessions' group, with a
+# warning
+serve_conf Global 'force group = _netatalk'
+grep -q "'force group = _netatalk' names the sessions' group; ignored" $LOG \
+    || fail "a force group naming the sessions' group was not ignored"
+pass "a force group naming the sessions' group is ignored"
 
 echo "ALL private volume tests passed"

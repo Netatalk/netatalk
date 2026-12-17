@@ -46,8 +46,9 @@ separately.
 > identity's filesystem permissions. Every volume must be private to that
 > user (**private =** *user*), so its CNID database is owned by that user and
 > readable by nobody else, inside the volume unless the volume sets
-> **vol dbpath**; the server signature and the volume UUIDs are kept under
-> the global **vol dbpath**, readable by that user alone.
+> **vol dbpath**; the server signature is kept under the global
+> **vol dbpath**, readable by that user alone, and each volume's UUID
+> derives from it.
 > Authentication is SRP against the verifier directory the user created with
 > **afppasswd -c -p**. See the Configuration manual for all requirements and
 > limitations. Without this option **netatalk** must run as root and exits
@@ -80,9 +81,11 @@ Use SIGTERM to stop the controller and its service deliberately.
 SIGHUP
 
 > Reload volume definitions and Zeroconf advertisements, then signal the
-AFP parent to reparse its configuration and notify workers. Matching volumes
-already loaded in sessions retain their options; use a fresh connection or
-restart where new configuration state is required. See **afp.conf**(5).
+AFP parent to reparse its configuration and notify workers. Each session
+ends once its client has no file open and has paused, and an AFP 3 client
+reconnects to a session with the new settings; the session of a Mac OS 9
+or AppleTalk client, which cannot reconnect, keeps its settings until it
+logs out. See **afpd**(8).
 Configuration reloads are disabled in single-user mode; restart **netatalk**
 after changing *afp.conf*.
 

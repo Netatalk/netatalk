@@ -10,9 +10,9 @@ external file replacement cannot promise the same IDs.
 
 | Location | Responsibility |
 | --- | --- |
-| `libatalk/cnid/cnid.c`, `libatalk/cnid/cnid_init.c` | Input validation, backend registry, and dispatch |
+| `libatalk/cnid/cnid.c`, `libatalk/cnid/cnid_init.c` | Input validation, backend registry, dispatch, and the preparation of shared volume state |
 | `include/atalk/cnid.h` | Backend operations and public error contract |
-| `include/atalk/cnid_private.h` | cnid_find_under(), the schema comparison and the rebuild log line the backends share; not installed |
+| `include/atalk/cnid_private.h` | cnid_find_under(), the schema comparison, the rebuild log line, and the directory tests and move-aside of the preparation, which the backends share; not installed |
 | `libatalk/cnid/cnid_sqlite.c`, `libatalk/cnid/cnid_mysql.c` | Embedded SQLite and optional MySQL implementations |
 | `etc/afpd/directory.c`, `etc/afpd/volume.c` | AFP identity resolution and volume reset handling |
 | `bin/dbd/` | Offline filesystem/catalog reconciliation |
@@ -146,6 +146,65 @@ that volume's database, `dbd -f -F '<config>' '<volume path>'`, quoted for
 a shell. Netatalk changes the schema of no table that holds rows: a schema
 change edits the definitions alone, and the check then names each table of
 the old layout at its open.
+
+## Shared volume state
+
+Sessions open a shared volume's database with their users' ids and the
+sessions' group, `netatalk_gid` (the `with-netatalk-group` build option,
+`_netatalk` by default), and create, rename or remove no entry of its
+directory. The afpd master makes that state at euid 0, from the parse its
+sessions take: prepare_volume_state() in `etc/afpd/main.c` calls
+cnid_prepare() for each shared volume at start, and at each reload in the
+child that prepare_reload_state() forks, whose end the master tells the
+sessions with SIGHUP. The same call takes group and other write from the
+volume UUID file, and makes the Xapian state directories when a section
+names that backend; see [Indexed Spotlight Search](indexing.md). A tool at
+euid 0, `dbd` or `nad`, prepares a shared volume the same way in
+cnid_open() before it opens it. A private volume's owner makes its own
+state, and root opens it as that owner through become_owner().
+
+prepare_state() in `libatalk/cnid/cnid.c` walks from `/` to the volume's
+directory with `O_NOFOLLOW` at each step, and follows only a link that
+open_below_trusted() trusts: root's, in a directory only root writes, as
+macOS's `/var`. Every directory on the way must pass cnid_dir_rooted():
+root's, writable by group or others only when sticky, and with no ACL that
+acl_beyond_mode() counts beyond its mode. A directory that neither
+others nor the sessions' group may search draws a warning, since sessions
+walk the path with their users' ids. Since SQLite opens the files by path, the walk also checks the
+path the kernel resolves to the directory's parent, in resolved_rooted(),
+before it makes anything.
+
+The master makes the volume's directory root's and the group's with mode
+0750, whatever the umask, and refuses one that another user owns or that
+cnid_dir_rooted() refuses. A sticky directory others may add to passes
+only as an earlier release left it: root's `<volume>.sqlite` with one link
+(holds_earlier_state()) and nothing but volume state beside it
+(no_state()). It then takes the group and loses others' access, unless a
+file of root's in it has a second name: the mode then goes back and the
+volume is refused.
+
+prepare_desktop() makes `.AppleDesktop` in the directory root's and the
+group's with mode 03770: the set-group-ID bit hands the group to each
+creator folder on every system, and the sticky bit keeps a session from
+removing another's. Root's folder that every user or its group may use
+takes the group and the mode in place. A user's folder, and root's that
+neither may use, move aside through cnid_move_aside(). A failure there only
+logs. The backend's `cnid_prepare` hook then makes its files:
+cnid_sqlite_prepare() gives the database and its `-wal`, `-shm` and
+`-journal` files, the names in `cnid_sqlite_files[]`, to root and the group
+with mode 0660, created empty when missing. Root's regular file there with
+one link, of mode 0660 or 0666 and any group, takes the group and mode 0660
+in place and keeps the volume's CNIDs. A user's entry at those names goes.
+Root's other entries are refused with a remedy, never renamed or removed,
+since sessions may hold them open. A session's open checks the files again
+in cnid_sqlite_shared_files(), and creates none. The MySQL backend has no
+files to prepare.
+
+Every CNID database opens through the `netatalk-cnid` SQLite VFS. Its
+delete empties a WAL or a journal in place, so root's files keep their
+names. It refuses every other delete and a super-journal. A new file
+beside the database needs a name in `cnid_sqlite_files[]` and a place in
+that delete rule.
 
 ## Metadata hints and error contracts
 

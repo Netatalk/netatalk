@@ -80,6 +80,18 @@ if create_statedirs
     )
 endif
 
+# the sessions' group owns the shared volumes' state; a package's install
+# into DESTDIR leaves the group to the package
+if install_hooks
+    meson.add_install_script(
+        find_program('sh'),
+        files('create-netatalk-group.sh'),
+        netatalk_group,
+        skip_if_destdir: true,
+        install_tag: 'runtime',
+    )
+endif
+
 if have_pam
     subdir('pam')
 endif

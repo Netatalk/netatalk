@@ -30,8 +30,8 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
-#include <grp.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,19 +40,87 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* FIXME */
-#if defined(__linux__)
-#ifndef USE_SETRESUID
-#define USE_SETRESUID 1
-#endif
-#else
-#ifndef USE_SETEUID
-#define USE_SETEUID 1
-#endif
-#endif
-
 #include <atalk/logger.h>
 #include <atalk/util.h>
+
+#include "afprun.h"
+
+/* the worker's end of the socket to its watching parent, or -1, and the
+ * session's end flag, which ends a wait for an answer */
+static int watcher = -1;
+static const volatile sig_atomic_t *watcher_ending;
+
+/*!
+ * @brief Have the watching parent run the session's commands
+ *
+ * @param[in] fd      the worker's end of the socket to its watching parent
+ * @param[in] ending  the session's end flag, or NULL
+ */
+void afprun_via(int fd, const volatile sig_atomic_t *ending)
+{
+    watcher = fd;
+    watcher_ending = ending;
+}
+
+/*!
+ * @brief Hand a command to the watching parent
+ *
+ * A wait for the exit status ends with the session.
+ *
+ * @param[in] cmd   shell command line
+ * @param[in] wait  wait for its exit status
+ * @returns the exit status as afprun() gives it, 0 for a command not waited
+ *          for, or -1 when the request or its answer did not go through
+ */
+static int afprun_ask(char *cmd, bool wait)
+{
+    const size_t len = strlen(cmd);
+    struct afprun_request req = { (uint32_t)len, wait };
+    int32_t status = -1;
+
+    if (len == 0 || len > AFPRUN_CMD_MAX
+            || writet(watcher, &req, sizeof(req), 0, 0) != (ssize_t)sizeof(req)
+            || writet(watcher, cmd, len, 0, 0) != (ssize_t)len
+            || (wait && (atalk_sigpipe_wait(watcher, watcher_ending) != 0
+                         || readt(watcher, &status, sizeof(status), 0, 0)
+                         != (ssize_t)sizeof(status)))) {
+        LOG(log_error, logtype_afpd, "afprun(\"%s\"): %s", cmd,
+            watcher_ending != NULL && *watcher_ending
+            ? "the session ends before its status came"
+            : "the session's parent did not run it");
+        return -1;
+    }
+
+    return wait ? status : 0;
+}
+
+/*!
+ * @brief Run cmd through /bin/sh in the forked child; never returns
+ *
+ * It sets no ids: its caller dropped root, hook_exec() in a child of the root
+ * parent, else login(). A failure before the shell runs exits 81 or 83, and 82
+ * when the shell does not start.
+ *
+ * @param[in] cmd  shell command line
+ */
+void afprun_exec(const char *cmd)
+{
+    if (chdir("/") < 0) {
+        LOG(log_error, logtype_afpd, "afprun: can't change directory to \"/\" %s",
+            strerror(errno));
+        exit(83);
+    }
+
+    if (geteuid() == 0 || getuid() != geteuid() || getgid() != getegid()) {
+        exit(81);
+    }
+
+    /* 0 to 2 are the session's: /dev/null on 0, and on 1 and 2 the master's
+     * log files, /dev/null, or a terminal opened again write-only */
+    closeall(3);
+    execl("/bin/sh", "sh", "-c", cmd, NULL); //NOSONAR: shell command is sanitized
+    exit(82);
+}
 
 /*!
  * @brief Create an unlinked temporary file for the output of an afprun command
@@ -67,7 +135,6 @@ static int setup_out_fd(void)
     int fd;
     char path[MAXPATHLEN + 1];
     snprintf(path, sizeof(path) - 1, "%s/afp.XXXXXX", tmpdir());
-    /* now create the file */
     fd = mkstemp(path);
 
     if (fd == -1) {
@@ -82,226 +149,33 @@ static int setup_out_fd(void)
 }
 
 /*!
- * @brief Gain root privilege before doing something.
- * @note We want to end up with ruid==euid==0
- */
-static void gain_root_privilege(void)
-{
-    if (seteuid(0) < 0) {
-        LOG(log_error, logtype_afpd, "gain_root_privilege: could not seteuid(%i)", 0);
-    }
-}
-
-/*!
- * @brief Ensure our real and effective groups are zero.
- * @note we want to end up with rgid==egid==0
- */
-static void gain_root_group_privilege(void)
-{
-    if (setegid(0) < 0) {
-        LOG(log_error, logtype_afpd, "gain_root_group_privilege: could not setegid(%i)",
-            0);
-    }
-}
-
-/*!
- * @brief Switch the real, effective, and saved IDs to a user and group
- * permanently
- *
- * The call takes root first, so the final set calls succeed, and clears the
- * supplementary groups. Linux uses setresgid and setresuid. Other systems use
- * setegid, setgid, seteuid, and setuid.
- *
- * @param[in] uid  user to become
- * @param[in] gid  group to become
- * @returns 0, or -1 when a set call fails
- */
-static int become_user_permanently(uid_t uid, gid_t gid)
-{
-    int ret;
-    /*
-     * First - gain root privilege. We do this to ensure
-     * we can lose it again.
-     */
-    gain_root_privilege();
-    gain_root_group_privilege();
-    ret = setgroups(0, NULL);
-
-    if (ret != 0) {
-        return -1;
-    }
-
-#if USE_SETRESUID
-    ret = setresgid(gid, gid, gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setresgid(%i, %i, %i)",
-            gid, gid, gid);
-        return -1;
-    }
-
-    ret = setgid(gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setgid(%i)", gid);
-        return -1;
-    }
-
-    ret = setresuid(uid, uid, uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setresuid(%i, %i, %i)",
-            uid, uid, uid);
-        return -1;
-    }
-
-    ret = setuid(uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuid(%i)", uid);
-        return -1;
-    }
-
-#endif
-#if USE_SETREUID
-    ret = setregid(gid, gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setresgid(%i, %i)", gid, gid);
-        return -1;
-    }
-
-    ret = setgid(gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setgid(%i)", gid);
-        return -1;
-    }
-
-    ret = setreuid(uid, uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setreuid(%i, %i)", uid, uid);
-        return -1;
-    }
-
-    ret = setuid(uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuid(%i)", uid);
-        return -1;
-    }
-
-#endif
-#if USE_SETEUID
-    ret = setegid(gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setegid(%i)", gid);
-        return -1;
-    }
-
-    ret = setgid(gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setgid(%i)", gid);
-        return -1;
-    }
-
-    ret = setuid(uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuid(%i)", uid);
-        return -1;
-    }
-
-    ret = seteuid(uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not seteuid(%i)", uid);
-        return -1;
-    }
-
-    ret = setuid(uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuid(%i)", uid);
-        return -1;
-    }
-
-#endif
-#if USE_SETUIDX
-    ret = setgidx(ID_REAL, gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setgidx(%i, %i)", ID_REAL, gid);
-        return -1;
-    }
-
-    ret = setgidx(ID_EFFECTIVE, gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setgidx(%i, %i)",
-            ID_EFFECTIVE, gid);
-        return -1;
-    }
-
-    ret = setgid(gid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setgid(%i)", gid);
-        return -1;
-    }
-
-    ret = setuidx(ID_REAL, uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuidx(%i, %i)", ID_REAL, uid);
-        return -1;
-    }
-
-    ret = setuidx(ID_EFFECTIVE, uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuidx(%i, %i)",
-            ID_EFFECTIVE, uid);
-        return -1;
-    }
-
-    ret = setuid(uid);
-
-    if (ret != 0) {
-        LOG(log_error, logtype_afpd, "could not setuid(%i)", uid);
-        return -1;
-    }
-
-#endif
-    return 0;
-}
-
-/*!
  * @brief Run a shell command as the euid of the caller and wait for its exit
  * status
  *
- * The child runs the command through /bin/sh from the root directory, with
- * root dropped permanently and descriptors 3 to 255 closed. SIGCHLD takes its
- * default action, without SA_NOCLDWAIT, until the wait ends, because the
- * session's disposition would reap the child first. A child that fails
- * before the command runs uses an exit status between 80 and 83.
+ * A worker's watching parent runs it; see afprun_via(). A child that fails
+ * before the command runs exits between 80 and 83.
  *
  * @param[in]  cmd    shell command line
  * @param[out] outfd  receives a rewound temporary file with the command output,
- *                    or NULL to keep the standard output of afpd
+ *                    or NULL, a worker's only choice, to keep afpd's stdout
  * @returns the exit status, the raw wait status of a killed command, the errno
- *          of a failed fork, or -1 when setup_out_fd or waitpid fails
+ *          of a failed fork, or -1 if setup_out_fd, waitpid or a request fails
  */
 int afprun(char *cmd, int *outfd)
 {
     pid_t pid;
     uid_t uid = geteuid();
-    gid_t gid = getegid();
     struct sigaction dfl;
     struct sigaction saved;
+
+    if (watcher >= 0) {
+        if (outfd) {
+            *outfd = -1;
+            return -1;
+        }
+
+        return afprun_ask(cmd, true);
+    }
 
     /* point our stdout at the file we want output to go into */
     if (outfd && ((*outfd = setup_out_fd()) == -1)) {
@@ -392,61 +266,30 @@ int afprun(char *cmd, int *outfd)
         }
     }
 
-    if (chdir("/") < 0) {
-        LOG(log_error, logtype_afpd, "afprun: can't change directory to \"/\" %s",
-            strerror(errno));
-        exit(83);
-    }
-
-    /* now completely lose our privileges. This is a fairly paranoid
-       way of doing it, but it does work on all systems that I know of */
-
-    /* a server started without root is already its user and has no
-     * privilege to drop; setgroups() would refuse it */
-    if (getuid() == 0 && become_user_permanently(uid, gid) != 0) {
-        exit(82);
-    }
-
-    if (getuid() != uid || geteuid() != uid || getgid() != gid
-            || getegid() != gid) {
-        /* we failed to lose our privileges - do not execute the command */
-        exit(81); /* we can't print stuff at this stage, instead use exit codes for debugging */
-    }
-
-    /* close all other file descriptors, leaving only 0, 1 and 2. 0 and
-       2 point to /dev/null from the startup code */
-    {
-        int fd;
-
-        for (fd = 3; fd < 256; fd++) {
-            close(fd);
-        }
-    }
-    execl("/bin/sh", "sh", "-c", cmd, NULL); //NOSONAR: shell command is sanitized
-    /* execl failed */
-    exit(82);
+    afprun_exec(cmd);
+    return -1;
 }
 
 /*!
  * @brief Start a shell command as the euid of the caller without waiting for it
  *
- * The child runs the command like afprun but keeps the standard output of
- * afpd. It closes the descriptors from 3 to the open file limit. The
- * session's SIGCHLD disposition reaps it.
+ * The command runs as afprun() runs it, with afpd's standard output. The
+ * session's SIGCHLD disposition, or the watching parent, reaps it.
  *
  * @param[in] cmd  shell command line
- * @returns 0 after the fork, or the errno of a failed fork
+ * @returns 0 after the fork or the request, the errno of a failed fork, or -1
+ *          when the request to the parent fails
  */
 int afprun_bg(char *cmd)
 {
     pid_t pid;
     uid_t uid = geteuid();
-    gid_t gid = getegid();
-    int fd, fdlimit = sysconf(_SC_OPEN_MAX);
-    LOG(log_debug, logtype_afpd, "running %s as user %d", cmd, uid);
 
-    /* in this method we will exec /bin/sh with the correct
-       arguments, after first setting stdout to point at the file */
+    if (watcher >= 0) {
+        return afprun_ask(cmd, false);
+    }
+
+    LOG(log_debug, logtype_afpd, "running %s as user %d", cmd, uid);
 
     if ((pid = fork()) < 0) {
         LOG(log_error, logtype_afpd, "afprun: fork failed with error %s",
@@ -460,38 +303,6 @@ int afprun_bg(char *cmd)
         return 0;
     }
 
-    /* we are in the child. we exec /bin/sh to do the work for us. we
-       don't directly exec the command we want because it may be a
-       pipeline or anything else the config file specifies */
-
-    if (chdir("/") < 0) {
-        LOG(log_error, logtype_afpd, "afprun: can't change directory to \"/\" %s",
-            strerror(errno));
-        exit(83);
-    }
-
-    /* now completely lose our privileges. This is a fairly paranoid
-       way of doing it, but it does work on all systems that I know of */
-
-    /* a server started without root is already its user and has no
-     * privilege to drop; setgroups() would refuse it */
-    if (getuid() == 0 && become_user_permanently(uid, gid) != 0) {
-        exit(82);
-    }
-
-    if (getuid() != uid || geteuid() != uid || getgid() != gid
-            || getegid() != gid) {
-        /* we failed to lose our privileges - do not execute the command */
-        exit(81);
-    }
-
-    fd = 3;
-
-    while (fd < fdlimit) {
-        close(fd++);
-    }
-
-    execl("/bin/sh", "sh", "-c", cmd, NULL);
-    /* execl failed */
-    exit(82);
+    afprun_exec(cmd);
+    return -1;
 }

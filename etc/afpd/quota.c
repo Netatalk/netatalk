@@ -47,9 +47,8 @@
  * @brief Read the free and total space that a user or group quota leaves on a
  * volume
  *
- * The quota opens through libquota as root. Usage at the hard limit, or at
- * the soft limit past its grace time, leaves no free space and a total equal
- * to the usage. Otherwise the hard limit sets the total.
+ * Usage at the hard limit, or at the soft limit after qv_expiretime, leaves
+ * no free space and a total equal to the usage.
  *
  * @param[in]  obj     session object, unused
  * @param[in]  vol     volume to check
@@ -76,7 +75,6 @@ getfreespace(const AFPObj *obj, struct vol *vol, VolSpace *bfree,
         return -1;
     }
 
-    become_root();
     /*
      * In a tidier world we might keep the quotahandle open for longer...
      */
@@ -85,13 +83,11 @@ getfreespace(const AFPObj *obj, struct vol *vol, VolSpace *bfree,
     if (qh == NULL) {
         if (errno == EOPNOTSUPP || errno == ENXIO) {
             /* no quotas on this volume */
-            unbecome_root();
             return 0;
         }
 
         LOG(log_info, logtype_afpd, "quota_open(%s): %s", vol->v_path,
             strerror(errno));
-        unbecome_root();
         return -1;
     }
 
@@ -100,10 +96,10 @@ getfreespace(const AFPObj *obj, struct vol *vol, VolSpace *bfree,
     qk.qk_objtype = QUOTA_OBJTYPE_BLOCKS;
 
     if (quota_get(qh, &qk, &qv) < 0) {
-        if (errno == ENOENT) {
-            /* no quotas for this id */
+        /* no quota for this id, or one the session may not read, as a
+         * group's on NetBSD */
+        if (errno == ENOENT || errno == EPERM) {
             quota_close(qh);
-            unbecome_root();
             return 0;
         }
 
@@ -111,12 +107,10 @@ getfreespace(const AFPObj *obj, struct vol *vol, VolSpace *bfree,
         LOG(log_info, logtype_afpd, "quota_get(%s, %s): %s",
             vol->v_path, quota_idtype_getname(qh, idtype), msg);
         quota_close(qh);
-        unbecome_root();
         return -1;
     }
 
     quota_close(qh);
-    unbecome_root();
 
     if (qv.qv_usage >= qv.qv_hardlimit ||
             (qv.qv_usage >= qv.qv_softlimit && now > qv.qv_expiretime)) {
@@ -149,8 +143,9 @@ int uquota_getvolspace(const AFPObj *obj, struct vol *vol, VolSpace *bfree,
     int uret, gret;
     VolSpace ubfree, ubtotal;
     VolSpace gbfree, gbtotal;
+    /* the session's ids, a forced user's included, are the ones charged */
     uret = getfreespace(obj, vol, &ubfree, &ubtotal,
-                        obj->uid, QUOTA_IDTYPE_USER);
+                        obj->euid, QUOTA_IDTYPE_USER);
 
     if (uret == 1) {
         LOG(log_info, logtype_afpd, "quota_get(%s, user): %d %d",
@@ -590,7 +585,6 @@ static int getfsquota(const AFPObj *obj, struct vol *vol, const int uid,
     /* for group quotas. we only use these if the user belongs
     * to one group. */
 #ifdef BSD4_4
-    become_root();
 
     if (quotactl(vol->v_path, QCMD(Q_GETQUOTA, USRQUOTA),
                  uid, (char *)dq) != 0) {
@@ -598,13 +592,11 @@ static int getfsquota(const AFPObj *obj, struct vol *vol, const int uid,
         if (obj->ngroups >= 1) {
             if (quotactl(vol->v_path, QCMD(Q_GETQUOTA, GRPQUOTA),
                          obj->groups[0], (char *) &dqg) != 0) {
-                unbecome_root();
                 return AFPERR_PARAM;
             }
         }
     }
 
-    unbecome_root();
 #else /* BSD4_4 */
 
     if (get_linux_quota(WANT_USER_QUOTA, vol->v_gvs, uid, dq) != 0) {
@@ -695,8 +687,8 @@ static int getquota(const AFPObj *obj, struct vol *vol, struct dqblk *dq,
     }
 
 #endif
-    return vol->v_nfs ? getnfsquota(vol, obj->uid, bsize, dq) :
-           getfsquota(obj, vol, obj->uid, dq);
+    return vol->v_nfs ? getnfsquota(vol, obj->euid, bsize, dq) :
+           getfsquota(obj, vol, obj->euid, dq);
 }
 
 static int overquota(struct dqblk *dqblk)
