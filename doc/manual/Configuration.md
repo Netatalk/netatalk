@@ -229,6 +229,36 @@ When used together with Zeroconf,
 the backup volume will be automatically advertised via Bonjour when the server is running,
 allowing macOS clients to discover and select it as a Time Machine backup destination.
 
+Note that Netatalk will advertise the volume to Time Machine clients only if
+the volume path is static and does *not* contain for instance a `$u` variable
+that expands to the logged-in user's name.
+
+#### Sparsebundle storage and size accounting
+
+With **vol size limit** set, Netatalk estimates the used space of a Time
+Machine volume by scanning the sparsebundles in its root. Each sparsebundle
+contains an *Info.plist* with a `band-size` value and a *bands/* directory.
+For each bundle with band entries, the server multiplies the band size by one
+less than the number of entries in *bands/*; an empty *bands/* adds no usage.
+The estimate is cached for 60 seconds, with bytes appended through AFP added
+to the cached value until the next scan.
+
+Only sparsebundles contribute to this estimate. Other files on the volume
+do not count against **vol size limit**, so keep the volume dedicated to Time
+Machine backups.
+
+afpd reads each sparsebundle using the session's permissions. If a bundle
+cannot be counted, including while its metadata is incomplete or inaccessible,
+Netatalk reports zero free space for the volume instead of guessing its usage.
+The volume remains available, and a later complete scan can restore the
+reported free space. A failure to scan the volume root still fails the space
+request. Netatalk caches the total only after a complete scan.
+On a shared backup volume, grant those users search access to every
+sparsebundle, read access to each *Info.plist*, and read and search access to
+each *bands/* directory, through appropriate group permissions or ACLs.
+On platforms without a search-only directory open, the sparsebundle itself
+also needs read access.
+
 ### Symlinks
 
 By default, symlinks are not followed on the server side but are instead passed to the client for
