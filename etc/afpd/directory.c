@@ -941,8 +941,9 @@ static struct dir *dirlookup_internal(const struct vol *vol, cnid_t did,
         /* Cache HIT */
 
         /* Strict validation (parent recursion) */
-        if (strict) { /* 2b */
+        if (strict || (ret->d_flags & DIRF_RECHECK)) { /* 2b */
             struct stat validate_st;
+            ret->d_flags &= ~DIRF_RECHECK;
 
             if (ostat(cfrombstr(ret->d_fullpath), &validate_st,
                       vol_syml_opt(vol)) != 0) {
@@ -995,7 +996,7 @@ static struct dir *dirlookup_internal(const struct vol *vol, cnid_t did,
     }
 
     if ((upath = strdup(upath)) == NULL) {
-        afp_errno = AFPERR_NOOBJ;
+        afp_errno = AFPERR_MISC;
         err = 1;
         goto exit;
     }
@@ -1120,6 +1121,8 @@ exit:
  * Resolves a CNID to its cached entry using probabilistic validation.
  * Safe for read operations (enumerate, getparams, opendir, openfork)
  * because stale entries are detected on use and recovered via movecwd().
+ * While a purge is pending, and for a marked working folder, a hit is
+ * strict: until the purge, a new object at an old path passes for it.
  *
  * @param[in] vol   pointer to struct vol
  * @param[in] did   DID to resolve
@@ -1128,11 +1131,7 @@ exit:
  */
 struct dir *dirlookup(const struct vol *vol, cnid_t did)
 {
-    /*
-    retry=1: Allow cache clean and fallback to CNID once at each level
-    strict=0: Uses optimistic dircache lookup
-    */
-    return dirlookup_internal(vol, did, 1, 0);
+    return dirlookup_internal(vol, did, 1, dircache_has_deferred_work());
 }
 
 /*!

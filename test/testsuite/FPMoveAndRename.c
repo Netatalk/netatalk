@@ -599,6 +599,116 @@ test_exit:
     exit_test("FPMoveAndRename:test460: deeply nested rename with path overflow");
 }
 
+/* ------------------------- */
+STATIC void test635()
+{
+    uint16_t vol = VolID;
+    uint16_t bitmap = (1 << FILPBIT_FNUM);
+    char *name = "t635 dir";
+    char *name1 = "t635 dir moved";
+    char *sub = "t635 sub";
+    char *file = "t635 file";
+    int dir;
+    int subdir;
+    int newdir;
+    ENTER_TEST
+
+    if (!(dir = FPCreateDir(Conn, vol, DIRDID_ROOT, name))) {
+        test_nottested();
+        goto test_exit;
+    }
+
+    if (!(subdir = FPCreateDir(Conn, vol, dir, sub))
+            || FPCreateFile(Conn, vol, 0, subdir, file)) {
+        test_nottested();
+        goto fin;
+    }
+
+    if (FPMoveAndRename(Conn, vol, DIRDID_ROOT, DIRDID_ROOT, name, name1)) {
+        test_failed();
+        goto fin;
+    }
+
+    if (!(newdir = FPCreateDir(Conn, vol, DIRDID_ROOT, name))
+            || !FPCreateDir(Conn, vol, newdir, sub)) {
+        test_nottested();
+        goto fin;
+    }
+
+    FAIL(FPGetFileDirParams(Conn, vol, subdir, file, bitmap, 0))
+fin:
+    delete_directory_tree(Conn, vol, DIRDID_ROOT, name);
+    delete_directory_tree(Conn, vol, DIRDID_ROOT, name1);
+test_exit:
+    exit_test("FPMoveAndRename:test635: a moved folder's subfolder keeps its file");
+}
+
+/* ------------------------- */
+STATIC void test637()
+{
+    uint16_t vol = VolID;
+    uint16_t vol2 = 0xffff;
+    uint16_t bitmap = (1 << FILPBIT_FNUM);
+    char *name = "t637 dir";
+    char *name1 = "t637 dir moved";
+    char *sub = "t637 sub";
+    char *file = "t637 file";
+    int dir;
+    int subdir;
+    int newdir;
+    ENTER_TEST
+
+    if (!Conn2) {
+        test_skipped(T_CONN2);
+        goto test_exit;
+    }
+
+    if (!(dir = FPCreateDir(Conn, vol, DIRDID_ROOT, name))) {
+        test_nottested();
+        goto test_exit;
+    }
+
+    /* the last request leaves the subfolder the working folder */
+    if (!(subdir = FPCreateDir(Conn, vol, dir, sub))
+            || FPCreateFile(Conn, vol, 0, subdir, file)
+            || FPGetFileDirParams(Conn, vol, subdir, file, bitmap, 0)) {
+        test_nottested();
+        goto fin;
+    }
+
+    vol2 = FPOpenVol(Conn2, Vol);
+
+    if (vol2 == 0xffff) {
+        test_nottested();
+        goto fin;
+    }
+
+    if (FPMoveAndRename(Conn2, vol2, DIRDID_ROOT, DIRDID_ROOT, name, name1)) {
+        test_failed();
+        goto fin;
+    }
+
+    if (!(newdir = FPCreateDir(Conn2, vol2, DIRDID_ROOT, name))
+            || !FPCreateDir(Conn2, vol2, newdir, sub)) {
+        test_nottested();
+        goto fin;
+    }
+
+    /* past the hint and its purge */
+    sleep(1);
+    FAIL(FPGetFileDirParams(Conn, vol, subdir, file, bitmap, 0))
+fin:
+
+    if (vol2 != 0xffff) {
+        FPCloseVol(Conn2, vol2);
+    }
+
+    delete_directory_tree(Conn, vol, DIRDID_ROOT, name);
+    delete_directory_tree(Conn, vol, DIRDID_ROOT, name1);
+test_exit:
+    exit_test("FPMoveAndRename:test637: a subfolder of a folder another session moved keeps its file");
+}
+
 /* ----------- */
 void FPMoveAndRename_test()
 {
@@ -610,4 +720,6 @@ void FPMoveAndRename_test()
     test322();
     test378();
     test460();
+    test635();
+    test637();
 }
