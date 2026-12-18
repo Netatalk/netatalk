@@ -105,7 +105,8 @@ need.
 
 A request names a directory or file by its DID, and `dirlookup()` searches
 the directory cache by volume and DID. On a hit, an optimistic lookup
-validates the entry only when the sample falls due. A stat that still
+validates the entry only when the sample falls due; while a child scan is
+pending, and for a working folder a scan marked, it is strict. A stat that still
 finds the path refreshes the entry in place when the inode or ctime
 changed; an entry the refresh re-keys to another object's CNID answers the
 lookup as a miss, and an entry of the other kind than the object goes. Its
@@ -604,9 +605,12 @@ or the child-scan ring holds 5120 jobs, the request removes the children
 itself. The invalid-entry queue has no bound.
 
 The idle worker (cleanup thread) consumes child-scan jobs LIFO, because a
-bottom-up deletion queues the covering ancestor last. A completed scan
-memoizes its volume, byte path, and scan-start sequence. Only jobs queued
-before that scan and at or below its path can be canceled as covered.
+bottom-up deletion queues the covering ancestor last. A scan passes over
+the session's working folder, which only the main thread may remove, and
+marks it (`DIRF_RECHECK`): the folder's next lookup stats its path. A
+completed scan memoizes its volume, byte path, and scan-start sequence.
+Only jobs queued before that scan and at or below its path can be canceled
+as covered.
 
 A flat burst of sibling-directory removals leaves every pending job at one
 depth. One merged hash-table scan then covers them, when they number two

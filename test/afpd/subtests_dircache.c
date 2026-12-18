@@ -28,6 +28,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <limits.h>
 #include <signal.h>
 #include <stdint.h>
@@ -414,6 +415,123 @@ int utest_dircache_replaced_curdir_rekeyed(AFPObj *obj, struct vol *vol,
 
     ret = 0;
 out:
+    dc_teardown(obj, vid, &fx);
+    return ret;
+}
+
+/*!
+ * @brief A marked working folder another session moved answers its next
+ *        lookup by DID from where it moved
+ *
+ * @param[in] obj  the test session
+ * @param[in] vol  the open test volume
+ * @param[in] vid  its volume ID
+ * @returns 0 when the lookup answers the moved folder, 1 when it answers
+ *          another, -1 when the setup fails
+ */
+int utest_dircache_marked_working_folder_moved(AFPObj *obj, struct vol *vol,
+                                               uint16_t vid)
+{
+    char aside[] = DC_ASIDE;
+    struct dc_fixture fx;
+    struct stat st;
+    struct dir *entry;
+    const struct dir *found;
+    int ret = -1;
+    dc_setup(obj, vol, &fx);
+
+    /* another session's rename moves the folder and its row */
+    if ((entry = replaced_folder(obj, vol, vid, 0, &fx)) == NULL
+            || entry != curdir || stat(fx.aside, &st) != 0
+            || cnid_update(vol->v_cdb, fx.did, &st, DIRDID_ROOT, aside,
+                           strlen(aside)) != 0) {
+        goto out;
+    }
+
+    /* as the purge marks it */
+    entry->d_flags |= DIRF_RECHECK;
+    found = dirlookup(vol, fx.did);
+
+    if (found != NULL && found->dcache_ino == st.st_ino
+            && strcmp(cfrombstr(found->d_fullpath), fx.aside) == 0
+            && !(found->d_flags & DIRF_RECHECK)) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "a marked working folder another session moved: "
+                        "%s\n", found ? cfrombstr(found->d_fullpath) : "none");
+        ret = 1;
+    }
+
+out:
+    dc_teardown(obj, vid, &fx);
+    return ret;
+}
+
+/*!
+ * @brief A folder-ID hit takes no stat of its path while no purge is
+ *        pending, and one, once, when a purge marked the folder
+ *
+ * @param[in] obj  the test session
+ * @param[in] vol  the open test volume
+ * @param[in] vid  its volume ID
+ * @returns 0 when the three lookups stat 0, 1 and 0 times, 1 otherwise, -1
+ *          when the setup fails
+ */
+int utest_dircache_lookup_stats_only_marked(AFPObj *obj, struct vol *vol,
+                                            uint16_t vid)
+{
+    struct dc_fixture fx;
+    struct stat st;
+    struct dir *entry;
+    int stats[3] = { -1, -1, -1 };
+    int ret = -1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    dc_setup(obj, vol, &fx);
+
+    if (createdir(obj, vid, DIRDID_ROOT, DC_FOLDER) != AFP_OK
+            || (entry = dircache_lookup_did(vol, curdir->d_did)) == NULL) {
+        goto out;
+    }
+
+    fx.did = entry->d_did;
+    fault_inject_reset();
+    fi.stat_name = fx.path;
+    fi.stat_pass = INT_MAX;
+
+    /* the interposer must see the call afpd makes for the path */
+    if (ostat(fx.path, &st, vol_syml_opt(vol)) != 0 || fi.stat_calls != 1) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        fi.stat_calls = 0;
+
+        if (i == 1) {
+            entry->d_flags |= DIRF_RECHECK;
+        }
+
+        if (dirlookup(vol, fx.did) != entry) {
+            goto out;
+        }
+
+        stats[i] = fi.stat_calls;
+    }
+
+    if (stats[0] == 0 && stats[1] == 1 && stats[2] == 0) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "folder-ID hits: %d, %d marked, %d stats\n",
+                stats[0], stats[1], stats[2]);
+        ret = 1;
+    }
+
+out:
+    fault_inject_reset();
     dc_teardown(obj, vid, &fx);
     return ret;
 }
@@ -3836,6 +3954,90 @@ out:
     fault_inject_reset();
     vol->v_flags = (vol->v_flags & ~AFPVOL_SEARCHDB) | searchdb;
     movecwd(vol, vol->v_root);
+    dc_walk_done(obj, vid);
+    dc_teardown(obj, vid, &fx);
+    return ret;
+}
+
+/*!
+ * @brief nftw() callback that removes one name, children first
+ */
+static int remove_name(const char *path, const struct stat *st _U_,
+                       int flag _U_, struct FTW *ftw _U_)
+{
+    return remove(path);
+}
+
+/*!
+ * @brief Remove a folder behind afpd, with its files and the .AppleDouble
+ *        a volume on a filesystem without extended attributes keeps in it
+ *
+ * @param[in] path  the folder's path
+ * @returns 0, -1 when a name cannot be removed
+ */
+static int remove_disk_folder(const char *path)
+{
+    return nftw(path, remove_name, 8, FTW_DEPTH | FTW_PHYS) == 0 ? 0 : -1;
+}
+
+/*!
+ * @brief A paused walk whose pending folder is gone, and out of the cache,
+ *        ends the search with AFPERR_NFILE, as one movecwd() finds gone does
+ */
+int utest_dircache_walk_gone_folder(AFPObj *obj, struct vol *vol,
+                                    uint16_t vid)
+{
+    const int searchdb = vol->v_flags & AFPVOL_SEARCHDB;
+    struct dc_fixture fx;
+    struct dc_walk w;
+    struct dir *entry;
+    uint32_t nrecs = 0;
+    cnid_t pdid = CNID_INVALID;
+    int gone = 0;
+    int err = -1;
+    int ret = -1;
+    dc_setup(obj, vol, &fx);
+    vol->v_flags &= ~AFPVOL_SEARCHDB;
+
+    /* the folder the walk has still to enter goes, its row kept: its
+     * lookup misses the cache and fails */
+    if (dc_walk_paused(obj, vol, vid, &fx, &w) != 0
+            || remove_disk_folder(w.path[w.pending]) != 0) {
+        goto out;
+    }
+
+    gone = 1;
+
+    if ((entry = dircache_search_by_did(vol, w.did[w.pending])) != NULL) {
+        dir_remove(vol, entry, 0);
+    }
+
+    err = dc_walk_on(obj, vid, &w, &nrecs, &pdid);
+
+    if (err == AFPERR_NFILE && nrecs == 0) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "a walking search past a gone folder: %d, %u "
+                        "found\n", err, nrecs);
+    }
+
+out:
+    vol->v_flags = (vol->v_flags & ~AFPVOL_SEARCHDB) | searchdb;
+    movecwd(vol, vol->v_root);
+
+    /* the rows of the folder and the file that went behind afpd */
+    if (gone) {
+        char name[] = DC_WALK_LEAF;
+        const cnid_t file = cnid_get(vol->v_cdb, w.did[w.pending], name,
+                                     strlen(name));
+
+        if (file != CNID_INVALID) {
+            cnid_delete(vol->v_cdb, file);
+        }
+
+        cnid_delete(vol->v_cdb, w.did[w.pending]);
+    }
+
     dc_walk_done(obj, vid);
     dc_teardown(obj, vid, &fx);
     return ret;

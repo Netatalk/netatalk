@@ -945,14 +945,17 @@ static int catsearch(const AFPObj *obj,
     start_time = coarse_time();
 
     while ((cidx = reducestack()) != -1) {
+        /* as a failed movecwd(): a denied folder is passed over */
         if ((currentdir = dirlookup(vol, dstack[cidx].ds_did)) == NULL) {
-            result = AFPERR_MISC;
-            goto catsearch_end;
+            errno = afp_errno == AFPERR_ACCESS ? EACCES
+                    : afp_errno == AFPERR_NOOBJ ? ENOENT : EIO;
+            error = -1;
+        } else {
+            LOG(log_debug, logtype_afpd,
+                "catsearch: current struct dir: \"%s\"",
+                cfrombstr(currentdir->d_fullpath));
+            error = movecwd(vol, currentdir);
         }
-
-        LOG(log_debug, logtype_afpd, "catsearch: current struct dir: \"%s\"",
-            cfrombstr(currentdir->d_fullpath));
-        error = movecwd(vol, currentdir);
 
         /* a folder movecwd() could not enter is not listed, as its names
          * would be read where the working directory is not */

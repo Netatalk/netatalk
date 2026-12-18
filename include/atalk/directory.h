@@ -60,6 +60,7 @@
 #define DIRF_ARC_GHOST (1<<6) /*!< ARC ghost entry (in B1/B2) */
 #define DIRF_INDEXED   (1<<7) /*!< linked in the dircache hash index */
 #define DIRF_CONVERTED (1<<8) /*!< no further v2 conversion attempt */
+#define DIRF_RECHECK   (1<<9) /*!< the next lookup stats the path */
 
 /* dcache_rlen states. AD_RLEN_NO_RFORK is the floor of the positive
  * range, not a sentinel: test >= 0 for "metadata cached". */

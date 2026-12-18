@@ -22,6 +22,12 @@ extern int utest_dircache_rekeyed_folder_children(AFPObj *obj,
 extern int utest_dircache_replaced_curdir_rekeyed(AFPObj *obj,
                                                   struct vol *vol,
                                                   uint16_t vid);
+extern int utest_dircache_marked_working_folder_moved(AFPObj *obj,
+                                                      struct vol *vol,
+                                                      uint16_t vid);
+extern int utest_dircache_lookup_stats_only_marked(AFPObj *obj,
+                                                   struct vol *vol,
+                                                   uint16_t vid);
 extern int utest_dircache_replaced_folder_by_name(AFPObj *obj,
                                                   struct vol *vol,
                                                   uint16_t vid);
@@ -186,6 +192,8 @@ extern int utest_dircache_walk_backend_failure(AFPObj *obj, struct vol *vol,
 extern int utest_dircache_walk_paused_folder_denied(AFPObj *obj,
                                                     struct vol *vol,
                                                     uint16_t vid);
+extern int utest_dircache_walk_gone_folder(AFPObj *obj, struct vol *vol,
+                                           uint16_t vid);
 extern int utest_dircache_walk_unentered_folder(AFPObj *obj, struct vol *vol,
                                                 uint16_t vid);
 extern int utest_dircache_resolveid_folder_a_file_took(AFPObj *obj,

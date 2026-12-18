@@ -3766,18 +3766,16 @@ static int deferred_batch_chain(void)
         hnode_t *next = node->hash_next;
         struct dir *entry = hnode_get(node);
 
-        if (entry == curdir) {
-            node = next;
-            continue;
-        }
-
         if (entry->d_did != CNID_INVALID && entry->d_fullpath) {
             const char *ep = cfrombstr(entry->d_fullpath);
             size_t elen = (size_t)blength(entry->d_fullpath);
 
             if (ep &&
                     deferred_batch_match(entry->d_vid, ep, elen) >= 0) {
-                if (remove_count < DEFERRED_CHAIN_BATCH) {
+                /* Never remove curdir from worker thread */
+                if (entry == curdir) {
+                    entry->d_flags |= DIRF_RECHECK;
+                } else if (remove_count < DEFERRED_CHAIN_BATCH) {
                     to_remove[remove_count++] = entry;
                 } else {
                     break;  /* Batch full — will re-scan this chain */
@@ -3905,19 +3903,16 @@ int dircache_process_deferred_chain(void)
         hnode_t *next = node->hash_next;
         struct dir *entry = hnode_get(node);
 
-        /* Never touch curdir from worker thread */
-        if (entry == curdir) {
-            node = next;
-            continue;
-        }
-
         if (entry->d_did != CNID_INVALID &&
                 entry->d_fullpath) {
             const char *ep = cfrombstr(entry->d_fullpath);
 
             if (path_is_strict_child(ep, (size_t)blength(entry->d_fullpath),
                                      dc->parent_path, dc->parent_len)) {
-                if (remove_count < DEFERRED_CHAIN_BATCH) {
+                /* Never remove curdir from worker thread */
+                if (entry == curdir) {
+                    entry->d_flags |= DIRF_RECHECK;
+                } else if (remove_count < DEFERRED_CHAIN_BATCH) {
                     to_remove[remove_count++] = entry;
                 } else {
                     break;  /* Batch full — will re-scan this chain */
