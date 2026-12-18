@@ -161,6 +161,54 @@ they do not themselves enable an LDAP password-authentication UAM.
 Configure login through the appropriate PAM/NSS infrastructure
 and diagnose it separately from [ACL identity mapping](ACL.html).
 
+### Separate AFP passwords with PAM
+
+The **netatalk** PAM service has its own configuration file,
+separate from the services used for local login or SSH.
+You can use this to give AFP users a password that differs from their system password,
+similar to what **smbpasswd** does for Samba.
+This is useful when you need to support older clients with weak password encryption
+and do not want to expose the system password.
+The same AFP password then works for ClearTxt, DHCAST128, and DHX2.
+
+The example below uses the third-party **pam_pwdfile** module on a Linux system.
+Create a password file that only root can read,
+and add one line per user with the username and a password hash:
+
+    touch /etc/netatalk/afp.passwd
+    chmod 600 /etc/netatalk/afp.passwd
+    pwhash=$(openssl passwd -6) && [ -n "$pwhash" ] && printf '%s:%s\n' myuser "$pwhash" >> /etc/netatalk/afp.passwd
+
+If **openssl** fails, for example because the two passwords you typed differ,
+nothing is written.
+An entry with an empty hash accepts any password, and **pam_pwdfile** uses the
+first matching line, so delete such an entry instead of adding a new one below it.
+
+Then change the *auth* and *password* lines in */etc/pam.d/netatalk*,
+and leave the *account* and *session* lines as they are:
+
+    auth     required pam_pwdfile.so pwdfile=/etc/netatalk/afp.passwd
+    password required pam_deny.so
+
+The *password* line matters if you enable the **set password** option.
+The default line changes the system password without asking for the current one,
+because **afpd** makes the change as root.
+Anyone who knows a user's AFP password could then set that user's system password.
+With **pam_deny.so**, such requests are rejected.
+Keep this line even if **set password** is off, in case the option is enabled later.
+
+Keep the following in mind:
+
+- The user must still exist as a system user,
+  and the *account* line still applies, so expired accounts are rejected.
+- Users without an entry in the password file cannot log in with these UAMs.
+- ClearTxt is limited to 8 characters.
+  If you use this UAM, choose a password that is not longer than that.
+- **papd** uses the same PAM service when it authenticates print users with ClearTxt.
+- SRP and Randnum do not use PAM, see [Password storage](#password-storage).
+
+Other PAM modules with their own user database, such as **pam_userdb**, can be used in the same way.
+
 ## Netatalk UAM overview table
 
 An overview of the officially supported UAMs on Macs.
