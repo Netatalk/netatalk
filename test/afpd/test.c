@@ -7000,6 +7000,12 @@ int main(int argc, char *argv[])
              "dircache: a re-keyed folder's old children leave");
     TEST_int(utest_dircache_replaced_curdir_rekeyed(&obj, vol, vid), 0,
              "dircache: validation re-keys a replaced working folder in place");
+    TEST_int(utest_dircache_marked_working_folder_moved(&obj, vol, vid), 0,
+             "dircache: a marked working folder another session moved "
+             "answers where it went");
+    TEST_int_or_skip(utest_dircache_lookup_stats_only_marked(&obj, vol, vid),
+                     0, "dircache: a folder-ID hit stats its path only when "
+                     "marked, and once");
     TEST_int(utest_dircache_replaced_folder_by_name(&obj, vol, vid), 0,
              "dircache: a replaced folder named by name answers anew");
     TEST_int(utest_dircache_folder_became_file(&obj, vol, vid), 0,
@@ -7164,6 +7170,9 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_dircache_walk_paused_folder_denied(&obj, vol, vid),
                      0, "dircache: a walking catalog search skips the denied "
                      "folder it paused in and lists the next one");
+    TEST_int(utest_dircache_walk_gone_folder(&obj, vol, vid), 0,
+             "dircache: a walking catalog search whose next folder is gone "
+             "ends with NFILE");
     TEST_int_or_skip(utest_dircache_walk_unentered_folder(&obj, vol, vid), 0,
                      "dircache: a walking catalog search lists the folder "
                      "after one it cannot enter from its own listing");
