@@ -4,6 +4,9 @@ Netatalk Changelog
 Changes in 4.7.0
 ----------------
 
+* FIX: afpd: report zero free space when a Time Machine sparsebundle is
+  inaccessible, instead of overstating free space or switching user identity;
+  preserve the usage cache until a complete scan, SourceForge Bug #533
 * UPD: Spotlight: name searches of the cnid backend follow Apple's query
   syntax, and new sqlite CNID databases index the names (SQLite 3.34 or
   later with FTS5), GitHub #3476
