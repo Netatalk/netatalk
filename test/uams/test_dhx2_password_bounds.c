@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #define uam_afpserver_option dhx2_password_bounds_uam_afpserver_option
+#define uam_change_password dhx2_password_bounds_uam_change_password
 #define uam_checkuser dhx2_password_bounds_uam_checkuser
 #define uam_getname dhx2_password_bounds_uam_getname
 #define uam_register dhx2_password_bounds_uam_register
@@ -70,6 +71,7 @@ static size_t test_convert_string_allocate(charset_t from, charset_t to,
 #error "Select one DHX2 implementation to test"
 #endif
 #undef uam_afpserver_option
+#undef uam_change_password
 #undef uam_checkuser
 #undef uam_getname
 #undef uam_register
@@ -121,6 +123,14 @@ int dhx2_password_bounds_uam_afpserver_option(void *private _U_,
     (void)option;
 #endif
     return -1;
+}
+
+int dhx2_password_bounds_uam_change_password(void *obj _U_,
+                                             const char *user _U_,
+                                             const char *oldpw _U_,
+                                             const char *newpw _U_)
+{
+    return AFPERR_MISC;
 }
 
 static void consume_c_string(const char *string)

@@ -20,7 +20,6 @@ executable(
     dependencies: afppasswd_deps,
     link_with: afppasswd_libs,
     c_args: [
-        afpdpwfile,
         afpdsrpverifierpath,
         dversion,
     ],

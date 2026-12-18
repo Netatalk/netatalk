@@ -7,6 +7,7 @@
 #define _ATALK_UTIL_H 1
 
 #include <poll.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -148,6 +149,7 @@ extern int atalk_sigpipe_init(void);
 extern int atalk_sigpipe_readfd(void);
 extern void atalk_sigpipe_notify(void);
 extern int atalk_sigpipe_drain(void);
+extern int atalk_sigpipe_wait(int fd, const volatile sig_atomic_t *ending);
 
 /******************************************************************
  * socket.c
@@ -195,8 +197,10 @@ extern bool asev_add_fd(struct asev *sev, int fd, enum asev_fdtype fdtype,
                         void *private, int protocol);
 extern bool asev_del_fd(struct asev *sev, int fd);
 
-extern int send_fd(int socket, int fd);
-extern int recv_fd(int fd, int nonblocking);
+extern int send_fd(int sock, const void *data, size_t len, int fd,
+                   int timeout);
+extern ssize_t recv_with_fd(int sock, void *data, size_t len, int *fdp);
+extern int recv_fd(int sock, void *data, size_t len, int timeout);
 
 /******************************************************************
  * unix.c
@@ -211,6 +215,7 @@ extern void unbecome_owner(gid_t egid);
 extern char *shell_quote(const char *s);
 extern void randombytes(void *buf, int n);
 extern int daemonize(void);
+extern void closeall(int fd);
 extern char *realpath_safe(const char *path);
 extern const char *basename_safe(const char *path);
 extern char *strtok_quote(char *s, const char *delim);
@@ -231,6 +236,7 @@ extern int ostat(const char *path, struct stat *buf, int options);
 extern int ostatat(int dirfd, const char *path, struct stat *st, int options);
 extern int ochown(const char *path, uid_t owner, gid_t group, int options);
 extern int ochmod(char *path, mode_t mode, const struct stat *st, int options);
+extern int ofchmod(int fd, mode_t mode, int options);
 
 /******************************************************************
  * cnid.c

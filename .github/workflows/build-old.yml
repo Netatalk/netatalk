@@ -177,6 +177,8 @@ jobs:
         run: meson compile -C build
       - name: Verify 32-bit binary
         run: file build/etc/afpd/afpd | grep -q 'ELF 32-bit'
+      - name: Create the sessions' group
+        run: sh config/create-netatalk-group.sh _netatalk
       - name: Test
         run: meson test -C build
       - name: Summarize test results

@@ -117,8 +117,7 @@ also requires:
   and SQLite CNID for every volume.
 * Volume access under the caller's identity and caller-owned or creatable
   CNID state.
-* No AppleTalk, afpstats, Homes volumes, admin identity, or forced user/group
-  identities.
+* No AppleTalk, afpstats, Homes volumes, or forced user/group identities.
 * Only the CNID backend for volumes with Spotlight enabled.
 
 The controller passes the mode to `afpd`; singleuser_admits_uid() in

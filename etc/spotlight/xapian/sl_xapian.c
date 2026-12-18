@@ -27,7 +27,9 @@
 #endif
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -50,6 +52,7 @@
 #include <atalk/volume.h>
 
 #include "etc/afpd/volume.h"
+#include "etc/spotlight/sl_backends.h"
 #include "etc/spotlight/spotlight_private.h"
 #include "etc/spotlight/xapian/sl_xapian.h"
 
@@ -71,70 +74,150 @@ struct sl_xapian_query {
 static struct sl_xapian_seeded *seeded_volumes;
 
 /*!
- * @brief Create a state directory, or check an existing one, so that it carries
- * every bit of mode
+ * @brief Move aside each spotlight/xapian entry that is no folder of the group
  *
- * An existing directory that lacks a bit of mode gets mode through chmod, and
- * extra bits stay. A path that is not a directory fails.
+ * Each index is a cache the sessions build again, an earlier release's too. A
+ * name aside starts with a dot, which no index name does.
  *
- * @param[in]  path    directory
- * @param[in]  mode    mode bits the directory must carry
- * @param[out] errbuf  receives the error text
- * @param[in]  errlen  size of errbuf
- * @returns 0, or -1 with the reason in errbuf
+ * @param[in] dirfd  spotlight/xapian
+ * @param[in] gid    the sessions' group
  */
-static int sl_xapian_mkdir_state(const char *path, mode_t mode, char *errbuf,
-                                 size_t errlen)
+static void sl_xapian_move_foreign(int dirfd, gid_t gid)
 {
-    struct stat st;
+    const int fd = dup(dirfd);
+    DIR *dp = fd >= 0 ? fdopendir(fd) : NULL;
+    const struct dirent *de;
 
-    if (mkdir(path, mode) != 0 && errno != EEXIST) {
-        snprintf(errbuf, errlen, "%s: %s", path, strerror(errno));
-        return -1;
+    if (dp == NULL) {
+        if (fd >= 0) {
+            close(fd);
+        }
+
+        return;
     }
 
-    if (stat(path, &st) != 0) {
-        snprintf(errbuf, errlen, "%s: %s", path, strerror(errno));
-        return -1;
+    while ((de = readdir(dp)) != NULL) {
+        char aside[64];
+        struct stat st;
+
+        if (de->d_name[0] == '.'
+                || fstatat(dirfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0
+                || (S_ISDIR(st.st_mode) && st.st_gid == gid)) {
+            continue;
+        }
+
+        snprintf(aside, sizeof(aside), ".aside.%ju", (uintmax_t)st.st_ino);
+
+        if (renameat(dirfd, de->d_name, dirfd, aside) == 0) {
+            LOG(log_note, logtype_sl,
+                "xapian backend: %sspotlight/xapian/%s, no folder of group "
+                "%s, moved aside to %s; the sessions index the volume again",
+                _PATH_STATEDIR, de->d_name, NETATALK_GROUP, aside);
+        } else {
+            LOG(log_error, logtype_sl,
+                "xapian backend: %sspotlight/xapian/%s: %s", _PATH_STATEDIR,
+                de->d_name, strerror(errno));
+        }
     }
 
-    if (!S_ISDIR(st.st_mode)) {
-        snprintf(errbuf, errlen, "%s exists but is not a directory", path);
-        return -1;
-    }
-
-    if ((st.st_mode & mode) != mode && chmod(path, mode) != 0) {
-        snprintf(errbuf, errlen, "%s: chmod failed: %s", path, strerror(errno));
-        return -1;
-    }
-
-    return 0;
+    closedir(dp);
 }
 
 /*!
- * @brief Create the Spotlight state directories as root, spotlight with mode
- * 0755 and spotlight/xapian with mode 01777
+ * @brief Make or check the Spotlight state directories
  *
- * The sticky, world-writable xapian directory lets sessions under any user
- * create their entries there.
+ * spotlight/xapian's mode 03770 lets each session add entries, which take the
+ * group, and remove no other session's.
  *
+ * @param[in]  root    the state's root, SL_XAPIAN_STATE_ROOT outside tests
+ * @param[in]  create  make the directories and set their modes
+ * @param[in]  gid     the sessions' group
  * @param[out] errbuf  receives the error text
  * @param[in]  errlen  size of errbuf
  * @returns 0, or -1 with the reason in errbuf
  */
-static int sl_xapian_ensure_state_root(char *errbuf, size_t errlen)
+int sl_xapian_state_dirs(const char *root, bool create, gid_t gid,
+                         char *errbuf, size_t errlen)
 {
-    int ret = 0;
-    become_root();
+    char xapian[MAXPATHLEN + 1];
+    snprintf(xapian, sizeof(xapian), "%s/xapian", root);
+    const struct {
+        const char *name;
+        const char *path;
+        mode_t mode;
+        bool grouped;
+    } dirs[] = {
+        { root, root, 0755, false },
+        { "xapian", xapian, 03770, true },
+    };
+    int parent = AT_FDCWD;
+    int ret = -1;
 
-    if (sl_xapian_mkdir_state(_PATH_STATEDIR "spotlight", 0755,
-                              errbuf, errlen) != 0
-            || sl_xapian_mkdir_state(_PATH_STATEDIR "spotlight/xapian", 01777,
-                                     errbuf, errlen) != 0) {
-        ret = -1;
+    if (gid == (gid_t) -1) {
+        snprintf(errbuf, errlen, "group " NETATALK_GROUP " does not exist");
+        return -1;
     }
 
-    unbecome_root();
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        struct stat st;
+        int fd;
+
+        if (create && mkdirat(parent, dirs[i].name, dirs[i].mode) != 0
+                && errno != EEXIST) {
+            snprintf(errbuf, errlen, "%s: %s", dirs[i].path, strerror(errno));
+            goto out;
+        }
+
+        if ((fd = openat(parent, dirs[i].name, O_RDONLY | O_DIRECTORY
+                         | O_NOFOLLOW | O_CLOEXEC)) < 0) {
+            snprintf(errbuf, errlen, "%s: %s", dirs[i].path, strerror(errno));
+            goto out;
+        }
+
+        if (parent != AT_FDCWD) {
+            close(parent);
+        }
+
+        parent = fd;
+
+        if (fstat(fd, &st) != 0) {
+            snprintf(errbuf, errlen, "%s: %s", dirs[i].path, strerror(errno));
+            goto out;
+        }
+
+        if (st.st_uid != 0) {
+            snprintf(errbuf, errlen, "%s: owned by uid %ju; it needs root's",
+                     dirs[i].path, (uintmax_t)st.st_uid);
+            goto out;
+        }
+
+        const bool regroup = dirs[i].grouped && st.st_gid != gid;
+
+        if (((st.st_mode & 07777) != dirs[i].mode || regroup)
+                && (!create
+                    || (regroup && fchown(fd, (uid_t) -1, gid) != 0)
+                    || fchmod(fd, dirs[i].mode) != 0)) {
+            snprintf(errbuf, errlen,
+                     "%s: group %ju, mode %04o; it needs mode %04o%s",
+                     dirs[i].path, (uintmax_t)st.st_gid,
+                     (unsigned int)(st.st_mode & 07777),
+                     (unsigned int)dirs[i].mode,
+                     dirs[i].grouped ? " and group " NETATALK_GROUP : "");
+            goto out;
+        }
+    }
+
+    if (create) {
+        sl_xapian_move_foreign(parent, gid);
+    }
+
+    ret = 0;
+out:
+
+    if (parent != AT_FDCWD) {
+        close(parent);
+    }
+
     return ret;
 }
 
@@ -396,9 +479,12 @@ static int sl_xapian_ensure_seeded(slq_t *slq, const char *db_path)
         return 0;
     }
 
-    if (sl_xapian_ensure_state_root(errbuf, sizeof(errbuf)) != 0) {
+    if (sl_xapian_state_dirs(SL_XAPIAN_STATE_ROOT, false,
+                             slq->slq_vol->v_obj->options.netatalk_gid,
+                             errbuf, sizeof(errbuf)) != 0) {
         LOG(log_error, logtype_sl,
-            "xapian backend: failed to prepare state directory: %s",
+            "xapian backend: state directory unusable: %s; the afpd master "
+            "makes it when it starts or reloads, and logs why it does not",
             errbuf);
         return -1;
     }
@@ -725,10 +811,11 @@ static int sl_xapian_index_event(const AFPObj *obj _U_,
         return -1;
     }
 
-    if (sl_xapian_ensure_state_root(errbuf, sizeof(errbuf)) != 0) {
+    if (sl_xapian_state_dirs(SL_XAPIAN_STATE_ROOT, false,
+                             vol->v_obj->options.netatalk_gid, errbuf,
+                             sizeof(errbuf)) != 0) {
         LOG(log_warning, logtype_sl,
-            "xapian backend: failed to prepare state directory: %s",
-            errbuf);
+            "xapian backend: state directory unusable: %s", errbuf);
         talloc_free(tmp);
         return -1;
     }

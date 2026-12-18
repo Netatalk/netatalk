@@ -200,12 +200,23 @@ extern int setdirunixmode(const struct vol *, char *, mode_t);
 extern int setdirmode(const struct vol *, const char *, mode_t);
 extern int setdirowner(const struct vol *, const char *, const uid_t,
                        const gid_t);
-extern int setfilunixmode(const struct vol *, struct path *, mode_t,
-                          bool strict);
+extern int setfilunixmode(const struct vol *, struct path *, mode_t);
 extern int setfilowner(const struct vol *, const uid_t, const gid_t,
-                       struct path *, bool strict);
+                       struct path *);
+extern gid_t owner_gid(const struct vol *vol, gid_t gid);
 extern void accessmode(const AFPObj *obj, const struct vol *, char *,
                        struct maccess *, struct dir *, struct stat *);
+/*! A file's mode class for the session's user, and the shift of its bits */
+enum user_class {
+    USER_OTHER = 0,
+    USER_GROUP = 3,
+    USER_OWNER = 6
+};
+
+extern enum user_class user_class(const AFPObj *obj, const struct stat *st);
+extern bool user_in_group(const AFPObj *obj, gid_t gid);
+extern bool file_readable(const AFPObj *obj, const char *name,
+                          const struct stat *st);
 extern bool accessmode_has(const AFPObj *obj, const struct vol *, char *,
                            struct stat *, uint8_t);
 extern bool accessmode_rx(const AFPObj *obj, const struct vol *, char *,

@@ -328,6 +328,12 @@ option(
     description: 'Set path to directory that contains the Netatalk lockfiles',
 )
 option(
+    'with-netatalk-group',
+    type: 'string',
+    value: '_netatalk',
+    description: 'Set the group of the afpd sessions, which owns the shared volumes\' state; a group of its own, never root\'s',
+)
+option(
     'with-pam-path',
     type: 'string',
     value: '',

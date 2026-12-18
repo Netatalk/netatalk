@@ -806,10 +806,7 @@ static void pam_logout(void)
  *
  * A request with session ID 0 starts the exchange through dhx_setup. The next
  * request holds the session ID and, under CAST5-CBC, the challenge plus 1,
- * the new password, and the old password, 64 bytes each. As root PAM
- * authenticates the old password and runs acct_mgmt and chauthtok with the
- * new one. The call wipes the old password before chauthtok and the new one
- * after it.
+ * the new password, and the old password, 64 bytes each.
  *
  * @param[in]     obj       session object
  * @param[in]     username  user name
@@ -818,8 +815,8 @@ static void pam_logout(void)
  * @param[in]     ibuflen   length of ibuf
  * @param[out]    rbuf      reply block
  * @param[out]    rbuflen   reply length on return
- * @returns AFPERR_AUTHCONT after the first request, AFP_OK, AFPERR_NOTAUTH,
- *          AFPERR_ACCESS when chauthtok fails, AFPERR_PARAM, or AFPERR_MISC
+ * @returns AFPERR_AUTHCONT after the first request, AFPERR_PARAM, or the
+ *          result of uam_change_password()
  */
 static int pam_changepw(void *obj, unsigned char *username,
                         const struct passwd *pwd _U_, unsigned char *ibuf,
@@ -829,12 +826,11 @@ static int pam_changepw(void *obj, unsigned char *username,
     gcry_cipher_hd_t ctx;
     gcry_error_t ctxerror;
     unsigned char K_binary[16];
+    char oldpw[PASSWDLEN + 1];
+    char newpw[PASSWDLEN + 1];
     size_t i;
-    char *hostname;
-    pam_handle_t *lpamh;
-    uid_t uid;
     uint16_t sessid;
-    int PAM_error;
+    int ret;
 
     if (ibuflen < sizeof(sessid)) {
         explicit_bzero(randbuf, sizeof(randbuf));
@@ -846,7 +842,6 @@ static int pam_changepw(void *obj, unsigned char *username,
     ibuf += sizeof(sessid);
 
     if (!sessid) {  /* no sessid -> initialization phase */
-        PAM_username = username;
         ibuflen -= sizeof(sessid);
         return dhx_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
     }
@@ -871,18 +866,6 @@ static int pam_changepw(void *obj, unsigned char *username,
         dhx_release_key();
         explicit_bzero(randbuf, sizeof(randbuf));
         return AFPERR_PARAM;
-    }
-
-    /* we need this for pam */
-    if (uam_afpserver_option(obj, UAM_OPTION_HOSTNAME,
-                             (void *) &hostname, NULL) < 0) {
-        /* Log Entry */
-        LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM: Hostname Null?? -- %s",
-            strerror(errno));
-        /* Log Entry */
-        dhx_release_key();
-        explicit_bzero(randbuf, sizeof(randbuf));
-        return AFPERR_MISC;
     }
 
     if (gcry_mpi_print(GCRYMPI_FMT_USG, K_binary, sizeof(K_binary), &i, K) != 0) {
@@ -948,89 +931,22 @@ static int pam_changepw(void *obj, unsigned char *username,
     }
 
     gcry_mpi_release(bn3);
-    /* Set these things up for the conv function. the old password
-     * is at the end. */
+    /* the new password, then the old one */
     ibuf += KEYSIZE;
 
     if (ibuflen <= PASSWDLEN + PASSWDLEN) {
         return AFPERR_PARAM;
     }
 
-    ibuf[PASSWDLEN + PASSWDLEN] = '\0';
-    PAM_password = ibuf + PASSWDLEN;
-    PAM_error = pam_start("netatalk", (char *)username, &PAM_conversation,
-                          &lpamh);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(NULL, (const char *)username, "pam_start", PAM_error);
-        return AFPERR_PARAM;
-    }
-
-    pam_set_item(lpamh, PAM_TTY, "afpd");
-    pam_set_item(lpamh, PAM_RHOST, hostname);
-    /* we might need to do this as root */
-    uid = geteuid();
-
-    if (seteuid(0) < 0) {
-        LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", 0);
-    }
-
-    PAM_error = pam_authenticate(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(lpamh, (const char *)username, "pam_authenticate",
-                          PAM_error);
-
-        if (seteuid(uid) < 0) {
-            LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
-        }
-
-        pam_end(lpamh, PAM_error);
-        return AFPERR_NOTAUTH;
-    }
-
-    PAM_error = pam_acct_mgmt(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(lpamh, (const char *)username, "pam_acct_mgmt",
-                          PAM_error);
-
-        if (seteuid(uid) < 0) {
-            LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
-        }
-
-        pam_end(lpamh, PAM_error);
-        return AFPERR_NOTAUTH;
-    }
-
-    /* clear out old passwd */
-    explicit_bzero(ibuf + PASSWDLEN, PASSWDLEN);
-    /* new password */
-    PAM_password = ibuf;
-
-    if (ibuflen <= PASSWDLEN) {
-        return AFPERR_PARAM;
-    }
-
-    ibuf[PASSWDLEN] = '\0';
-    /* this really does need to be done as root */
-    PAM_error = pam_chauthtok(lpamh, 0);
-
-    if (seteuid(uid) < 0) {
-        LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
-    }
-
-    explicit_bzero(ibuf, PASSWDLEN);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(lpamh, (const char *)username, "pam_chauthtok",
-                          PAM_error);
-        pam_end(lpamh, PAM_error);
-        return AFPERR_ACCESS;
-    }
-
-    pam_end(lpamh, 0);
-    return AFP_OK;
+    memcpy(newpw, ibuf, PASSWDLEN);
+    newpw[PASSWDLEN] = '\0';
+    memcpy(oldpw, ibuf + PASSWDLEN, PASSWDLEN);
+    oldpw[PASSWDLEN] = '\0';
+    explicit_bzero(ibuf, PASSWDLEN + PASSWDLEN);
+    ret = uam_change_password(obj, (const char *)username, oldpw, newpw);
+    explicit_bzero(oldpw, sizeof(oldpw));
+    explicit_bzero(newpw, sizeof(newpw));
+    return ret;
 }
 
 

@@ -49,6 +49,7 @@
 #include "extattrs.h"
 #include "file.h"
 #include "fork.h"
+#include "unix.h"
 #include "volume.h"
 
 static const char *ea_finderinfo = "com.apple.FinderInfo";
@@ -76,7 +77,7 @@ static const char *ea_resourcefork = "com.apple.ResourceFork";
  *                         return
  * @returns AFP_OK, or an AFPERR_* code
  */
-int afp_listextattr(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
+int afp_listextattr(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
                     size_t *rbuflen)
 {
     int                 ret, oflag = 0, adflags = 0, fd = -1;
@@ -148,6 +149,11 @@ int afp_listextattr(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
 
     if (s_path->st_errno != 0) {
         return AFPERR_NOOBJ;
+    }
+
+    if (!path_isadir(s_path)
+            && !file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
     }
 
     uname = s_path->u_name;
@@ -366,7 +372,7 @@ static int ea_uname(const struct vol *vol, char **ibuf, const char *end,
  *          AFPERR_NOOBJ for a path that names no object, or the error of the
  *          directory or path lookup
  */
-int afp_getextattr(AFPObj *obj _U_, char *ibuf, size_t ibuflen, char *rbuf,
+int afp_getextattr(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
                    size_t *rbuflen)
 {
     const char          *end = ibuf + ibuflen;
@@ -427,6 +433,11 @@ int afp_getextattr(AFPObj *obj _U_, char *ibuf, size_t ibuflen, char *rbuf,
 
     if (s_path->st_errno != 0) {
         return AFPERR_NOOBJ;
+    }
+
+    if (!path_isadir(s_path)
+            && !file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
     }
 
     if ((ret = ea_uname(vol, &ibuf, end, attruname,
@@ -641,6 +652,8 @@ int afp_setextattr(AFPObj *obj, char *ibuf, size_t ibuflen,
 
     if (path_isadir(s_path)) {
         LOG(log_debug, logtype_afpd, "afp_setextattr(%s): is a dir", s_path->u_name);
+    } else if (!file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
     } else {
         LOG(log_debug, logtype_afpd, "afp_setextattr(%s): is a file", s_path->u_name);
         opened = of_findname(vol, s_path);
@@ -757,6 +770,8 @@ int afp_remextattr(AFPObj *obj, char *ibuf, size_t ibuflen,
 
     if (path_isadir(s_path)) {
         LOG(log_debug, logtype_afpd, "afp_remextattr(%s): is a dir", s_path->u_name);
+    } else if (!file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
     } else {
         LOG(log_debug, logtype_afpd, "afp_remextattr(%s): is a file", s_path->u_name);
         opened = of_findname(vol, s_path);

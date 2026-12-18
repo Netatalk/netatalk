@@ -40,6 +40,12 @@ gen_uuid() {
 VOLUUID=$(gen_uuid)
 VOLUUIDSYS=$(gen_uuid)
 
+# a shared volume's state needs a master running as root
+PRIVATE=
+if [ "$(id -u)" -ne 0 ]; then
+    PRIVATE="private = $(id -un)"
+fi
+
 if [ -f test.conf ]; then
     echo "Removing stale configuration template test.conf ..."
     rm -f test.conf
@@ -60,6 +66,7 @@ path = $AFPTESTVOLUME
 vol dbpath = $AFPTESTCNID
 volume name = afpd_test
 volume uuid = $VOLUUID
+$PRIVATE
 
 [testsys]
 cnid scheme = sqlite
@@ -68,5 +75,6 @@ path = $AFPTESTVOLUMESYS
 vol dbpath = $AFPTESTCNIDSYS
 volume name = afpd_test_sys
 volume uuid = $VOLUUIDSYS
+$PRIVATE
 EOF
 echo [ok]

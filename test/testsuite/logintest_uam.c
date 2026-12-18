@@ -49,8 +49,6 @@ enum test_result {
 const struct uamtest_entry uamtest_entries[] = {
     { "guest",     "No User Authent",        false, false },
     { "cleartext", "Cleartxt Passwrd",       true,  true  },
-    { "randnum",   "Randnum Exchange",       true,  true  },
-    { "randnum2",  "2-Way Randnum Exchange", true,  true  },
     { "dhx",       "DHCAST128",              true,  true  },
     { "dhx2",      "DHX2",                   true,  true  },
     { "srp",       "SRP",                    true,  true  },
@@ -163,10 +161,7 @@ static void make_wrong_password(char *buf, size_t buflen)
         return;
     }
 
-    /* Randnum, 2-Way Randnum, and classic cleartext only use the first
-     * eight password bytes. Mutate byte 0 so the negative test really is
-     * different for those UAMs too. Pick values that differ by more than
-     * DES parity/ignored-bit behavior. */
+    /* classic cleartext reads only the first eight password bytes */
     replacement = (buf[0] == 'X') ? 'q' : 'X';
     buf[0] = replacement;
 

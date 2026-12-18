@@ -1567,7 +1567,7 @@ jobs:
             -e AFP_USER="atalk1" \
             -e AFP_PASS="$CONT_PASSWD" \
             -e AFP_GROUP="afpusers" \
-            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_randnum.so uams_dhx.so uams_dhx2.so uams_srp.so" \
+            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_dhx.so uams_dhx2.so uams_srp.so" \
             -e TESTSUITE="login" \
             -e VERBOSE="1" \
             -e AFP_VERSION="7" \
@@ -1586,7 +1586,7 @@ jobs:
             -e AFP_USER="atalk1" \
             -e AFP_PASS="$CONT_PASSWD" \
             -e AFP_GROUP="afpusers" \
-            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_randnum.so uams_dhx.so uams_dhx2.so" \
+            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_dhx.so uams_dhx2.so" \
             -e TESTSUITE="login" \
             -e VERBOSE="1" \
             -e AFP_VERSION="4" \
@@ -1605,7 +1605,7 @@ jobs:
             -e AFP_USER="atalk1" \
             -e AFP_PASS="$CONT_PASSWD" \
             -e AFP_GROUP="afpusers" \
-            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_randnum.so uams_dhx.so" \
+            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_dhx.so" \
             -e TESTSUITE="login" \
             -e VERBOSE="1" \
             -e AFP_VERSION="3" \
@@ -1624,7 +1624,7 @@ jobs:
             -e AFP_USER="atalk1" \
             -e AFP_PASS="$CONT_PASSWD" \
             -e AFP_GROUP="afpusers" \
-            -e AFP_UAMS="uams_guest.so uams_clrtxt.so uams_randnum.so" \
+            -e AFP_UAMS="uams_guest.so uams_clrtxt.so" \
             -e INSECURE_AUTH="1" \
             -e TESTSUITE="login" \
             -e VERBOSE="1" \

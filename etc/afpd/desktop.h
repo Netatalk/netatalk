@@ -44,7 +44,14 @@ struct savedt {
 
 typedef unsigned char CreatorType[4];
 
+/*! buffer size of a creator's file name with its longest extension */
+#define DTNAMELEN (2 * sizeof(CreatorType) + sizeof(".appl.temp"))
+
 extern char	*dtfile(const struct vol *, uint8_t [], char *);
+extern void dtname(const uint8_t creator[4], const char *ext, char *buf,
+                   size_t len);
+extern int dtopen(const struct vol *vol, const uint8_t creator[4],
+                  const char *ext, int flags, mode_t mode, int *dirfd);
 extern char	*mtoupath(const struct vol *, char *, cnid_t, int utf8);
 extern char	*utompath(const struct vol *, char *, cnid_t, int utf8);
 

@@ -68,6 +68,10 @@ struct dbd_scratch {
     struct vol vol;
 };
 
+/* a loaded volume's server object; the runner's group stands in for the
+ * sessions' group, which a test host may lack */
+static AFPObj scratch_obj;
+
 /*! @brief Print one TAP result line */
 static void report(int passed, const char *name)
 {
@@ -143,6 +147,15 @@ static int scratch_setup(struct dbd_scratch *s)
 
     snprintf(s->uuid, sizeof(s->uuid), "%s",
              "9B1D7E6A-5C3F-4A2B-8D0E-1F2A3B4C5D6E");
+    scratch_obj.options.netatalk_gid = getegid();
+    s->vol.v_obj = &scratch_obj;
+
+    /* only root keeps a shared volume's state */
+    if (geteuid() != 0) {
+        s->vol.v_flags |= AFPVOL_PRIVATE;
+        s->vol.v_private_uid = geteuid();
+    }
+
     s->vol.v_path = s->share;
     s->vol.v_dbpath = s->dbdir;
     s->vol.v_localname = "dbdtest";
@@ -879,6 +892,46 @@ static void test_ignored_hint_updated_once(void)
 }
 
 /*!
+ * @brief -c leaves a hex name whose decoded name is taken, with its CNID
+ */
+static void test_convert_taken_name(void)
+{
+    struct dbd_scratch s;
+    struct stat st;
+    struct stat other;
+    char path[MAXPATHLEN];
+    char taken[MAXPATHLEN];
+    char origcwd[MAXPATHLEN];
+    cnid_t id = CNID_INVALID;
+    int passed;
+
+    if (scratch_setup(&s) < 0 || getcwd(origcwd, sizeof(origcwd)) == NULL) {
+        printf("Bail out! cannot create the volume: %s\n", strerror(errno));
+        scratch_cleanup(&s);
+        exit(1);
+    }
+
+    /* the EA layout, where -c converts and decodes names */
+    s.vol.v_adouble = AD_VERSION_EA;
+    s.vol.v_vfs_ea = AFPVOL_EA_SYS;
+    initvol_vfs(&s.vol);
+    passed = scratch_file(&s, ":2eplan", path, &st) == 0
+             && scratch_file(&s, ".plan", taken, &other) == 0
+             && (id = cnid_add(s.vol.v_cdb, &st, htonl(2), ":2eplan",
+                               strlen(":2eplan"), CNID_INVALID)) != CNID_INVALID;
+    (void)cmd_dbd_scanvol(&s.vol, DBD_FLAGS_V2TOEA);
+    passed &= chdir(origcwd) == 0;
+    passed &= access(path, F_OK) == 0 && access(taken, F_OK) == 0;
+    passed &= cnid_get(s.vol.v_cdb, htonl(2), ":2eplan", strlen(":2eplan"))
+              == id;
+    unlink(path);
+    unlink(taken);
+    scratch_cleanup(&s);
+    report(passed, "-c leaves a hex name whose decoded name is taken, with its "
+                   "CNID");
+}
+
+/*!
  * @brief Run the dbd scan tests and print their TAP results
  *
  * The charsets and the CNID backends register as they do in dbd, where
@@ -917,6 +970,7 @@ int main(void)
     test_force_moved_volume();
     test_force_interrupted_scan();
     test_ignored_hint_updated_once();
+    test_convert_taken_name();
     printf("1..%d\n", tests_run);
     return tests_failed == 0 ? 0 : 1;
 }

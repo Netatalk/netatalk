@@ -119,7 +119,8 @@ The options passed to the script are:
 - **-i ID**: event id
 - **-P PATH**: event path, when the event has a path
 - **-S SOURCE**: source path for move or rename events
-- **-p PID**: **afpd** process id
+- **-p PID**: process id of the AFP session, as **afpstats** lists it; on a
+  server run as root, the session's one **afpd** child serves the user
 - **-u USER**: AFP session user
 
 The **-p** and **-u** options are available with **fce version = 2**.
@@ -146,6 +147,10 @@ This has a few practical consequences:
 - files written by the script must be writable by that user
 - relative paths should be avoided because the helper changes directory to */*
   before executing the command
+- setuid programs, such as **sudo**, gain the script no privileges on Linux
+  and FreeBSD, and none beyond the basic set on illumos and Solaris; a
+  script that needs more rights hands its work to a service the
+  administrator runs
 
 The build system installs the helper under Netatalk's libexec directory.
 Replace */usr/local/libexec* with the libexec directory configured for your

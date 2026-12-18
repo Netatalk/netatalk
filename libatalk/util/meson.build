@@ -37,7 +37,6 @@ libutil = static_library(
     c_args: [
         confdir,
         messagedir,
-        afpdpwfile,
         afpdsrpverifierpath,
         uamdir,
         statedir,

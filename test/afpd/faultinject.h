@@ -45,11 +45,12 @@
  * stat_dev.path = P with stat_dev.dev = D: a stat() or lstat() of P reports
  * D as the device, as a mount point's would.
  * openat_watch = 1 with openat_fd = D: openat() calls from D are counted.
- * write_hook = fn: fn sees every write() first, and one it answers 1 writes
- * nothing.
+ * write_hook = fn: fn sees every write(), and the first buffer of every
+ * sendmsg(), first; one it answers 1 sends nothing.
  * rename_hook.fn = fn with rename_hook.to = P: fn runs once, right after the
  * next rename() to P succeeds, as another session's step landing just after
  * it.
+ * chown_hook = fn: fn runs once, ahead of the next fchown() or lchown().
  * sql.hook = fn with sql.prefix = P: fn runs once, with the connection, ahead
  * of the next statement starting with P that sqlite3_exec(), sqlite3_step(),
  * mysql_query() or mysql_stmt_execute() runs; sql.exec runs a statement on
@@ -193,6 +194,8 @@ struct fault_inject {
     struct fi_call renameat; /*!< an armed renameat() fails */
     const char *renameat_to; /*!< renameat() to other names passes by */
     struct fi_rename_hook rename_hook;
+    void (*chown_hook)(void); /*!< runs once ahead of fchown() or lchown() */
+    struct fi_call ad_copy_header; /*!< an armed ad_copy_header() fails */
     const char *stat_name;  /*!< its stat() and lstat() fail past stat_pass */
     int stat_errno;         /*!< the errno those calls fail with */
     int stat_calls;         /*!< stat() and lstat() calls of stat_name */

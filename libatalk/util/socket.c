@@ -687,120 +687,189 @@ bool asev_del_fd(struct asev *asev, int fd)
 #endif
 
 /*!
- * @brief Receive a descriptor on a PF_UNIX socket
+ * @brief Read up to len bytes and their descriptor without waiting
  *
- * @param[in] fd           PF_UNIX socket to receive on
- * @param[in] nonblocking  0 for a blocking fd; 1 for a non-blocking one, on
- *                         which the call waits up to 2 seconds for the message
- * @returns the descriptor, or -1 on error
+ * More than one descriptor, or a cut control message, fails with EMSGSIZE.
+ * A header the kernel cut can claim more bytes than msg_controllen holds.
+ *
+ * @param[in]  sock  PF_UNIX socket
+ * @param[out] data  receives the bytes
+ * @param[in]  len   most bytes to read
+ * @param[out] fdp   receives the descriptor, or -1 when the bytes carry none
+ * @returns the bytes read, 0 at the end, or -1 with errno set
  */
-int recv_fd(int fd, int nonblocking)
+ssize_t recv_with_fd(int sock, void *data, size_t len, int *fdp)
 {
-    int ret;
+    /* room for the most one message carries on Linux, which stops at 253 */
+    union {
+        struct cmsghdr align;
+        char buf[CMSG_SPACE(sizeof(int) * 256)];
+    } ctl;
+    struct iovec iov = { .iov_base = data, .iov_len = len };
     struct msghdr msgh;
-    struct iovec iov[1];
-    struct cmsghdr *cmsgp = NULL;
-    char buf[CMSG_SPACE(sizeof(int))];
-    char dbuf[80];
+    int flags = MSG_DONTWAIT;
+    int got = -1;
+    int count = 0;
+    ssize_t ret;
+#ifdef MSG_CMSG_CLOEXEC
+    flags |= MSG_CMSG_CLOEXEC;
+#endif
+    *fdp = -1;
     memset(&msgh, 0, sizeof(msgh));
-    memset(buf, 0, sizeof(buf));
-    msgh.msg_name = NULL;
-    msgh.msg_namelen = 0;
-    msgh.msg_iov = iov;
+    msgh.msg_iov = &iov;
     msgh.msg_iovlen = 1;
-    iov[0].iov_base = dbuf;
-    iov[0].iov_len = sizeof(dbuf);
-    msgh.msg_control = buf;
-    msgh.msg_controllen = sizeof(buf);
+    msgh.msg_control = ctl.buf;
+    msgh.msg_controllen = sizeof(ctl.buf);
 
-    if (nonblocking) {
-        if (socket_wait(fd, POLLIN, 2, log_debug) != 1) {
-            return -1;
-        }
+    do {
+        ret = recvmsg(sock, &msgh, flags);
+    } while (ret == -1 && errno == EINTR);
 
-        ret = recvmsg(fd, &msgh, 0);
-    } else {
-        do  {
-            ret = recvmsg(fd, &msgh, 0);
-        } while (ret == -1 && errno == EINTR);
-    }
-
-    if (ret == -1) {
+    if (ret < 0) {
         return -1;
     }
 
-    for (cmsgp = CMSG_FIRSTHDR(&msgh); cmsgp != NULL;
-            cmsgp = CMSG_NXTHDR(&msgh, cmsgp)) {
-        if (cmsgp->cmsg_level == SOL_SOCKET && cmsgp->cmsg_type == SCM_RIGHTS) {
-            return *(int *) CMSG_DATA(cmsgp);
+    for (struct cmsghdr *c = msgh.msg_controllen ? CMSG_FIRSTHDR(&msgh) : NULL;
+            c != NULL; c = CMSG_NXTHDR(&msgh, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) {
+            continue;
+        }
+
+        const unsigned char *fds = CMSG_DATA(c);
+        const size_t room = (size_t)((const unsigned char *)ctl.buf
+                                     + msgh.msg_controllen - fds);
+        size_t bytes = c->cmsg_len > CMSG_LEN(0) ? c->cmsg_len - CMSG_LEN(0)
+                       : 0;
+
+        if (bytes > room) {
+            bytes = room;
+        }
+
+        for (size_t i = 0; i < bytes / sizeof(int); i++) {
+            int fd;
+            memcpy(&fd, fds + i * sizeof(int), sizeof(fd));
+
+            if (count++ == 0) {
+                got = fd;
+            } else {
+                close(fd);
+            }
         }
     }
 
-    if (ret == sizeof(int)) {
-        /* Rcvd errno */
-        errno = *(int *)dbuf;
-    } else {
-        /* Default errno */
-        errno = ENOENT;
+    if (count > 1 || (msgh.msg_flags & MSG_CTRUNC)) {
+        if (got != -1) {
+            close(got);
+        }
+
+        errno = EMSGSIZE;
+        return -1;
     }
 
-    return -1;
+    *fdp = got;
+    return ret;
 }
 
 /*!
- * @brief Pass a descriptor over a Unix socket with SCM_RIGHTS
+ * @brief Receive len bytes with one descriptor, within timeout seconds
  *
- * The descriptor needs data to travel with, so the message carries an int of
- * 0. The call repeats sendmsg after EINTR.
- *
- * @param[in] socket  PF_UNIX socket
- * @param[in] fd      descriptor to pass
- * @returns 0, or -1 when malloc or sendmsg fails
+ * @param[in]  sock     PF_UNIX socket
+ * @param[out] data     receives the bytes
+ * @param[in]  len      length of the message
+ * @param[in]  timeout  most seconds to wait, 0 for no limit
+ * @returns the descriptor, or -1 with errno set, EMSGSIZE for a message that
+ *          is not len bytes with one descriptor
  */
-int send_fd(int socket, int fd)
+int recv_fd(int sock, void *data, size_t len, int timeout)
 {
-    int ret;
+    int fd;
+    ssize_t ret;
+
+    if (socket_wait(sock, POLLIN, timeout, log_debug) != 1) {
+        return -1;
+    }
+
+    if ((ret = recv_with_fd(sock, data, len, &fd)) < 0) {
+        return -1;
+    }
+
+    if (ret != (ssize_t)len || fd == -1) {
+        if (fd != -1) {
+            close(fd);
+        }
+
+        errno = EMSGSIZE;
+        return -1;
+    }
+
+    return fd;
+}
+
+/*!
+ * @brief Send len bytes with a descriptor on a PF_UNIX socket
+ *
+ * The descriptor travels with the first byte. Each wait for room takes up to
+ * timeout seconds, as does the rest of a message sent in part.
+ *
+ * @param[in] sock     PF_UNIX socket
+ * @param[in] data     the bytes, at least one
+ * @param[in] len      their length
+ * @param[in] fd       descriptor to pass
+ * @param[in] timeout  most seconds to wait for room, 0 to fail at once with
+ *                     EAGAIN
+ * @returns 0, or -1 with errno set
+ */
+int send_fd(int sock, const void *data, size_t len, int fd, int timeout)
+{
+    union {
+        struct cmsghdr align;
+        char buf[CMSG_SPACE(sizeof(int))];
+    } ctl;
+    struct iovec iov = { .iov_base = (void *)data, .iov_len = len }; //NOSONAR c:S859: POSIX gives iov_base no const, and sendmsg() only reads it
     struct msghdr msgh;
-    struct iovec iov[1];
-    struct cmsghdr *cmsgp = NULL;
-    char *buf;
-    size_t size;
-    int er = 0;
-    size = CMSG_SPACE(sizeof(fd));
-    buf = malloc(size);
-
-    if (!buf) {
-        LOG(log_error, logtype_cnid, "error in sendmsg: %s", strerror(errno));
-        return -1;
-    }
-
+    struct cmsghdr *c;
+    ssize_t ret;
     memset(&msgh, 0, sizeof(msgh));
-    memset(buf, 0, size);
-    msgh.msg_name = NULL;
-    msgh.msg_namelen = 0;
-    msgh.msg_iov = iov;
+    memset(&ctl, 0, sizeof(ctl));
+    msgh.msg_iov = &iov;
     msgh.msg_iovlen = 1;
-    iov[0].iov_base = &er;
-    iov[0].iov_len = sizeof(er);
-    msgh.msg_control = buf;
-    msgh.msg_controllen = size;
-    cmsgp = CMSG_FIRSTHDR(&msgh);
-    cmsgp->cmsg_level = SOL_SOCKET;
-    cmsgp->cmsg_type = SCM_RIGHTS;
-    cmsgp->cmsg_len = CMSG_LEN(sizeof(fd));
-    *((int *)CMSG_DATA(cmsgp)) = fd;
-    msgh.msg_controllen = cmsgp->cmsg_len;
+    msgh.msg_control = ctl.buf;
+    msgh.msg_controllen = sizeof(ctl.buf);
+    c = CMSG_FIRSTHDR(&msgh);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(c), &fd, sizeof(fd));
 
-    do  {
-        ret = sendmsg(socket, &msgh, 0);
-    } while (ret == -1 && errno == EINTR);
+    for (;;) {
+        if ((ret = sendmsg(sock, &msgh, MSG_DONTWAIT)) >= 0) {
+            break;
+        }
 
-    if (ret == -1) {
-        LOG(log_error, logtype_cnid, "error in sendmsg: %s", strerror(errno));
-        free(buf);
-        return -1;
+        if (errno == EINTR) {
+            continue;
+        }
+
+        if (errno != EAGAIN || timeout == 0) {
+            return -1;
+        }
+
+        if (socket_wait(sock, POLLOUT, timeout, log_debug) != 1) {
+            errno = EAGAIN;
+            return -1;
+        }
     }
 
-    free(buf);
-    return 0;
+    if ((size_t)ret == len) {
+        return 0;
+    }
+
+    if (timeout != 0
+            && writet(sock, (char *)data + ret, len - (size_t)ret, 0, timeout) //NOSONAR c:S859: writet() only reads it
+            == (ssize_t)(len - (size_t)ret)) {
+        return 0;
+    }
+
+    errno = EAGAIN;
+    return -1;
 }

@@ -820,7 +820,7 @@ int utest_of_get_locks_contract(const struct vol *vol)
     seed_path(&dpath, path);
     /* request DENY_WR (held) and DENY_RD (free); no data/rf content */
     rc = of_get_locks(vol, -1, &dpath, 0, 0, 0, 0, 0, 0,
-                      DENY_WR_BIT | DENY_RD_BIT, 1, &dfl, &rfl, &band);
+                      DENY_WR_BIT | DENY_RD_BIT, &dfl, &rfl, &band);
     peer_release(&peer);
     (void)unlink(path);
 
@@ -873,7 +873,7 @@ int utest_of_get_locks_fastpath(const struct vol *vol)
     fault_inject_reset();
     fi.fcntl_watch = 1;
     rc = of_get_locks(vol, -1, &dpath, 1, 0, 0, 0, 0, 0,
-                      ALL_BAND_BITS, 1, &dfl, &rfl, &band);
+                      ALL_BAND_BITS, &dfl, &rfl, &band);
 
     if (rc != OF_LOCKS_OK || band != 0 || dfl != 0) {
         fault_inject_reset();
@@ -897,7 +897,7 @@ int utest_of_get_locks_fastpath(const struct vol *vol)
 
     band = 0;
     rc = of_get_locks(vol, -1, &dpath, 1, 0, 0, 0, 0, 0,
-                      ALL_BAND_BITS, 1, &dfl, &rfl, &band);
+                      ALL_BAND_BITS, &dfl, &rfl, &band);
     peer_release(&peer);
     (void)unlink(path);
 
@@ -936,7 +936,7 @@ int utest_of_get_locks_failclosed(const struct vol *vol)
     (void)unlink(path);
     seed_path(&dpath, path);
     rc = of_get_locks(vol, -1, &dpath, 1, 0, 0, 0, 0, 0,
-                      ALL_BAND_BITS, 1, &dfl, &rfl, &band);
+                      ALL_BAND_BITS, &dfl, &rfl, &band);
 
     if (rc != OF_LOCKS_NOENT) {
         return 2;                    /* missing target must be NOENT, not ERROR/OK */
@@ -946,7 +946,7 @@ int utest_of_get_locks_failclosed(const struct vol *vol)
      * target must not slip through as OF_LOCKS_OK. */
     seed_path(&dpath, path);
     rc = of_get_locks(vol, -1, &dpath, 0, 0, 0, 1, 0, 0,
-                      0, 1, &dfl, &rfl, &band);
+                      0, &dfl, &rfl, &band);
 
     if (rc != OF_LOCKS_NOENT) {
         return 5;                    /* rfork-only missing target must be NOENT */
@@ -967,7 +967,7 @@ int utest_of_get_locks_failclosed(const struct vol *vol)
     fi.fcntl_fail_after = 0;          /* fail the next lock fcntl once */
     fi.fcntl_errno = EIO;             /* a hard error, not EACCES/EAGAIN */
     rc = of_get_locks(vol, -1, &dpath, 1, 0, 0, 0, 0, 0,
-                      ALL_BAND_BITS, 1, &dfl, &rfl, &band);
+                      ALL_BAND_BITS, &dfl, &rfl, &band);
     fault_inject_reset();
     (void)unlink(path);
 
@@ -987,7 +987,7 @@ int utest_of_get_locks_failclosed(const struct vol *vol)
     fi.open_fail_after = 0;            /* fail the next open() once */
     fi.open_errno = EIO;             /* hard error, not ENOENT/EACCES */
     rc = of_get_locks(vol, -1, &dpath, 0, 0, 0, 1, 0, 0,
-                      0, 1, &dfl, &rfl, &band);
+                      0, &dfl, &rfl, &band);
     fault_inject_reset();
     (void)unlink(path);
 
@@ -1004,7 +1004,7 @@ int utest_of_get_locks_failclosed(const struct vol *vol)
 
     seed_path(&dpath, path);
     rc = of_get_locks(vol, -1, &dpath, 0, 0, 0, 1, 0, 0,
-                      0, 1, &dfl, &rfl, &band);
+                      0, &dfl, &rfl, &band);
     (void)unlink(path);
 
     if (rc != OF_LOCKS_OK || rfl != 0) {
@@ -1084,7 +1084,7 @@ int utest_deletefile_quirk(struct vol *vol)
      * open+close no second fd to the inode (which would drop the held lock) */
     seed_path(&dpath, full);
     rc = of_get_locks(vol, -1, &dpath, 1, 0, 0, 1, 0, 0,
-                      ALL_BAND_BITS, 1, &dfl, &rfl, &band);
+                      ALL_BAND_BITS, &dfl, &rfl, &band);
     /* a peer must STILL see the lock after the GET: if the GET had opened and
      * closed a transient fd to the inode, our process's lock would be gone */
     held_after = peer_try_lock(full, F_WRLCK, 0, 100);

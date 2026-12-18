@@ -550,8 +550,7 @@ Figure 5: an extended-attribute request against the entry
 ## Cross-process hints
 
 A worker that changes an object sends a hint to the afpd parent over the
-control socket. The parent relays it to the sibling workers, as Figure 6
-shows.
+IPC pipe. The parent relays it to the sibling workers, as Figure 6 shows.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Helvetica Neue, Arial, sans-serif", "fontSize": "16px", "actorBkg": "#d0ebff", "actorBorder": "#74c0fc", "actorTextColor": "#212529", "actorLineColor": "#adb5bd", "signalColor": "#495057", "signalTextColor": "#212529", "noteBkgColor": "#f8f9fa", "noteBorderColor": "#ced4da", "noteTextColor": "#212529"}}}%%
@@ -560,7 +559,7 @@ sequenceDiagram
     participant P as afpd parent
     participant B as Sibling worker
     A->>A: Update storage and local cache
-    A->>P: Cache hint over control socket
+    A->>P: Cache hint over IPC pipe
     P->>P: Batch, prioritize, and rate-limit
     P->>B: Hint pipe
     B->>B: Refresh or invalidate matching cached state
@@ -685,7 +684,7 @@ A canceled covered job saves duplicate work, and is not necessarily a
 missed invalidation. Idle-worker `interrupted` cycles leave work for
 another grant. `aborted` cycles had their grant revoked before touching
 queues. Chain counts measure hash-chain work, not numbers of files freed.
-`dropped` counts only this worker's sends that met a full control socket,
+`dropped` counts only this worker's sends that met a full IPC pipe,
 because the parent's drops reach no log.
 
 Evictions and misses that continue after warm-up can indicate a cache

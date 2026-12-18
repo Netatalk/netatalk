@@ -18,6 +18,7 @@
 #include <iniparser.h>
 #endif
 #include <netdb.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <sys/param.h>
 #include <sys/types.h>
@@ -68,7 +69,6 @@
 #define SPLICE_SIZE_MAX     (8 * 1024 * 1024)
 
 #define OPTION_DEBUG         (1 << 0)
-#define OPTION_CLOSEVOL      (1 << 1)
 #define OPTION_SERVERNOTIF   (1 << 2)
 #define OPTION_NOSENDFILE    (1 << 3)
 #define OPTION_VETOMSG       (1 << 4) /*!< whether to send an AFP message for veto file access */
@@ -87,6 +87,7 @@
 #define OPTION_DDP     (1 << 17) /*!< whether to allow connections via appletalk/ddp */
 #define OPTION_VALID_SHELLCHECK (1 << 18) /*!< whether to check for valid login shell */
 #define OPTION_SINGLEUSER   (1 << 19) /*!< single-user server without root privileges */
+#define OPTION_USER_STATE   (1 << 20) /*!< root reads a user's state files */
 
 #define PASSWD_NONE     0
 #define PASSWD_SET     (1 << 0)
@@ -156,7 +157,7 @@ struct afp_options {
     char *uampath, *fqdn;
     char *sigconffile;
     char *uuidconf;
-    char *guest, *loginmesg, *keyfile, *passwdfile, *srpverifierpath, *extmapfile;
+    char *guest, *loginmesg, *keyfile, *srpverifierpath, *extmapfile;
     char *uamlist;
     char *signatureopt;
     unsigned char signature[16];
@@ -167,9 +168,10 @@ struct afp_options {
     charset_t maccharset, unixcharset;
     mode_t umask;
     mode_t save_mask;
-    gid_t admingid;
     bool afpstats_group;
     gid_t afpstats_gid;
+    gid_t netatalk_gid; /*!< the sessions' group, owner of the shared volumes'
+                             state; -1 for none */
     bool force_user;
     uid_t force_uid;
     bool force_group;
@@ -215,9 +217,11 @@ typedef struct AFPObj {
     struct session_info  sinfo;
     uid_t uid;  /*!< client login user id */
     uid_t euid; /*!< client effective process user id */
-    pid_t pid;  /*!< client process id */
-    int ipc_fd; /*!< anonymous PF_UNIX socket for IPC with afpd parent */
+    pid_t pid;  /*!< the session's pid: its root parent's once a worker serves */
+    int ipc_fd; /*!< pipe write/child end for IPC messages to the afpd parent */
+    int pass_fd; /*!< child end of the descriptor socket, shut for sending */
     int hint_fd; /*!< pipe read/child end for receiving cache hints from parent */
+    volatile sig_atomic_t *ending; /*!< set by the termination handler */
     gid_t *groups;
     int ngroups;
     int afp_version;

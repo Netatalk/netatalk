@@ -332,7 +332,7 @@ static bool srp_verifier_store_is_private(const char *path)
  *
  * The call runs after the volumes load and before daemonize, so every message
  * reaches the terminal of the operator. It refuses AppleTalk, afpstats,
- * forced identities, an admin group, and a uam list other than uams_srp.so. The
+ * forced identities, and a uam list other than uams_srp.so. The
  * config file and the SRP verifier store must be private to the user, and
  * [Homes] is out.
  *
@@ -357,10 +357,9 @@ static int validate_singleuser_config(bool volumes_loaded)
         return -1;
     }
 
-    if (obj.options.force_user || obj.options.force_group
-            || obj.options.admingid != 0) {
+    if (obj.options.force_user || obj.options.force_group) {
         fprintf(stderr,
-                "netatalk: --single-user does not support admin or forced identities.\n");
+                "netatalk: --single-user does not support forced identities.\n");
         return -1;
     }
 

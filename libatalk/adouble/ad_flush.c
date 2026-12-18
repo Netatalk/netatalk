@@ -356,15 +356,8 @@ int ad_copy_header(struct adouble *add, struct adouble *ads)
 /*!
  * @brief Write the header of an AppleDouble to its metadata store
  *
- * The store must be open for writing, else nothing happens. The resource fork
- * entry takes the current fork length, capped at 4 GiB minus one byte. Version
- * 2 writes ad_data to the metadata file. The EA form stores it in the
- * AD_EA_META extended attribute of the file, or of the directory through a
- * temporary chdir. On macOS it also writes the native FinderInfo EA, except
- * for a header just made whose FinderInfo the EA holds already, or that holds
- * none on a file without the EA, as every metadata open reads that EA over
- * the entry. A sticky directory that refuses the EA with EPERM is an error
- * unless the volume sets ADVOL_FORCE_STICKY_XATTR.
+ * Nothing happens unless the store is open for writing. A directory's EA goes
+ * through a temporary chdir; on macOS the native FinderInfo EA follows.
  *
  * @param[in,out] ad  AppleDouble whose header entries are current
  * @returns 0, or -1 with errno set
@@ -452,36 +445,10 @@ static int ad_flush_hf(struct adouble *ad)
 
 #endif
 
+                    /* a folder with the sticky bit takes xattrs from its
+                     * owner alone */
                     if (ret != 0) {
-                        if (errno != EPERM) {
-                            EC_FAIL;
-                        }
-
-                        if (!(ad->ad_options & ADVOL_FORCE_STICKY_XATTR)) {
-                            EC_FAIL;
-                        }
-
-                        /*
-                         * This may be a directory with a sticky bit
-                         * set, which means even though we may have
-                         * write access to the directory, only the
-                         * owner is allowed to write xattrs
-                         */
-                        become_root();
-                        ret = sys_fsetxattr(dirfd, AD_EA_META, ad->ad_data, AD_DATASZ_EA, 0);
-#ifdef __APPLE__
-
-                        if (native) {
-                            sys_fsetxattr(dirfd, EA_FINFO, NativeFinderInfo, ADEDLEN_FINDERI, 0);
-                        }
-
-#endif
-                        unbecome_root();
-
-                        if (ret != 0) {
-                            LOG(log_error, logtype_ad, "ad_flush_hf: %s", strerror(errno));
-                            EC_FAIL;
-                        }
+                        EC_FAIL;
                     }
 
                     close(dirfd);

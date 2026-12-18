@@ -59,7 +59,7 @@ preserve the state owned on both sides of each boundary.
 | Volume definition to mount | Parsing a share does not open its storage, CNID, or query handles; see [Volume Lifecycle](volumes.md) |
 | Request to persistent mutation | Filesystem, identity, metadata, and cache effects must agree; see [Request Processing](request-flow.md) |
 | Transport loss to retained session | A worker can retain authenticated open state for reconnect; [AFP Daemon](afpd.md) defines the state and transfer paths |
-| Reload to reused volume | Signaling processes does not reconstruct every open volume; see [Configuration Internals](configuration.md) |
+| Reload to session restart | A session builds its volumes once, and a reload restarts it; see [Configuration Internals](configuration.md) |
 | Volume close to process exit | Per-volume cleanup must preserve the remaining session; session exit can release all worker state; see [Volume Lifecycle](volumes.md) and [AFP Daemon](afpd.md) |
 
 For single-user startup validation and its restart requirements, see

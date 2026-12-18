@@ -69,6 +69,23 @@ For example, when */home* links to */usr/home*:
 For a detailed explanation of all available options,
 refer to the [afp.conf](afp.conf.5.html) man page.
 
+### File permissions
+
+Each session runs as its user, with that user's groups, so it can do only
+what the user's Unix permissions and ACLs allow. Two rules differ from a
+shell's:
+
+- A file whose permissions refuse the user read stays out of folder
+  listings and searches, and asked for by name it answers "access denied":
+  the user cannot open, copy, rename, delete or replace it, even where the
+  folder's permissions would allow that. This holds for the user's own
+  files too. A folder that holds such a file cannot be deleted.
+- Exchanging two files, as an application's safe save does, leaves each
+  name holding the other file's data with that data's owner. Each name keeps
+  its group, mode and POSIX access ACL where the user owns the data now at
+  it and is in the group that name's file had. Otherwise the data keeps its
+  own.
+
 ### Running a single-user server without root
 
 Normally **netatalk** is a system service and must run as root. To share
@@ -103,13 +120,14 @@ prompts for the AFP password (or takes it from **-w**). Use **-f** to replace
 an existing verifier. The password is collected (and, when prompted for,
 confirmed) before the directory or verifier is created or replaced, so an
 aborted prompt leaves an existing verifier intact. Do not enable ClearTxt, DHX,
-DHX2, guest, or legacy RandNum authentication in this mode: those methods
+DHX2, or guest authentication in this mode: those methods
 depend on system account access or are unsuitable for this single-user profile.
 
 Use a configuration like the following, replacing the paths with your own.
-The server generates its signature and a UUID for each volume on the first
-start and keeps them in *afp_signature.conf* and *afp_voluuid.conf* under
-**vol dbpath**, as the system service does in its state directory; an
+The server generates its signature on the first start and keeps it in
+*afp_signature.conf* under **vol dbpath**, as the system service does in its
+state directory. Each volume's UUID derives from the signature and the
+volume name, unless *afp_voluuid.conf* there holds a line for it. An
 explicit **signature** or **volume uuid** is honoured as usual.
 
     [Global]
@@ -125,10 +143,12 @@ explicit **signature** or **volume uuid** is honoured as usual.
 
 The server creates the **vol dbpath** directory with mode 0700 if it does not
 exist (an existing one must be a directory the serving user owns, and is made
-mode 0700) and keeps the signature and volume UUID files in it. The value must
+mode 0700) and keeps the signature file in it. The value must
 not use variables such as `$u`, which cannot be expanded before a session
 exists. **nad** run by that user, and **nad** and **dbd** run by root, find the
-signature and UUID files there too. Each volume carries **private = alice** (see
+signature file, and any *afp_voluuid.conf*, there too; root loads only the
+file's private volumes. Each volume carries
+**private = alice** (see
 Private volumes below): the mode serves only volumes private to the serving
 user, and **nad** and **dbd**, which read the same *afp.conf* without
 **--single-user**, see the same private volume. Volume **preexec** and **postexec**
@@ -161,8 +181,8 @@ uams_srp.so**, an SRP verifier directory owned by the serving user with mode
 0700 holding that user's verifier file with no group or other permissions, and
 a configuration file that is owned by the serving user, not writable by group
 or others, and kept in a mode-0700 directory owned by that user. It does not
-support AppleTalk, **[Homes]** volumes, AFP statistics, or administrator and
-forced-user configuration. A **vol dbpath**, for a volume or in **[Global]**,
+support AppleTalk, **[Homes]** volumes, AFP statistics, or forced-user
+configuration. A **vol dbpath**, for a volume or in **[Global]**,
 cannot name a volume's own directory: the mode would keep the share
 owner-only. A
 volume the serving user cannot read and search, or cannot write when it is
@@ -180,8 +200,7 @@ changing *afp.conf*.
 ### Private volumes
 
 **private** gives a volume to one account. Only that account sees the
-volume and opens it. Every **[Homes]** volume is private to its owner by
-default.
+volume and opens it. Every **[Homes]** volume is private to its owner.
 
     [Alice]
     path = /srv/alice
@@ -207,9 +226,12 @@ account can create or already owns, for this volume alone.
 
 The account cannot be root, and a volume section names an account, never
 `$u`. An empty value leaves the volume shared. A server with **force user**
-skips private volume sections and shares the homes.
+skips private volume sections.
 
-To share the homes, set **private =** with no value in **[Homes]**.
+The homes are always private: **afpd** skips **[Homes]** under
+**force user** or with **private =** empty, and a shared volume whose path,
+name or **vol dbpath** holds `$u`, `$g`, `$f`, `$c` or `$i`. No master can
+list such a volume, so none makes its CNID state.
 
 For private homes, a **[Homes]** **vol dbpath** applies only when it
 contains `$u`. As root, create each owner's directory beforehand, mode 0700

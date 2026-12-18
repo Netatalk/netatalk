@@ -20,14 +20,22 @@ when files in the shared Netatalk volume are modified.
 By default, **nad** refuses to operate on paths outside configured AFP
 volumes. Use **\-\-force** to override this validation. A volume whose
 **cnid scheme** names a CNID backend this installation does not have is
-refused with a message naming the scheme; correct *afp.conf* first.
+refused with a message naming the scheme; correct *afp.conf* first. Run as
+root on a shared volume, **nad** prepares the CNID directory as **afpd**
+does, and refuses a **vol dbpath** unless every directory on its path,
+through any link, is root's and writable by root alone or sticky: its log
+line names the first directory that is not. Keep it out of a sticky one,
+as */var/tmp*.
 
 Using **nad** is preferable over the operating system's native file operation commands
 on files and directories in a Netatalk AFP volume, because it preserves the integrity
 of Mac OS metadata and accuracy of the CNID database.
 
 Only users with appropriate permissions to access AFP files and directories
-can use **nad** to manipulate them.
+can use **nad** to manipulate them. A shared volume's *sqlite* CNID database
+belongs to root and the sessions' group (see **afpd**(8)). On such a volume
+only root can run **nad**. A user can run it on the user's own **private**
+volumes.
 It is sensitive to afp.conf settings such as *valid users* and *invalid users*.
 
 When used with **\-\-force** outside AFP volumes, **nad** can manipulate files

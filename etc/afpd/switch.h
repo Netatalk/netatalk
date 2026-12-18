@@ -30,6 +30,7 @@
 #define AFPD_SWITCH_H 1
 
 extern AFPCmd	*afp_switch;
+extern AFPCmd	preauth_switch[];
 extern AFPCmd	postauth_switch[];
 
 /* switch.c */

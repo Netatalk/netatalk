@@ -228,6 +228,24 @@ else
     echo "$AFP_USER:$AFP_PASS" | chpasswd > /dev/null 2>&1
 fi
 
+# The afpd sessions' group owns the shared volumes' state. An install into a
+# staging tree, as these images make, leaves the group to the system.
+NETATALK_GROUP=${NETATALK_GROUP:-_netatalk}
+
+if [ "$USER_TOOL" = "pw" ]; then
+    pw groupshow "$NETATALK_GROUP" > /dev/null 2>&1 \
+        || pw groupadd "$NETATALK_GROUP"
+elif [ "$USER_TOOL" = "user" ]; then
+    groupinfo -e "$NETATALK_GROUP" || groupadd "$NETATALK_GROUP"
+elif [ "$USER_TOOL" = "svr4" ]; then
+    getent group "$NETATALK_GROUP" > /dev/null 2>&1 \
+        || groupadd "$NETATALK_GROUP"
+elif [ "$DISTRO" = "$DISTRO_ALPINE" ]; then
+    addgroup -S "$NETATALK_GROUP" 2> /dev/null || true
+else
+    groupadd -r "$NETATALK_GROUP" 2> /dev/null || true
+fi
+
 # --------------------------------------------------------------------------
 # Single-user mode paths
 # --------------------------------------------------------------------------
@@ -236,7 +254,7 @@ fi
 # point (user creation, password setup) and below it (UAM selection, EA mode,
 # client defaults) is shared with the root service. Both volumes are private
 # to that user, as the mode requires, so their CNID state lives inside them;
-# vol dbpath holds the signature and volume uuid files.
+# vol dbpath holds the signature file.
 
 if [ -n "$SINGLE_USER" ]; then
     SU_HOME=$(getent passwd "$AFP_USER" | cut -d: -f6)
@@ -252,12 +270,6 @@ if [ -n "$SINGLE_USER" ]; then
     NETATALK_LOG_FILE="$SU_HOME/netatalk.log"
     PRIVATE_VOL=1
     su "$AFP_USER" -c 'mkdir -p -m 700 "$1" "$2"' sh "$NETATALK_CONFDIR" "$SU_STATE"
-fi
-
-RANDNUM_PASSWD_FILE="$NETATALK_CONFDIR/afppasswd"
-
-if [ -f "$RANDNUM_PASSWD_FILE" ]; then
-    rm -f "$RANDNUM_PASSWD_FILE"
 fi
 
 if [ -f "$NETATALK_CONFDIR/afppasswd.srp" ]; then
@@ -276,31 +288,12 @@ else
 fi
 
 # Determine which UAM setups are needed
-RANDNUM_WANTED=0
-case "$UAMS" in
-    *uams_randnum.so*) RANDNUM_WANTED=1 ;;
-    *) ;;
-esac
-[ -z "$AFP_UAMS" ] && [ -n "$INSECURE_AUTH" ] && RANDNUM_WANTED=1
-
 SRP_WANTED=0
 case "$UAMS" in
     *uams_srp.so*) SRP_WANTED=1 ;;
     *) ;;
 esac
 [ -z "$AFP_UAMS" ] && SRP_WANTED=1
-
-# Creating credentials for the RandNum UAM
-RANDNUM_OK=0
-if [ "$RANDNUM_WANTED" = "1" ]; then
-    if afppasswd -c -f -r; then
-        if afppasswd -a "$AFP_USER" -r -w "$AFP_PASS" > /dev/null; then
-            RANDNUM_OK=1
-        fi
-    else
-        echo "ERROR: Failed to initialize RandNum password file; disabling RandNum UAM" >&2
-    fi
-fi
 
 # Creating credentials for the SRP UAM
 SRP_OK=0
@@ -369,29 +362,18 @@ elif [ -n "$AFP_USER2" ] && [ -z "$SINGLE_USER" ]; then
         echo "$AFP_USER2:$AFP_PASS2" | chpasswd > /dev/null 2>&1
     fi
 
-    if [ "$RANDNUM_WANTED" = "1" ] && ! afppasswd -a "$AFP_USER2" -r -w "$AFP_PASS2" > /dev/null; then
-        RANDNUM_OK=0
-    fi
     if [ "$SRP_WANTED" = "1" ] && ! afppasswd -a "$AFP_USER2" -w "$AFP_PASS2" > /dev/null; then
         SRP_OK=0
     fi
 fi
 
 if [ -z "$AFP_UAMS" ]; then
-    if [ "$RANDNUM_OK" = "1" ]; then
-        UAMS="$UAMS uams_randnum.so"
-    elif [ -n "$INSECURE_AUTH" ]; then
-        echo "NOTE: uams_randnum.so will not be loaded"
-    fi
     if [ "$SRP_OK" = "1" ]; then
         UAMS="$UAMS uams_srp.so"
     else
         echo "NOTE: uams_srp.so will not be loaded"
     fi
 else
-    if [ "$RANDNUM_WANTED" = "1" ] && [ "$RANDNUM_OK" = "0" ]; then
-        echo "WARNING: uams_randnum.so in AFP_UAMS but setup failed; it may not load" >&2
-    fi
     if [ "$SRP_WANTED" = "1" ] && [ "$SRP_OK" = "0" ]; then
         echo "WARNING: uams_srp.so in AFP_UAMS but setup failed; it may not load" >&2
     fi
@@ -616,7 +598,7 @@ if [ -n "$AFP_CNID_TMPFS" ]; then
         exit 1
     fi
     mkdir -p "$NETATALK_STATEDIR/CNID"
-    if mount -t tmpfs -o mode=1777 tmpfs "$NETATALK_STATEDIR/CNID"; then
+    if mount -t tmpfs -o mode=0755 tmpfs "$NETATALK_STATEDIR/CNID"; then
         echo "*** Mounted tmpfs on $NETATALK_STATEDIR/CNID for CNID storage"
     else
         echo "ERROR: AFP_CNID_TMPFS is set but the tmpfs mount failed;" \

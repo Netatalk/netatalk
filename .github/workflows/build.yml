@@ -101,6 +101,8 @@ jobs:
             -Dwith-testsuite=true
       - name: Build
         run: meson compile -C build
+      - name: Create the sessions' group
+        run: sh config/create-netatalk-group.sh _netatalk
       - name: Test
         run: meson test -C build
       - name: Summarize test results
@@ -187,6 +189,8 @@ jobs:
             -Dwith-testsuite=true
       - name: Build
         run: meson compile -C build
+      - name: Create the sessions' group
+        run: sh config/create-netatalk-group.sh _netatalk
       - name: Test
         run: meson test -C build
       - name: Summarize test results
@@ -299,6 +303,8 @@ jobs:
             -Dwith-testsuite=true
       - name: Build
         run: meson compile -C build
+      - name: Create the sessions' group
+        run: sh config/create-netatalk-group.sh _netatalk
       - name: Test
         run: meson test -C build
       - name: Summarize test results
@@ -405,6 +411,8 @@ jobs:
             -Dwith-testsuite=true
       - name: Build
         run: meson compile -C build
+      - name: Create the sessions' group
+        run: sh config/create-netatalk-group.sh _netatalk
       - name: Test
         run: meson test -C build
       - name: Summarize test results
@@ -515,6 +523,8 @@ jobs:
             -Dwith-testsuite=true
       - name: Build
         run: meson compile -C build
+      - name: Create the sessions' group
+        run: sh config/create-netatalk-group.sh _netatalk
       - name: Test
         run: meson test -C build
       - name: Summarize test results

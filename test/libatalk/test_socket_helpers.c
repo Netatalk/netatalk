@@ -30,10 +30,12 @@
 #endif
 
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
@@ -418,6 +420,7 @@ static int test_wait_clamps_timeout(void)
  */
 static int test_recv_fd_wait_after_signal(void)
 {
+    char byte;
     int pair[2];
     int ok;
 
@@ -429,7 +432,8 @@ static int test_recv_fd_wait_after_signal(void)
     poll_calls = 0;
     clock_now = 0;
     clock_step = 600;
-    ok = recv_fd(pair[1], 1) == -1 && poll_calls == 2 && poll_timeout == 1400;
+    ok = recv_fd(pair[1], &byte, sizeof(byte), 2) == -1 && poll_calls == 2
+         && poll_timeout == 1400;
     poll_eintr = -1;
     clock_step = 0;
     close(pair[0]);
@@ -446,6 +450,7 @@ static int test_recv_fd_wait_after_signal(void)
 static int test_recv_fd_waits(void)
 {
     struct timespec delay = { .tv_nsec = 200 * 1000 * 1000 };
+    char byte = 'x';
     int pair[2];
     int status;
     int fd;
@@ -465,10 +470,10 @@ static int test_recv_fd_waits(void)
 
     if (pid == 0) {
         nanosleep(&delay, NULL);
-        _exit(send_fd(pair[0], pair[0]) == 0 ? 0 : 1);
+        _exit(send_fd(pair[0], &byte, sizeof(byte), pair[0], 1) == 0 ? 0 : 1);
     }
 
-    fd = recv_fd(pair[1], 1);
+    fd = recv_fd(pair[1], &byte, sizeof(byte), 2);
     close(pair[0]);
     close(pair[1]);
 
@@ -478,6 +483,77 @@ static int test_recv_fd_waits(void)
 
     return waitpid(pid, &status, 0) == pid && WIFEXITED(status)
            && WEXITSTATUS(status) == 0 && fd != -1;
+}
+
+/*!
+ * @brief Count the process's open descriptors below 1024
+ *
+ * @returns the count
+ */
+static int open_fds(void)
+{
+    int n = 0;
+
+    for (int fd = 0; fd < 1024; fd++) {
+        n += fcntl(fd, F_GETFD) != -1;
+    }
+
+    return n;
+}
+
+/*!
+ * @brief recv_fd() refuses a message of two descriptors and closes both
+ *
+ * @returns 1, else 0
+ */
+static int test_recv_fd_refuses_two(void)
+{
+    int pair[2];
+    int fds[2];
+    char data = 0;
+    char ctl[CMSG_SPACE(sizeof(fds))];
+    struct iovec iov = { .iov_base = &data, .iov_len = 1 };
+    struct msghdr msg;
+    struct cmsghdr *cmsg;
+    int before;
+    int fd;
+    int err;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) {
+        return 0;
+    }
+
+    memset(&msg, 0, sizeof(msg));
+    memset(ctl, 0, sizeof(ctl));
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = ctl;
+    msg.msg_controllen = sizeof(ctl);
+    cmsg = CMSG_FIRSTHDR(&msg);
+    cmsg->cmsg_level = SOL_SOCKET;
+    cmsg->cmsg_type = SCM_RIGHTS;
+    cmsg->cmsg_len = CMSG_LEN(sizeof(fds));
+    fds[0] = fds[1] = pair[0];
+    memcpy(CMSG_DATA(cmsg), fds, sizeof(fds));
+    before = open_fds();
+
+    if (sendmsg(pair[0], &msg, 0) != 1) {
+        close(pair[0]);
+        close(pair[1]);
+        return 0;
+    }
+
+    fd = recv_fd(pair[1], &data, sizeof(data), 1);
+    err = errno;
+    close(pair[0]);
+    close(pair[1]);
+
+    if (fd != -1) {
+        close(fd);
+        return 0;
+    }
+
+    return err == EMSGSIZE && open_fds() == before - 2;
 }
 
 /*!
@@ -551,6 +627,8 @@ int main(void)
            "a signal leaves recv_fd's wait the rest of its 2 seconds");
     report(test_recv_fd_waits(),
            "recv_fd waits for a descriptor that comes after its wait began");
+    report(test_recv_fd_refuses_two(),
+           "recv_fd refuses a message of two descriptors and closes both");
     report(test_asev_renew_keeps_entries(),
            "asev_renew keeps the entries with room for more");
     printf("1..%d\n", tests_run);
