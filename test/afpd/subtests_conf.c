@@ -1267,6 +1267,75 @@ cleanup:
     return failed;
 }
 
+/*!
+ * @brief The server quantum parses as a multiple of 4 KiB within its bounds
+ *
+ * @returns 0, -1, or TEST_SKIP when no log file can be made
+ */
+int utest_conf_server_quantum_4k(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    int failed = -1;
+    static const struct {
+        const char *body;
+        uint32_t quantum;
+        int dsireadbuf;
+        const char *warning;    /* NULL: no quantum warning */
+    } cases[] = {
+        {"", DSI_SERVQUANT_DEF, 32, NULL},
+        {"server quantum = 1048576\n", 1048576, 32, NULL},
+        {"server quantum = 1048577\n", 1052672, 32, NULL},
+        /* the minimum is no multiple of 4 KiB */
+        {"server quantum = 32000\n", 32768, 32, NULL},
+        {"server quantum = 31999\n", DSI_SERVQUANT_DEF, 32, "out of valid range"},
+        /* 32 of 256 MiB pass 1 GiB: the read-ahead clamp takes 4 */
+        {"server quantum = 268431361\n", DSI_SERVQUANT_MAX, 4, NULL},
+        {"server quantum = 268435457\n", DSI_SERVQUANT_MAX, 4, "exceeds maximum"},
+        /* the largest value the parse reads */
+        {"server quantum = 4294967295\n", DSI_SERVQUANT_MAX, 4, "exceeds maximum"},
+        /* a suffix is invalid: the default */
+        {"server quantum = 2097152K\n", DSI_SERVQUANT_DEF, 32, "is invalid"},
+        /* six of the rounded value pass 1 GiB, six of the configured do not */
+        {"server quantum = 178956970\ndsireadbuf = 6\n", 178958336, 5, NULL},
+    };
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        conf_log_truncate(logpath);
+
+        if (conf_parse_fixture(&obj, cases[i].body, logpath) != 0) {
+            goto cleanup;
+        }
+
+        int warned = conf_log_contains(logpath, cases[i].warning
+                                       ? cases[i].warning
+                                       : "Config: server quantum");
+
+        if (obj.options.server_quantum != cases[i].quantum
+                || obj.options.dsireadbuf != cases[i].dsireadbuf
+                || warned != (cases[i].warning != NULL)) {
+            fprintf(test_stream(),
+                    "# utest_conf_server_quantum_4k: case %zu: quantum %"
+                    PRIu32 "/%" PRIu32 " dsireadbuf %d/%d warned %d\n", i,
+                    obj.options.server_quantum, cases[i].quantum,
+                    obj.options.dsireadbuf, cases[i].dsireadbuf, warned);
+            conf_teardown(&obj, NULL);
+            goto cleanup;
+        }
+
+        conf_teardown(&obj, NULL);
+    }
+
+    failed = 0;
+cleanup:
+    unlink(logpath);
+    return failed;
+}
+
 /* utest_conf_multiproto_defaults: multi protocol = yes with no explicit
  * settings applies the coherency defaults process-wide and logs the
  * note; a garbled strict locking value is ignored (warned) and the

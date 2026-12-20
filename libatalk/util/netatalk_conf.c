@@ -4191,6 +4191,8 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
         options->server_quantum = DSI_SERVQUANT_MAX;
     }
 
+    /* stays within the cap: DSI_SERVQUANT_MAX is a 4 KiB multiple */
+    options->server_quantum = (options->server_quantum + 4095) & ~4095U;
     options->volnamelen     = getoption_int(config, INISEC_GLOBAL, "volnamelen",
                                             NULL, 80);
     options->dircachesize   = getoption_int(config, INISEC_GLOBAL, "dircache size",

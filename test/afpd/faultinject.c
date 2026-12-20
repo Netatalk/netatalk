@@ -112,6 +112,8 @@ int faultinject_open_works(const char *scratch_path)
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -773,6 +775,45 @@ int poll(struct pollfd *fds, nfds_t nfds, int timeout)
 #endif /* __linux__ */
 
 #if defined(__linux__) || defined(__FreeBSD__)
+/* the option dsi_cork() sets */
+#ifdef __linux__
+#define FI_CORK TCP_CORK
+#else
+#define FI_CORK TCP_NOPUSH
+#endif
+
+typedef int (*setsockopt_fn)(int, int, int, const void *, socklen_t);
+static setsockopt_fn real_setsockopt;
+
+/*! @brief setsockopt() interposer: records the cork cork_fd takes */
+int setsockopt(int fd, int level, int name, const void *val, socklen_t len)
+{
+    int ret;
+
+    if (!real_setsockopt) {
+        real_setsockopt = (setsockopt_fn)dlsym(RTLD_NEXT, "setsockopt");
+    }
+
+    ret = real_setsockopt(fd, level, name, val, len);
+
+    if (ret == 0 && fi.cork_watch && fd == fi.cork_fd && level == IPPROTO_TCP
+            && name == FI_CORK) {
+        fi.cork_on = *(const int *)val != 0;
+        fi.cork_sets++;
+    }
+
+    return ret;
+}
+
+/*! @brief Count a send call on cork_fd, and whether the cork held it */
+static void fi_cork_count(int fd)
+{
+    if (fi.cork_watch && fd == fi.cork_fd) {
+        fi.cork_calls++;
+        fi.cork_held += fi.cork_on;
+    }
+}
+
 #ifdef __linux__
 typedef ssize_t (*sendfile_fn)(int, int, off_t *, size_t);
 #else
@@ -804,6 +845,8 @@ ssize_t send(int fd, const void *buf, size_t len, int flags)
         real_send = (send_fn)dlsym(RTLD_NEXT, "send");
     }
 
+    fi_cork_count(fd);
+
     if (fi_call_fire(&fi.send)) {
         return -1;
     }
@@ -818,6 +861,7 @@ ssize_t send(int fd, const void *buf, size_t len, int flags)
 ssize_t sendfile(int out_fd, int in_fd, off_t *offset, size_t count)
 {
     ssize_t len;
+    fi_cork_count(out_fd);
 
     if (sendfile_should_fire()) {
         return -1;
@@ -853,6 +897,8 @@ ssize_t sendfile(int out_fd, int in_fd, off_t *offset, size_t count)
 int sendfile(int fd, int s, off_t offset, size_t nbytes, struct sf_hdtr *hdtr,
              off_t *sbytes, int flags)
 {
+    fi_cork_count(s);
+
     if (sendfile_should_fire()) {
         if (sbytes != NULL) {
             *sbytes = 0;

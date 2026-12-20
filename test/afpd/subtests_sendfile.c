@@ -808,6 +808,116 @@ int utest_sendfile_refused_file_sent_from_buffer(AFPObj *obj, struct vol *vol)
 }
 
 /*!
+ * @brief A sendfile reply, and one the kernel refuses, is corked for every
+ *        call and uncorked at its end; a socket the check declines is not
+ */
+int utest_sendfile_reply_corked_to_its_end(AFPObj *obj, struct vol *vol)
+{
+#if !defined(SENDFILE_FLAVOR_LINUX) && !defined(SENDFILE_FLAVOR_FREEBSD)
+    /* only these flavours cork, and the interposer covers their sendfile() */
+    return TEST_SKIP;
+#else
+
+    for (int pass = 0; pass <= 2; pass++) {
+        int refused = pass == 1;
+        int declined = pass == 2;
+        struct sf sf;
+        int ret = sf_sendfile_setup(&sf, obj, vol, true);
+
+        if (ret != 0) {
+            return ret;
+        }
+
+        ret = -1;
+        dsi_cork_check(&sf.dsi);
+
+        if (declined) {
+            sf.dsi.cork = 0;
+        }
+
+        if (sf_open(&sf, OPENFORK_DATA, SF_LEN) != NULL) {
+            fi.cork_watch = 1;
+            fi.cork_fd = sf.dsi.socket;
+            /* fail_after -1: count every sendfile() call, fail none */
+            fi.sendfile.armed = 1;
+            fi.sendfile.fail_after = refused ? 0 : -1;
+            fi.sendfile.errnum = EINVAL;
+
+            if (sf_read(&sf, 0, SF_LEN, DSI_BLOCKSIZ + SF_LEN + 1) == AFP_OK
+                    && sf_reply_whole(&sf, 0, SF_LEN)
+                    && fi.sendfile.calls > 0
+                    && (!refused || fi.sendfile.calls == 1)
+                    && fi.cork_calls > 0
+                    && fi.cork_held == (declined ? 0 : fi.cork_calls)
+                    && fi.cork_sets == (declined ? 0 : 2) && !fi.cork_on) {
+                ret = 0;
+            } else {
+                fprintf(stderr, "# pass %d: reply %s, %d sendfile calls, %d of "
+                        "%d calls corked, %d corks, cork %s at the end\n", pass,
+                        sf_reply_whole(&sf, 0, SF_LEN) ? "whole" : "not whole",
+                        fi.sendfile.calls, fi.cork_held, fi.cork_calls,
+                        fi.cork_sets, fi.cork_on ? "on" : "off");
+            }
+        }
+
+        sf_teardown(&sf);
+
+        if (ret != 0) {
+            return ret;
+        }
+    }
+
+    return 0;
+#endif
+}
+
+/*!
+ * @brief Linux corks a session, FreeBSD only in a send buffer that holds a
+ *        tail beside sendfile()'s mark
+ */
+int utest_sendfile_cork_check(AFPObj *obj, struct vol *vol)
+{
+#if !defined(SENDFILE_FLAVOR_LINUX) && !defined(SENDFILE_FLAVOR_FREEBSD)
+    return TEST_SKIP;
+#else
+    static const struct {
+        int sndbuf;
+        int cork;
+    } cases[] = {
+#if defined(SENDFILE_FLAVOR_FREEBSD)
+        {4096, 0},
+#else
+        {4096, 1},
+#endif
+        {262144, 1},
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        struct sf sf;
+        int ret = sf_sendfile_setup(&sf, obj, vol, false);
+
+        if (ret != 0) {
+            return ret;
+        }
+
+        ret = setsockopt(sf.dsi.socket, SOL_SOCKET, SO_SNDBUF,
+                         &cases[i].sndbuf, sizeof(cases[i].sndbuf));
+        dsi_cork_check(&sf.dsi);
+        int cork = sf.dsi.cork;
+        sf_teardown(&sf);
+
+        if (ret != 0 || cork != cases[i].cork) {
+            fprintf(stderr, "# case %zu: sndbuf %d: cork %d/%d\n", i,
+                    cases[i].sndbuf, cork, cases[i].cork);
+            return -1;
+        }
+    }
+
+    return 0;
+#endif
+}
+
+/*!
  * @brief A virtual icon fork holds the one reference to its adouble, which
  *        closing the fork releases
  */

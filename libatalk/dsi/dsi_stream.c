@@ -69,6 +69,8 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -619,13 +621,62 @@ exit:
     return written;
 }
 
+/*!
+ * @brief Decide whether the session's sendfile replies are corked
+ *
+ * illumos and Solaris are not: in a configured buffer under ten segments, a
+ * held remainder can stall the wait for room.
+ *
+ * @param[in,out] dsi  DSI session with a connected socket
+ */
+void dsi_cork_check(DSI *dsi)
+{
+#if defined(SENDFILE_FLAVOR_LINUX)
+    dsi->cork = 1;
+#elif defined(SENDFILE_FLAVOR_FREEBSD)
+    int sndbuf = 0;
+    int mss = 0;
+    socklen_t sndlen = sizeof(sndbuf);
+    socklen_t msslen = sizeof(mss);
+    /* beside a held tail, the low-water mark sendfile() raises, half the
+     * buffer and a page at least, must stay free */
+    dsi->cork = getsockopt(dsi->socket, SOL_SOCKET, SO_SNDBUF, &sndbuf,
+                           &sndlen) == 0
+                && getsockopt(dsi->socket, IPPROTO_TCP, TCP_MAXSEG, &mss,
+                              &msslen) == 0
+                && sndbuf >= 2 * (mss - 1)
+                && sndbuf >= sysconf(_SC_PAGESIZE) + mss - 1;
+#else
+    dsi->cork = 0;
+#endif
+}
+
 #ifdef WITH_SENDFILE
+/*!
+ * @brief Hold the socket's partial segments, or release them when on is 0
+ *
+ * @param[in] dsi  DSI session
+ * @param[in] on   nonzero to hold, 0 to release
+ */
+static void dsi_cork(const DSI *dsi, int on _U_)
+{
+    if (!dsi->cork) {
+        return;
+    }
+
+#if defined(SENDFILE_FLAVOR_LINUX)
+    (void)setsockopt(dsi->socket, IPPROTO_TCP, TCP_CORK, &on, sizeof(on));
+#elif defined(SENDFILE_FLAVOR_FREEBSD)
+    (void)setsockopt(dsi->socket, IPPROTO_TCP, TCP_NOPUSH, &on, sizeof(on));
+#endif
+}
+
 /*!
  * @brief Make one sendfile call: the unsent header bytes, then file bytes
  *
- * Linux sendfile takes no header, so the header goes out in a send of its
- * own, held back by MSG_MORE until the file data follows. sent counts header
- * bytes first, and is set after EAGAIN and EINTR too.
+ * Linux sendfile takes no header: it goes in a send of its own, and MSG_MORE
+ * holds that send's push, which would take a tail the last reply left unsent.
+ * sent counts header bytes first, and is set after EAGAIN and EINTR too.
  *
  * @param[in]  dsi     DSI session whose socket to send on
  * @param[in]  fromfd  file to send from
@@ -750,7 +801,7 @@ static int dsi_stream_copy_file(DSI *dsi, int fromfd, off_t pos, size_t *left,
  * kernel will not send from (EINVAL, ENOSYS, EOPNOTSUPP) goes through the
  * request buffer instead. DSI_NOREPLY marks the reply as sent. A failure
  * leaves in_write raised, as dsi_readinit does, so no tickle, attention or
- * CloseSession frame follows the broken reply.
+ * CloseSession frame follows the broken reply, and can leave the cork set.
  *
  * @param[in,out] dsi     DSI session
  * @param[in]     fromfd  file to send from
@@ -785,6 +836,7 @@ int dsi_stream_read_file(DSI *dsi, const int fromfd, off_t offset,
     dsi->header.dsi_len = htonl(length);
     dsi->header.dsi_data.dsi_code = htonl(err);
     dsi_header_pack_reply(dsi, block);
+    dsi_cork(dsi, 1);
 
     while (left > 0) {
         size_t sent;
@@ -861,6 +913,7 @@ int dsi_stream_read_file(DSI *dsi, const int fromfd, off_t offset,
         return -1;
     }
 
+    dsi_cork(dsi, 0);
     dsi->in_write--;
     return 0;
 }

@@ -53,8 +53,8 @@ storage demand. See [Caching and Consistency](caching.md) for counter meanings.
 DSI's server quantum limits incoming write payloads. Receive readahead is
 the quantum multiplied by `dsireadbuf`; it does not prefetch file data from
 disk. With the configured 1 MiB quantum and multiplier 32, the command and
-readahead buffers account for approximately 33 MiB per worker before session
-alignment and other state. This is an allocation estimate, not total RSS.
+readahead buffers account for approximately 33 MiB per worker before other
+state. This is an allocation estimate, not total RSS.
 
 Add reply buffers, live and ghost directory objects, variable-length names,
 resource-fork buffers actually populated, database state, open forks, thread
@@ -62,11 +62,11 @@ stacks, and kernel socket/pipe memory. The configured resource budget is a
 limit rather than an allocation made in full at startup. Multiply measured
 worker memory by the relevant active, sleeping, and disconnected sessions.
 
-The parser caps the readahead product at 1 GiB with address-space checks,
-and session quantum alignment re-clamps it. Kernel socket buffers and
-recvfile pipe capacity can differ from requested values; inspect the actual
-values logged by the transport. Link speed and filesystem record size alone
-do not establish an appropriate quantum or buffer requirement.
+The parser caps the readahead product at 1 GiB with address-space checks.
+Kernel socket buffers and recvfile pipe capacity can differ from requested
+values; inspect the actual values logged by the transport. Link speed and
+filesystem record size alone do not establish an appropriate quantum or
+buffer requirement.
 
 Sendfile/recvfile eligibility depends on build, platform, and fork storage.
 Compare enabled and disabled runs that actually reach the relevant path.
