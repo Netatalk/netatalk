@@ -78,6 +78,12 @@ if have_quota
     afpd_common_external_deps += quota_deps
 endif
 
+if have_pam
+    afpd_common_sources += files('passwd_service.c')
+    afpd_common_external_deps += pam
+    afpd_common_includes += pam_includes
+endif
+
 if have_krb5_uam
     afpd_common_external_deps += gss
 endif

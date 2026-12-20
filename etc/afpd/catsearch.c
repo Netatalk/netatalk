@@ -71,6 +71,7 @@
 #include "file.h"
 #include "filedir.h"
 #include "fork.h"
+#include "unix.h"
 #include "volume.h"
 
 
@@ -768,16 +769,15 @@ crit_check_ret:
  * @brief Append one FPCatSearch result record to the reply
  *
  * A record holds its length, the file or directory flag, a filler byte for
- * FPCatSearchExt, and the parameters of the request bitmap. FPCatSearchExt
- * uses a 2-byte length and FPCatSearch a 1-byte one. An odd parameter length
- * counts 1 more byte to stay even.
+ * FPCatSearchExt, and the parameters of the request bitmap, padded to even.
  *
  * @param[in]     obj   session object
  * @param[in]     vol   volume of the search
  * @param[in]     path  matched file or directory
  * @param[in,out] buf   reply cursor, advanced past the record
  * @param[in]     ext   nonzero for FPCatSearchExt
- * @returns 1 for an added record, or 0 when getfilparams or getdirparams fails
+ * @returns 1 for an added record, -1 for a file its user cannot read, or 0
+ *          when getfilparams or getdirparams fails
  */
 static int rslt_add(const AFPObj *obj, struct vol *vol, struct path *path,
                     char **buf, int ext)
@@ -787,6 +787,10 @@ static int rslt_add(const AFPObj *obj, struct vol *vol, struct path *path,
     size_t		tbuf = 0;
     uint16_t	resultsize;
     int 		isdir = S_ISDIR(path->st.st_mode);
+
+    if (!isdir && !file_readable(obj, path->u_name, &path->st)) {
+        return -1;
+    }
 
     /* Skip resultsize */
     if (ext) {
@@ -1100,16 +1104,18 @@ static int catsearch(const AFPObj *obj,
                     goto catsearch_end;
                 }
 
-                *nrecs += r;
+                if (r > 0) {
+                    *nrecs += r;
 
-                /* Number of matches limit */
-                if (--rmatches == 0) {
-                    goto catsearch_pause;
-                }
+                    /* Number of matches limit */
+                    if (--rmatches == 0) {
+                        goto catsearch_pause;
+                    }
 
-                /* Block size limit */
-                if (rrbuf - rbuf >= 448) {
-                    goto catsearch_pause;
+                    /* Block size limit */
+                    if (rrbuf - rbuf >= 448) {
+                        goto catsearch_pause;
+                    }
                 }
             }
 
@@ -1436,6 +1442,10 @@ static int catsearch_db(const AFPObj *obj,
             if (r == 0) {
                 result = AFPERR_MISC;
                 goto catsearch_done;
+            }
+
+            if (r < 0) {
+                goto next;
             }
 
             *nrecs += r;

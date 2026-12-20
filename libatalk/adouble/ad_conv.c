@@ -26,7 +26,9 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
@@ -56,6 +58,124 @@ static char emptydirad[32] = {0, 0, 0, 0, 0, 0, 0, 0,
                              };
 
 /*!
+ * @brief Whether a header holds Finder data beyond the defaults
+ *
+ * An empty FinderInfo is the file or folder template, or a new header's zeros;
+ * a new header's comment spans all its room, which FPGetComment reads as none.
+ *
+ * @param[in] ad       header that was read
+ * @param[in] emptyad  the empty FinderInfo of a file or of a folder
+ * @returns true, or false for a header of defaults, dates aside
+ */
+static bool ad_conv_finder_data(struct adouble *ad, const char *emptyad)
+{
+    static const char zeros[ADEDLEN_FINDERI];
+    const uint32_t afpinfo = 0;
+    const ssize_t comment = ad_getentrylen(ad, ADEID_COMMENT);
+
+    if (comment > 0 && comment < ADEDLEN_COMMENT) {
+        return true;
+    }
+
+    if (ad_getentryoff(ad, ADEID_FINDERI)
+            && ad_getentrylen(ad, ADEID_FINDERI) == ADEDLEN_FINDERI
+            && ad_entry(ad, ADEID_FINDERI) != NULL
+            && memcmp(ad_entry(ad, ADEID_FINDERI), emptyad,
+                      ADEDLEN_FINDERI) != 0
+            && memcmp(ad_entry(ad, ADEID_FINDERI), zeros,
+                      ADEDLEN_FINDERI) != 0) {
+        return true;
+    }
+
+    return ad_getentryoff(ad, ADEID_AFPFILEI)
+           && ad_entry(ad, ADEID_AFPFILEI) != NULL
+           && memcmp(ad_entry(ad, ADEID_AFPFILEI), &afpinfo,
+                     ADEDLEN_AFPFILEI) != 0;
+}
+
+/*!
+ * @brief Give a metadata EA the version 2 comment, type and creator it lacks
+ *
+ * A write before the conversion leaves no comment, and zeros for a type and
+ * creator that the extension map supplies.
+ *
+ * @param[in,out] adea  the metadata EA
+ * @param[in]     adv2  the version 2 header
+ * @returns true when adea changed
+ */
+static bool ad_conv_fill(struct adouble *adea, const struct adouble *adv2)
+{
+    static const char notype[8];
+    const ssize_t len = ad_getentrylen(adv2, ADEID_COMMENT);
+    const ssize_t ealen = ad_getentrylen(adea, ADEID_COMMENT);
+    const char *comment = ad_entry(adv2, ADEID_COMMENT);
+    char *eacomment = ad_entry(adea, ADEID_COMMENT);
+    char *finfo = ad_entry(adea, ADEID_FINDERI);
+    const char *v2finfo = ad_entry(adv2, ADEID_FINDERI);
+    bool filled = false;
+
+    if ((ealen <= 0 || ealen >= ADEDLEN_COMMENT) && len > 0
+            && len < ADEDLEN_COMMENT && comment != NULL && eacomment != NULL) {
+        ad_setentrylen(adea, ADEID_COMMENT, len);
+        memcpy(eacomment, comment, (size_t)len);
+        filled = true;
+    }
+
+    if (finfo != NULL && v2finfo != NULL
+            && memcmp(finfo, notype, sizeof(notype)) == 0
+            && memcmp(v2finfo, notype, sizeof(notype)) != 0) {
+        memcpy(finfo, v2finfo, sizeof(notype));
+        filled = true;
+    }
+
+    return filled;
+}
+
+/*!
+ * @brief Log that a file's version 2 file stays, with the remedy for the cause
+ *
+ * @param[in] path   the file being converted
+ * @param[in] what   the file that is not the file's own
+ * @param[in] links  its link count
+ */
+static void ad_conv_stays(const char *path, const char *what, nlink_t links)
+{
+    /* dbd -c shows its log from note up */
+    LOG(geteuid() == 0 ? log_note : log_info, logtype_ad,
+        "ad_conv(\"%s\"): %s %s; the version 2 file stays: if it is the "
+        "file's own, %s and run dbd -c again", fullpathname(path), what,
+        links > 1 ? "has another link" : "is another user's",
+        links > 1 ? "replace it with a copy (cp -p, then mv)"
+        : "give it the file's owner");
+}
+
+/*!
+ * @brief Whether an open version 2 file is the owner's or root's, of one link
+ *
+ * Root's conversion judges as a session does.
+ *
+ * @param[in] adv2  the open version 2 file
+ * @param[in] path  the file it describes
+ * @param[in] sp    stat of path
+ * @returns true for such a regular file
+ */
+static bool ad_conv_v2_own(const struct adouble *adv2, const char *path,
+                           const struct stat *sp)
+{
+    struct stat st;
+    const bool known = fstat(ad_meta_fileno(adv2), &st) == 0
+                       && S_ISREG(st.st_mode);
+
+    if (known && st.st_nlink == 1
+            && (st.st_uid == sp->st_uid || st.st_uid == 0)) {
+        return true;
+    }
+
+    ad_conv_stays(path, "its version 2 file", known ? st.st_nlink : 1);
+    return false;
+}
+
+/*!
  * @brief Convert the metadata of a version 2 AppleDouble file to the EA form
  *
  * Regular files and directories only. ad_conv_v22ea_hf opens and locks the
@@ -63,12 +183,14 @@ static char emptydirad[32] = {0, 0, 0, 0, 0, 0, 0, 0,
  * defaults needs no EA. The defaults are no comment, an empty FinderInfo, dates
  * equal to the file's mtime, and no AFP file info. Otherwise it creates the
  * metadata EA, on macOS also the native FinderInfo EA, and transfers the
- * header.
+ * header. A metadata EA that already holds Finder data keeps it and takes only
+ * the comment, type and creator it lacks.
  *
  * @param[in] path  file or directory to convert
  * @param[in] sp    stat of path
  * @param[in] vol   volume the file belongs to
- * @returns 0 on success or when nothing needs converting, -1 on error
+ * @returns 0 on success or when the header needs no EA, 1 when path has no
+ *          version 2 file, -1 on error
  */
 static int ad_conv_v22ea_hf(const char *path, const struct stat *sp,
                             const struct vol *vol)
@@ -77,8 +199,10 @@ static int ad_conv_v22ea_hf(const char *path, const struct stat *sp,
     struct adouble adv2;
     struct adouble adea;
     int adflags;
-    uint32_t ctime, mtime, afpinfo = 0;
+    uint32_t ctime, mtime;
     char *emptyad;
+    /* whether this attempt's open made the metadata EA */
+    bool made = false;
     LOG(log_debug, logtype_ad, "ad_conv_v22ea_hf(\"%s\"): BEGIN",
         fullpathname(path));
 
@@ -88,14 +212,22 @@ static int ad_conv_v22ea_hf(const char *path, const struct stat *sp,
         break;
 
     default:
-        return 0;
+        return 1;
     }
 
     ad_init(&adea, vol);
     ad_init_old(&adv2, AD_VERSION2, adea.ad_options);
     adflags = S_ISDIR(sp->st_mode) ? ADFLAGS_DIR : 0;
-    /* Open and lock adouble:v2 file */
-    EC_ZERO(ad_open(&adv2, path, adflags | ADFLAGS_HF | ADFLAGS_RDWR));
+
+    /* a file without a version 2 header has nothing to convert */
+    if (ad_open(&adv2, path, adflags | ADFLAGS_HF | ADFLAGS_RDWR) != 0) {
+        return errno == ENOENT ? 1 : -1;
+    }
+
+    if (!ad_conv_v2_own(&adv2, path, sp)) {
+        EC_FAIL;
+    }
+
     EC_NEG1_LOG(ad_tmplock(&adv2, ADEID_RFORK, ADLOCK_WR | ADLOCK_FILELOCK, 0, 0,
                            0));
     EC_NEG1_LOG(adv2.ad_ops->ad_header_read(path, &adv2, sp));
@@ -107,14 +239,7 @@ static int ad_conv_v22ea_hf(const char *path, const struct stat *sp,
         emptyad = &emptydirad[0];
     }
 
-    if (ad_getentrylen(&adv2, ADEID_COMMENT) != 0) {
-        goto copy;
-    }
-
-    if (ad_getentryoff(&adv2, ADEID_FINDERI)
-            && (ad_getentrylen(&adv2, ADEID_FINDERI) == ADEDLEN_FINDERI)
-            && (ad_entry(&adv2, ADEID_FINDERI) != NULL)
-            && (memcmp(ad_entry(&adv2, ADEID_FINDERI), emptyad, ADEDLEN_FINDERI) != 0)) {
+    if (ad_conv_finder_data(&adv2, emptyad)) {
         goto copy;
     }
 
@@ -127,13 +252,6 @@ static int ad_conv_v22ea_hf(const char *path, const struct stat *sp,
         }
     }
 
-    if (ad_getentryoff(&adv2, ADEID_AFPFILEI)
-            && (ad_entry(&adv2, ADEID_AFPFILEI) != NULL)) {
-        if (memcmp(ad_entry(&adv2, ADEID_AFPFILEI), &afpinfo, ADEDLEN_AFPFILEI) != 0) {
-            goto copy;
-        }
-    }
-
     LOG(log_debug, logtype_ad, "ad_conv_v22ea_hf(\"%s\"): default adouble",
         fullpathname(path), ret);
     goto EC_CLEANUP;
@@ -141,6 +259,25 @@ copy:
     /* Create a adouble:ea meta EA */
     LOG(log_debug, logtype_ad, "ad_conv_v22ea_hf(\"%s\"): copying adouble",
         fullpathname(path), ret);
+    EC_ZERO_LOGSTR(ad_open(&adea, path,
+                           adflags | ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                           0666),
+                   "ad_conv_v22ea_hf(\"%s\"): error creating metadata EA: %s",
+                   fullpathname(path), strerror(errno));
+    /* an EA this open made holds a new header, a dot file's invisible flag or
+     * macOS's own FinderInfo, which the version 2 header outranks */
+    made = (ad_get_MD_flags(&adea) & O_CREAT) != 0;
+    /* a write the quota refused can leave no EA behind the open */
+    EC_ZERO_LOG(ad_refresh(path, &adea));
+
+    if (!made && ad_conv_finder_data(&adea, emptyad)) {
+        if (ad_conv_fill(&adea, &adv2)) {
+            EC_ZERO_LOG(ad_flush(&adea));
+        }
+
+        goto EC_CLEANUP;
+    }
+
 #ifdef __APPLE__
     /* Create macOS native FinderInfo EA */
     char *FinderInfo;
@@ -149,16 +286,18 @@ copy:
     memcpy(NativeFinderInfo, FinderInfo, ADEDLEN_FINDERI);
     EC_ZERO_LOG(sys_setxattr(path, EA_FINFO, NativeFinderInfo, ADEDLEN_FINDERI, 0));
 #endif
-    EC_ZERO_LOGSTR(ad_open(&adea, path,
-                           adflags | ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE),
-                   "ad_conv_v22ea_hf(\"%s\"): error creating metadata EA: %s",
-                   fullpathname(path), strerror(errno));
-    AFP_ASSERT(ad_refresh(path, &adea) == 0);
     EC_ZERO_LOG(ad_copy_header(&adea, &adv2));
-    ad_flush(&adea);
+    EC_ZERO_LOG(ad_flush(&adea));
 EC_CLEANUP:
     EC_ZERO_LOG(ad_close(&adv2, ADFLAGS_HF | ADFLAGS_SETSHRMD));
     EC_ZERO_LOG(ad_close(&adea, ADFLAGS_HF | ADFLAGS_SETSHRMD));
+
+    /* a cut attempt takes back the EA it made, which the next one would keep
+     * as the user's Finder data */
+    if (ret != 0 && made) {
+        (void)sys_removexattr(path, AD_EA_META);
+    }
+
     LOG(log_debug, logtype_ad, "ad_conv_v22ea_hf(\"%s\"): END: %d",
         fullpathname(path), ret);
     EC_EXIT;
@@ -183,6 +322,7 @@ static int ad_conv_v22ea_rf(const char *path, const struct stat *sp,
     EC_INIT;
     struct adouble adv2;
     struct adouble adea;
+    struct stat fst;
     LOG(log_debug, logtype_ad, "ad_conv_v22ea_rf(\"%s\"): BEGIN",
         fullpathname(path));
 
@@ -208,8 +348,14 @@ static int ad_conv_v22ea_rf(const char *path, const struct stat *sp,
         copybuf_len = vol->v_obj->dsi->server_quantum;
     }
 
-    /* Open and lock adouble:v2 file */
-    EC_ZERO(ad_open(&adv2, path, ADFLAGS_HF | ADFLAGS_RF | ADFLAGS_RDWR));
+    /* a file without a version 2 file has no fork to convert */
+    if (ad_open(&adv2, path, ADFLAGS_HF | ADFLAGS_RF | ADFLAGS_RDWR) != 0) {
+        return errno == ENOENT ? 0 : -1;
+    }
+
+    if (!ad_conv_v2_own(&adv2, path, sp)) {
+        EC_FAIL;
+    }
 
     if (adv2.ad_rlen > 0) {
         EC_NEG1_LOG(ad_tmplock(&adv2, ADEID_RFORK, ADLOCK_WR | ADLOCK_FILELOCK, 0, 0,
@@ -217,13 +363,45 @@ static int ad_conv_v22ea_rf(const char *path, const struct stat *sp,
         /* Create a adouble:ea resource fork */
         EC_ZERO_LOG(ad_open(&adea, path,
                             ADFLAGS_RF | ADFLAGS_RDWR | ADFLAGS_CREATE | ADFLAGS_SETSHRMD, 0666));
-        EC_ZERO_LOG(copy_fork(ADEID_RFORK, &adea, &adv2,
-                              copybuf,
-                              copybuf_len));
+        /* the fork file must be the file owner's, of one link; root's is the
+         * one root's open just made */
+        const bool known = fstat(ad_reso_fileno(&adea), &fst) == 0;
+
+        if (!known || (fst.st_uid != sp->st_uid
+                       && (fst.st_uid != 0 || geteuid() != 0))
+                || fst.st_nlink != 1) {
+            ad_conv_stays(path, "its ._ file", known ? fst.st_nlink : 1);
+            EC_FAIL;
+        }
+
+        /* an EA-form fork that holds data is newer and stays */
+        if (adea.ad_rlen > 0) {
+            goto EC_CLEANUP;
+        }
+
+        /* a copy the quota cut short would pass for a newer fork */
         adea.ad_rlen = adv2.ad_rlen;
-        ad_flush(&adea);
+
+        if (copy_fork(ADEID_RFORK, &adea, &adv2, copybuf, copybuf_len) != 0
+                || ad_flush(&adea) != 0) {
+            LOG(geteuid() == 0 ? log_note : log_info, logtype_ad,
+                "ad_conv(\"%s\"): copying the fork: %s; the version 2 file "
+                "stays for the next dbd -c", fullpathname(path),
+                strerror(errno));
+            (void)ad_rtruncate(&adea, path, 0);
+            EC_FAIL;
+        }
+
         EC_NEG1_LOG(fchmod(ad_reso_fileno(&adea), sp->st_mode & 0666));
-        EC_NEG1_LOG(fchown(ad_reso_fileno(&adea), sp->st_uid, sp->st_gid));
+
+        /* the owner may be no member of the file's group; then the fork keeps
+         * its own group, without the file's group bits */
+        if (fchown(ad_reso_fileno(&adea), sp->st_uid, sp->st_gid) != 0) {
+            LOG(log_debug, logtype_ad,
+                "ad_conv_v22ea_rf(\"%s\"): fork keeps its group: %s",
+                fullpathname(path), strerror(errno));
+            EC_NEG1_LOG(fchmod(ad_reso_fileno(&adea), sp->st_mode & 0606));
+        }
     }
 
 EC_CLEANUP:
@@ -238,8 +416,9 @@ EC_CLEANUP:
  * @brief Convert a file's version 2 AppleDouble data to the EA form and delete
  * the version 2 file
  *
- * Runs as root. ad_conv_v22ea deletes the version 2 file even when a conversion
- * failed. A missing file counts as success.
+ * A session converts only a file it owns and may write, root any file. A part
+ * that fails keeps the version 2 file for a later pass; a file without one
+ * ends at the header step.
  *
  * @param[in] path  file or directory to convert
  * @param[in] sp    stat of path
@@ -252,29 +431,30 @@ static int ad_conv_v22ea(const char *path, const struct stat *sp,
     EC_INIT;
     const char *adpath;
     int adflags = S_ISDIR(sp->st_mode) ? ADFLAGS_DIR : 0;
-    become_root();
+    const uid_t euid = geteuid();
 
-    if (ad_conv_v22ea_hf(path, sp, vol) != 0) {
-        goto delete;
+    /* the converter owns the files it makes, and the kernel takes a file's
+     * EAs only from a user who may write it */
+    if (euid != 0 && (sp->st_uid != euid || !(sp->st_mode & S_IWUSR))) {
+        return 0;
     }
 
-    if (ad_conv_v22ea_rf(path, sp, vol) != 0) {
-        goto delete;
+    if (ad_conv_v22ea_hf(path, sp, vol) != 0
+            || ad_conv_v22ea_rf(path, sp, vol) != 0) {
+        return 0;
     }
 
-delete:
     EC_NULL(adpath = ad_path(path, adflags));
     LOG(log_debug, logtype_ad,
         "ad_conv_v22ea_hf(\"%s\"): deleting adouble:v2 file: \"%s\"",
         path, fullpathname(adpath));
-    unlink(adpath);
-EC_CLEANUP:
 
-    if (errno == ENOENT) {
-        EC_STATUS(0);
+    if (unlink(adpath) != 0 && errno != ENOENT) {
+        LOG(log_debug, logtype_ad, "ad_conv_v22ea(\"%s\"): %s stays: %s", path,
+            fullpathname(adpath), strerror(errno));
     }
 
-    unbecome_root();
+EC_CLEANUP:
     EC_EXIT;
 }
 
@@ -282,14 +462,14 @@ EC_CLEANUP:
  * @brief Rename a path whose name carries CAP hex escapes for dot and slash to
  * the decoded name
  *
- * ad_conv_dehex renames only names with ":2e" or ":2f", and for a regular file
- * renames the AppleDouble file first, both as root.
+ * Only the owner's session or root renames, and not while version 2 data
+ * waits; the decoded name then comes back whether or not the rename happened.
  *
  * @param[in]  path      path to check
  * @param[in]  sp        stat of path
  * @param[in]  vol       volume the file belongs to
  * @param[out] newpathp  receives the decoded path in a static buffer, or NULL
- *                       when nothing changed
+ *                       when the name carries no escape or may not be renamed
  * @returns 0, or -1 when memory or the AppleDouble path cannot be obtained
  */
 static int ad_conv_dehex(const char *path, const struct stat *sp,
@@ -298,6 +478,7 @@ static int ad_conv_dehex(const char *path, const struct stat *sp,
     EC_INIT;
     static char buf[MAXPATHLEN];
     int adflags = S_ISDIR(sp->st_mode) ? ADFLAGS_DIR : 0;
+    struct stat v2st;
     bstring newpath = NULL;
     static bstring str2e = NULL;
     static bstring str2f = NULL;
@@ -320,22 +501,30 @@ static int ad_conv_dehex(const char *path, const struct stat *sp,
         goto EC_CLEANUP;
     }
 
+    /* a file's version 2 data under the name waits for its conversion, which
+     * a new name would orphan */
+    if (adflags != ADFLAGS_DIR && !(vol->v_flags & AFPVOL_NOV2TOEACONV)
+            && lstat(ad_path(path, 0), &v2st) == 0) {
+        goto EC_CLEANUP;
+    }
+
     EC_NULL(newpath = bfromcstr(path));
     EC_ZERO(bfindreplace(newpath, str2e, strdot, 0));
     EC_ZERO(bfindreplace(newpath, str2f, strcolon, 0));
-    become_root();
 
-    if (adflags != ADFLAGS_DIR) {
-        if ((newadpath = strdup(vol->ad_path(bdata(newpath), 0))) == NULL) {
-            unbecome_root();
-            EC_FAIL;
-        }
-
-        rename(vol->ad_path(path, 0), newadpath);
+    /* a session renames only its user's names, as it converts only those */
+    if (geteuid() != 0 && sp->st_uid != geteuid()) {
+        goto EC_CLEANUP;
     }
 
-    rename(path, bdata(newpath));
-    unbecome_root();
+    /* a decoded name taken, which the rename would replace, waits until it
+     * is free */
+    if (lstat(bdata(newpath), &v2st) != 0 && errno == ENOENT //NOSONAR c:S2637: EC_NULL above leaves newpath set
+            && rename(path, bdata(newpath)) == 0 && adflags != ADFLAGS_DIR) {
+        EC_NULL(newadpath = strdup(vol->ad_path(bdata(newpath), 0)));
+        (void)rename(vol->ad_path(path, 0), newadpath);
+    }
+
     path_data = bdata(newpath);
 
     if (path_data != NULL) {
@@ -364,10 +553,10 @@ EC_CLEANUP:
  * @param[in] path       path to file or directory
  * @param[in] sp         stat(path)
  * @param[in] vol        volume handle
- * @param[out] newpath   if encoding changed, new name. Can be NULL.
+ * @param[out] newpath   the decoded name, renamed or not, in a static string,
+ *                       or NULL; can be NULL
  *
- * @returns         -1 on internal error, otherwise 0. newpath is NULL if no character conversion was done,
- *                  otherwise newpath points to a static string with the converted name
+ * @returns         -1 on internal error, otherwise 0
  */
 int ad_convert(const char *path, const struct stat *sp, const struct vol *vol,
                const char **newpath)

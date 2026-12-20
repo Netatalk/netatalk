@@ -100,10 +100,10 @@ To exercise the full libafpclient-backed UAM matrix, configure the server with
 all required UAMs, for example:
 
     [Global]
-    uam list = uams_guest.so uams_clrtxt.so uams_randnum.so uams_dhx.so uams_dhx2.so uams_srp.so
+    uam list = uams_guest.so uams_clrtxt.so uams_dhx.so uams_dhx2.so uams_srp.so
 
-Randnum and SRP tests require the corresponding server-side credential files.
-Use **afppasswd**(1) to manage those files.
+SRP tests require the server-side verifier files. Use **afppasswd**(1) to
+manage them.
 
 # Examples
 
@@ -123,8 +123,6 @@ in:
     test_logincont_roundtrip
     guest      No User Authent (libafpclient UAM)
     cleartext  Cleartxt Passwrd (libafpclient UAM)
-    randnum    Randnum Exchange (libafpclient UAM)
-    randnum2   2-Way Randnum Exchange (libafpclient UAM)
     dhx        DHCAST128 (libafpclient UAM)
     dhx2       DHX2 (libafpclient UAM)
     srp        SRP (libafpclient UAM)

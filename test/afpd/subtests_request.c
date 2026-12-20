@@ -31,6 +31,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -67,11 +68,15 @@
 #include "faultinject.h"
 #include "file.h"
 #include "fork.h"
+#ifdef HAVE_PAM
+#include "passwd_service.h"
+#endif
 #include "peer_lock.h"
 #include "subtests_conf.h"
 #include "subtests_request.h"
 #include "test.h"
 #include "test_capabilities.h"
+#include "unix.h"
 #include "volume.h"
 
 #define FIO_QUANTUM 4096
@@ -3797,10 +3802,10 @@ out:
 }
 
 /*!
- * @brief Verify that FPExchangeFiles preserves each name's POSIX access ACL
+ * @brief Verify that each name of an FPExchangeFiles keeps its POSIX access ACL
  *
- * Exchange files whose masks hide permissions in named entries and
- * ACL_GROUP_OBJ. Check that both names keep their complete ACL and mode.
+ * Exchange files of the user's, in one group, whose masks hide permissions in
+ * named entries and ACL_GROUP_OBJ; each name keeps its complete ACL and mode.
  *
  * @param[in,out] obj  session used to exchange and remove the files
  * @param[in,out] vol  test volume holding the files
@@ -3885,6 +3890,616 @@ out:
 #else
     return TEST_SKIP;
 #endif
+}
+
+/*!
+ * @brief setdeskowner() gives no private desktop entry the sessions' group
+ *
+ * @param[in,out] vol       test volume, whose flags and vol dbpath the call
+ *                          sets and restores
+ * @param[in]     sessions  the sessions' group
+ * @param[in]     own       a group the entries keep
+ * @returns 0, 1 when an entry took the group, -1 when the fixture failed
+ */
+static int sessions_group_kept_from_desktop(struct vol *vol, gid_t sessions,
+                                            gid_t own)
+{
+    const int flags = vol->v_flags;
+    char *const dbpath = vol->v_dbpath;
+    char base[MAXPATHLEN + 1];
+    char sub[MAXPATHLEN + 32];
+    char icon[MAXPATHLEN + 48];
+    struct stat st;
+    int ret = -1;
+    snprintf(base, sizeof(base), "%s/rq-sgdesk-XXXXXX", tmpdir());
+
+    if (mkdtemp(base) == NULL) {
+        return -1;
+    }
+
+    snprintf(sub, sizeof(sub), "%s/.AppleDesktop", base);
+    snprintf(icon, sizeof(icon), "%s/ab", sub);
+
+    if (mkdir(sub, 0700) == 0 && mkdir(icon, 0700) == 0
+            && chown(icon, (uid_t) -1, own) == 0) { //NOSONAR c:S5847: the test's own fixture
+        vol->v_flags |= AFPVOL_PRIVATE;
+        vol->v_dbpath = base;
+        const int rc = setdeskowner(vol, (uid_t) -1, sessions);
+        vol->v_flags = flags;
+        vol->v_dbpath = dbpath;
+        ret = rc != 0 || stat(icon, &st) != 0 || st.st_gid != own ? 1 : 0;
+
+        if (ret != 0) {
+            fprintf(stderr, "sessions' group: given to a desktop entry\n");
+        }
+    }
+
+    rmdir(icon);
+    rmdir(sub);
+    rmdir(base);
+    return ret;
+}
+
+/*!
+ * @brief No request gives a file or folder, or counts the user in, the
+ *        sessions' group
+ *
+ * An owner change keeps a file's group, and a folder's, a file of the group
+ * is unreadable to the user and refused a delete by name, and a mode change
+ * sets no set-group-ID bit on it.
+ *
+ * @param[in,out] obj  session, whose groups and ids the call sets and restores
+ * @param[in]     vol  test volume
+ * @returns 0, 1 when the group was given or counted or the file was readable
+ *          or deleted, -1 when the fixture failed, TEST_SKIP without root
+ */
+int utest_sessions_group_kept_from_files(AFPObj *obj, struct vol *vol)
+{
+    static char name[] = "rq_sgfile";
+    static const char dir[] = "rq_sgdir";
+    const gid_t sessions = obj->options.netatalk_gid;
+    /* any gid serves, whether a group has it or not */
+    const gid_t own = 54322;
+    gid_t groups[2] = { own, sessions };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    const uid_t saved_euid = obj->euid;
+    char file[MAXPATHLEN + 1];
+    struct path path = { .u_name = name };
+    struct stat st = { 0 };
+    int ret = -1;
+
+    if (getuid() != 0 || sessions == (gid_t) -1) {
+        return TEST_SKIP;
+    }
+
+    snprintf(file, sizeof(file), "%s/%s", vol->v_path, name);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK
+            || chown(file, (uid_t) -1, own) != 0 || chmod(file, 0660) != 0
+            || movecwd(vol, vol->v_root) != 0) {
+        goto out;
+    }
+
+    ret = 1;
+    obj->groups = groups;
+    obj->ngroups = 2;
+
+    if (setfilowner(vol, (uid_t) -1, sessions, &path) != 0
+            || stat(file, &st) != 0 || st.st_gid != own
+            || user_in_group(obj, sessions)) {
+        fprintf(stderr, "sessions' group: given to a file %s, counted as the "
+                        "user's %s\n", st.st_gid == sessions ? "yes" : "no",
+                user_in_group(obj, sessions) ? "yes" : "no");
+        goto restore;
+    }
+
+    /* a file of the group, which the kernel lets the session read */
+    if (chown(file, (uid_t) -1, sessions) != 0 || stat(file, &st) != 0) { //NOSONAR c:S5847: the test's own fixture
+        ret = -1;
+        goto restore;
+    }
+
+    obj->euid = 1;
+
+    if (file_readable(obj, name, &st)) {
+        fprintf(stderr, "sessions' group: a file of it is readable\n");
+        goto restore;
+    }
+
+    if (delete (obj, vol->v_vid, DIRDID_ROOT, name) != AFPERR_ACCESS
+            || stat(file, &st) != 0) {
+        fprintf(stderr, "sessions' group: a file of it was deleted by name\n");
+        goto restore;
+    }
+
+    obj->euid = saved_euid;
+    path.st = st;
+    path.st_valid = 1;
+    path.st_errno = 0;
+
+    if (setfilunixmode(vol, &path, 02755) != 0 || stat(file, &st) != 0
+            || (st.st_mode & S_ISGID)) {
+        fprintf(stderr, "sessions' group: a file of it became set-group-ID\n");
+        goto restore;
+    }
+
+    /* a folder's owner change keeps its group as well */
+    snprintf(file, sizeof(file), "%s/%s", vol->v_path, dir);
+
+    if (mkdir(file, 0700) != 0 || chown(file, (uid_t) -1, own) != 0) { //NOSONAR c:S5847: the test's own fixture
+        ret = -1;
+        goto restore;
+    }
+
+    if (setdirowner(vol, dir, (uid_t) -1, sessions) != 0
+            || stat(file, &st) != 0 || st.st_gid != own) {
+        fprintf(stderr, "sessions' group: given to a folder\n");
+        rmdir(file);
+        goto restore;
+    }
+
+    rmdir(file);
+    ret = sessions_group_kept_from_desktop(vol, sessions, own);
+restore:
+    obj->euid = saved_euid;
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    return ret;
+}
+
+/*!
+ * @brief An exchanged name keeps its group and mode where the user is in it
+ *
+ * As in a safe save between colleagues, whatever the volume's umask; a name
+ * of a group the user is not in leaves the data its own.
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume holding the files, whose umask the call
+ *                     sets and restores
+ * @returns 0, 1 when a call failed or a name's group or mode is wrong, -1
+ *          when the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_names_keep_group(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xgdoc";
+    static char tmp[] = "rq_xgtmp";
+    /* any gids serve, whether a group has them or not */
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    const mode_t saved_umask = vol->v_umask;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat dst;
+    struct stat tst;
+    int ret = -1;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    for (int member = 1; member >= 0; member--) {
+        if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+                || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+                || chown(docpath, (uid_t) -1, shared) != 0 //NOSONAR c:S5847: the test's own fixture
+                || chmod(docpath, 0640) != 0
+                || chown(tmppath, (uid_t) -1, own) != 0 //NOSONAR c:S5847: the test's own fixture
+                || chmod(tmppath, 0600) != 0) {
+            goto out;
+        }
+
+        obj->groups = member ? groups : groups + 1;
+        obj->ngroups = member ? 2 : 1;
+        /* a name takes its file's exact bits, which the umask would cut */
+        vol->v_umask = 077;
+        const int rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT,
+                                     tmp, doc);
+        vol->v_umask = saved_umask;
+        obj->groups = saved_groups;
+        obj->ngroups = saved_ngroups;
+
+        /* the document's name holds the new data */
+        if (rc != AFP_OK || stat(docpath, &dst) != 0 || stat(tmppath, &tst) != 0
+                || dst.st_gid != (member ? shared : own)
+                || (dst.st_mode & 0777) != (member ? 0640 : 0600)
+                || tst.st_gid != own || (tst.st_mode & 0777) != 0600) {
+            fprintf(stderr,
+                    "exchange groups: the user %s the document's group, AFP "
+                    "result %d\n", member ? "in" : "not in", rc);
+            ret = 1;
+            goto out;
+        }
+
+        delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+        delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
+}
+
+/*!
+ * @brief An exchange whose group change for a name is refused answers AFP_OK,
+ *        and that name's data keeps its own group and mode
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in]     vol  test volume
+ * @returns 0, 1 when the exchange failed or the data's group or mode changed,
+ *          -1 when the fixture failed, TEST_SKIP without root, the fault
+ *          injector or a group change through fchown()
+ */
+int utest_exchange_refused_step_keeps_data(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xrdoc";
+    static char tmp[] = "rq_xrtmp";
+    /* any gids serve, whether a group has them or not */
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat dst = { 0 };
+    struct stat tst;
+    int seen;
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chown(docpath, (uid_t) -1, shared) != 0 //NOSONAR c:S5847: the test's own fixture
+            || chmod(docpath, 0640) != 0
+            || chown(tmppath, (uid_t) -1, own) != 0 //NOSONAR c:S5847: the test's own fixture
+            || chmod(tmppath, 0600) != 0 || stat(tmppath, &tst) != 0) {
+        goto out;
+    }
+
+    obj->groups = groups;
+    obj->ngroups = 2;
+    /* the data that moves to the document's name takes no group */
+    fault_inject_reset();
+    fi.fchown.armed = 1;
+    fi.fchown.fail_after = 0;
+    fi.fchown.errnum = EPERM;
+    fi.fchown_ino = tst.st_ino;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+    seen = fi.fchown.calls;
+    fault_inject_reset();
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+
+    if (seen == 0) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    if (rc != AFP_OK || stat(docpath, &dst) != 0 || dst.st_ino != tst.st_ino
+            || dst.st_gid != own || (dst.st_mode & 0777) != 0600) {
+        fprintf(stderr, "exchange with a refused group change: AFP result %d, "
+                        "the data's group %u and mode %o\n", rc,
+                (unsigned int)dst.st_gid, (unsigned int)(dst.st_mode & 0777));
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    fault_inject_reset();
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
+}
+
+/*!
+ * @brief A safe save onto a symlink keeps the data's own mode, not the link's
+ *
+ * @returns 0, 1 when the call failed or the data took the link's mode, -1
+ *          when the fixture failed
+ */
+int utest_exchange_link_mode_kept(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xldoc";
+    static char tmp[] = "rq_xltmp";
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat st = { 0 };
+    int rc;
+    int ret = -1;
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chmod(tmppath, 0640) != 0
+            || symlink("rq_xlnone", docpath) != 0) {
+        goto out;
+    }
+
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+
+    /* the document's name holds the new data */
+    if (rc != AFP_OK || lstat(docpath, &st) != 0 || !S_ISREG(st.st_mode)
+            || (st.st_mode & 0777) != 0640) {
+        fprintf(stderr, "exchange with a link: AFP result %d, the data's mode "
+                        "%o\n", rc, (unsigned int)(st.st_mode & 07777));
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    unlink(docpath);
+    unlink(tmppath);
+    return ret;
+}
+
+/*!
+ * @brief A file's mode and group changes leave alone a link at its ._ name
+ *
+ * @returns 0, 1 when the other file took the mode or group, -1 when the
+ *          fixture failed, TEST_SKIP where no ._ file holds the resource fork
+ */
+int utest_sidecar_links_kept(AFPObj *obj, struct vol *vol)
+{
+    static char name[] = "rq_side";
+    char path[MAXPATHLEN + 1];
+    char side[MAXPATHLEN + 1];
+    char other[MAXPATHLEN + 1];
+    const char *base;
+    struct stat st;
+    struct stat ost = { 0 };
+    int ret = -1;
+    snprintf(path, sizeof(path), "%s/%s", vol->v_path, name);
+    snprintf(side, sizeof(side), "%s", vol->ad_path(path, ADFLAGS_HF));
+    snprintf(other, sizeof(other), "%s/rq_side_other", vol->v_path);
+    base = strrchr(side, '/');
+
+    if (vol->v_adouble != AD_VERSION_EA || base == NULL
+            || strncmp(base, "/._", 3) != 0) {
+        return TEST_SKIP;
+    }
+
+    for (int hard = 0; hard < 2; hard++) {
+        if (create_disk_file(other) != 0 || chmod(other, 0600) != 0
+                || createfile(obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK
+                || (unlink(side) != 0 && errno != ENOENT)
+                || (hard ? link(other, side) : symlink(other, side)) != 0 //NOSONAR c:S5847: the test's own fixture
+                || lstat(path, &st) != 0) {
+            goto out;
+        }
+
+        /* only root may give a file a group it is not in */
+        if (vol->vfs->vfs_setfilmode(vol, path, 0666, &st) != 0
+                || (getuid() == 0
+                    && vol->vfs->vfs_chown(vol, path, (uid_t) -1, 54321) != 0)
+                || stat(other, &ost) != 0 || (ost.st_mode & 0777) != 0600
+                || ost.st_gid == 54321) {
+            fprintf(stderr, "a %s link at a ._ name: its file has mode %04o "
+                            "and group %u\n", hard ? "hard" : "symbolic",
+                    (unsigned int)(ost.st_mode & 0777),
+                    (unsigned int)ost.st_gid);
+            ret = 1;
+            goto out;
+        }
+
+        unlink(side);
+        unlink(other);
+        delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    }
+
+    ret = 0;
+out:
+    unlink(side);
+    unlink(other);
+    delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    return ret;
+}
+
+/*! @brief The name the hook below puts a symlink at, and the file it names */
+static const char *rq_swap_name;
+static const char *rq_swap_away;
+static const char *rq_swap_other;
+
+/*! @brief Move the data at rq_swap_name aside and put a symlink there */
+static void rq_swap_in_link(void)
+{
+    if (rename(rq_swap_name, rq_swap_away) != 0
+            || symlink(rq_swap_other, rq_swap_name) != 0) { //NOSONAR c:S5847: the test's own fixture
+        rq_swap_name = NULL;
+    }
+}
+
+/*!
+ * @brief FPExchangeFiles leaves a symlink's file alone at the document name
+ *
+ * The hook puts the link there at the chown; the data the name held takes
+ * the group and mode.
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume holding the files
+ * @returns 0, 1 when the link's file changed or the data did not, -1 when the
+ *          fixture failed, TEST_SKIP without root or the fault injector
+ */
+int utest_exchange_swapped_name_kept(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xsdoc";
+    static char tmp[] = "rq_xstmp";
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    char away[MAXPATHLEN + 1];
+    char other[MAXPATHLEN + 1];
+    struct stat ost = { 0 };
+    struct stat ast = { 0 };
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+    snprintf(away, sizeof(away), "%s/rq_xsaway", vol->v_path);
+    snprintf(other, sizeof(other), "%s/rq_xsother", vol->v_path);
+
+    if (create_disk_file(other) != 0 || chmod(other, 0600) != 0
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chown(docpath, (uid_t) -1, shared) != 0
+            || chmod(docpath, 0640) != 0
+            || chown(tmppath, (uid_t) -1, own) != 0
+            || chmod(tmppath, 0600) != 0) {
+        goto out;
+    }
+
+    rq_swap_name = docpath;
+    rq_swap_away = away;
+    rq_swap_other = other;
+    fault_inject_reset();
+    fi.chown_hook = rq_swap_in_link;
+    obj->groups = groups;
+    obj->ngroups = 2;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+
+    if (fi.chown_hook != NULL || rq_swap_name == NULL) {
+        fault_inject_reset();
+        goto out;
+    }
+
+    fault_inject_reset();
+
+    if (rc != AFP_OK || stat(other, &ost) != 0 || lstat(away, &ast) != 0
+            || (ost.st_mode & 0777) != 0600 || ost.st_gid == shared
+            || ast.st_gid != shared || (ast.st_mode & 0777) != 0640) {
+        fprintf(stderr, "exchange whose name turns into a symlink: AFP result "
+                        "%d, the link's file %04o group %u, the data %04o "
+                        "group %u\n", rc, (unsigned int)(ost.st_mode & 0777),
+                (unsigned int)ost.st_gid, (unsigned int)(ast.st_mode & 0777),
+                (unsigned int)ast.st_gid);
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    unlink(docpath);
+    unlink(away);
+    unlink(other);
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
+}
+
+/*!
+ * @brief A refused header swap leaves each name its data, group and mode
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume holding the files
+ * @returns 0, 1 when the call answered otherwise or a name changed, -1 when the
+ *          fixture failed, TEST_SKIP without root or the fault injector
+ */
+int utest_exchange_refused_swap_keeps_access(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xrdoc";
+    static char tmp[] = "rq_xrtmp";
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat dbefore, tbefore;
+    struct stat dst = { 0 };
+    struct stat tst = { 0 };
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chown(docpath, (uid_t) -1, shared) != 0
+            || chmod(docpath, 0640) != 0
+            || chown(tmppath, (uid_t) -1, own) != 0
+            || chmod(tmppath, 0600) != 0
+            || stat(docpath, &dbefore) != 0 || stat(tmppath, &tbefore) != 0) {
+        goto out;
+    }
+
+    fault_inject_reset();
+    fi.ad_copy_header.armed = 1;
+    fi.ad_copy_header.errnum = EIO;
+    obj->groups = groups;
+    obj->ngroups = 2;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    const int fired = fi.ad_copy_header.calls;
+    fault_inject_reset();
+
+    if (fired == 0) {
+        goto out;
+    }
+
+    if (rc != AFPERR_MISC || stat(docpath, &dst) != 0
+            || stat(tmppath, &tst) != 0 || dst.st_ino != dbefore.st_ino
+            || tst.st_ino != tbefore.st_ino || dst.st_gid != shared
+            || (dst.st_mode & 0777) != 0640 || tst.st_gid != own
+            || (tst.st_mode & 0777) != 0600) {
+        fprintf(stderr, "exchange whose header swap is refused: AFP result "
+                        "%d, the document's data %s, %04o group %u\n", rc,
+                dst.st_ino == dbefore.st_ino ? "its own" : "moved",
+                (unsigned int)(dst.st_mode & 0777), (unsigned int)dst.st_gid);
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
 }
 
 /*!
@@ -4735,12 +5350,10 @@ int utest_exchange_needs_read_access(AFPObj *obj, struct vol *vol)
 
 #if defined(__linux__) && defined(HAVE_POSIX_ACLS)
 /*!
- * @brief FPExchangeFiles keeps each name's native access ACL and mask under
- * both ACL chmod settings
+ * @brief Each name keeps its access ACL and mask under both ACL chmod settings
  *
  * The files have different ACL_GROUP_OBJ entries and restrictive masks, so
- * check the full ACL and mode after each exchange. Restore the volume flags
- * after testing with ACL preservation disabled and enabled.
+ * check the full ACL and mode after each exchange: each name keeps its own.
  *
  * @param[in,out] obj  session used to run the AFP requests
  * @param[in,out] vol  test volume whose ACL chmod flags are toggled
@@ -4916,102 +5529,120 @@ int utest_exchange_v2_names_kept(AFPObj *obj, struct vol *vol)
 }
 
 /*!
- * @brief Verify FPExchangeFiles rollback after chmod returns EPERM
+ * @brief Whether path has owner uid, group gid and permission bits mode
  *
- * Inject failures on a version 2 AppleDouble sidecar and on a data file.
- * Require AFPERR_MISC and check that both names retain their data, mode, and
- * FinderInfo. Restore the original volume settings after the test.
- *
- * @param[in,out] obj  session used to run the AFP requests
- * @param[in,out] vol  test volume temporarily switched to AppleDouble v2
- * @returns 0 on success, 1 if a check fails, -1 if setup fails, or TEST_SKIP
- *          if fault injection is unavailable
+ * @returns true when the stat shows all three
  */
-int utest_exchange_chmod_eperm(AFPObj *obj, struct vol *vol)
+static bool owned_as(const char *path, uid_t uid, gid_t gid, mode_t mode)
 {
-    static char a[] = "rq_xperma";
-    static char b[] = "rq_xpermb";
-    static const char adata[] = "AAAA";
-    static const char bdata[] = "BBBB";
-    char ainfo[ADEDLEN_FINDERI] = "TYPEaaaa";
-    char binfo[ADEDLEN_FINDERI] = "TYPEbbbb";
-    char apath[MAXPATHLEN + 1], bpath[MAXPATHLEN + 1];
-    char sidecar[MAXPATHLEN + 1], addir[MAXPATHLEN + 1];
-    const int saved_adouble = vol->v_adouble;
-    const int saved_flags = vol->v_flags;
-    const mode_t saved_fperm = vol->v_fperm;
-    const mode_t saved_umask = vol->v_umask;
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_uid == uid && st.st_gid == gid
+           && (st.st_mode & 07777) == mode;
+}
+
+/*!
+ * @brief An exchange by one file's owner moves each owner with its data
+ *
+ * The other's name gives the user's data its group and mode, as a safe save
+ * of a colleague's document does; the other's data keeps its own.
+ *
+ * @returns 0, 1 when the call answered otherwise or an owner, group or mode
+ *          is wrong, -1 when the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_owner_group_move(AFPObj *obj, struct vol *vol)
+{
+    static char a[] = "rq_xowna";
+    static char b[] = "rq_xownb";
+    char apath[MAXPATHLEN + 1];
+    char bpath[MAXPATHLEN + 1];
+    gid_t shared[2] = { 0, 2 };
+    gid_t *const groups = obj->groups;
+    const int ngroups = obj->ngroups;
+    int rc;
     int ret = -1;
 
-    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+    if (getuid() != 0) {
         return TEST_SKIP;
     }
 
     snprintf(apath, sizeof(apath), "%s/%s", vol->v_path, a);
     snprintf(bpath, sizeof(bpath), "%s/%s", vol->v_path, b);
-    snprintf(addir, sizeof(addir), "%s/.AppleDouble", vol->v_path);
-    vol->v_adouble = AD_VERSION2;
-    vol->v_flags &= ~(AFPVOL_CHMOD_PRESERVE_ACL | AFPVOL_CHMOD_IGNORE);
-    vol->v_flags |= AFPVOL_UNIX_PRIV;
-    vol->v_fperm = 0004;
-    vol->v_umask = 0040;
-    initvol_vfs(vol);
-    strlcpy(sidecar, vol->ad_path(b, ADFLAGS_HF), sizeof(sidecar));
 
     if (createfile(obj, vol->v_vid, DIRDID_ROOT, a) != AFP_OK
             || createfile(obj, vol->v_vid, DIRDID_ROOT, b) != AFP_OK
-            || write_disk_file(apath, adata, sizeof(adata)) != 0
-            || write_disk_file(bpath, bdata, sizeof(bdata)) != 0
-            || setfileparms(obj, vol->v_vid, DIRDID_ROOT, a,
-                            1 << FILPBIT_FINFO, ainfo, sizeof(ainfo)) != AFP_OK
-            || setfileparms(obj, vol->v_vid, DIRDID_ROOT, b,
-                            1 << FILPBIT_FINFO, binfo, sizeof(binfo)) != AFP_OK
-            || chmod(apath, 0640) != 0) {
+            || chown(apath, 0, 0) != 0 || chmod(apath, 0640) != 0
+            || chown(bpath, 3, 2) != 0 || chmod(bpath, 0660) != 0) {
         goto out;
     }
 
-    const char *targets[] = { sidecar, b };
+    obj->groups = shared;
+    obj->ngroups = 2;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, a, b);
+    obj->groups = groups;
+    obj->ngroups = ngroups;
 
-    for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
-        struct stat st;
-        mode_t bmode = i == 0 ? 0640 : 0740;
-
-        if (chmod(bpath, bmode) != 0) {
-            goto out;
-        }
-
-        fault_inject_reset();
-        fi.chmod_path = targets[i];
-        fi.chmod.armed = 1;
-        fi.chmod.errnum = EPERM;
-        int rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, a, b);
-        bool fired = fi.chmod.fail_after == -1;
-        fault_inject_reset();
-
-        if (!fired || rc != AFPERR_MISC
-                || !disk_file_is(apath, adata, sizeof(adata))
-                || !disk_file_is(bpath, bdata, sizeof(bdata))
-                || stat(apath, &st) != 0 || (st.st_mode & 07777) != 0640
-                || stat(bpath, &st) != 0 || (st.st_mode & 07777) != bmode
-                || finderinfo_is(vol, apath, ainfo, sizeof(ainfo)) != 1
-                || finderinfo_is(vol, bpath, binfo, sizeof(binfo)) != 1) {
-            fprintf(stderr, "exchange with EPERM on chmod('%s'): %d, fired %d\n",
-                    targets[i], rc, fired);
-            ret = 1;
-            goto out;
-        }
+    if (rc == AFP_OK && owned_as(apath, 3, 2, 0660)
+            && owned_as(bpath, 0, 2, 0660)) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "exchange across owners: %d\n", rc);
+        ret = 1;
     }
 
-    ret = 0;
 out:
     delete (obj, vol->v_vid, DIRDID_ROOT, a);
     delete (obj, vol->v_vid, DIRDID_ROOT, b);
-    vol->v_adouble = saved_adouble;
-    vol->v_flags = saved_flags;
-    vol->v_fperm = saved_fperm;
-    vol->v_umask = saved_umask;
-    initvol_vfs(vol);
-    (void)rmdir(addir);
+    return ret;
+}
+
+/*!
+ * @brief An exchange of two other owners' files moves each owner with its data
+ *
+ * @returns 0, 1 when the call answered otherwise or an owner stayed, -1 when
+ *          the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_foreign_files_move(AFPObj *obj, struct vol *vol)
+{
+    static char a[] = "rq_xfora";
+    static char b[] = "rq_xforb";
+    char apath[MAXPATHLEN + 1];
+    char bpath[MAXPATHLEN + 1];
+    gid_t *const groups = obj->groups;
+    const int ngroups = obj->ngroups;
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(apath, sizeof(apath), "%s/%s", vol->v_path, a);
+    snprintf(bpath, sizeof(bpath), "%s/%s", vol->v_path, b);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, a) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, b) != AFP_OK
+            || chown(apath, 3, 3) != 0 || chmod(apath, 0666) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chown(bpath, 4, 4) != 0 || chmod(bpath, 0666) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    obj->groups = NULL;
+    obj->ngroups = 0;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, a, b);
+    obj->groups = groups;
+    obj->ngroups = ngroups;
+
+    if (rc == AFP_OK && owned_as(apath, 4, 4, 0666)
+            && owned_as(bpath, 3, 3, 0666)) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "exchange of foreign files: %d\n", rc);
+        ret = 1;
+    }
+
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, a);
+    delete (obj, vol->v_vid, DIRDID_ROOT, b);
     return ret;
 }
 
@@ -6046,6 +6677,1242 @@ out:
 }
 
 /*!
+ * @brief The parent knows a session by its pipe and its uid by its first report
+ *
+ * The entry ignores a header's pid and any report's uid after the first.
+ *
+ * @returns 0, 1 when the entry took a claimed pid or uid or a short header
+ *          passed, -1 when the setup failed
+ */
+int utest_ipc_sender_from_pipe(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    AFPObj sender = { 0 };
+    int fds[2] = { -1, -1 };
+    int ret = -1;
+
+    if (children == NULL || pipe(fds) != 0 || setnonblock(fds[0], 1) != 0
+            || (self = server_child_add(children, getpid(), fds[0], -1, -1))
+            == NULL) {
+        goto out;
+    }
+
+    sender.ipc_fd = fds[1];
+    sender.pid = getpid() + 1;
+    sender.euid = 777;
+
+    if (ipc_child_write(&sender, IPC_LOGINDONE, 4, "addr") != 0
+            || ipc_server_read(children, self) != 0) {
+        goto out;
+    }
+
+    ret = self->afpch_uid == 777 && self->afpch_valid ? 0 : 1;
+    sender.euid = 0;
+
+    if (ret == 0 && (ipc_child_write(&sender, IPC_LOGINDONE, 4, "addr") != 0
+                     || ipc_server_read(children, self) != 0
+                     || self->afpch_uid != 777)) {
+        ret = 1;
+    }
+
+    /* a short header closes the channel, whatever errno an earlier call left */
+    if (ret == 0 && write(fds[1], "short", 5) == 5) {
+        errno = EAGAIN;
+        ret = ipc_server_read(children, self) == -1 ? 0 : 1;
+    }
+
+out:
+
+    if (ret == 1) {
+        fprintf(stderr, "IPC sender: uid %u\n",
+                self ? (unsigned int)self->afpch_uid : 0U);
+    }
+
+    /* the table closes the parent's end with the entry */
+    if (self == NULL && fds[0] >= 0) {
+        close(fds[0]);
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    if (fds[1] >= 0) {
+        close(fds[1]);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief Whether a message reaches sock, the session's descriptor end, in 10 s
+ *
+ * illumos and Solaris may deliver it after the master's send() returns.
+ *
+ * @param[in] sock  the session's end
+ * @returns true once a message waits there
+ */
+static bool pass_arrives(int sock)
+{
+    struct pollfd pfd = { .fd = sock, .events = POLLIN };
+    int n;
+
+    do {
+        n = poll(&pfd, 1, 10000);
+    } while (n == -1 && errno == EINTR);
+
+    return n == 1;
+}
+
+/*!
+ * @brief A session's channels carry no descriptor to the parent
+ *
+ * The IPC channel is a pipe; the descriptor socket passes one only downward.
+ *
+ * @returns 0, 1 when a descriptor could go up or none came down, -1 when
+ *          the setup failed, TEST_SKIP where pipe() makes a socket pair, as
+ *          NetBSD's PIPE_SOCKETPAIR kernels do; the master reads it with
+ *          read(), which takes no descriptor
+ */
+int utest_ipc_channels_pass_down_only(void)
+{
+    struct ipc_channels ch;
+    struct stat st;
+    AFPObj session = { 0 };
+    const char *wrong = NULL;
+    int fd = -1;
+
+    if (ipc_channels_open(&ch) != 0) {
+        return -1;
+    }
+
+    session.pass_fd = ch.pass[1];
+
+    if (fstat(ch.ipc[0], &st) != 0) {
+        wrong = "the IPC channel has no status";
+    } else if (S_ISSOCK(st.st_mode)) {
+        ipc_channels_close(&ch);
+        return TEST_SKIP;
+    } else if (!S_ISFIFO(st.st_mode)) {
+        wrong = "the IPC channel is no pipe";
+    } else if (send_fd(ch.ipc[1], "x", 1, ch.hint[0], 0) != -1) {
+        wrong = "the IPC channel carried a descriptor";
+    } else if (send_fd(ch.pass[1], "x", 1, ch.hint[0], 0) != -1) {
+        wrong = "the session's end of the descriptor socket sent one";
+    } else if (ipc_pass(ch.pass[0], IPC_PASS_CHANGEPW, 0, ch.hint[0]) != 0) {
+        wrong = "the master's end passed none";
+    } else if (!pass_arrives(ch.pass[1])
+               || (fd = ipc_passed(&session, IPC_PASS_CHANGEPW, NULL, false))
+               < 0) {
+        wrong = "the session took none";
+    }
+
+    if (wrong != NULL) {
+        fprintf(stderr, "IPC channels: %s: %s\n", wrong, strerror(errno));
+    }
+
+    if (fd >= 0) {
+        close(fd);
+    }
+
+    ipc_channels_close(&ch);
+    return wrong != NULL;
+}
+
+/*!
+ * @brief Whether a refusal of kind reaches sock, the session's descriptor end
+ *
+ * @param[in] sock  the session's end
+ * @param[in] kind  the IPC_PASS_* value of the refused request
+ * @returns true for a refusal there
+ */
+static bool pass_refused(int sock, uint16_t kind)
+{
+    struct ipc_pass msg;
+    int fd = -1;
+    const bool refused = pass_arrives(sock)
+                         && recv_with_fd(sock, &msg, sizeof(msg), &fd)
+                         == (ssize_t)sizeof(msg)
+                         && msg.kind == kind && fd == -1;
+
+    if (fd != -1) {
+        close(fd);
+    }
+
+    return refused;
+}
+
+/*!
+ * @brief The parent hands a reconnect over only between one user's sessions
+ *
+ * Each gets its end of a joining pair, the old one with the request ID; with
+ * uids that differ, the old gets nothing and the new one a refusal at once.
+ * The parent keeps a copy of each end it passed, the old session's until its
+ * report that it runs.
+ *
+ * @returns 0, 1 when a session got the wrong answer or the parent's copies
+ *          were wrong, -1 when the setup failed
+ */
+int utest_ipc_handoff_same_user_only(void)
+{
+    static const char token[SESSIONTOKEN_LEN] = "token01";
+    server_child_t *children = server_child_alloc(3);
+    struct ipc_channels oldch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    struct ipc_channels newch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    afp_child_t *old = NULL;
+    afp_child_t *fresh = NULL;
+    AFPObj oldobj = { 0 };
+    AFPObj newobj = { 0 };
+    const uint16_t id = htons(7);
+    char msg[SESSIONTOKEN_LEN + sizeof(id)];
+    uint16_t got = 0;
+    char byte = 'x';
+    int ends[2] = { -1, -1 };
+    pid_t waiter = -1;
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&oldch) != 0
+            || ipc_channels_open(&newch) != 0 || fflush(stdout) == EOF
+            || (waiter = fork()) == -1) {
+        goto out;
+    }
+
+    if (waiter == 0) {
+        pause();
+        _exit(0);
+    }
+
+    if ((old = server_child_add(children, waiter, oldch.ipc[0], oldch.pass[0],
+                                -1)) == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's ends with each entry */
+    oldch.ipc[0] = oldch.pass[0] = -1;
+
+    if ((fresh = server_child_add(children, getpid(), newch.ipc[0],
+                                  newch.pass[0], -1)) == NULL) {
+        goto out;
+    }
+
+    newch.ipc[0] = newch.pass[0] = -1;
+
+    if (server_child_set_session_token(children, waiter, token,
+                                       sizeof(token)) != 0) {
+        goto out;
+    }
+
+    old->afpch_valid = fresh->afpch_valid = 1;
+    old->afpch_uid = 777;
+    fresh->afpch_uid = 778;
+    oldobj.ipc_fd = oldch.ipc[1];
+    oldobj.pass_fd = oldch.pass[1];
+    oldobj.pid = waiter;
+    newobj.ipc_fd = newch.ipc[1];
+    newobj.pass_fd = newch.pass[1];
+    newobj.pid = getpid();
+    memcpy(msg, token, sizeof(token));
+    memcpy(msg + sizeof(token), &id, sizeof(id));
+    /* a marker the master sends after the refusal comes first to the old
+     * session, as a takeover it had sent before would not */
+    ret = ipc_child_write(&newobj, IPC_DISCOLDSESSION, sizeof(msg), msg) == 0
+          && ipc_server_read(children, fresh) == 0
+          && pass_refused(newch.pass[1], IPC_PASS_HANDOFF)
+          && ipc_pass(old->afpch_pass_fd, IPC_PASS_HANDOFF, 0, -1) == 0
+          && pass_refused(oldch.pass[1], IPC_PASS_HANDOFF)
+          && old->afpch_handfd == -1 && fresh->afpch_handfd == -1 ? 0 : 1;
+    fresh->afpch_uid = 777;
+
+    if (ret == 0 && (ipc_child_write(&newobj, IPC_DISCOLDSESSION, sizeof(msg),
+                                     msg) != 0
+                     || ipc_server_read(children, fresh) != 0
+                     || !pass_arrives(oldch.pass[1])
+                     || (ends[0] = ipc_passed(&oldobj, IPC_PASS_TAKEOVER, &got,
+                                              false)) == -1
+                     || got != id
+                     || !pass_arrives(newch.pass[1])
+                     || (ends[1] = ipc_passed(&newobj, IPC_PASS_HANDOFF, NULL,
+                                              false)) == -1
+                     || write(ends[1], &byte, 1) != 1
+                     || read(ends[0], &byte, 1) != 1)) {
+        ret = 1;
+    }
+
+    if (ret == 0 && (old->afpch_handfd < 0 || fresh->afpch_handfd < 0
+                     || ipc_child_state(&oldobj, DSI_RUNNING) != 0
+                     || ipc_server_read(children, old) != 0)) {
+        ret = 1;
+    }
+
+    /* the old session's report frees its copy; the new one's stays */
+    if (ret == 0 && (old->afpch_handfd != -1 || fresh->afpch_handfd < 0)) {
+        ret = 1;
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (ends[i] >= 0) {
+            close(ends[i]);
+        }
+    }
+
+    if (waiter > 0) {
+        kill(waiter, SIGKILL);
+        waitpid(waiter, NULL, 0);
+    }
+
+    ipc_channels_close(&oldch);
+    ipc_channels_close(&newch);
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief Whether a reconnect reaches its user's own session though a session
+ *        of another user holds the same token
+ *
+ * @param[in] own     pid of the reconnecting user's old session
+ * @param[in] shadow  pid of the other user's session
+ * @returns 0, 1 when the reconnect went elsewhere or was refused, -1 when the
+ *          setup failed
+ */
+static int handoff_past_shadow(pid_t own, pid_t shadow)
+{
+    static const char token[SESSIONTOKEN_LEN] = "token02";
+    server_child_t *children = server_child_alloc(3);
+    struct ipc_channels oldch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    struct ipc_channels newch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    afp_child_t *old = NULL;
+    afp_child_t *other = NULL;
+    afp_child_t *fresh = NULL;
+    AFPObj oldobj = { 0 };
+    AFPObj newobj = { 0 };
+    const uint16_t id = htons(9);
+    char msg[SESSIONTOKEN_LEN + sizeof(id)];
+    uint16_t got = 0;
+    int ends[2] = { -1, -1 };
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&oldch) != 0
+            || ipc_channels_open(&newch) != 0
+            || (old = server_child_add(children, own, oldch.ipc[0],
+                                       oldch.pass[0], -1)) == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's ends with each entry */
+    oldch.ipc[0] = oldch.pass[0] = -1;
+
+    /* added later, the other user's entry comes first where the two share a
+     * bucket of the table's search */
+    if ((other = server_child_add(children, shadow, -1, -1, -1)) == NULL
+            || (fresh = server_child_add(children, getpid(), newch.ipc[0],
+                                         newch.pass[0], -1)) == NULL) {
+        goto out;
+    }
+
+    newch.ipc[0] = newch.pass[0] = -1;
+
+    if (server_child_set_session_token(children, own, token,
+                                       sizeof(token)) != 0
+            || server_child_set_session_token(children, shadow, token,
+                                              sizeof(token)) != 0) {
+        goto out;
+    }
+
+    old->afpch_valid = other->afpch_valid = fresh->afpch_valid = 1;
+    old->afpch_uid = fresh->afpch_uid = 777;
+    other->afpch_uid = 999;
+    oldobj.pass_fd = oldch.pass[1];
+    newobj.ipc_fd = newch.ipc[1];
+    newobj.pass_fd = newch.pass[1];
+    newobj.pid = getpid();
+    memcpy(msg, token, sizeof(token));
+    memcpy(msg + sizeof(token), &id, sizeof(id));
+    ret = ipc_child_write(&newobj, IPC_DISCOLDSESSION, sizeof(msg), msg) == 0
+          && ipc_server_read(children, fresh) == 0
+          && pass_arrives(oldch.pass[1])
+          && (ends[0] = ipc_passed(&oldobj, IPC_PASS_TAKEOVER, &got,
+                                   false)) != -1
+          && got == id && pass_arrives(newch.pass[1])
+          && (ends[1] = ipc_passed(&newobj, IPC_PASS_HANDOFF, NULL,
+                                   false)) != -1 ? 0 : 1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (ends[i] >= 0) {
+            close(ends[i]);
+        }
+    }
+
+    ipc_channels_close(&oldch);
+    ipc_channels_close(&newch);
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A reconnect reaches its user's own session though another user's
+ *        session holds the same token
+ *
+ * Both orders of the two sessions run, so that the other user's entry comes
+ * first in the table's search in one of them.
+ *
+ * @returns 0, 1 when a reconnect went elsewhere or was refused, -1 when the
+ *          setup failed
+ */
+int utest_ipc_handoff_past_shadowed_token(void)
+{
+    pid_t waiter[2] = { -1, -1 };
+    int ret = -1;
+
+    if (fflush(stdout) == EOF) {
+        return -1;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if ((waiter[i] = fork()) == -1) {
+            goto out;
+        }
+
+        if (waiter[i] == 0) {
+            pause();
+            _exit(0);
+        }
+    }
+
+    ret = handoff_past_shadow(waiter[0], waiter[1]);
+
+    if (ret == 0) {
+        ret = handoff_past_shadow(waiter[1], waiter[0]);
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "reconnect: a token another user's session holds "
+                        "kept it from its user's own session\n");
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (waiter[i] > 0) {
+            kill(waiter[i], SIGKILL);
+            waitpid(waiter[i], NULL, 0);
+        }
+    }
+
+    return ret;
+}
+
+#ifdef HAVE_PAM
+/* the entry changepw_stub was handed */
+static afp_child_t *changepw_child;
+
+/*!
+ * @brief Take an IPC_CHANGEPW in place of the password service
+ *
+ * @param[in] child  the sender's entry
+ */
+static void changepw_stub(afp_child_t *child)
+{
+    changepw_child = child;
+}
+
+/*!
+ * @brief The parent hands IPC_CHANGEPW to the password service, else refuses it
+ *
+ * @returns 0, 1 when the request went elsewhere or no refusal came at once,
+ *          -1 when the setup failed
+ */
+int utest_ipc_changepw_served(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    AFPObj session = { 0 };
+    struct ipc_channels ch;
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&ch) != 0) {
+        if (children != NULL) {
+            server_child_free(children);
+        }
+
+        return -1;
+    }
+
+    if ((self = server_child_add(children, getpid(), ch.ipc[0], ch.pass[0],
+                                 -1)) == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's ends with the entry */
+    ch.ipc[0] = ch.pass[0] = -1;
+    session.ipc_fd = ch.ipc[1];
+    session.pass_fd = ch.pass[1];
+    session.pid = getpid();
+    children->servch_changepw = changepw_stub;
+
+    if (ipc_child_write(&session, IPC_CHANGEPW, 0, "") != 0
+            || ipc_server_read(children, self) != 0) {
+        goto out;
+    }
+
+    ret = changepw_child == self ? 0 : 1;
+    children->servch_changepw = NULL;
+
+    if (ret == 0 && (ipc_child_write(&session, IPC_CHANGEPW, 0, "") != 0
+                     || ipc_server_read(children, self) != 0
+                     || !pass_refused(ch.pass[1], IPC_PASS_CHANGEPW))) {
+        ret = 1;
+    }
+
+out:
+
+    if (ret == 1) {
+        fprintf(stderr, "IPC_CHANGEPW: entry %s\n",
+                changepw_child == self ? "the sender's" : "another");
+    }
+
+    ipc_channels_close(&ch);
+    server_child_free(children);
+    return ret;
+}
+
+/*!
+ * @brief The helper serves only the session's own account, in NUL-ended fields
+ *
+ * @returns 0, 1 when a request got another answer, -1 when the test user has
+ *          no entry
+ */
+int utest_pwsrv_check_request(void)
+{
+    struct pwsrv_request req;
+    const struct passwd *pw = getpwuid(getuid());
+    char name[MAXUSERLEN];
+    int ret = 0;
+
+    if (pw == NULL) {
+        return -1;
+    }
+
+    /* the check's own getpwnam() reuses the entry pw points to */
+    strlcpy(name, pw->pw_name, sizeof(name));
+    memset(&req, 0, sizeof(req));
+    strlcpy(req.user, name, sizeof(req.user));
+
+    if (pwsrv_check_request(&req, getuid()) != AFP_OK
+            || pwsrv_check_request(&req, getuid() + 1) != AFPERR_ACCESS) {
+        ret = 1;
+    }
+
+    strlcpy(req.user, "utest-no-such-user", sizeof(req.user));
+
+    if (pwsrv_check_request(&req, getuid()) != AFPERR_ACCESS) {
+        ret = 1;
+    }
+
+    strlcpy(req.user, name, sizeof(req.user));
+    memset(req.oldpw, 'a', sizeof(req.oldpw));
+
+    if (pwsrv_check_request(&req, getuid()) != AFPERR_PARAM) {
+        ret = 1;
+    }
+
+    memset(req.oldpw, 0, sizeof(req.oldpw));
+    memset(req.newpw, 'a', sizeof(req.newpw));
+
+    if (pwsrv_check_request(&req, getuid()) != AFPERR_PARAM) {
+        ret = 1;
+    }
+
+    memset(req.newpw, 0, sizeof(req.newpw));
+    memset(req.user, 'a', sizeof(req.user));
+
+    if (pwsrv_check_request(&req, getuid()) != AFPERR_PARAM) {
+        ret = 1;
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief The master kills a stopped password helper, and no other stopped child
+ *
+ * @returns 0, 1 when the helper lived on or the other child was killed, -1
+ *          when the setup failed
+ */
+int utest_pwsrv_stopped_helper_killed(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    pid_t child[2] = { -1, -1 };
+    int status;
+    int ret = -1;
+
+    if (children == NULL
+            || (self = server_child_add(children, getpid(), -1, -1, -1))
+            == NULL) {
+        goto out;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if ((child[i] = fork()) == 0) {
+            raise(SIGSTOP);
+            _exit(0);
+        }
+
+        if (child[i] < 0 || waitpid(child[i], &status, WUNTRACED) != child[i]
+                || !WIFSTOPPED(status)) {
+            goto out;
+        }
+    }
+
+    self->afpch_pwhelper = child[0];
+    server_child_helper_stopped(children, child[1]);
+    server_child_helper_stopped(children, child[0]);
+    pid_t got = 0;
+
+    /* a helper still there after five seconds lived on */
+    for (int i = 0; i < 500 && (got = waitpid(child[0], &status, WNOHANG)) == 0;
+            i++) {
+        const struct timespec tick = { .tv_nsec = 10 * 1000 * 1000 };
+        nanosleep(&tick, NULL);
+    }
+
+    ret = got == child[0] && WIFSIGNALED(status)
+          && WTERMSIG(status) == SIGKILL
+          && waitpid(child[1], &status, WNOHANG) == 0 ? 0 : 1;
+
+    if (got == child[0]) {
+        child[0] = -1;
+    }
+
+    self->afpch_pwhelper = 0;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (child[i] > 0) {
+            kill(child[i], SIGKILL);
+            waitpid(child[i], NULL, 0);
+        }
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief The master forks a password helper only for a logged-in, idle session
+ *
+ * Else it refuses at once; only the helper's end frees the slot and closes
+ * the master's copy of the session's end.
+ *
+ * @returns 0, 1 when a session got no refusal or the slot changed wrongly,
+ *          -1 when the setup failed
+ */
+int utest_pwsrv_one_change_per_session(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    int pass[2] = { -1, -1 };
+    int held = -1;
+    int ret = -1;
+
+    if (children == NULL || socketpair(AF_UNIX, SOCK_STREAM, 0, pass) != 0
+            || (held = dup(pass[1])) < 0
+            || (self = server_child_add(children, getpid(), -1, pass[0], -1))
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's end with the entry */
+    pass[0] = -1;
+    /* no login yet */
+    pwsrv_start(self);
+    ret = pass_refused(pass[1], IPC_PASS_CHANGEPW) && self->afpch_pwhelper == 0
+          ? 0 : 1;
+    /* a change that still runs, the table owning its end */
+    self->afpch_valid = 1;
+    self->afpch_pwhelper = INT_MAX;
+    self->afpch_pwfd = held;
+
+    if (ret == 0) {
+        pwsrv_start(self);
+        ret = pass_refused(pass[1], IPC_PASS_CHANGEPW)
+              && self->afpch_pwhelper == INT_MAX ? 0 : 1;
+    }
+
+    /* another process's end frees nothing; the helper's frees the slot */
+    server_child_helper_done(children, INT_MAX - 1);
+
+    if (self->afpch_pwhelper != INT_MAX || self->afpch_pwfd != held) {
+        ret = 1;
+    }
+
+    server_child_helper_done(children, INT_MAX);
+
+    if (self->afpch_pwhelper != 0 || self->afpch_pwfd != -1
+            || fcntl(held, F_GETFD) != -1) {
+        ret = 1;
+    }
+
+    held = -1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (pass[i] >= 0) {
+            close(pass[i]);
+        }
+    }
+
+    if (held >= 0) {
+        close(held);
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/* the descriptor whose next descriptor pass pass_fails() fails */
+static int pass_fail_fd = -1;
+
+/*!
+ * @brief write_hook that fails the next descriptor pass on pass_fail_fd
+ *
+ * @param[in] fd     the descriptor written to
+ * @param[in] buf    unused
+ * @param[in] count  unused
+ * @returns 1 for that pass, 0 for any other write
+ */
+static int pass_fails(int fd, const void *buf, size_t count)
+{
+    (void)buf;
+    (void)count;
+
+    if (fd != pass_fail_fd) {
+        return 0;
+    }
+
+    fi.write_hook = NULL;
+    return 1;
+}
+
+/*!
+ * @brief A session whose end the master fails to pass hears a refusal at once
+ *
+ * The helper, whose request end the master then closes, ends unasked.
+ *
+ * @param[in] vol  the test volume, for the capability probe
+ * @returns 0, 1 when the session got no refusal or the master kept the end,
+ *          -1 when the setup failed, TEST_SKIP without the fault injector
+ */
+int utest_pwsrv_failed_pass_refused(const struct vol *vol)
+{
+    server_child_t *children = NULL;
+    afp_child_t *self = NULL;
+    int pass[2] = { -1, -1 };
+    pid_t helper;
+    int ret = -1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if ((children = server_child_alloc(3)) == NULL
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, pass) != 0
+            || (self = server_child_add(children, getpid(), -1, pass[0], -1))
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's end with the entry */
+    pass_fail_fd = pass[0];
+    pass[0] = -1;
+    self->afpch_valid = 1;
+    fi.write_hook = pass_fails;
+    pwsrv_start(self);
+    fi.write_hook = NULL;
+    helper = self->afpch_pwhelper;
+    ret = helper > 0 && self->afpch_pwfd == -1
+          && pass_refused(pass[1], IPC_PASS_CHANGEPW) ? 0 : 1;
+
+    if (helper > 0) {
+        /* a helper whose end the master kept waits for its request */
+        if (ret != 0) {
+            kill(helper, SIGKILL);
+        }
+
+        if (dsi_test_reap(helper, -1) != 0 && ret == 0) {
+            ret = 1;
+        }
+
+        server_child_helper_done(children, helper);
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (pass[i] >= 0) {
+            close(pass[i]);
+        }
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A real helper answers AFPERR_ACCESS for an account not the session's
+ *
+ * A child process plays the session and the test its master; the helper
+ * refuses before PAM. The master keeps a copy of the session's end until
+ * the helper ends, which frees the slot.
+ *
+ * @returns 0, 1 when the session got another answer, or the master's copy
+ *          or the slot was wrong, -1 when the setup failed
+ */
+int utest_pwsrv_refuses_other_account(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    struct pollfd pfd = { .fd = -1, .events = POLLIN };
+    struct ipc_channels ch;
+    pid_t session = -1;
+    pid_t helper = -1;
+    int verdict[2] = { -1, -1 };
+    char answer = 'n';
+    int status;
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&ch) != 0) {
+        if (children != NULL) {
+            server_child_free(children);
+        }
+
+        return -1;
+    }
+
+    if ((self = server_child_add(children, getpid(), ch.ipc[0], ch.pass[0],
+                                 -1)) == NULL) {
+        goto out;
+    }
+
+    pfd.fd = ch.ipc[0];
+    /* the table closes the parent's ends with the entry */
+    ch.ipc[0] = ch.pass[0] = -1;
+    /* the login of a user that root's account is not */
+    self->afpch_valid = 1;
+    self->afpch_uid = 4242;
+    children->servch_changepw = pwsrv_start;
+
+    if (pipe(verdict) != 0) {
+        goto out;
+    }
+
+    /* the answer comes down the pipe: valgrind may rewrite a child's status */
+    if ((session = fork()) == 0) {
+        AFPObj obj = { 0 };
+        char r;
+        obj.ipc_fd = ch.ipc[1];
+        obj.pass_fd = ch.pass[1];
+        obj.pid = getpid();
+        /* a lost answer ends the session rather than the suite */
+        alarm(10);
+        r = uam_change_password(&obj, "root", "old", "new") == AFPERR_ACCESS
+            ? 'y' : 'n';
+        _exit(write(verdict[1], &r, 1) == 1 ? 0 : 1);
+    }
+
+    if (session == -1) {
+        goto out;
+    }
+
+    if (poll(&pfd, 1, 10000) != 1 || ipc_server_read(children, self) != 0
+            || (helper = self->afpch_pwhelper) <= 0 || self->afpch_pwfd < 0) {
+        ret = 1;
+        goto out;
+    }
+
+    close(verdict[1]);
+    verdict[1] = -1;
+    ret = read(verdict[0], &answer, 1) == 1 && answer == 'y' ? 0 : 1;
+    (void)waitpid(session, NULL, 0);
+    session = -1;
+
+    if (waitpid(helper, &status, 0) != helper) {
+        ret = 1;
+    }
+
+    server_child_helper_done(children, helper);
+    helper = -1;
+
+    if (self->afpch_pwhelper != 0 || self->afpch_pwfd != -1) {
+        ret = 1;
+    }
+
+out:
+
+    if (session > 0) {
+        kill(session, SIGKILL);
+        waitpid(session, NULL, 0);
+    }
+
+    /* the master's copy keeps a helper whose session died waiting */
+    if (helper > 0) {
+        kill(helper, SIGKILL);
+        waitpid(helper, NULL, 0);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (verdict[i] >= 0) {
+            close(verdict[i]);
+        }
+    }
+
+    ipc_channels_close(&ch);
+    server_child_free(children);
+    return ret;
+}
+
+/*!
+ * @brief Whether a file holds a text in the bytes past an offset
+ *
+ * @param[in] path  file
+ * @param[in] from  offset of the first byte to search
+ * @param[in] text  text to find
+ * @returns 1 or 0, or -1 when the file cannot be read
+ */
+static int file_holds_after(const char *path, off_t from, const char *text)
+{
+    char buf[32768];
+    FILE *fp = fopen(path, "r");
+    size_t n;
+
+    if (fp == NULL || fseeko(fp, from, SEEK_SET) != 0) {
+        if (fp != NULL) {
+            fclose(fp);
+        }
+
+        return -1;
+    }
+
+    n = fread(buf, 1, sizeof(buf) - 1, fp);
+    fclose(fp);
+    buf[n] = '\0';
+    return strstr(buf, text) != NULL;
+}
+
+/*!
+ * @brief A password helper logs to the master's open log, not by the log's name
+ *
+ * @returns 0, 1 when the helper's line went to the file at the name or to no
+ *          file, -1 when the setup or the refusal failed
+ */
+int utest_pwsrv_helper_keeps_log(void)
+{
+    static const char line[] = "password change for uid 4242: refused";
+    static const char logfile[] = "utest_pwsrv_log";
+    static const char held[] = "utest_pwsrv_log.held";
+    int refused;
+    int named;
+    int kept;
+
+    if (create_disk_file(logfile) != 0) {
+        return -1;
+    }
+
+    setuplog("default:note", logfile, false);
+
+    if (rename(logfile, held) != 0 || create_disk_file(logfile) != 0) {
+        setuplog("default:note", "/dev/stderr", true);
+        unlink(logfile);
+        unlink(held);
+        return -1;
+    }
+
+    refused = utest_pwsrv_refuses_other_account();
+    setuplog("default:note", "/dev/stderr", true);
+    named = file_holds_after(logfile, 0, line);
+    kept = file_holds_after(held, 0, line);
+    unlink(logfile);
+    unlink(held);
+
+    if (refused != 0) {
+        return -1;
+    }
+
+    if (named != 0 || kept != 1) {
+        fprintf(stderr, "password helper: its line %s the file at the log's "
+                        "name, %s the log the master holds\n",
+                named != 0 ? "in" : "not in", kept == 1 ? "in" : "not in");
+        return 1;
+    }
+
+    return 0;
+}
+
+/* the end flag of the session that session_end_gives_up() forks */
+static volatile sig_atomic_t request_ending;
+
+/*!
+ * @brief SIGUSR1 handler that ends the session session_end_gives_up() forks,
+ *        as a termination's handler does
+ *
+ * @param[in] sig  unused
+ */
+static void request_end(int sig)
+{
+    (void)sig;
+    request_ending = SIGTERM;
+    atalk_sigpipe_notify();
+}
+
+/*!
+ * @brief Whether a session told to end gives up its password change at once
+ *
+ * A child plays the session. Told before its request, it gives up its wait
+ * for the pass, which never comes; told once the master's part holds its
+ * request, its wait for the helper, which never answers.
+ *
+ * @param[in] at_request  the end comes with the request, else before it
+ * @returns 0, 1 when the session waited, -1 when the setup failed
+ */
+static int session_end_gives_up(bool at_request)
+{
+    struct pwsrv_request req;
+    struct pollfd pfd = { .fd = -1, .events = POLLIN };
+    char header[IPC_HEADERLEN];
+    struct ipc_channels ch;
+    int sv[2] = { -1, -1 };
+    int verdict[2] = { -1, -1 };
+    char answer = 'n';
+    pid_t session = -1;
+    int ret = -1;
+
+    if (ipc_channels_open(&ch) != 0) {
+        return -1;
+    }
+
+    /* no child inherits buffered TAP output; the answer comes down the pipe,
+     * as valgrind may rewrite a child's status */
+    if (fflush(stdout) == EOF || pipe(verdict) != 0
+            || (session = fork()) == -1) {
+        goto out;
+    }
+
+    if (session == 0) {
+        struct sigaction end;
+        AFPObj obj = { 0 };
+        long long start;
+        char r;
+        memset(&end, 0, sizeof(end));
+        end.sa_handler = request_end;
+        sigemptyset(&end.sa_mask);
+        request_ending = at_request ? 0 : SIGTERM;
+
+        if (at_request && (atalk_sigpipe_init() != 0
+                           || sigaction(SIGUSR1, &end, NULL) != 0)) {
+            _exit(1);
+        }
+
+        obj.ending = &request_ending;
+        obj.ipc_fd = ch.ipc[1];
+        obj.pass_fd = ch.pass[1];
+        obj.pid = getpid();
+        alarm(10);
+        start = monotonic_ms();
+        r = uam_change_password(&obj, "user", "old", "new") == AFPERR_MISC
+            && monotonic_ms() - start < 1500 ? 'y' : 'n';
+        _exit(write(verdict[1], &r, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+    verdict[1] = -1;
+    pfd.fd = ch.ipc[0];
+
+    if (poll(&pfd, 1, 10000) != 1
+            || read(ch.ipc[0], header, sizeof(header)) != (ssize_t)sizeof(header)) {
+        goto out;
+    }
+
+    /* the master's part: a socket whose other end answers nothing until the
+     * session closes its end or three seconds pass */
+    if (at_request) {
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0
+                || ipc_pass(ch.pass[0], IPC_PASS_CHANGEPW, 0, sv[1]) != 0) {
+            goto out;
+        }
+
+        /* the session holds its own copy, whose close the poll sees */
+        close(sv[1]);
+        sv[1] = -1;
+
+        if (readt(sv[0], &req, sizeof(req), 1, 3) != (ssize_t)sizeof(req)
+                || kill(session, SIGUSR1) != 0) {
+            goto out;
+        }
+
+        pfd.fd = sv[0];
+        (void)poll(&pfd, 1, 3000);
+    }
+
+    ret = read(verdict[0], &answer, 1) == 1 && answer == 'y' ? 0 : 1;
+    (void)waitpid(session, NULL, 0);
+    session = -1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (sv[i] >= 0) {
+            close(sv[i]);
+        }
+
+        if (verdict[i] >= 0) {
+            close(verdict[i]);
+        }
+    }
+
+    if (session > 0) {
+        kill(session, SIGKILL);
+        waitpid(session, NULL, 0);
+    }
+
+    ipc_channels_close(&ch);
+    return ret;
+}
+
+/*!
+ * @brief A session told to end gives up its password change at once
+ *
+ * @returns 0, 1 when the session waited for the pass or the helper, -1 when
+ *          the setup failed
+ */
+int utest_pwsrv_session_end_stops_wait(void)
+{
+    const int ret = session_end_gives_up(false);
+    return ret == 0 ? session_end_gives_up(true) : ret;
+}
+
+/*!
+ * @brief A session waits for its helper's close after the answer, however long
+ *
+ * A child process plays the session, and the test its master and helper,
+ * which answers and keeps its end open for a second and a half.
+ *
+ * @returns 0, 1 when the session went on before the close or got another
+ *          answer, -1 when the setup failed
+ */
+int utest_pwsrv_waits_for_helper_close(void)
+{
+    static const struct timespec hold = { 1, 500 * 1000 * 1000 };
+    const int32_t answer = AFP_OK;
+    struct pwsrv_request req;
+    struct pollfd pfd = { .fd = -1, .events = POLLIN };
+    char header[IPC_HEADERLEN];
+    struct ipc_channels ch;
+    int sv[2] = { -1, -1 };
+    int verdict[2] = { -1, -1 };
+    char reply = 'n';
+    pid_t session = -1;
+    int ret = -1;
+
+    if (ipc_channels_open(&ch) != 0) {
+        return -1;
+    }
+
+    /* no child inherits buffered TAP output; the answer comes down the pipe,
+     * as valgrind may rewrite a child's status */
+    if (fflush(stdout) == EOF || pipe(verdict) != 0
+            || (session = fork()) == -1) {
+        goto out;
+    }
+
+    if (session == 0) {
+        AFPObj obj = { 0 };
+        char r;
+        obj.ipc_fd = ch.ipc[1];
+        obj.pass_fd = ch.pass[1];
+        obj.pid = getpid();
+        alarm(10);
+        r = uam_change_password(&obj, "user", "old", "new") == AFP_OK
+            ? 'y' : 'n';
+        _exit(write(verdict[1], &r, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+    verdict[1] = -1;
+    pfd.fd = ch.ipc[0];
+
+    if (poll(&pfd, 1, 10000) != 1
+            || read(ch.ipc[0], header, sizeof(header)) != (ssize_t)sizeof(header)
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0
+            || ipc_pass(ch.pass[0], IPC_PASS_CHANGEPW, 0, sv[1]) != 0) {
+        goto out;
+    }
+
+    /* the session holds its own copy */
+    close(sv[1]);
+    sv[1] = -1;
+
+    if (readt(sv[0], &req, sizeof(req), 1, 3) != (ssize_t)sizeof(req)
+            || write(sv[0], &answer, sizeof(answer)) != (ssize_t)sizeof(answer)) {
+        goto out;
+    }
+
+    /* no reply while the helper's end stays open, and the answer after */
+    pfd.fd = verdict[0];
+    nanosleep(&hold, NULL);
+    ret = poll(&pfd, 1, 0) == 0 ? 0 : 1;
+    close(sv[0]);
+    sv[0] = -1;
+
+    if (ret == 0 && (read(verdict[0], &reply, 1) != 1 || reply != 'y')) {
+        ret = 1;
+    }
+
+    (void)waitpid(session, NULL, 0);
+    session = -1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (sv[i] >= 0) {
+            close(sv[i]);
+        }
+
+        if (verdict[i] >= 0) {
+            close(verdict[i]);
+        }
+    }
+
+    if (session > 0) {
+        kill(session, SIGKILL);
+        waitpid(session, NULL, 0);
+    }
+
+    ipc_channels_close(&ch);
+    return ret;
+}
+#endif /* HAVE_PAM */
+
+/*!
  * @brief The parent buffers one refresh hint per sender and file in a
  *        batch: a sender's repeat drops, while another session's refresh
  *        of the file, the sender's refresh of another file or of the same
@@ -6061,20 +7928,27 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
     server_child_t *children = server_child_alloc(3);
     AFPObj sender = *obj;
     AFPObj other = *obj;
-    int fds[2] = { -1, -1 };
+    /* the parent knows each sender by the socket its hints come on */
+    afp_child_t from[2] = { { .afpch_pid = obj->pid },
+        { .afpch_pid = obj->pid + 1 }
+    };
+    int fds[2][2] = { { -1, -1 }, { -1, -1 } };
     int queued = -1;
     int again = -1;
     int ret = -1;
 
     /* a hint that never comes ends the count short rather than hangs the
      * suite */
-    if (children != NULL && socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0
-            && setnonblock(fds[0], 1) == 0) {
+    if (children != NULL && socketpair(AF_UNIX, SOCK_STREAM, 0, fds[0]) == 0
+            && socketpair(AF_UNIX, SOCK_STREAM, 0, fds[1]) == 0
+            && setnonblock(fds[0][0], 1) == 0
+            && setnonblock(fds[1][0], 1) == 0) {
         /* the relay skips a parent with no session but the sender */
         children->servch_count = 2;
-        sender.ipc_fd = fds[1];
-        other.ipc_fd = fds[1];
-        other.pid = obj->pid + 1;
+        sender.ipc_fd = fds[0][1];
+        other.ipc_fd = fds[1][1];
+        from[0].afpch_ipc_fd = fds[0][0];
+        from[1].afpch_ipc_fd = fds[1][0];
         ipc_send_cache_hint(&sender, vol->v_vid, htonl(100),
                             CACHE_HINT_REFRESH);
         ipc_send_cache_hint(&sender, vol->v_vid, htonl(100),
@@ -6086,14 +7960,17 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
                             CACHE_HINT_REFRESH);
         ipc_send_cache_hint(&other, vol->v_vid, htonl(100),
                             CACHE_HINT_REFRESH);
-        struct pollfd pfd = { .fd = fds[0], .events = POLLIN };
         int reads = 0;
         int flushed;
 
         /* ipc_server_read() also returns 0 for a socket with nothing to read */
-        while (reads < 5 && poll(&pfd, 1, 0) == 1
-                && ipc_server_read(children, fds[0]) == 0) {
-            reads++;
+        for (int i = 0; i < 2; i++) {
+            struct pollfd pfd = { .fd = fds[i][0], .events = POLLIN };
+
+            while (reads < 5 && poll(&pfd, 1, 0) == 1
+                    && ipc_server_read(children, &from[i]) == 0) {
+                reads++;
+            }
         }
 
         /* no child is registered, so the flush only empties the buffer and
@@ -6106,8 +7983,9 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
 
         ipc_send_cache_hint(&sender, vol->v_vid, htonl(100),
                             CACHE_HINT_REFRESH);
+        struct pollfd pfd = { .fd = fds[0][0], .events = POLLIN };
 
-        if (poll(&pfd, 1, 0) == 1 && ipc_server_read(children, fds[0]) == 0) {
+        if (poll(&pfd, 1, 0) == 1 && ipc_server_read(children, &from[0]) == 0) {
             again = hint_flush_pending(children);
         }
 
@@ -6121,9 +7999,112 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
                 queued, again);
     }
 
-    if (fds[0] >= 0) {
-        close(fds[0]);
-        close(fds[1]);
+    for (int i = 0; i < 2; i++) {
+        if (fds[i][0] >= 0) {
+            close(fds[i][0]);
+            close(fds[i][1]);
+        }
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A volume reset reaches a sibling despite another's in the same second
+ *
+ * @param[in] obj  session object, copied as the two senders
+ * @param[in] vol  volume the hints name
+ * @returns 0, 1 when the sibling got another count of resets, -1 when the
+ *          setup failed
+ */
+int utest_hint_relay_resets_per_sender(AFPObj *obj, struct vol *vol)
+{
+    server_child_t *children = server_child_alloc(3);
+    AFPObj sender[2] = { *obj, *obj };
+    afp_child_t from[2] = { { .afpch_pid = obj->pid + 2 },
+        { .afpch_pid = obj->pid + 3 }
+    };
+    struct ipc_cache_hint_payload hint;
+    char msg[IPC_HEADERLEN + sizeof(hint)];
+    int fds[2][2] = { { -1, -1 }, { -1, -1 } };
+    int sibling[2] = { -1, -1 };
+    int resets = -1;
+    int ret = -1;
+
+    /* the table takes only a live pid: the sibling is the harness's own */
+    if (children == NULL || pipe(sibling) != 0
+            || setnonblock(sibling[0], 1) != 0
+            || server_child_add(children, getpid(), -1, -1, sibling[1])
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the sibling's end */
+    sibling[1] = -1;
+    children->servch_count = 3;
+
+    for (int i = 0; i < 2; i++) {
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds[i]) != 0
+                || setnonblock(fds[i][0], 1) != 0) {
+            goto out;
+        }
+
+        sender[i].ipc_fd = fds[i][1];
+        from[i].afpch_ipc_fd = fds[i][0];
+    }
+
+    /* both resets in one second, which a turn of the clock would hide */
+    for (int tries = 0; tries < 3 && resets < 0; tries++) {
+        const time_t start = time(NULL);
+        int n = 0;
+
+        for (int i = 0; i < 2; i++) {
+            struct pollfd pfd = { .fd = fds[i][0], .events = POLLIN };
+            ipc_send_cache_hint(&sender[i], vol->v_vid, htonl(0x5e7),
+                                CACHE_HINT_VOLUME_RESET);
+
+            if (poll(&pfd, 1, 1000) != 1
+                    || ipc_server_read(children, &from[i]) != 0) {
+                goto out;
+            }
+        }
+
+        while (read(sibling[0], msg, sizeof(msg)) == (ssize_t)sizeof(msg)) {
+            memcpy(&hint, msg + IPC_HEADERLEN, sizeof(hint));
+            n += hint.event == CACHE_HINT_VOLUME_RESET;
+        }
+
+        if (time(NULL) == start) {
+            resets = n;
+        }
+    }
+
+    if (resets >= 0) {
+        ret = resets == 2 ? 0 : 1;
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "reset relay: %d of 2 resets reached the sibling\n",
+                resets);
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (fds[i][0] >= 0) {
+            close(fds[i][0]);
+            close(fds[i][1]);
+        }
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (sibling[i] >= 0) {
+            close(sibling[i]);
+        }
     }
 
     if (children != NULL) {

@@ -227,6 +227,18 @@ int uam_afpserver_option(void *private _U_, const int what _U_,
     return 0;
 }
 
+/*!
+ * @brief Refuse a password change, for UAMs loaded by papd
+ *
+ * papd serves no FPChangePassword; the stub lets a PAM UAM, which calls
+ * afpd's password service, load.
+ */
+int uam_change_password(void *private _U_, const char *user _U_,
+                        const char *oldpw _U_, const char *newpw _U_)
+{
+    return AFPERR_ACCESS;
+}
+
 /* --- helper functions for plugin uams --- */
 
 /*!

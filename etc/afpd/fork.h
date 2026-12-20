@@ -12,6 +12,7 @@
 #define AFPD_FORK_H 1
 
 #include <arpa/inet.h>
+#include <stdbool.h>
 #include <stdio.h>
 
 #include <atalk/adouble.h>
@@ -86,6 +87,7 @@ extern int          of_rename(const struct vol *,
                               struct dir *, const char *, const char *);
 extern int          of_flush(const struct vol *);
 extern void         of_pforkdesc(FILE *);
+extern bool         of_any_open(void);
 extern void         of_log_usage(int level, const char *event);
 extern void         of_log_nfile(const char *call, const char *name, int err);
 extern void         of_note_open(int newfd);
@@ -119,7 +121,7 @@ enum of_locks_status { OF_LOCKS_ERROR = -1, OF_LOCKS_OK = 0, OF_LOCKS_NOENT = 1 
 extern int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
                         int df_get, off_t df_off, off_t df_len,
                         int rf_get, off_t rf_off, off_t rf_len,
-                        uint16_t band_request, int try_root,
+                        uint16_t band_request,
                         int *df_locked, int *rf_locked, uint16_t *band_held);
 
 

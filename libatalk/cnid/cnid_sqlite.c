@@ -43,6 +43,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/param.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -200,10 +201,8 @@ static void cnid_sqlite_index_prepare(CNID_sqlite_private *db);
 /*!
  * @brief Change the mode of a SQLite file without following a symlink
  *
- * Local users share the database directory, so afpd never passes a path to
- * chmod while privileged. The call opens the file with O_NOFOLLOW.
- * It refuses a file that is not regular or has more than 1 link, because a
- * hard link could point outside the CNID directory.
+ * The call opens the file with O_NOFOLLOW, and refuses a file that is not
+ * regular or has more than 1 link.
  *
  * @param[in] path        file to change
  * @param[in] mode        new permission bits
@@ -292,6 +291,226 @@ static int cnid_sqlite_fchmod_companions(const char *dbpath, mode_t mode,
     }
 
     return 0;
+}
+
+/* A shared volume's database file and what SQLite opens beside it by name,
+ * all of them cnid_prepare()'s */
+static const char *const cnid_sqlite_files[] = {
+    "", "-wal", "-shm", "-journal"
+};
+
+/*!
+ * @brief Whether a stat shows one of the master's files
+ *
+ * Callers that have the sessions' group check it too.
+ *
+ * @param[in] st       the file's stat
+ * @param[in] trusted  only root may add an entry to its directory
+ * @returns true for root's regular file of mode 0660, of one link unless
+ *          trusted
+ */
+static bool cnid_sqlite_sound_file(const struct stat *st, bool trusted)
+{
+    return S_ISREG(st->st_mode) && st->st_uid == 0
+           && (st->st_mode & 07777) == 0660 && (st->st_nlink == 1 || trusted);
+}
+
+/*!
+ * @brief An administrator's remedy for a failed open of a shared volume's file
+ *
+ * @param[in] err  the open's errno
+ * @returns the advice with its separator, for a log line, or "" for an error
+ *          a restart does not mend
+ */
+static const char *cnid_sqlite_hint(int err)
+{
+    if (err == EACCES) {
+        return "; a tool must run as root, and a session needs group "
+               NETATALK_GROUP ", which its login line names when the login "
+                       "could not add it, a directory the group may read "
+                       "and search, and a path the session may search to it";
+    }
+
+    if (err == ENOENT) {
+        return "; the afpd master makes it when it starts or reloads, and "
+               "logs why it does not";
+    }
+
+    return "";
+}
+
+/*!
+ * @brief Check that a shared volume's database files are cnid_prepare()'s
+ *
+ * The check holds for SQLite's later opens by path: SQLITE_FCNTL_PERSIST_WAL
+ * and the VFS keep root's files at their names.
+ *
+ * @param[in] dbpath  path of the database file
+ * @param[in] gid     the sessions' group
+ * @param[in] closed  only root may add an entry to its directory
+ * @returns 0, or -1 after a LOG line
+ */
+static int cnid_sqlite_shared_files(const char *dbpath, gid_t gid,
+                                    bool closed)
+{
+    const size_t n = sizeof(cnid_sqlite_files) / sizeof(cnid_sqlite_files[0]);
+    char path[PATH_MAX];
+    struct stat st;
+
+    for (size_t i = 0; i < n; i++) {
+        if (snprintf(path, sizeof(path), "%s%s", dbpath, cnid_sqlite_files[i])
+                >= (int)sizeof(path)) {
+            errno = ENAMETOOLONG;
+        } else if (lstat(path, &st) == 0) {
+            if (!cnid_sqlite_sound_file(&st, closed) || st.st_gid != gid) {
+                LOG(log_error, logtype_cnid,
+                    "cnid_sqlite_open: %s: not a file of root and group "
+                    NETATALK_GROUP " with mode 0660%s; refused, and the afpd "
+                    "master's log names the fix", path,
+                    closed ? "" : " and one link");
+                errno = EPERM;
+                return -1;
+            }
+
+            continue;
+        }
+
+        LOG(log_error, logtype_cnid, "cnid_sqlite_open: %s: %s%s", path,
+            strerror(errno), cnid_sqlite_hint(errno));
+        return -1;
+    }
+
+    return 0;
+}
+
+#ifndef SQLITE_OPEN_SUPER_JOURNAL
+#define SQLITE_OPEN_SUPER_JOURNAL SQLITE_OPEN_MASTER_JOURNAL
+#endif
+
+/* The VFS every CNID database opens through: the default one, opening no
+ * super-journal and deleting nothing but a WAL or a journal */
+static sqlite3_vfs cnid_sqlite_vfs;
+
+/*!
+ * @brief Open a file for SQLite, apart from a super-journal
+ *
+ * A super-journal serves a transaction over several databases, which no CNID
+ * database joins.
+ *
+ * @returns the default VFS's result, or SQLITE_CANTOPEN for a super-journal
+ */
+static int cnid_sqlite_vfs_open(sqlite3_vfs *vfs, const char *name,
+                                sqlite3_file *file, int flags, int *outflags)
+{
+    sqlite3_vfs *base = vfs->pAppData;
+
+    if (flags & SQLITE_OPEN_SUPER_JOURNAL) {
+        LOG(log_error, logtype_cnid, "cnid_sqlite: refused a super-journal "
+                                     "for SQLite: %s", name ? name : "-");
+        return SQLITE_CANTOPEN;
+    }
+
+    return base->xOpen(base, name, file, flags, outflags);
+}
+
+/*!
+ * @brief Whether a name ends in a suffix, with something before it
+ *
+ * @returns true for such a name
+ */
+static bool cnid_sqlite_ends(const char *name, const char *suffix)
+{
+    const size_t len = strlen(name);
+    const size_t n = strlen(suffix);
+    return len > n && strcmp(name + len - n, suffix) == 0;
+}
+
+/*!
+ * @brief Delete a WAL or journal for SQLite, or empty it if it is the master's
+ *
+ * An empty WAL or journal is none to SQLite.
+ *
+ * @returns SQLITE_OK, or an SQLite error code
+ */
+static int cnid_sqlite_vfs_delete(sqlite3_vfs *vfs, const char *name,
+                                  int syncdir)
+{
+    sqlite3_vfs *base = vfs->pAppData;
+    const char *slash = strrchr(name, '/');
+    char dir[PATH_MAX];
+    struct stat dst;
+    struct stat st;
+    int fd;
+    int rc;
+
+    if (!cnid_sqlite_ends(name, ".sqlite-wal")
+            && !cnid_sqlite_ends(name, ".sqlite-journal")) {
+        LOG(log_error, logtype_cnid, "cnid_sqlite: refused SQLite's delete of "
+                                     "%s", name);
+        return SQLITE_IOERR_DELETE;
+    }
+
+    /* the file's directory, "/" for one at the root */
+    if (slash != NULL && (size_t)(slash - name) < sizeof(dir)) {
+        snprintf(dir, sizeof(dir), "%.*s", slash == name ? 1
+                 : (int)(slash - name), name);
+        const int dfd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        bool closed = false;
+        const bool rooted = dfd >= 0 && fstat(dfd, &dst) == 0
+                            && cnid_dir_trust(dfd, &dst, &closed);
+
+        if (dfd >= 0) {
+            close(dfd);
+        }
+
+        if (rooted && (fd = open(name, O_WRONLY | O_NOFOLLOW | O_NONBLOCK
+                                 | O_CLOEXEC)) >= 0) {
+            if (fstat(fd, &st) == 0 && cnid_sqlite_sound_file(&st, closed)) {
+                rc = ftruncate(fd, 0) == 0 ? SQLITE_OK : SQLITE_IOERR_DELETE;
+                close(fd);
+                return rc;
+            }
+
+            close(fd);
+        }
+    }
+
+    return base->xDelete(base, name, syncdir);
+}
+
+/*!
+ * @brief The name of the CNID databases' VFS, registered at the first call
+ *
+ * Only the default VFS's open uses its own pAppData, and the wrapper hands
+ * that VFS on.
+ *
+ * @returns the name, or NULL when SQLite has no default VFS or refuses it
+ */
+static const char *cnid_sqlite_vfs_name(void)
+{
+    sqlite3_vfs *base;
+
+    if (cnid_sqlite_vfs.zName != NULL) {
+        return cnid_sqlite_vfs.zName;
+    }
+
+    if ((base = sqlite3_vfs_find(NULL)) == NULL) {
+        return NULL;
+    }
+
+    cnid_sqlite_vfs = *base;
+    cnid_sqlite_vfs.pNext = NULL;
+    cnid_sqlite_vfs.zName = "netatalk-cnid";
+    cnid_sqlite_vfs.pAppData = base;
+    cnid_sqlite_vfs.xOpen = cnid_sqlite_vfs_open;
+    cnid_sqlite_vfs.xDelete = cnid_sqlite_vfs_delete;
+
+    if (sqlite3_vfs_register(&cnid_sqlite_vfs, 0) != SQLITE_OK) {
+        cnid_sqlite_vfs.zName = NULL;
+        return NULL;
+    }
+
+    return cnid_sqlite_vfs.zName;
 }
 
 /*!
@@ -686,6 +905,32 @@ static int cnid_sqlite_execute(sqlite3 *con, const char *sql)
     }
 
     return 0;
+}
+
+/*!
+ * @brief Set the journal mode and tell whether it took
+ *
+ * SQLite answers a mode it cannot switch to with the mode it keeps.
+ *
+ * @param[in] con   SQLite connection
+ * @param[in] mode  the journal mode, as the pragma names it
+ * @returns true when the database is in mode afterwards
+ */
+static bool cnid_sqlite_journal_mode(sqlite3 *con, const char *mode)
+{
+    char sql[32];
+    sqlite3_stmt *stmt = NULL;
+    bool took = false;
+    (void)snprintf(sql, sizeof(sql), "PRAGMA journal_mode=%s;", mode);
+
+    if (sqlite3_prepare_v2(con, sql, -1, &stmt, NULL) == SQLITE_OK
+            && sqlite3_step(stmt) == SQLITE_ROW) {
+        const char *now = (const char *)sqlite3_column_text(stmt, 0);
+        took = now != NULL && strcasecmp(now, mode) == 0;
+    }
+
+    sqlite3_finalize(stmt);
+    return took;
 }
 
 /*!
@@ -2879,6 +3124,53 @@ EC_CLEANUP:
 }
 
 /*!
+ * @brief Whether the volume's table was emptied after this connection opened
+ *
+ * A connection that saw the volume depleted at its open, or depleted it
+ * itself, cannot tell a later reset and answers 0.
+ *
+ * @param[in] cdb  CNID database
+ * @returns 1, 0, or -1 when the volumes row cannot be read
+ */
+static int cnid_sqlite_was_reset(struct _cnid_db *cdb)
+{
+    CNID_sqlite_private *db = cdb->cnid_db_private;
+    sqlite3_stmt *stmt = NULL;
+    int ret = -1;
+
+    if (db->cnid_sqlite_flags & CNID_SQLITE_FLAG_DEPLETED) {
+        return 0;
+    }
+
+    if (sqlite3_prepare_v2(db->cnid_sqlite_con,
+                           "SELECT Depleted FROM volumes WHERE VolUUID = ?", -1,
+                           &stmt, NULL) == SQLITE_OK
+            && sqlite3_bind_text(stmt, 1, db->cnid_sqlite_voluuid_str, -1,
+                                 SQLITE_STATIC) == SQLITE_OK) {
+        switch (sqlite3_step(stmt)) {
+        case SQLITE_ROW:
+            ret = sqlite3_column_int(stmt, 0) != 0;
+            break;
+
+        case SQLITE_DONE:
+            ret = 0;
+            break;
+
+        default:
+            break;
+        }
+    }
+
+    if (ret < 0) {
+        LOG(log_error, logtype_cnid, "cnid_sqlite_was_reset: %s",
+            sqlite3_errmsg(db->cnid_sqlite_con));
+    }
+
+    sqlite3_finalize(stmt);
+    return ret;
+}
+
+/*!
  * @brief Read the stamp of a volume from the volumes table
  *
  * A missing row or a NULL stamp means unusable data, not a failing backend,
@@ -3458,6 +3750,7 @@ static struct _cnid_db *cnid_sqlite_new(struct vol *vol)
     cdb->cnid_find_narrows = cnid_sqlite_find_narrows;
     cdb->cnid_resolve = cnid_sqlite_resolve;
     cdb->cnid_getstamp = cnid_sqlite_getstamp;
+    cdb->cnid_was_reset = cnid_sqlite_was_reset;
     cdb->cnid_update = cnid_sqlite_update;
     cdb->cnid_close = cnid_sqlite_close;
     cdb->cnid_wipe = cnid_sqlite_wipe;
@@ -3563,12 +3856,8 @@ static void cnid_sqlite_report_orphan(const struct vol *vol, const char *dbdir)
  *
  * A private volume's database stays its owner's, with mode 0600 in a 0700
  * directory that the call creates or checks as the calling process, which
- * cnid_open() makes the owner. A shared volume's is shared, with mode 0666 in
- * a 01777 directory that the call creates or checks as root. The directory is
- * opened O_NOFOLLOW, a private one's path first losing the trailing slashes
- * that make the open follow a final link. It opens the database with
- * SQLITE_OPEN_NOFOLLOW and checks the -wal and -shm files before it turns on
- * WAL, and the -wal file after.
+ * cnid_open() makes the owner. A shared volume's files are cnid_prepare()'s.
+ * The directory is opened O_NOFOLLOW, its path first losing trailing slashes.
  *
  * The volumes table maps each volume path to its UUID, stamp, and depletion
  * mark. A UUID that differs only in case takes the spelling on disk, and the
@@ -3592,7 +3881,6 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
     bstring dbpath = NULL;
     const char *dbpath_str = NULL;
     int sqlite_return;
-    bool is_root = false;
     const bool priv = (vol->v_flags & AFPVOL_PRIVATE) != 0;
     EC_NULL(cdb = cnid_sqlite_new(vol));
     EC_NULL(db =
@@ -3615,29 +3903,24 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
         }
     }
 
-    if (priv) {
-        /* a trailing slash or a final . or .. lets the open follow a
-         * symbolic link, and a bare . or .. is relative to the working
-         * directory */
-        const char *last = stripped_slashes_basename(dirpath);
+    /* a trailing slash or a final . or .. lets the open follow a symbolic
+     * link, and a bare . or .. is relative to the working directory */
+    const char *last = stripped_slashes_basename(dirpath);
 
-        if (strcmp(last, ".") == 0 || strcmp(last, "..") == 0) {
-            LOG(log_error, logtype_cnid,
-                "CNID DB directory '%s' ends in . or ..; name the directory "
-                "itself in the volume's 'vol dbpath'", dirpath);
-            errno = EINVAL;
-            EC_FAIL;
-        }
-    } else {
-        become_root();
-        is_root = true;
+    if (strcmp(last, ".") == 0 || strcmp(last, "..") == 0) {
+        LOG(log_error, logtype_cnid,
+            "CNID DB directory '%s' ends in . or ..; name the directory "
+            "itself in the volume's 'vol dbpath'", dirpath);
+        errno = EINVAL;
+        EC_FAIL;
     }
 
-    if (mkdir(dirpath, priv ? 0700 : 01777) != 0 && errno != EEXIST) {
+    /* a shared volume's directory is cnid_prepare()'s */
+    if (priv && mkdir(dirpath, 0700) != 0 && errno != EEXIST) {
         int saved_errno = errno;
 
         /* root cures a parent the owner cannot write, or a missing one */
-        if (priv && (saved_errno == EACCES || saved_errno == ENOENT)) {
+        if (saved_errno == EACCES || saved_errno == ENOENT) {
             char *word = shell_quote(dirpath);
             LOG(log_error, logtype_cnid,
                 "Failed to create CNID DB directory '%s': %s; fix with: "
@@ -3660,13 +3943,18 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
      * set-group-id bit from its parent, and a tool's umask trims its mode */
     int dirfd = open(dirpath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     struct stat st;
+    bool closed = false;
 
     if (dirfd < 0) {
         int saved_errno = errno;
 
         /* a link, the root or another account's 0700 directory refuses it */
-        if (!priv || lstat(dirpath, &st) != 0
-                || !cnid_sqlite_refused(vol, dirpath, &st)) {
+        if (!priv) {
+            LOG(log_error, logtype_cnid,
+                "Can't open CNID DB directory '%s': %s%s", dirpath,
+                strerror(saved_errno), cnid_sqlite_hint(saved_errno));
+        } else if (lstat(dirpath, &st) != 0
+                   || !cnid_sqlite_refused(vol, dirpath, &st)) {
             LOG(log_error, logtype_cnid,
                 "Can't open CNID DB directory '%s': %s", dirpath,
                 strerror(saved_errno));
@@ -3703,24 +3991,18 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
             errno = saved_errno;
             EC_FAIL;
         }
-    } else if ((st.st_mode & 01777) != 01777
-               && fchmod(dirfd, 01777) != 0) { //NOSONAR: granting permissions to 'others' is intentional
-        int saved_errno = errno;
+    } else if (!cnid_dir_trust(dirfd, &st, &closed)) {
         LOG(log_error, logtype_cnid,
-            "Can't make CNID DB directory '%s' shared: %s", dirpath,
-            strerror(errno));
+            "CNID DB directory '%s' has owner %ju and mode %04o: a user other "
+            "than root may rename what it holds, through the mode or an ACL; "
+            "refused, and the afpd master's log names the fix", dirpath,
+            (uintmax_t)st.st_uid, (unsigned int)(st.st_mode & 07777));
         close(dirfd);
-        errno = saved_errno;
+        errno = EACCES;
         EC_FAIL;
     }
 
     close(dirfd);
-
-    if (is_root) {
-        unbecome_root();
-        is_root = false;
-    }
-
     /* SQLITE_OPEN_NOFOLLOW rejects a symlink in any pathname component on
      * some platforms. Resolve trusted ancestor aliases such as macOS /tmp
      * after the directory itself has been opened with O_NOFOLLOW, leaving the
@@ -3730,33 +4012,59 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
     EC_NULL(dbpath = bformat("%s/%s.sqlite", resolved_dirpath,
                              vol->v_localname));
     dbpath_str = bdata(dbpath);
-    EC_NULL(db->cnid_sqlite_voluuid_str = uuid_strip_dashes(vol->v_uuid));
+
+    if (vol->v_uuid != NULL) {
+        EC_NULL(db->cnid_sqlite_voluuid_str = uuid_strip_dashes(vol->v_uuid));
+    }
 
     /* The UUID names this volume's CNID table and is its key in the volumes
      * table. Volumes sharing an empty one would share a single table named ""
      * and collide on that primary key, serving each other's CNIDs. */
-    if (db->cnid_sqlite_voluuid_str[0] == '\0') {
+    if (db->cnid_sqlite_voluuid_str == NULL
+            || db->cnid_sqlite_voluuid_str[0] == '\0') {
         LOG(log_error, logtype_cnid,
             "cnid_sqlite_open: volume '%s' has no UUID, so its CNID table "
-            "cannot be named; check that %s is writable",
-            vol->v_path, vol->v_obj ? vol->v_obj->options.uuidconf : "the UUID file");
+            "cannot be named: set 'volume uuid', or give the volume a line "
+            "in %s, a regular file of one name", vol->v_path,
+            vol->v_obj ? vol->v_obj->options.uuidconf : "the UUID file");
         EC_FAIL;
     }
 
     EC_ZERO(sqlite3_initialize());
 
     if (!priv) {
-        become_root();
-        is_root = true;
+        EC_ZERO(cnid_sqlite_shared_files(dbpath_str,
+                                         vol->v_obj->options.netatalk_gid,
+                                         closed));
+    }
+
+    const char *vfs = cnid_sqlite_vfs_name();
+
+    if (vfs == NULL) {
+        LOG(log_error, logtype_cnid, "cnid_sqlite_open: SQLite has no VFS "
+                                     "for the CNID databases");
+        EC_FAIL;
     }
 
     if (sqlite3_open_v2(dbpath_str,
                         &db->cnid_sqlite_con,
-                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE |
-                        SQLITE_OPEN_NOFOLLOW, NULL)) {
-        LOG(log_error, logtype_cnid, "sqlite open error: %s, path: %s",
-            sqlite3_errmsg(db->cnid_sqlite_con),
-            dbpath_str);
+                        SQLITE_OPEN_READWRITE | (priv ? SQLITE_OPEN_CREATE : 0)
+                        | SQLITE_OPEN_NOFOLLOW, vfs)) {
+        LOG(log_error, logtype_cnid, "sqlite open error: %s, path: %s%s",
+            sqlite3_errmsg(db->cnid_sqlite_con), dbpath_str, priv ? ""
+            : cnid_sqlite_hint(sqlite3_system_errno(db->cnid_sqlite_con)));
+        EC_FAIL;
+    }
+
+    /* the master's -wal and -shm files outlive every connection */
+    int persist = 1;
+
+    if (!priv && sqlite3_file_control(db->cnid_sqlite_con, "main",
+                                      SQLITE_FCNTL_PERSIST_WAL,
+                                      &persist) != SQLITE_OK) {
+        LOG(log_error, logtype_cnid,
+            "cnid_sqlite_open: %s: SQLite cannot keep the -wal and -shm "
+            "files", dbpath_str);
         EC_FAIL;
     }
 
@@ -3782,37 +4090,22 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
         EC_FAIL;
     }
 
-    /* A shared volume needs a world-writable database so authenticated users
-     * and nad can update CNID state; a private volume's is its owner's alone.
-     *
-     * A non-owner such as 'nad' may be unable to repair an old mode, which is
-     * nonfatal. Other failures mean the pathname did not resolve to the safe,
-     * single-link regular file expected here. */
-    if (dbpath_str
-            && cnid_sqlite_fchmod_regular(dbpath_str, priv ? 0600 : 0666,
-                                          false) != 0) {
-        if (priv) {
-            LOG(log_error, logtype_cnid,
-                "cnid_sqlite_open: can't make DB file %s owner-only: %s",
-                dbpath_str, strerror(errno));
-            EC_FAIL;
-        } else if (errno == EPERM || errno == EACCES) {
-            LOG(log_debug, logtype_cnid,
-                "cnid_sqlite_open: Current user has no permissions to set permissions on db file %s: %s",
-                dbpath_str, strerror(errno));
-        } else {
-            LOG(log_error, logtype_cnid,
-                "cnid_sqlite_open: Failed to set permissions on db file %s: %s",
-                dbpath_str, strerror(errno));
-            EC_FAIL;
-        }
+    /* a private volume's database is its owner's alone; a failure means the
+     * path did not name the single-link regular file expected here */
+    if (priv && cnid_sqlite_fchmod_regular(dbpath_str, 0600, false) != 0) {
+        LOG(log_error, logtype_cnid,
+            "cnid_sqlite_open: can't make DB file %s owner-only: %s",
+            dbpath_str, strerror(errno));
+        EC_FAIL;
     }
 
     sqlite3_busy_timeout(db->cnid_sqlite_con, CNID_SQLITE_BUSY_TIMEOUT);
+
     /* Do not let SQLite process an attacker-planted companion entry before
      * it has been verified without following links. */
-    EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, priv ? 0600 : 0666,
-                                          true));
+    if (priv) {
+        EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, 0600, true));
+    }
 
     /* Neither pragma is worth refusing the volume over: a contended
      * journal_mode conversion leaves the database in rollback-journal mode,
@@ -3824,17 +4117,20 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
             vol->v_path);
     }
 
-    if (cnid_sqlite_execute(db->cnid_sqlite_con, "PRAGMA journal_mode=WAL;") < 0) {
+    /* in rollback mode, a truncated journal takes no checked delete through
+     * the VFS at each commit */
+    if (!cnid_sqlite_journal_mode(db->cnid_sqlite_con, "WAL")) {
         LOG(log_warning, logtype_cnid,
             "cnid_sqlite_open: could not switch volume '%s' to WAL mode",
             vol->v_path);
+        (void)cnid_sqlite_journal_mode(db->cnid_sqlite_con, "TRUNCATE");
     }
 
-    /* SQLite creates the WAL file when WAL mode is enabled. It is shared for a
-     * shared volume and owner-only for a private one. A missing file is
-     * normal, but one that exists and cannot be verified is fatal. */
-    EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, priv ? 0600 : 0666,
-                                          false));
+    /* SQLite creates a private volume's WAL file when WAL mode is enabled; a
+     * missing file is normal, one that cannot be verified is fatal */
+    if (priv) {
+        EC_ZERO(cnid_sqlite_fchmod_companions(dbpath_str, 0600, false));
+    }
 
     /* Add volume to volume table */
     if (cnid_sqlite_execute(db->cnid_sqlite_con,
@@ -3899,12 +4195,8 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
         EC_FAIL;
     }
 
-    /*
-     * Clean up stale volume entries for the same path but with a different UUID.
-     * This can happen when the UUID config file is rewritten without the entry
-     * for this volume (e.g. [Homes] volumes not loaded during load_afp_conf_vols),
-     * causing a new UUID to be generated on the next open.
-     */
+    /* a path's row under another UUID is stale: the volume's UUID changed,
+     * as an edit of the UUID file or of 'volume uuid' changes it */
     if (sqlite3_prepare_v2(db->cnid_sqlite_con,
                            "SELECT VolUUID FROM volumes WHERE VolPath = ? AND VolUUID != ?",
                            -1, &transient_stmt, NULL) == SQLITE_OK) {
@@ -4032,11 +4324,6 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
     sqlite3_clear_bindings(transient_stmt);
     sqlite3_finalize(transient_stmt);
     transient_stmt = NULL;
-
-    if (is_root) {
-        unbecome_root();
-        is_root = false;
-    }
 
     /*
      * Check whether CNID set overflowed before.
@@ -4203,10 +4490,6 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
         vol->v_path);
 EC_CLEANUP:
 
-    if (is_root) {
-        unbecome_root();
-    }
-
     if (transient_stmt) {
         sqlite3_finalize(transient_stmt);
     }
@@ -4253,7 +4536,162 @@ EC_CLEANUP:
     return cdb;
 }
 
+/*!
+ * @brief Give a shared volume's database directory one of SQLite's files
+ *
+ * Only root may add an entry to the directory. Root's entry is never renamed
+ * or removed, as sessions may hold it open.
+ *
+ * @param[in] vol    shared volume
+ * @param[in] dirfd  its database directory, opened without following a link
+ * @param[in] name   the file's name in the directory
+ * @returns 0, or -1 after a LOG line
+ */
+static int cnid_sqlite_prepare_file(const struct vol *vol, int dirfd,
+                                    const char *name)
+{
+    const gid_t sessions = vol->v_obj->options.netatalk_gid;
+    struct stat st;
+    int fd = -1;
+
+    /* the second pass meets the file another preparer as root made meanwhile,
+     * as dbd does beside the master */
+    for (int pass = 0; fd < 0 && pass < 2; pass++) {
+        if (fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            if (errno != ENOENT) {
+                LOG(log_error, logtype_cnid, "cnid_sqlite_prepare: %s/%s: %s",
+                    vol->v_dbpath, name, strerror(errno));
+                return -1;
+            }
+        } else if (cnid_sqlite_sound_file(&st, true) && st.st_gid == sessions) {
+            /* a sound file is checked without an open, whose close would
+             * drop the SQLite locks a tool run as root holds on it */
+            return 0;
+        } else if (st.st_uid == 0 && S_ISREG(st.st_mode) && st.st_nlink == 1
+                   && ((st.st_mode & 07777) == 0666
+                       || (st.st_mode & 07777) == 0660)) {
+            /* an earlier release's file of mode 0666, or one of another group,
+             * keeps its CNIDs: it takes the group and mode 0660 in place */
+            const ino_t earlier = st.st_ino;
+            const gid_t was_gid = st.st_gid;
+            const mode_t was_mode = st.st_mode & 07777;
+
+            if ((fd = openat(dirfd, name, O_RDWR | O_NOFOLLOW | O_NONBLOCK
+                             | O_CLOEXEC)) < 0 || fstat(fd, &st) != 0
+                    || st.st_ino != earlier) {
+                LOG(log_error, logtype_cnid, "cnid_sqlite_prepare: %s/%s: %s",
+                    vol->v_dbpath, name, fd < 0 ? strerror(errno)
+                    : "another file took the name; refused");
+
+                if (fd >= 0) {
+                    close(fd);
+                }
+
+                return -1;
+            }
+
+            LOG(log_note, logtype_cnid,
+                "cnid_sqlite_prepare: %s/%s: group %ju and mode %04o, now "
+                "group %s and mode 0660", vol->v_dbpath, name,
+                (uintmax_t)was_gid, (unsigned int)was_mode, NETATALK_GROUP);
+            break;
+        } else if (st.st_uid == 0) {
+            LOG(log_error, logtype_cnid,
+                "cnid_sqlite_prepare: %s/%s: root's %s of group %ju, mode "
+                "%04o and %ju links, not the master's; refused: %s",
+                vol->v_dbpath, name, S_ISREG(st.st_mode) ? "file"
+                : S_ISLNK(st.st_mode) ? "link" : "entry",
+                (uintmax_t)st.st_gid, (unsigned int)(st.st_mode & 07777),
+                (uintmax_t)st.st_nlink, S_ISREG(st.st_mode) && st.st_nlink == 1
+                ? "chmod 0660 and chgrp " NETATALK_GROUP " it, which keeps "
+                "the volume's CNIDs"
+                : S_ISREG(st.st_mode)
+                ? "move it aside, as its other name may be another file, and "
+                "the master makes the file again"
+                : "remove it, and the master makes the file again");
+            return -1;
+        } else if (S_ISDIR(st.st_mode)) {
+            /* a user's directory may hold entries */
+            if (cnid_move_aside(vol, dirfd, name, &st, "a user's") != 0) {
+                return -1;
+            }
+        } else if (unlinkat(dirfd, name, 0) != 0) {
+            LOG(log_error, logtype_cnid,
+                "cnid_sqlite_prepare: %s/%s, a user's: %s", vol->v_dbpath,
+                name, strerror(errno));
+            return -1;
+        } else {
+            LOG(log_warning, logtype_cnid,
+                "cnid_sqlite_prepare: %s/%s was a user's; removed",
+                vol->v_dbpath, name);
+        }
+
+        if ((fd = openat(dirfd, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW
+                         | O_NONBLOCK | O_CLOEXEC, 0660)) < 0
+                && errno != EEXIST) {
+            LOG(log_error, logtype_cnid, "cnid_sqlite_prepare: %s/%s: %s",
+                vol->v_dbpath, name, strerror(errno));
+            return -1;
+        }
+    }
+
+    if (fd < 0) {
+        LOG(log_error, logtype_cnid,
+            "cnid_sqlite_prepare: %s/%s: another entry took the name while it "
+            "was made; refused", vol->v_dbpath, name);
+        return -1;
+    }
+
+    /* the umask may narrow a new file, and an existing one keeps its own */
+    if (fstat(fd, &st) != 0
+            || (st.st_gid != sessions && fchown(fd, (uid_t) -1, sessions) != 0)
+            || ((st.st_mode & 07777) != 0660 && fchmod(fd, 0660) != 0)) {
+        LOG(log_error, logtype_cnid, "cnid_sqlite_prepare: %s/%s: %s",
+            vol->v_dbpath, name, strerror(errno));
+        close(fd);
+        return -1;
+    }
+
+    close(fd);
+    return 0;
+}
+
+/*!
+ * @brief Make a shared volume's database files for the sessions to share
+ *
+ * Each is made empty when missing: SQLite reads an empty database as empty, an
+ * empty WAL or journal as none, and builds an empty -shm afresh.
+ *
+ * @param[in] vol    shared volume
+ * @param[in] dirfd  its database directory, opened without following a link
+ * @returns 0, or -1 after a LOG line
+ */
+static int cnid_sqlite_prepare(const struct vol *vol, int dirfd)
+{
+    const size_t n = sizeof(cnid_sqlite_files) / sizeof(cnid_sqlite_files[0]);
+    char name[MAXPATHLEN];
+
+    for (size_t i = 0; i < n; i++) {
+        if (strchr(vol->v_localname, '/') != NULL
+                || snprintf(name, sizeof(name), "%s.sqlite%s",
+                            vol->v_localname, cnid_sqlite_files[i])
+                >= (int)sizeof(name)) {
+            LOG(log_error, logtype_cnid,
+                "cnid_sqlite_prepare: volume \"%s\" names no database file",
+                vol->v_localname);
+            return -1;
+        }
+
+        if (cnid_sqlite_prepare_file(vol, dirfd, name) != 0) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
 struct _cnid_module cnid_sqlite_module = {
     .name = "sqlite",
-    .cnid_open = cnid_sqlite_open
+    .cnid_open = cnid_sqlite_open,
+    .cnid_prepare = cnid_sqlite_prepare
 };

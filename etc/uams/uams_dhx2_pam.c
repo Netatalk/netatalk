@@ -1076,70 +1076,25 @@ static void pam_logout(void)
  * --- Change pwd stuff --- */
 
 /*!
- * @brief Start the Diffie-Hellman exchange of a DHX2 password change and
- * remember the user
- *
- * @param[in]  obj      session object
- * @param[in]  uname    user name, kept for changepw_3
- * @param[in]  ibuf     UAM data of the request
- * @param[in]  ibuflen  length of ibuf
- * @param[out] rbuf     reply block
- * @param[out] rbuflen  reply length on return
- * @returns the result of dhx2_setup
- */
-static int changepw_1(void *obj, char *uname,
-                      char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
-{
-    *rbuflen = 0;
-    /* Remember it now, use it in changepw_3 */
-    PAM_username = uname;
-    return dhx2_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
-}
-
-/*!
- * @brief Derive the session key of a DHX2 password change, as logincont1 does
- * for a login
- *
- * @param[in]     obj      session object
- * @param[in,out] ibuf     UAM data of the request
- * @param[in]     ibuflen  length of ibuf
- * @param[out]    rbuf     reply block
- * @param[out]    rbuflen  reply length on return
- * @returns the result of logincont1
- */
-static int changepw_2(void *obj,
-                      char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
-{
-    return logincont1(obj, ibuf, ibuflen, rbuf, rbuflen);
-}
-
-/*!
- * @brief Check the server nonce and the old password, then set the new password
- * with PAM
+ * @brief Check the server nonce, then pass the change to the master
  *
  * The request holds the session ID and, under CAST5-CBC, the server nonce
- * plus 1, the new password, and the old password, 256 bytes each. Equal
- * passwords fail with AFPERR_PWDSAME. As root PAM authenticates the old
- * password and runs acct_mgmt and chauthtok with the new one. The call wipes
- * both passwords after chauthtok.
+ * plus 1, the new password, and the old password, 256 bytes each.
  *
- * @param[in]     obj      session object, for the client host name
+ * @param[in]     obj      session object
+ * @param[in]     uname    user name
  * @param[in,out] ibuf     UAM data of the request, decrypted in place
  * @param[in]     ibuflen  length of ibuf, which must be 2 + 16 + 2 * 256
  * @param[out]    rbuf     reply block, unused
  * @param[out]    rbuflen  0 on return
- * @returns AFP_OK, AFPERR_PWDSAME, AFPERR_NOTAUTH, AFPERR_ACCESS when chauthtok
- *          fails, AFPERR_PARAM, or AFPERR_MISC
+ * @returns AFPERR_PWDSAME, AFPERR_NOTAUTH for a wrong nonce, AFPERR_PARAM,
+ *          AFPERR_MISC, or the result of uam_change_password()
  */
-static int changepw_3(void *obj _U_,
+static int changepw_3(void *obj, const char *uname,
                       char *ibuf, size_t ibuflen _U_,
                       char *rbuf _U_, size_t *rbuflen _U_)
 {
     int ret;
-    int PAM_error;
-    uid_t uid;
-    pam_handle_t *lpamh;
-    const char *hostname = NULL;
     gcry_mpi_t retServerNonce = NULL;
     gcry_cipher_hd_t ctx;
     gcry_error_t ctxerror;
@@ -1161,8 +1116,6 @@ static int changepw_3(void *obj _U_,
         goto error_noctx;
     }
 
-    /* For PAM */
-    uam_afpserver_option(obj, UAM_OPTION_CLIENTNAME, (void *) &hostname, NULL);
     /* Set up our encryption context. */
     ctxerror = gcry_cipher_open(&ctx, GCRY_CIPHER_CAST5, GCRY_CIPHER_MODE_CBC, 0);
 
@@ -1214,7 +1167,6 @@ static int changepw_3(void *obj _U_,
     }
 
     ibuf += 16;
-    /* ---- Start pwd changing with PAM --- */
     ibuf[255] = '\0';       /* For safety */
     ibuf[511] = '\0';
 
@@ -1225,84 +1177,8 @@ static int changepw_3(void *obj _U_,
         goto error_ctx;
     }
 
-    /* Set these things up for the conv function. PAM_username was set in changepw_1 */
-    PAM_password = ibuf + 256;
-    PAM_error = pam_start("netatalk", PAM_username, &PAM_conversation, &lpamh);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(NULL, "pam_start", PAM_error);
-        ret = AFPERR_PARAM;
-        goto error_ctx;
-    }
-
-    pam_set_item(lpamh, PAM_TTY, "afpd");
-    uam_afpserver_option(obj, UAM_OPTION_CLIENTNAME, (void *) &hostname, NULL);
-    pam_set_item(lpamh, PAM_RHOST, hostname);
-    uid = geteuid();
-
-    if (seteuid(0) < 0) {
-        LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", 0);
-        pam_end(lpamh, PAM_SUCCESS);
-        ret = AFPERR_MISC;
-        goto error_ctx;
-    }
-
-    PAM_error = pam_authenticate(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(lpamh, "pam_authenticate", PAM_error);
-
-        if (seteuid(uid) < 0) {
-            LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", uid);
-            pam_end(lpamh, PAM_error);
-            ret = AFPERR_MISC;
-            goto error_ctx;
-        }
-
-        pam_end(lpamh, PAM_error);
-        ret = AFPERR_NOTAUTH;
-        goto error_ctx;
-    }
-
-    PAM_error = pam_acct_mgmt(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(lpamh, "pam_acct_mgmt", PAM_error);
-
-        if (seteuid(uid) < 0) {
-            LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", uid);
-            pam_end(lpamh, PAM_error);
-            ret = AFPERR_MISC;
-            goto error_ctx;
-        }
-
-        pam_end(lpamh, PAM_error);
-        ret = AFPERR_NOTAUTH;
-        goto error_ctx;
-    }
-
-    PAM_password = ibuf;
-    PAM_error = pam_chauthtok(lpamh, 0);
-
-    if (seteuid(uid) < 0) {
-        LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", uid);
-        explicit_bzero(ibuf, 512);
-        pam_end(lpamh, PAM_SUCCESS);
-        ret = AFPERR_MISC;
-        goto error_ctx;
-    }
-
+    ret = uam_change_password(obj, uname, ibuf + 256, ibuf);
     explicit_bzero(ibuf, 512);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(lpamh, "pam_chauthtok", PAM_error);
-        pam_end(lpamh, PAM_error);
-        ret = AFPERR_ACCESS;
-        goto error_ctx;
-    }
-
-    pam_end(lpamh, 0);
-    ret = AFP_OK;
 error_ctx:
     gcry_cipher_close(ctx);
 error_noctx:
@@ -1315,7 +1191,7 @@ error_noctx:
  * @brief Run the three FPChangePassword requests of a DHX2 password change in
  * order
  *
- * A static step counter picks changepw_1, changepw_2, or changepw_3. A
+ * A static step counter runs dhx2_setup, logincont1, then changepw_3. A
  * failed second step and every third step restart the sequence.
  *
  * @param[in]     obj      session object
@@ -1337,7 +1213,7 @@ static int dhx2_changepw(void *obj _U_, char *uname,
 
     switch (dhx2_changepw_status) {
     case 1:
-        ret = changepw_1(obj, uname, ibuf, ibuflen, rbuf, rbuflen);
+        ret = dhx2_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
 
         if (ret == AFPERR_AUTHCONT) {
             dhx2_changepw_status = 2;
@@ -1346,7 +1222,7 @@ static int dhx2_changepw(void *obj _U_, char *uname,
         break;
 
     case 2:
-        ret = changepw_2(obj, ibuf, ibuflen, rbuf, rbuflen);
+        ret = logincont1(obj, ibuf, ibuflen, rbuf, rbuflen);
 
         if (ret == AFPERR_AUTHCONT) {
             dhx2_changepw_status = 3;
@@ -1357,7 +1233,7 @@ static int dhx2_changepw(void *obj _U_, char *uname,
         break;
 
     case 3:
-        ret = changepw_3(obj, ibuf, ibuflen, rbuf, rbuflen);
+        ret = changepw_3(obj, uname, ibuf, ibuflen, rbuf, rbuflen);
         dhx2_changepw_status = 1; /* Whether is was succesfull or not: we
                                      restart anyway !*/
         break;

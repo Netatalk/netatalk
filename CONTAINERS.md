@@ -266,6 +266,7 @@ Set this environment variable to a specific value or string.
 | AFP_GID                         | Specify group id of AFP_GROUP                                          |
 | AFP_USER2                       | Username for the secondary user                                        |
 | AFP_PASS2                       | Password for the secondary user                                        |
+| NETATALK_GROUP                  | The sessions' group the image was built with (default: `_netatalk`)    |
 | **Server Configuration** |                                                                               |
 | SERVER_NAME                     | The name of the server (AFP and Zeroconf)                              |
 | SHARE_NAME                      | The name of the primary shared volume                                  |
@@ -328,7 +329,7 @@ Set these environment variables to a non-zero value to enable, ex. "1"
 | AFP_EXTMAP          | Enable mapping of filename extension to Classic Mac OS type/creator                            |
 | AFP_ADOUBLE         | Use AppleDouble (ad) instead of system native EA for extended attributes                       |
 | **Authentication Configuration** |                                                                                       |
-| INSECURE_AUTH       | Enable the "RandNum", "ClearTxt", and "Guest" UAMs; the AFP password must be 8 chars or shorter; use `AFP_UAMS` for finer control |
+| INSECURE_AUTH       | Enable the "ClearTxt" and "Guest" UAMs; the AFP password must be 8 chars or shorter; use `AFP_UAMS` for finer control |
 | **Advanced Configuration** |                                                                                            |
 | MANUAL_CONFIG       | Enable manual management of configurations; overrides most other options                       |
 | VERBOSE             | Enable verbose test output                                                                     |

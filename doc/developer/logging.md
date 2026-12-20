@@ -170,7 +170,7 @@ Distinguish the layer that failed before mapping an AFP error:
 
 | Symptom | Implementation boundary to inspect |
 | --- | --- |
-| Missing volume | Definition loading, authorization filtering, UUID/storage initialization, and retained reload state in [Volumes](volumes.md) |
+| Missing volume | Definition loading, authorization filtering, UUID/storage initialization in [Volumes](volumes.md), and the master's state preparation (cnid_prepare(), the UUID file), whose refusals the master logs |
 | Transient database error versus missing ID | The unsigned CNID error contract in [Persistent File Identity](cnid.md) |
 | Failed login | Built/enabled UAM, account policy, credential backend, and effective identity in [Authentication](authentication.md) |
 | Lost session | Transport state, tickles, and reconnect transfer in [AFP Daemon](afpd.md); deliberate reset termination in [Caching](caching.md) |

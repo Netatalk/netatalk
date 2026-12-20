@@ -147,12 +147,13 @@ static AFPCmd preauth_switch[] = {
 
 AFPCmd *afp_switch = preauth_switch;
 
+/* a session logs in once: after login it has no root for a UAM */
 AFPCmd postauth_switch[] = {
     NULL, afp_bytelock, afp_closevol, afp_closedir,
     afp_closefork, afp_copyfile, afp_createdir, afp_createfile,	/*   0 -   7 */
     afp_delete, afp_enumerate, afp_flush, afp_flushfork,
     afp_null, afp_null, afp_getforkparams, afp_getsrvrinfo,	/*   8 -  15 */
-    afp_getsrvrparms, afp_getvolparams, afp_login, afp_logincont,
+    afp_getsrvrparms, afp_getvolparams, NULL, NULL,
     afp_logout, afp_mapid, afp_mapname, afp_moveandrename,	/*  16 -  23 */
     afp_openvol, afp_opendir, afp_openfork, afp_read,
     afp_rename, afp_setdirparams, afp_setfilparams, afp_setforkparams,

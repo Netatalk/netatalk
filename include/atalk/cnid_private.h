@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/stat.h>
 
 #include <atalk/cnid.h>
 
@@ -42,5 +43,10 @@ bool cnid_find_range(cnid_t scope_did, cnid_t after, int pass, uint32_t *lo,
 bool cnid_schema_differ(char **live, int nlive, char **want, int nwant,
                         char *what, size_t size);
 void cnid_log_rebuild(const struct vol *vol, const char *what);
+bool cnid_dir_rooted(int fd, const struct stat *st);
+bool cnid_dir_closed(int fd, const struct stat *st);
+bool cnid_dir_trust(int fd, const struct stat *st, bool *closed);
+int cnid_move_aside(const struct vol *vol, int dirfd, const char *name,
+                    const struct stat *st, const char *why);
 
 #endif

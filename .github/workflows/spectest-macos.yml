@@ -109,13 +109,6 @@ jobs:
           sudo dscl . -passwd /Users/$AFP_USER2 "$AFP_PASS"
           sudo dscl . -append /Groups/$AFP_GROUP GroupMembership $AFP_USER2
 
-          # Initialize AFP password database for RandNum UAM
-          CONFDIR="$(brew --prefix)/etc"
-          sudo rm -f "$CONFDIR/afppasswd"
-          sudo afppasswd -c -r
-          sudo afppasswd -a $AFP_USER -n -r -w "$AFP_PASS"
-          sudo afppasswd -a $AFP_USER2 -n -r -w "$AFP_PASS"
-
           # Initialize AFP password database for SRP UAM
           CONFDIR="$(brew --prefix)/etc"
           sudo rm -rf "$CONFDIR/afppasswd.srp"
@@ -155,10 +148,11 @@ jobs:
       - name: Write afp.conf
         run: |
           CONFDIR="$(brew --prefix)/etc"
+          sudo mkdir -p /var/netatalk/CNID
           sudo tee "$CONFDIR/afp.conf" > /dev/null <<'AFPCONF'
           [Global]
           server name = Netatalk
-          uam list = uams_dhx.so uams_dhx2.so uams_randnum.so uams_clrtxt.so uams_guest.so
+          uam list = uams_dhx.so uams_dhx2.so uams_clrtxt.so uams_guest.so
           log level = default:info
           log file = /tmp/afpd.log
           mac charset = MAC_ROMAN
@@ -168,6 +162,7 @@ jobs:
           dircache validation freq = 100
           afp listen = 0.0.0.0:5548
           cnid scheme = sqlite
+          vol dbpath = /var/netatalk/CNID/
 
           [test1]
           ea = sys
@@ -356,13 +351,6 @@ jobs:
           sudo dscl . -passwd /Users/$AFP_USER2 "$AFP_PASS"
           sudo dscl . -append /Groups/$AFP_GROUP GroupMembership $AFP_USER2
 
-          # Initialize AFP password database for RandNum UAM
-          CONFDIR="/opt/local/etc"
-          sudo rm -f "$CONFDIR/afppasswd"
-          sudo /opt/local/bin/afppasswd -c -r
-          sudo /opt/local/bin/afppasswd -a $AFP_USER -r -w "$AFP_PASS"
-          sudo /opt/local/bin/afppasswd -a $AFP_USER2 -r -w "$AFP_PASS"
-
           # Initialize AFP password database for SRP UAM
           CONFDIR="/opt/local/etc"
           sudo rm -rf "$CONFDIR/afppasswd.srp"
@@ -405,7 +393,7 @@ jobs:
           sudo tee "$CONFDIR/afp.conf" > /dev/null <<'AFPCONF'
           [Global]
           server name = Netatalk
-          uam list = uams_dhx.so uams_dhx2.so uams_randnum.so uams_clrtxt.so uams_guest.so
+          uam list = uams_dhx.so uams_dhx2.so uams_clrtxt.so uams_guest.so
           log level = default:info
           log file = /tmp/afpd.log
           mac charset = MAC_ROMAN

@@ -28,14 +28,27 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(HAVE_PR_SET_NO_NEW_PRIVS) || defined(HAVE_LINUX_CAPABILITY_H) \
+    || defined(HAVE_PR_SET_PDEATHSIG)
+#include <sys/prctl.h>
+#endif
+#ifdef HAVE_LINUX_CAPABILITY_H
+#include <linux/securebits.h>
+#endif
+#if defined(HAVE_PROC_NO_NEW_PRIVS_CTL) || defined(HAVE_PROC_TRACE_CTL) \
+    || defined(HAVE_PROC_PDEATHSIG_CTL)
+#include <sys/procctl.h>
+#endif
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -55,6 +68,7 @@
 #include <atalk/sl_names.h>
 #include <atalk/uam.h>
 #include <atalk/unicode.h>
+#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -69,6 +83,7 @@
 
 #include "afp_config.h"
 #include "afpfunc_helpers.h"
+#include "afprun.h"
 #include "auth.h"
 #include "desktop.h"
 #include "dircache.h"
@@ -707,28 +722,48 @@ static int utest_dsi_term_lets_write_finish(struct vol *vol)
 }
 
 /*!
- * @brief Hand session process pid a new connection as the master afpd hands
- *        over a reconnect: the request ID 7 of the client's
- *        FPDisconnectOldSession and the server end of a new loopback
- *        connection on ipc, then SIGURG; newpeer gets the client end
+ * @brief Hand session process pid a reconnect's new connection, as afpd does
+ *
+ * newpeer gets the client end. The session's shutdown of its pair end
+ * reaches the new session's end, though the master's copy of it stays open.
  *
  * @returns whether the session answered the hand-over on the new connection
+ *          and shut its end
  */
 static bool dsp_hand_over(pid_t pid, int ipc, int *newpeer)
 {
     static const struct dsp_reply handover = { DSIFUNC_CMD, 7, AFP_OK };
     const uint16_t id = htons(7);
     DSI fresh = { .socket = -1 };
-    bool sent = false;
+    struct pollfd shut = { .fd = -1, .events = POLLIN };
+    int pair[2] = { -1, -1 };
+    bool answered = false;
+    char byte;
 
-    if (dsi_test_connect_tcp(&fresh, newpeer) == 0) {
-        sent = write(ipc, &id, sizeof(id)) == (ssize_t)sizeof(id)
-               && send_fd(ipc, fresh.socket) == 0;
-        /* the session holds its own copy */
+    if (dsi_test_connect_tcp(&fresh, newpeer) == 0
+            && socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0) {
+        shut.fd = pair[1];
+        answered = ipc_pass(ipc, IPC_PASS_TAKEOVER, id, pair[0]) == 0
+                   && send_fd(pair[1], "", 1, fresh.socket, 1) == 0
+                   && kill(pid, SIGURG) == 0
+                   && dsp_reply_is(*newpeer, &handover)
+                   && poll(&shut, 1, 10000) == 1
+                   && read(pair[1], &byte, 1) == 0;
+    }
+
+    /* held until the answer: macOS empties a socket in transit that only
+     * messages hold whenever any local socket closes */
+    for (int i = 0; i < 2; i++) {
+        if (pair[i] >= 0) {
+            close(pair[i]);
+        }
+    }
+
+    if (fresh.socket >= 0) {
         close(fresh.socket);
     }
 
-    return sent && kill(pid, SIGURG) == 0 && dsp_reply_is(*newpeer, &handover);
+    return answered;
 }
 
 /*!
@@ -833,22 +868,204 @@ static bool dsp_running(int ipc)
 /* where a stand-in logout reports, in the session process */
 static int dsp_logout_fd = -1;
 
+/* whether the session logs in from root: its worker's parent logs out */
+static bool dsp_logout_dropped;
+
+/* the descriptor dsp_uam_login() opens, as a PAM module would */
+static int dsp_login_fd = -1;
+
+/* whether the worker stops at its first volume's close */
+static bool dsp_stop_worker;
+
+/* whether a command the parent ran for the worker may outlive the worker */
+static bool dsp_hooks_may_run;
+
+/* the worker's act at its first volume's close, ahead of its report */
+enum dsp_close_act {
+    DSP_ACT_NONE,
+    DSP_ACT_HOOK_STOPS, /*!< a waited command that stops itself */
+    DSP_ACT_STOP_IN_REQ, /*!< a request, the worker stopping amid it */
+    DSP_ACT_HOOK_HANGS, /*!< a waited command that outlasts the session */
+    DSP_ACT_FORK_HOLDS  /*!< a child of the worker's that outlasts it */
+};
+static enum dsp_close_act dsp_close_act;
+
+/* the acts' commands, and where the outlasting process leaves its pid */
+static char dsp_stop_cmd[] = "kill -STOP $$";
+static char dsp_true_cmd[] = "true";
+static char dsp_hang_cmd[256];
+static char dsp_hang_pidfile[64];
+
+/*!
+ * @brief A write_hook that stops the process between a hook request's parts
+ *
+ * @returns 0, which lets every write through
+ */
+static int dsp_stop_after_header(int fd _U_, const void *buf _U_,
+                                 size_t count)
+{
+    static bool header;
+
+    if (header) {
+        (void)raise(SIGSTOP);
+    }
+
+    header = count == sizeof(struct afprun_request);
+    return 0;
+}
+
+/*!
+ * @brief Run dsp_close_act in the worker
+ *
+ * @returns whether the act came back as it should; the act amid a request
+ *          never comes back
+ */
+static bool dsp_close_act_run(void)
+{
+    FILE *fp;
+    pid_t child;
+
+    switch (dsp_close_act) {
+    case DSP_ACT_HOOK_STOPS:
+        return afprun(dsp_stop_cmd, NULL) > 0;
+
+    case DSP_ACT_STOP_IN_REQ:
+        fi.write_hook = dsp_stop_after_header;
+        (void)afprun(dsp_true_cmd, NULL);
+        fi.write_hook = NULL;
+        return false;
+
+    case DSP_ACT_HOOK_HANGS:
+        return afprun(dsp_hang_cmd, NULL) == -1;
+
+    case DSP_ACT_FORK_HOLDS:
+        if ((child = fork()) == 0) {
+            if ((fp = fopen(dsp_hang_pidfile, "w")) != NULL) {
+                fprintf(fp, "%d\n", (int)getpid());
+                fclose(fp);
+            }
+
+            sleep(60);
+            _exit(0);
+        }
+
+        return child > 0;
+
+    default:
+        return true;
+    }
+}
+
+/*!
+ * @brief Tell whether fd is open on /dev/null
+ */
+static bool dsp_fd_null(int fd)
+{
+    struct stat st;
+    struct stat null;
+    return fstat(fd, &st) == 0 && stat("/dev/null", &null) == 0
+           && S_ISCHR(st.st_mode) && st.st_rdev == null.st_rdev;
+}
+
+/*!
+ * @brief Whether the worker has the login user's ids, or the forced ones, and
+ *        the user's groups with the sessions' group, none of root's
+ *
+ * The test's options, which the worker's copy holds, name the forced ids;
+ * under 'force group' some systems drop the user's own group from the list.
+ *
+ * @returns true for those ids and groups
+ */
+static bool dsp_worker_ids(void)
+{
+    extern AFPObj *AFPobj;
+    const struct passwd *pw = getpwuid(AFPobj->uid);
+    const struct afp_options *o = &AFPobj->options;
+    const uid_t uid = o->force_user ? o->force_uid : AFPobj->uid;
+    const gid_t gid = o->force_group ? o->force_gid
+                      : pw != NULL ? pw->pw_gid : (gid_t) -1;
+    const int n = getgroups(0, NULL);
+    gid_t *groups = n > 0 ? calloc((size_t)n, sizeof(*groups)) : NULL;
+    const int got = groups != NULL ? getgroups(n, groups) : -1;
+    const bool ids = getuid() == uid && getgid() == gid && got > 0
+                     && (o->netatalk_gid == (gid_t) -1
+                         || gmem(o->netatalk_gid, got, groups))
+                     && !gmem(0, got, groups)
+                     && (o->force_group || gmem(gid, got, groups));
+    free(groups);
+    return ids;
+}
+
+/*!
+ * @brief The worker's report at its first volume's close, on dsp_logout_fd
+ *
+ * The session's pid it holds is its parent's, the one the master knows.
+ */
+static void dsp_worker_closed(void)
+{
+    extern AFPObj *AFPobj;
+    static bool reported;
+    /* neither the real nor the saved uid may be root's */
+    uint8_t own = getuid() != 0 && setuid(0) != 0 && seteuid(0) != 0
+                  && dsp_fd_null(dsp_login_fd) && AFPobj != NULL
+                  && AFPobj->pid == getppid();
+
+    if (reported) {
+        return;
+    }
+
+    reported = true;
+#ifdef HAVE_PR_SET_NO_NEW_PRIVS
+    own = own && prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1
+          && prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0;
+#endif
+#ifdef HAVE_PROC_NO_NEW_PRIVS_CTL
+    int nnp = 0;
+    own = own && procctl(P_PID, getpid(), PROC_NO_NEW_PRIVS_STATUS,
+                         &nnp) == 0 && nnp == PROC_NO_NEW_PRIVS_ENABLE;
+#endif
+#ifdef HAVE_PROC_TRACE_CTL
+    int trace = 0;
+    own = own && procctl(P_PID, getpid(), PROC_TRACE_STATUS,
+                         &trace) == 0 && trace == -1;
+#endif
+    own = dsp_close_act_run() && own && dsp_worker_ids();
+    (void)!write(dsp_logout_fd, &own, sizeof(own));
+
+    if (dsp_stop_worker) {
+        (void)raise(SIGSTOP);
+    }
+}
+
 /*!
  * @brief A UAM's logout for a served session: on dsp_logout_fd, 1 when it
- *        runs after a volume's close with the process's real uid and gid,
- *        root's under root, else 0
+ *        runs once the session's work is done, else 0
  */
 static void dsp_logout(void)
 {
-    const uint8_t own = dsi_test_closed_euid != (uid_t) -1
-                        && geteuid() == getuid() && getegid() == getgid();
+    extern AFPObj *AFPobj;
+    uint8_t own;
+
+    /* the parent holds no copy of the client's connection, and opens
+     * nothing that could take its number before this */
+    if (dsp_logout_dropped) {
+        own = getuid() == 0 && geteuid() == 0
+              && (dsp_hooks_may_run
+                  || (waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD))
+              && dsp_login_fd >= 0 && !dsp_fd_null(dsp_login_fd)
+              && AFPobj != NULL && fcntl(AFPobj->dsi->socket, F_GETFD) == -1;
+    } else {
+        own = dsi_test_closed_euid != (uid_t) -1
+              && geteuid() == getuid() && getegid() == getgid();
+    }
+
     (void)!write(dsp_logout_fd, &own, sizeof(own));
 }
 
 /*!
- * @brief The logout of a UAM whose login login() refuses on a logged-in
- *        session: 2 on dsp_logout_fd, which dsp_logged_out() takes for no
- *        logout of the session's first UAM
+ * @brief The logout of the UAM a logged-in session's second FPLogin names
+ *
+ * Its 2 on dsp_logout_fd fails dsp_logged_out().
  */
 static void dsp_other_logout(void)
 {
@@ -857,17 +1074,18 @@ static void dsp_other_logout(void)
 }
 
 /*!
- * @brief Read what dsp_logout() left on the read end fd of its pipe, once the
- *        session ended
+ * @brief Read what an ended session left on fd, its pipe's read end
  *
- * @returns whether the session logged out of its UAM once, after a volume's
- *          close and with its real uid and gid
+ * @param[in] fd  the read end
+ * @param[in] n   the reports due: the worker's and the logout's after a login
+ *                from root, the logout's alone otherwise, none after a SIGKILL
+ * @returns whether there were n reports, each 1
  */
-static bool dsp_logged_out(int fd)
+static bool dsp_logged_out(int fd, ssize_t n)
 {
-    uint8_t got[2];
-    return setnonblock(fd, 1) == 0 && read(fd, got, sizeof(got)) == 1
-           && got[0] == 1;
+    uint8_t got[3] = { 0 };
+    return setnonblock(fd, 1) == 0 && read(fd, got, sizeof(got)) == n
+           && (n == 0 || (got[0] == 1 && got[n - 1] == 1));
 }
 
 /*!
@@ -902,15 +1120,30 @@ static pid_t dsp_logged_in(void (*hook)(void), int ipc_fd, int out, int *peer)
 static struct passwd dsp_uam_pwd;
 static char dsp_uam_name[] = "dsp_user";
 
+/* whether dsp_uam_login() keeps capabilities past setuid(), by securebits */
+static bool dsp_keep_caps;
+
 /*!
  * @brief A UAM's login that accepts any request as dsp_uam_pwd
  *
- * @returns AFP_OK
+ * @returns AFP_OK, or AFPERR_MISC when its open or the securebits fail
  */
 static int dsp_uam_login(void *uam_obj _U_, struct passwd **pwd,
                          char *ibuf _U_, int ibuflen _U_, char *rbuf _U_,
                          size_t *rbuflen)
 {
+    if ((dsp_login_fd = open("/dev/zero", O_RDONLY)) < 0) {
+        return AFPERR_MISC;
+    }
+
+#ifdef HAVE_LINUX_CAPABILITY_H
+
+    if (dsp_keep_caps && prctl(PR_SET_SECUREBITS, SECBIT_KEEP_CAPS
+                               | SECBIT_NO_SETUID_FIXUP) != 0) {
+        return AFPERR_MISC;
+    }
+
+#endif
     *pwd = &dsp_uam_pwd;
     *rbuflen = 0;
     return AFP_OK;
@@ -951,19 +1184,211 @@ static bool dsp_bye(int peer)
 }
 
 /*!
+ * @brief Tell whether the session on peer answers reqid, an unknown command
+ */
+static bool dsp_serves(int peer, uint16_t reqid)
+{
+    const struct dsp_reply served = { DSIFUNC_CMD, reqid, AFPERR_NOOP };
+    uint8_t req[DSI_BLOCKSIZ + 1];
+    dsi_test_frame(req, DSIFUNC_CMD, reqid, 0, 1, 0xff);
+    return write(peer, req, sizeof(req)) == (ssize_t)sizeof(req)
+           && dsp_reply_is(peer, &served);
+}
+
+/* the volume in which dsp_login() asks for a vetoed name, or NULL */
+static const struct vol *dsp_veto;
+
+/* where dsp_login() waits for the tickle thread's first look, or -1 */
+static int dsp_login_look = -1;
+
+/* the process of the tickle thread's look, the worker, or -1 */
+static pid_t dsp_worker_pid = -1;
+
+/*! The ids of the process whose tickle thread looked */
+struct dsp_look {
+    uid_t euid;
+    pid_t pid;
+};
+
+/*!
+ * @brief Wait up to thirty seconds for the tickle thread's look, if asked,
+ *        from a process without root other than the session's parent: the
+ *        worker, whose pid dsp_worker_pid keeps
+ *
+ * @param[in] session  the session's parent
+ * @returns whether such a look came, or none was asked for
+ */
+static bool dsp_login_looked(pid_t session)
+{
+    struct dsp_look look;
+
+    if (dsp_login_look < 0) {
+        return true;
+    }
+
+    if (readt(dsp_login_look, &look, sizeof(look), 1, 30)
+            != (ssize_t)sizeof(look) || look.euid == 0 || look.pid == session) {
+        return false;
+    }
+
+    dsp_worker_pid = look.pid;
+    return true;
+}
+
+/*!
+ * @brief The first volume the harness has open, or NULL
+ */
+static struct vol *dsp_open_vol(void)
+{
+    struct vol *open = getvolumes();
+
+    while (open != NULL && !(open->v_flags & AFPVOL_OPEN)) {
+        open = open->v_next;
+    }
+
+    return open;
+}
+
+/*!
+ * @brief Tell whether the session on peer sends a veto message for "vetoed"
+ */
+static bool dsp_veto_noticed(int peer, const struct vol *open)
+{
+    static const char name[] = "vetoed";
+    const size_t nlen = sizeof(name) - 1;
+    const uint16_t notice = htons(AFPATTN_MESG | AFPATTN_TIME(5));
+    const uint32_t did = DIRDID_ROOT;
+    uint8_t frame[DSI_BLOCKSIZ + 32] = { 0 };
+    uint8_t head[DSI_BLOCKSIZ];
+    uint8_t *p = frame + DSI_BLOCKSIZ + 2;
+    uint16_t code = 0;
+    const size_t len = dsi_test_frame(frame, DSIFUNC_CMD, 4, 0,
+                                      (uint32_t)(14 + nlen), AFP_GETFLDRPARAM);
+    /* the volume and the root's ID, both bitmaps empty, a long name */
+    memcpy(p, &open->v_vid, sizeof(open->v_vid));
+    memcpy(p + 2, &did, sizeof(did));
+    p[10] = 2;
+    p[11] = (uint8_t)nlen;
+    memcpy(p + 12, name, nlen);
+    return write(peer, frame, len) == (ssize_t)len
+           && readt(peer, head, sizeof(head), 1, 10) == (ssize_t)sizeof(head)
+           && head[0] == DSIFL_REPLY
+           && readt(peer, head, sizeof(head), 1, 10) == (ssize_t)sizeof(head)
+           && head[0] == DSIFL_REQUEST && head[1] == DSIFUNC_ATTN
+           && readt(peer, &code, sizeof(code), 1, 10) == (ssize_t)sizeof(code)
+           && code == notice;
+}
+
+/* how dsp_login() ends a session that logged in */
+enum dsp_end {
+    DSP_BYE,    /*!< a DSICloseSession */
+    DSP_TERM,   /*!< the master's SIGTERM */
+    DSP_KILL,   /*!< the master's SIGKILL, which only the parent gets */
+    DSP_STOP,   /*!< a DSICloseSession, at which the worker stops */
+    DSP_HELD,   /*!< a DSICloseSession, then SIGTERM once the command hangs */
+    DSP_NOTICE, /*!< the master's SIGUSR1, its shutdown attention, then a
+                 *   DSICloseSession */
+    DSP_MESSAGE, /*!< the master's SIGUSR2, its message attention, then a
+                  *   DSICloseSession */
+    DSP_QUIT,   /*!< the master's SIGQUIT */
+    DSP_RELOAD  /*!< a tick, then the master's SIGHUP, which ends an AFP 3
+                 *   session that paused */
+};
+
+static bool dsp_noticed(pid_t pid, int sig, int peer);
+#ifndef DEBUGGING
+static bool dsp_ticked(int peer);
+static int dsp_login_with_look(enum dsp_end end);
+#endif
+
+/*!
+ * @brief Wait up to 10 seconds for a file a hook writes
+ *
+ * @param[in] path  the file
+ * @returns whether it came
+ */
+static bool dsp_file_appears(const char *path)
+{
+    const struct timespec tick = { .tv_nsec = 100 * 1000 * 1000 };
+
+    for (int i = 0; i < 100; i++) {
+        if (access(path, F_OK) == 0) {
+            return true;
+        }
+
+        nanosleep(&tick, NULL);
+    }
+
+    return false;
+}
+
+/*!
+ * @brief End a logged-in session served on peer by process pid as end says
+ *
+ * @returns whether the end went out, and for DSP_KILL whether the
+ *          connection ended with the process
+ */
+static bool dsp_end_session(pid_t pid, int peer, enum dsp_end end)
+{
+#ifndef DEBUGGING
+    const struct timespec apart = { .tv_nsec = 100 * 1000 * 1000 };
+#endif
+
+    switch (end) {
+    case DSP_TERM:
+        return kill(pid, SIGTERM) == 0;
+
+    case DSP_KILL:
+        return kill(pid, SIGKILL) == 0 && dsp_ends(peer);
+
+    case DSP_HELD:
+        return dsp_bye(peer) && dsp_file_appears(dsp_hang_pidfile)
+               && kill(pid, SIGTERM) == 0;
+
+    case DSP_NOTICE:
+        return dsp_noticed(pid, SIGUSR1, peer) && dsp_bye(peer);
+
+    case DSP_MESSAGE:
+        return dsp_noticed(pid, SIGUSR2, peer) && dsp_bye(peer);
+
+    case DSP_QUIT:
+        return kill(pid, SIGQUIT) == 0;
+#ifndef DEBUGGING
+
+    /* the worker's first tick after a request only notes the request, the
+     * second makes the pause the reload waits for */
+    case DSP_RELOAD:
+        return dsp_worker_pid > 0 && kill(dsp_worker_pid, SIGALRM) == 0
+               && nanosleep(&apart, NULL) == 0
+               && kill(dsp_worker_pid, SIGALRM) == 0 && dsp_ticked(peer)
+               && kill(pid, SIGHUP) == 0 && dsp_drains(peer);
+#endif
+
+    default:
+        return dsp_bye(peer);
+    }
+}
+
+/*!
  * @brief Log a served session in through a stand-in UAM as uid, and end it
  *
  * The UAM accepts a user of uid and gid uid. A login that gets AFP_OK ends
- * with a DSICloseSession, a refused one with the refusal. With again the
- * session is logged in before, and the UAM has a logout of its own.
+ * as end says, a refused one with the refusal; with again it logged in before.
  *
- * @returns 0 when the FPLogin gets code and the session logs out as
- *          dsp_logged_out() checks, -1 otherwise, or TEST_SKIP without loopback
+ * @returns 0 when the FPLogin gets code and the session ends as end says, as
+ *          dsp_logged_out() checks, -1 otherwise, TEST_SKIP without loopback
  */
-static int dsp_login(uid_t uid, bool again, int code)
+static int dsp_login(uid_t uid, bool again, int code, enum dsp_end end)
 {
     static const char uam[] = "dsp login";
     const struct dsp_reply reply = { DSIFUNC_CMD, 1, code };
+    const struct dsp_reply cont_refused = { DSIFUNC_CMD, 2, AFPERR_NOOP };
+    /* an FPLoginCont with any UAM bytes */
+    uint8_t cont[DSI_BLOCKSIZ + 8] = { 0 };
+    const size_t clen = dsi_test_frame(cont, DSIFUNC_CMD, 2, 0, 4,
+                                       AFP_LOGINCONT);
+    const bool watched = !again && uid != 0 && code == AFP_OK;
+    const bool killed = code == AFP_OK && end == DSP_KILL;
     const int cnx_max = obj.cnx_max;
     uint8_t frame[DSI_BLOCKSIZ + 64];
     size_t len;
@@ -996,8 +1421,16 @@ static int dsp_login(uid_t uid, bool again, int code)
         err = errno;
     } else {
         dsp_logout_fd = out[1];
+        dsp_logout_dropped = watched;
+        dsp_stop_worker = end == DSP_STOP;
+        dsi_test_close_hook = watched ? dsp_worker_closed : NULL; //NOSONAR c:S936: a function's name is its address
+        dsi_test_preauth = true;
         pid = dsi_test_serve(&obj, &peer);
         err = errno;
+        dsi_test_preauth = false;
+        dsi_test_close_hook = NULL;
+        dsp_stop_worker = false;
+        dsp_logout_dropped = false;
         dsp_logout_fd = -1;
         close(out[1]);
     }
@@ -1007,15 +1440,27 @@ static int dsp_login(uid_t uid, bool again, int code)
     if (pid == -1) {
         ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
     } else {
+        /* a session refuses a second login and its continuation, and
+         * serves on */
         if (write(peer, frame, len) == (ssize_t)len
                 && dsp_reply_is(peer, &reply)
-                && (code != AFP_OK || dsp_bye(peer))) {
+                && (!again || (write(peer, cont, clen) == (ssize_t)clen
+                               && dsp_reply_is(peer, &cont_refused)))
+                && ((code != AFP_OK && code != AFPERR_NOOP)
+                    || (dsp_serves(peer, 3) && dsp_login_looked(pid)
+                        && (dsp_veto == NULL
+                            || dsp_veto_noticed(peer, dsp_veto))
+                        && dsp_end_session(pid, peer, end)))) {
             ret = 0;
         } else {
             kill(pid, SIGTERM);
         }
 
-        if (dsi_test_reap(pid, peer) != 0 || !dsp_logged_out(out[0])) {
+        /* a worker stopped amid a request makes no report */
+        if (dsi_test_reap(pid, peer) != (killed ? -1 : 0)
+                || !dsp_logged_out(out[0], killed ? 0 : watched
+                                   && dsp_close_act != DSP_ACT_STOP_IN_REQ
+                                   ? 2 : 1)) {
             ret = -1;
         }
     }
@@ -1026,8 +1471,10 @@ static int dsp_login(uid_t uid, bool again, int code)
 }
 
 /*!
- * @brief A user's session logs out of the UAM once at its close, with the
- *        ids the UAM's login had
+ * @brief A user's login from root splits the session into worker and parent
+ *
+ * The worker serves with no root to take back, /dev/null on what the login
+ * opened; once it ends, its parent logs out with root's ids, as the login ran.
  *
  * @returns 0, -1, or TEST_SKIP without loopback or root
  */
@@ -1038,7 +1485,340 @@ static int utest_login_user_logs_out(void)
         return TEST_SKIP;
     }
 
-    return dsp_login(1, false, AFP_OK);
+    return dsp_login(1, false, AFP_OK, DSP_BYE);
+}
+
+/*!
+ * @brief The master's SIGTERM reaches the worker through its parent
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_parent_passes_term(void)
+{
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    return dsp_login(1, false, AFP_OK, DSP_TERM);
+}
+
+/*!
+ * @brief The master's SIGUSR1, SIGUSR2, SIGQUIT and SIGHUP reach the worker
+ *        through its parent
+ *
+ * A shutdown notice and a server message reach the client, and a SIGQUIT
+ * ends the session. With the preload's sleep hook, whose look names the
+ * worker for its ticks, a reload ends an AFP 3 session that paused.
+ *
+ * @param[in] vol  the test volume, for the capability probe
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_parent_passes_signals(const struct vol *vol)
+{
+    static const enum dsp_end ends[] = { DSP_NOTICE, DSP_MESSAGE, DSP_QUIT };
+    int ret = 0;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    for (size_t i = 0; ret == 0 && i < sizeof(ends) / sizeof(ends[0]); i++) {
+        ret = dsp_login(1, false, AFP_OK, ends[i]);
+    }
+
+#ifndef DEBUGGING
+
+    if (ret == 0 && test_capability(TEST_CAP_SLEEP_HOOK, vol)) {
+        ret = dsp_login_with_look(DSP_RELOAD);
+    }
+
+#endif
+    return ret;
+}
+
+/*!
+ * @brief A stopped worker is ended by its parent, which logs out
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_stopped_worker_ended(void)
+{
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    return dsp_login(1, false, AFP_OK, DSP_STOP);
+}
+
+/*!
+ * @brief A worker signals itself for a veto message, not the pid its volume's
+ *        session object names
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_worker_sends_veto_notice(void)
+{
+    static char veto[] = "/vetoed/";
+    const struct afp_options options = obj.options;
+    const pid_t pid = obj.pid;
+    struct vol *open = dsp_open_vol();
+    struct stat root;
+    char *saved;
+    int ret;
+
+    if (getuid() != 0 || open == NULL) {
+        return TEST_SKIP;
+    }
+
+    /* uid 1 reaches the volume's root */
+    if (stat(open->v_path, &root) != 0 || chmod(open->v_path, 0755) != 0) { //NOSONAR c:S2612: the test needs this mode
+        return -1;
+    }
+
+    saved = open->v_veto;
+    open->v_veto = veto;
+    obj.options.flags |= OPTION_VETOMSG;
+    /* the volumes' session object is the harness's, which login() leaves:
+     * the notice needs its pid set, a root process's the worker may not
+     * signal */
+    obj.pid = getpid();
+    dsp_veto = open;
+    ret = dsp_login(1, false, AFP_OK, DSP_BYE);
+    dsp_veto = NULL;
+    obj.pid = pid;
+    obj.options = options;
+    open->v_veto = saved;
+    chmod(open->v_path, root.st_mode & 07777);
+    return ret;
+}
+
+/*!
+ * @brief A worker ends with its parent, which the master's SIGKILL ends
+ *
+ * @returns 0, -1 also for a build that lost the signal its system has, or
+ *          TEST_SKIP without loopback or root, or on a system without one
+ */
+static int utest_login_worker_dies_with_parent(void)
+{
+#if defined(HAVE_PR_SET_PDEATHSIG) || defined(HAVE_PROC_PDEATHSIG_CTL)
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    return dsp_login(1, false, AFP_OK, DSP_KILL);
+#elif defined(__linux__) || defined(__FreeBSD__) || defined(__DragonFly__)
+    return -1;
+#else
+    return TEST_SKIP;
+#endif
+}
+
+/* ThreadSanitizer adds a thread to the worker, which keeps what capset()
+ * clears in the calling thread alone */
+#if defined(__SANITIZE_THREAD__)
+#define DSP_TSAN 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define DSP_TSAN 1
+#endif
+#endif
+
+/*!
+ * @brief A session drops the capabilities that outlast its login's setuid()
+ *
+ * A service manager's securebits, or a single-user server's grant, keep them.
+ *
+ * @returns 0, -1, or TEST_SKIP off Linux, under ThreadSanitizer, without
+ *          loopback or without the right to set securebits
+ */
+static int utest_login_drops_kept_capabilities(void)
+{
+#if defined(HAVE_LINUX_CAPABILITY_H) && !defined(DSP_TSAN)
+    const int bits = prctl(PR_GET_SECUREBITS);
+    int ret;
+
+    if (getuid() != 0 || bits < 0 || prctl(PR_SET_SECUREBITS, bits) != 0) {
+        return TEST_SKIP;
+    }
+
+    dsp_keep_caps = true;
+    ret = dsp_login(1, false, AFP_OK, DSP_BYE);
+    dsp_keep_caps = false;
+    return ret;
+#else
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief A split session's FCE notify script runs with the user's groups,
+ *        without the sessions' group, and with the session's umask
+ *
+ * The login's event runs it, as the user; only the worker holds that group.
+ *
+ * @returns 0, 1 when the script ran with the sessions' group or root's, without
+ *          the user's, or with another umask, -1 on a failure, or TEST_SKIP
+ *          without loopback, root or FCE
+ */
+static int utest_login_hooks_lack_sessions_group(void)
+{
+#ifdef WITH_FCE
+    char *const saved = obj.options.fce_notify_script;
+    const mode_t umask_saved = obj.options.umask;
+    char file[64];
+    char script[256];
+    char ids[256] = "";
+    char mask[16] = "";
+    FILE *fp = NULL;
+    bool sessions = false;
+    bool root = false;
+    bool user = false;
+    int ret;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(file, sizeof(file), "/tmp/dsp-hook-groups-%d", (int)getpid()); //NOSONAR c:S5443: uid 1's script writes it, and root only reads and removes it
+    snprintf(script, sizeof(script),
+             "sh -c '{ id -G; umask; } > %s.new && mv %s.new %s' x", file, file,
+             file);
+    (void)unlink(file);
+    obj.options.fce_notify_script = script;
+    /* a mask the root parent's own does not happen to match */
+    obj.options.umask = 0027;
+    dsp_hooks_may_run = true;
+    ret = dsp_login(1, false, AFP_OK, DSP_BYE);
+    dsp_hooks_may_run = false;
+    obj.options.fce_notify_script = saved;
+    obj.options.umask = umask_saved;
+
+    /* the script runs in the background */
+    if (ret != 0 || !dsp_file_appears(file) || (fp = fopen(file, "r")) == NULL //NOSONAR c:S5847: the test reads its own hook's output
+            || fgets(ids, sizeof(ids), fp) == NULL
+            || fgets(mask, sizeof(mask), fp) == NULL) {
+        ret = ret != 0 ? ret : -1;
+    } else {
+        /* root's own groups start with 0, which uid 1's lack */
+        for (const char *p = strtok(ids, " \n"); p != NULL;
+                p = strtok(NULL, " \n")) {
+            const unsigned long id = strtoul(p, NULL, 10);
+            sessions = sessions || id == obj.options.netatalk_gid;
+            root = root || id == 0;
+            user = user || id == 1;
+        }
+
+        ret = !sessions && !root && user && strtoul(mask, NULL, 8) == 0027
+              ? 0 : 1;
+    }
+
+    if (fp != NULL) {
+        fclose(fp);
+    }
+
+    (void)unlink(file);
+    return ret;
+#else
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief Log in from root, with act at the worker's first volume close
+ *
+ * @returns dsp_login()'s result, or TEST_SKIP without root
+ */
+static int dsp_login_acting(enum dsp_close_act act, enum dsp_end end)
+{
+    int ret;
+
+    /* only root switches ids */
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    dsp_close_act = act;
+    ret = dsp_login(1, false, AFP_OK, end);
+    dsp_close_act = DSP_ACT_NONE;
+    return ret;
+}
+
+/*!
+ * @brief A waited command that stops is ended, and its worker serves on
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_stopped_hook_ended(void)
+{
+    return dsp_login_acting(DSP_ACT_HOOK_STOPS, DSP_BYE);
+}
+
+/*!
+ * @brief A worker stopped between a command request's parts is ended
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_stop_amid_request_ended(void)
+{
+    return dsp_login_acting(DSP_ACT_STOP_IN_REQ, DSP_BYE);
+}
+
+/*!
+ * @brief End the process that outlasted the session, by the pid it left
+ */
+static void dsp_hang_end(void)
+{
+    char pid[16] = "";
+    FILE *fp;
+
+    if (dsp_file_appears(dsp_hang_pidfile)
+            && (fp = fopen(dsp_hang_pidfile, "r")) != NULL) {
+        if (fgets(pid, sizeof(pid), fp) != NULL && atoi(pid) > 0) {
+            (void)kill(atoi(pid), SIGKILL);
+        }
+
+        fclose(fp);
+    }
+
+    (void)unlink(dsp_hang_pidfile);
+}
+
+/*!
+ * @brief The master's SIGTERM ends a worker that waits for a held command
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_held_hook_wait_ends(void)
+{
+    int ret;
+    snprintf(dsp_hang_pidfile, sizeof(dsp_hang_pidfile),
+             "/tmp/dsp-hook-held-%d", (int)getpid()); //NOSONAR c:S5443: uid 1's command writes it, and root only reads and removes it
+    snprintf(dsp_hang_cmd, sizeof(dsp_hang_cmd),
+             "echo $$ > %s.new && mv %s.new %s && exec sleep 60",
+             dsp_hang_pidfile, dsp_hang_pidfile, dsp_hang_pidfile);
+    (void)unlink(dsp_hang_pidfile);
+    dsp_hooks_may_run = true;
+    ret = dsp_login_acting(DSP_ACT_HOOK_HANGS, DSP_HELD);
+    dsp_hooks_may_run = false;
+    dsp_hang_end();
+    return ret;
+}
+
+/*!
+ * @brief A parent ends with its worker, whose child keeps their socket open
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or root
+ */
+static int utest_login_worker_child_holds_socket(void)
+{
+    int ret;
+    snprintf(dsp_hang_pidfile, sizeof(dsp_hang_pidfile),
+             "/tmp/dsp-worker-child-%d", (int)getpid()); //NOSONAR c:S5443: uid 1's worker writes it, and root only reads and removes it
+    (void)unlink(dsp_hang_pidfile);
+    ret = dsp_login_acting(DSP_ACT_FORK_HOLDS, DSP_BYE);
+    dsp_hang_end();
+    return ret;
 }
 
 /*!
@@ -1050,28 +1830,29 @@ static int utest_login_user_logs_out(void)
 static int utest_login_refused_logs_out(void)
 {
     /* root, whom login() refuses */
-    return dsp_login(0, false, AFPERR_NOTAUTH);
+    return dsp_login(0, false, AFPERR_NOTAUTH, DSP_BYE);
 }
 
 /*!
- * @brief A logged-in session whose FPLogin login() refuses keeps its
- *        login's logout, which runs once as the refusal ends it, and runs no
- *        logout of the refused login's UAM
+ * @brief A logged-in session takes no second FPLogin, of its own account
+ *        either, and no FPLoginCont
+ *
+ * It logs out once, with its login's logout.
  *
  * @returns 0, -1, or TEST_SKIP without loopback
  */
-static int utest_login_again_keeps_logout(void)
+static int utest_login_again_refused(void)
 {
-    return dsp_login(0, true, AFPERR_NOTAUTH);
+    return dsp_login(DSP_USER, true, AFPERR_NOOP, DSP_BYE);
 }
 
 /*!
- * @brief A member of the admin group who logs in under force user, and runs
- *        as the forced user, logs out of the UAM once at the session's close
+ * @brief A session under force user, then under force group too, serves as
+ *        the forced ids and logs out of the UAM once, at its close
  *
  * @returns 0, -1, or TEST_SKIP without loopback or root
  */
-static int utest_dsi_forced_admin_logs_out(void)
+static int utest_dsi_forced_user_logs_out(void)
 {
     const struct afp_options options = obj.options;
     int ret;
@@ -1081,11 +1862,17 @@ static int utest_dsi_forced_admin_logs_out(void)
         return TEST_SKIP;
     }
 
-    /* uid 1 of group 1, the admin group, forced to uid 2 */
-    obj.options.admingid = 1;
+    /* uid 1 of group 1, forced to uid 2, then to group 2 as well */
     obj.options.force_user = true;
     obj.options.force_uid = 2;
-    ret = dsp_login(1, false, AFP_OK);
+    ret = dsp_login(1, false, AFP_OK, DSP_BYE);
+
+    if (ret == 0) {
+        obj.options.force_group = true;
+        obj.options.force_gid = 2;
+        ret = dsp_login(1, false, AFP_OK, DSP_BYE);
+    }
+
     obj.options = options;
     return ret;
 }
@@ -1095,18 +1882,32 @@ static int utest_dsi_forced_admin_logs_out(void)
  *        command whose payload is the len bytes at want comes, each part
  *        within ten seconds
  *
+ * @param[in]  ipc      the master's end
+ * @param[in]  command  the message to wait for
+ * @param[in]  want     its payload
+ * @param[in]  len      the payload's length
+ * @param[out] fdp      receives the descriptor the message carries, or -1,
+ *                      or NULL to close it
  * @returns whether such a message came
  */
 static bool dsp_ipc_sent(int ipc, uint16_t command, const void *want,
-                         uint32_t len)
+                         uint32_t len, int *fdp)
 {
     uint8_t head[IPC_HEADERLEN];
     uint8_t msg[IPC_MAXMSGSIZE];
+    struct pollfd pfd = { .fd = ipc, .events = POLLIN };
     uint16_t got;
     uint32_t n;
+    int fd = -1;
 
     do {
-        if (readt(ipc, head, sizeof(head), 1, 10) != (ssize_t)sizeof(head)) {
+        if (fd != -1) {
+            close(fd);
+        }
+
+        if (poll(&pfd, 1, 10000) != 1
+                || recv_with_fd(ipc, head, sizeof(head), &fd)
+                != (ssize_t)sizeof(head)) {
             return false;
         }
 
@@ -1115,9 +1916,19 @@ static bool dsp_ipc_sent(int ipc, uint16_t command, const void *want,
 
         if (n > sizeof(msg)
                 || (n != 0 && readt(ipc, msg, n, 1, 10) != (ssize_t)n)) {
+            if (fd != -1) {
+                close(fd);
+            }
+
             return false;
         }
     } while (got != command || n != len || memcmp(msg, want, len) != 0);
+
+    if (fdp != NULL) {
+        *fdp = fd;
+    } else if (fd != -1) {
+        close(fd);
+    }
 
     return true;
 }
@@ -1133,7 +1944,7 @@ static bool dsp_hinted(int ipc, uint16_t vid, cnid_t id)
     const struct ipc_cache_hint_payload hint = {
         .event = CACHE_HINT_REFRESH, .vid = vid, .cnid = id
     };
-    return dsp_ipc_sent(ipc, IPC_CACHE_HINT, &hint, sizeof(hint));
+    return dsp_ipc_sent(ipc, IPC_CACHE_HINT, &hint, sizeof(hint), NULL);
 }
 
 /*!
@@ -1210,8 +2021,7 @@ static int utest_dsi_close_hints_written_fork(struct vol *vol)
 }
 
 /*!
- * @brief A session a termination ends closes its IPC descriptor before its
- *        volumes, so the master hands it no reconnect
+ * @brief A session a termination ends closes its IPC channel before its volumes
  *
  * The evidence from outside: the session's IPC stream ends with no hint of
  * the written fork's close in it.
@@ -1282,63 +2092,95 @@ static int dsp_handoff_refused(int fd, const void *buf, size_t count)
 }
 
 /*!
- * @brief Take a session's hand-off as the master afpd does
+ * @brief Take a session's hand-off as the master afpd and the old session do
  *
- * It reads the token, the request ID and the socket, closes the socket, and
- * sends six reload signals 100 ms apart, which the session's wait outlasts,
- * then the master's termination.
+ * The session's wait for the master's answer outlasts the reload signals. The
+ * session keeps its copy of the connection until the old session's shutdown
+ * of its end, which ends the wait though the master keeps a copy of it.
  *
- * @returns whether the whole hand-off came in time
+ * @param[in] pid   the session
+ * @param[in] ipc   the master's end of the session's IPC channel
+ * @param[in] peer  the client's end of the session's connection
+ * @returns whether the whole hand-off came in time, and the session held it
  */
-static bool dsp_takes_handoff(pid_t pid, int ipc)
+static bool dsp_takes_handoff(pid_t pid, int ipc, int peer)
 {
     const struct timespec apart = { .tv_nsec = 100 * 1000 * 1000 };
-    /* the request's token: zeros, as dsi_test_frame() leaves it */
-    static const uint8_t token[SESSIONTOKEN_LEN];
-    struct pollfd passed = { .fd = ipc, .events = POLLIN };
-    uint16_t id;
-    int fd;
+    const uint16_t id = htons(9);
+    /* the token, zeros as dsi_test_frame() leaves it, then the request ID */
+    uint8_t handoff[SESSIONTOKEN_LEN + sizeof(id)] = { 0 };
+    struct pollfd pfd = { .fd = peer, .events = POLLIN };
+    int pair[2] = { -1, -1 };
+    bool held = false;
+    int fd = -1;
+    char byte;
+    memcpy(handoff + SESSIONTOKEN_LEN, &id, sizeof(id));
 
-    /* recv_fd() alone gives the descriptor two seconds */
-    if (!dsp_ipc_sent(ipc, IPC_DISCOLDSESSION, token, sizeof(token))
-            || readt(ipc, &id, sizeof(id), 1, 10) != (ssize_t)sizeof(id)
-            || poll(&passed, 1, 10000) != 1
-            || (fd = recv_fd(ipc, 1)) == -1) {
+    if (!dsp_ipc_sent(ipc, IPC_DISCOLDSESSION, handoff, sizeof(handoff), &fd)
+            || fd != -1) {
+        fprintf(stderr, "hand-off: no request alone on the IPC channel: %s\n",
+                strerror(errno));
+
+        if (fd != -1) {
+            close(fd);
+        }
+
         return false;
     }
 
-    close(fd);
+    for (int i = 0; i < 3; i++) {
+        struct timespec left = apart;
 
-    for (int i = 0; i < 6; i++) {
-        if (kill(pid, SIGHUP) != 0 || nanosleep(&apart, NULL) != 0) {
+        if (kill(pid, SIGHUP) != 0) {
             return false;
+        }
+
+        while (nanosleep(&left, &left) != 0 && errno == EINTR) {
+            /* another signal: the time left */
         }
     }
 
-    return kill(pid, SIGTERM) == 0;
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0
+            || ipc_pass(ipc, IPC_PASS_HANDOFF, 0, pair[1]) != 0) {
+        fprintf(stderr, "hand-off: no pair end passed: %s\n", strerror(errno));
+    } else if ((fd = recv_fd(pair[0], &byte, 1, 10)) == -1) {
+        fprintf(stderr, "hand-off: no connection came: %s\n", strerror(errno));
+    } else {
+        /* the client sees the end of the connection only once the session
+         * lets go of its copy */
+        close(fd);
+        held = poll(&pfd, 1, 500) == 0 && shutdown(pair[0], SHUT_RDWR) == 0
+               && poll(&pfd, 1, 10000) == 1;
+
+        if (!held) {
+            fprintf(stderr, "hand-off: the session let go of the connection "
+                            "before the old session's shutdown, or kept it "
+                            "after\n");
+        }
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (pair[i] >= 0) {
+            close(pair[i]);
+        }
+    }
+
+    return held;
 }
 
 /*!
  * @brief A logged-in session that hands its connection over for a client's
  *        FPDisconnectOldSession logs out of its UAM once and sends the client
- *        nothing more, both when the master takes the hand-off and, with
- *        fail, when a termination arrives while the hand-off fails
+ *        nothing more, whether the hand-off succeeds or, with fail, fails
  *
- * @returns 0, -1, or TEST_SKIP without loopback or where the runner held the
- *          master's termination back four seconds or more and the session
- *          answered the request itself
+ * @returns 0, -1, or TEST_SKIP without loopback
  */
 static int dsp_handoff(bool fail)
 {
     uint8_t frame[DSI_BLOCKSIZ + DSP_HANDOFF_LEN];
-    uint8_t missed[DSI_BLOCKSIZ];
     uint8_t sent[DSI_BLOCKSIZ];
     const uint32_t tklen = htonl(SESSIONTOKEN_LEN);
     AFPCmd handler = postauth_switch[AFP_DISCTOLDSESS];
-    struct timespec asked;
-    struct timespec told;
-    bool late = false;
-    ssize_t n;
     int peer = -1;
     int ipc[2];
     int out[2];
@@ -1351,9 +2193,6 @@ static int dsp_handoff(bool fail)
 
     dsi_test_frame(frame, DSIFUNC_CMD, 9, 0, DSP_HANDOFF_LEN, AFP_DISCTOLDSESS);
     memcpy(frame + DSI_BLOCKSIZ + 4, &tklen, sizeof(tklen));
-    /* the answer of a session whose wait for the termination ran out */
-    dsi_test_header(missed, DSIFUNC_CMD, 9, (uint32_t)AFPERR_MISC, 0);
-    missed[0] = DSIFL_REPLY;
     postauth_switch[AFP_DISCTOLDSESS] = afp_disconnect;
 
     if (fail) {
@@ -1369,25 +2208,16 @@ static int dsp_handoff(bool fail)
     if (pid == -1) {
         ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
     } else {
-        clock_gettime(CLOCK_MONOTONIC, &asked);
-
         if (write(peer, frame, sizeof(frame)) == (ssize_t)sizeof(frame)
-                && (fail || dsp_takes_handoff(pid, ipc[0]))) {
+                && (fail || dsp_takes_handoff(pid, ipc[0], peer))) {
             ret = 0;
-            clock_gettime(CLOCK_MONOTONIC, &told);
-            late = !fail && (told.tv_sec - asked.tv_sec) * 1000
-                   + (told.tv_nsec - asked.tv_nsec) / 1000000 >= 4000;
         } else {
             kill(pid, SIGTERM);
         }
 
-        if (dsi_test_reap(pid, -1) != 0 || !dsp_logged_out(out[0])) {
+        if (dsi_test_reap(pid, -1) != 0 || !dsp_logged_out(out[0], 1)
+                || readt(peer, sent, sizeof(sent), 1, 10) != 0) {
             ret = -1;
-        } else if ((n = readt(peer, sent, sizeof(sent), 1, 10)) != 0) {
-            /* data reached the client: only the session's own AFPERR_MISC,
-             * after a termination four seconds late or more, is a skip */
-            ret = late && n == (ssize_t)sizeof(sent)
-                  && memcmp(sent, missed, sizeof(sent)) == 0 ? TEST_SKIP : -1;
         }
 
         close(peer);
@@ -1399,7 +2229,8 @@ static int dsp_handoff(bool fail)
 }
 
 /*!
- * @brief A session that hands its connection over for a reconnect logs out
+ * @brief A session that hands its connection over for a reconnect holds it
+ *        until the old session has it, and logs out
  *
  * @returns dsp_handoff()'s result
  */
@@ -1420,6 +2251,62 @@ static int utest_dsi_handoff_term_logs_out(const struct vol *vol)
     }
 
     return dsp_handoff(true);
+}
+
+/*!
+ * @brief A session answers AFPERR_MISC when the master refuses its hand-off
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_dsi_handoff_refused_at_once(void)
+{
+    uint8_t frame[DSI_BLOCKSIZ + DSP_HANDOFF_LEN];
+    const uint32_t tklen = htonl(SESSIONTOKEN_LEN);
+    const uint16_t id = htons(9);
+    uint8_t handoff[SESSIONTOKEN_LEN + sizeof(id)] = { 0 };
+    const struct dsp_reply failed = { DSIFUNC_CMD, 9, AFPERR_MISC };
+    AFPCmd handler = postauth_switch[AFP_DISCTOLDSESS];
+    int peer = -1;
+    int ipc[2];
+    int ret = -1;
+    int err;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
+        return -1;
+    }
+
+    dsi_test_frame(frame, DSIFUNC_CMD, 9, 0, DSP_HANDOFF_LEN,
+                   AFP_DISCTOLDSESS);
+    memcpy(frame + DSI_BLOCKSIZ + 4, &tklen, sizeof(tklen));
+    memcpy(handoff + SESSIONTOKEN_LEN, &id, sizeof(id));
+    postauth_switch[AFP_DISCTOLDSESS] = afp_disconnect;
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
+    err = errno;
+    postauth_switch[AFP_DISCTOLDSESS] = handler;
+    close(ipc[1]);
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
+    } else {
+        /* the session waits for the master's answer with no time limit */
+        if (write(peer, frame, sizeof(frame)) == (ssize_t)sizeof(frame)
+                && dsp_ipc_sent(ipc[0], IPC_DISCOLDSESSION, handoff,
+                                sizeof(handoff), NULL)
+                && ipc_pass(ipc[0], IPC_PASS_HANDOFF, 0, -1) == 0
+                && dsp_reply_is(peer, &failed)) {
+            ret = 0;
+        }
+
+        kill(pid, SIGTERM);
+
+        if (dsi_test_reap(pid, peer) != 0) {
+            ret = -1;
+        }
+    }
+
+    close(ipc[0]);
+    return ret;
 }
 
 /* a command number afpd's handler table leaves unused */
@@ -1483,14 +2370,18 @@ static bool dsp_timer_ok(int peer, uint16_t reqid, bool set, uint8_t interval,
 }
 
 /*!
- * @brief Give a session a shutdown notice
+ * @brief Signal a session for an attention to its client: SIGUSR1 for a
+ *        shutdown notice, SIGUSR2 for a server message
  *
- * @returns whether the notice's attention came within ten seconds
+ * @param[in] pid   the session
+ * @param[in] sig   the signal
+ * @param[in] peer  the client's end
+ * @returns whether the attention came within ten seconds
  */
-static bool dsp_noticed(pid_t pid, int peer)
+static bool dsp_noticed(pid_t pid, int sig, int peer)
 {
     uint8_t notice[DSI_BLOCKSIZ + sizeof(AFPUserBytes)];
-    return kill(pid, SIGUSR1) == 0
+    return kill(pid, sig) == 0
            && readt(peer, notice, sizeof(notice), 1, 10)
            == (ssize_t)sizeof(notice) && notice[1] == DSIFUNC_ATTN;
 }
@@ -1603,7 +2494,7 @@ static int dsp_handoff_timer(uint8_t timer)
     } else {
         /* the notice's attention comes before the replies */
         if (dsp_running(ipc[0])
-                && (timer == DSP_TICKLE || dsp_noticed(pid, peer))
+                && (timer == DSP_TICKLE || dsp_noticed(pid, SIGUSR1, peer))
                 && dsp_timer_ok(peer, 8, true, interval, left)
                 && write(peer, frame, sizeof(frame)) == (ssize_t)sizeof(frame)
                 && dsp_reply_is(peer, &failed)) {
@@ -1670,7 +2561,7 @@ static int utest_dsi_handoff_keeps_timer(const struct vol *vol)
  */
 static bool dsp_reports(int ipc, uint16_t state)
 {
-    return dsp_ipc_sent(ipc, IPC_STATE, &state, sizeof(state));
+    return dsp_ipc_sent(ipc, IPC_STATE, &state, sizeof(state), NULL);
 }
 
 /* the length of the file dsp_read: far more than loopback buffers hold for a
@@ -1892,13 +2783,118 @@ static int dsp_disconnected_end(bool expire)
             kill(pid, SIGTERM);
         }
 
-        if (dsi_test_reap(pid, -1) != 0 || !dsp_logged_out(out[0])) {
+        if (dsi_test_reap(pid, -1) != 0 || !dsp_logged_out(out[0], 1)) {
             ret = -1;
         }
     }
 
     close(ipc[0]);
     close(out[0]);
+    return ret;
+}
+
+/*!
+ * @brief write_hook that fails, once, the session's send of its connection
+ *        over the reconnect pair: a message of one NUL byte
+ *
+ * @param[in] fd     unused
+ * @param[in] buf    the first buffer
+ * @param[in] count  its length
+ * @returns 1 for that send, 0 for any other write
+ */
+static int dsp_connection_unsent(int fd, const void *buf, size_t count)
+{
+    (void)fd;
+
+    if (count != 1 || *(const char *)buf != '\0') {
+        return 0;
+    }
+
+    fi.write_hook = NULL;
+    return 1;
+}
+
+/*!
+ * @brief A session that fails to send its connection over the reconnect pair
+ *        answers AFPERR_MISC and shuts its end, which ends the old session's
+ *        wait though the master keeps a copy of it
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or the fault injector
+ */
+static int utest_dsi_handoff_unsent_shuts_pair(const struct vol *vol)
+{
+    uint8_t frame[DSI_BLOCKSIZ + DSP_HANDOFF_LEN];
+    const uint32_t tklen = htonl(SESSIONTOKEN_LEN);
+    const uint16_t id = htons(9);
+    uint8_t handoff[SESSIONTOKEN_LEN + sizeof(id)] = { 0 };
+    const struct dsp_reply failed = { DSIFUNC_CMD, 9, AFPERR_MISC };
+    AFPCmd handler = postauth_switch[AFP_DISCTOLDSESS];
+    struct pollfd shut = { .fd = -1, .events = POLLIN };
+    int pair[2] = { -1, -1 };
+    int ipc[2] = { -1, -1 };
+    int peer = -1;
+    int ret = -1;
+    int err;
+    char byte;
+    pid_t pid;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) {
+        goto out;
+    }
+
+    dsi_test_frame(frame, DSIFUNC_CMD, 9, 0, DSP_HANDOFF_LEN,
+                   AFP_DISCTOLDSESS);
+    memcpy(frame + DSI_BLOCKSIZ + 4, &tklen, sizeof(tklen));
+    memcpy(handoff + SESSIONTOKEN_LEN, &id, sizeof(id));
+    postauth_switch[AFP_DISCTOLDSESS] = afp_disconnect;
+    fi.write_hook = dsp_connection_unsent;
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
+    err = errno;
+    fi.write_hook = NULL;
+    postauth_switch[AFP_DISCTOLDSESS] = handler;
+    close(ipc[1]);
+    ipc[1] = -1;
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
+        goto out;
+    }
+
+    /* pair[1] stays open here, as the master's copy */
+    shut.fd = pair[0];
+
+    if (write(peer, frame, sizeof(frame)) == (ssize_t)sizeof(frame)
+            && dsp_ipc_sent(ipc[0], IPC_DISCOLDSESSION, handoff,
+                            sizeof(handoff), NULL)
+            && ipc_pass(ipc[0], IPC_PASS_HANDOFF, 0, pair[1]) == 0
+            && dsp_reply_is(peer, &failed) && poll(&shut, 1, 3000) == 1
+            && read(pair[0], &byte, 1) == 0) {
+        ret = 0;
+    }
+
+    kill(pid, SIGTERM);
+
+    if (dsi_test_reap(pid, peer) != 0) {
+        ret = -1;
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (pair[i] >= 0) {
+            close(pair[i]);
+        }
+
+        if (ipc[i] >= 0) {
+            close(ipc[i]);
+        }
+    }
+
     return ret;
 }
 
@@ -1926,139 +2922,6 @@ static int utest_dsi_disconnected_expiry_logs_out(void)
 #else
     return dsp_disconnected_end(true);
 #endif
-}
-
-/*!
- * @brief A session that runs with another euid than its login user's, as
- *        login() leaves a member of the admin group, closes its volumes with
- *        it: the file the volume's close script makes is that euid's
- *
- * @returns 0, -1, or TEST_SKIP without loopback or root
- */
-static int utest_dsi_close_keeps_session_euid(struct vol *vol)
-{
-    char *postexec = vol->v_postexec;
-    char path[MAXPATHLEN + 1];
-    char cmd[MAXPATHLEN + 16];
-    struct stat st;
-    int peer = -1;
-    int ipc[2];
-    int ret = -1;
-    int err;
-    pid_t pid;
-
-    /* only root's session runs with another euid than its user's */
-    if (getuid() != 0) {
-        return TEST_SKIP;
-    }
-
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
-        return -1;
-    }
-
-    snprintf(path, sizeof(path), "%s/dsp_euid", vol->v_path);
-    snprintf(cmd, sizeof(cmd), ": > '%s'", path);
-    vol->v_postexec = cmd;
-    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
-    err = errno;
-    vol->v_postexec = postexec;
-    close(ipc[1]);
-
-    if (pid == -1) {
-        ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
-    } else {
-        ret = dsp_running(ipc[0]) ? 0 : -1;
-        kill(pid, SIGTERM);
-
-        if (dsi_test_reap(pid, peer) != 0 || stat(path, &st) != 0
-                || st.st_uid != geteuid()) {
-            ret = -1;
-        }
-    }
-
-    close(ipc[0]);
-    unlink(path);
-    return ret;
-}
-
-/* an euid that is neither root's nor DSP_USER's, as a forced user's is */
-#define DSP_OTHER_USER 2
-
-/*!
- * @brief A stand-in AFP command that records DSP_OTHER_USER's as the euid
- *        login() gave the session
- *
- * The process keeps root's euid, as a close reached between become_root()
- * and unbecome_root() would find a forced user's session.
- *
- * @returns AFP_OK
- */
-static int dsp_left_root(AFPObj *session, char *ibuf _U_, size_t ibuflen _U_,
-                         char *rbuf _U_, size_t *rbuflen)
-{
-    *rbuflen = 0;
-    session->euid = DSP_OTHER_USER;
-    return AFP_OK;
-}
-
-/*!
- * @brief A UAM's logout that reports on dsp_logout_fd whether the session
- *        closed its volumes with DSP_OTHER_USER's euid
- */
-static void dsp_closed_logout(void)
-{
-    const uint8_t back = dsi_test_closed_euid == DSP_OTHER_USER;
-    (void)!write(dsp_logout_fd, &back, sizeof(back));
-}
-
-/*!
- * @brief A session left at root's euid switches back to the euid login()
- *        gave it before it closes its volumes
- *
- * @returns 0, -1, or TEST_SKIP without loopback or root
- */
-static int utest_dsi_close_switches_back(void)
-{
-    uint8_t ask[DSI_BLOCKSIZ + 2];
-    const struct dsp_reply asked = { DSIFUNC_CMD, 1, AFP_OK };
-    uint8_t back = 0;
-    bool left;
-    int peer = -1;
-    int ipc[2];
-    int out[2];
-    int ret = -1;
-    pid_t pid;
-
-    /* only root has an euid to switch back from */
-    if (getuid() != 0) {
-        return TEST_SKIP;
-    }
-
-    if (dsp_channels(ipc, out) != 0) {
-        return -1;
-    }
-
-    dsi_test_frame(ask, DSIFUNC_CMD, 1, 0, 2, DSP_SPARE_COMMAND);
-    postauth_switch[DSP_SPARE_COMMAND] = dsp_left_root;
-    pid = dsp_logged_in(dsp_closed_logout, ipc[1], out[1], &peer);
-    postauth_switch[DSP_SPARE_COMMAND] = NULL;
-
-    if (pid == -1) {
-        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
-    } else {
-        left = write(peer, ask, sizeof(ask)) == (ssize_t)sizeof(ask)
-               && dsp_reply_is(peer, &asked);
-        kill(pid, SIGTERM);
-
-        if (dsi_test_reap(pid, peer) == 0 && left
-                && read(out[0], &back, sizeof(back)) == 1 && back == 1) {
-            ret = 0;
-        }
-    }
-
-    close(ipc[0]);
-    close(out[0]);
-    return ret;
 }
 
 /* what dsp_state_logout() reports of the process state a logout runs in:
@@ -2184,9 +3047,19 @@ static int utest_disconnect_needs_dsi(void)
  */
 static bool dsp_ticked(int peer)
 {
+    const uint16_t changed = htons(AFPATTN_NOTIFY | AFPATTN_VOLCHANGED);
     uint8_t head[DSI_BLOCKSIZ];
-    return readt(peer, head, sizeof(head), 1, 10) == (ssize_t)sizeof(head)
-           && head[0] == DSIFL_REQUEST;
+    uint16_t code = 0;
+
+    if (readt(peer, head, sizeof(head), 1, 10) != (ssize_t)sizeof(head)
+            || head[0] != DSIFL_REQUEST) {
+        return false;
+    }
+
+    return head[1] == DSIFUNC_TICKLE
+           || (head[1] == DSIFUNC_ATTN
+               && readt(peer, &code, sizeof(code), 1, 10)
+               == (ssize_t)sizeof(code) && code == changed);
 }
 #endif
 
@@ -2248,6 +3121,194 @@ static int utest_dsi_reconnect_counts_ticks_afresh(void)
     close(ipc[1]);
     return ret;
 #endif
+}
+
+#ifndef DEBUGGING
+/* the sessions of dsp_reload_leg(): the first ends at the reload */
+enum dsp_reload {
+    DSP_RELOAD_PAUSED,  /*!< an AFP 3 session whose client paused */
+    DSP_RELOAD_AFP2,    /*!< an AFP 2 session, whose client cannot reconnect */
+    DSP_RELOAD_FORK,    /*!< an AFP 3 session with a file open */
+    DSP_RELOAD_NO_TICK, /*!< an AFP 3 session that has not paused */
+    DSP_RELOAD_QUEUED,  /*!< an AFP 3 session with a request waiting */
+    DSP_RELOAD_LEGS
+};
+
+/*!
+ * @brief One reload: a paused AFP 3 session ends at a SIGHUP, the others
+ *        serve on
+ *
+ * SIGALRM stands for a tick, and a session checks a reload before a tick: a
+ * tickle after the reload, or a request's answer, shows it serves on.
+ *
+ * @param[in,out] vol  test volume, which holds the open file's leg's file
+ * @param[in]     leg  the session
+ * @returns 0, 1 when the session ended or stayed against the rule, -1 when
+ *          the setup failed, or TEST_SKIP without loopback
+ */
+static int dsp_reload_leg(struct vol *vol, enum dsp_reload leg)
+{
+    static char name[] = "dsp_reload";
+    const struct dsp_reply served = { DSIFUNC_CMD, 7, AFPERR_NOOP };
+    const struct afp_options options = obj.options;
+    const int version = obj.afp_version;
+    uint8_t req[DSI_BLOCKSIZ + 1];
+    uint16_t refnum = 0;
+    int peer = -1;
+    int ipc[2];
+    int ret = 0;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
+        return -1;
+    }
+
+    /* the session holds its own copy of the harness's fork */
+    if (leg == DSP_RELOAD_FORK
+            && (createfile(&obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK
+                || openfork(&obj, vol->v_vid, DIRDID_ROOT, name, OPENFORK_DATA,
+                            OPENACC_RD, &refnum) != AFP_OK)) {
+        close(ipc[0]);
+        close(ipc[1]);
+        delete (&obj, vol->v_vid, DIRDID_ROOT, name);
+        return -1;
+    }
+
+    /* without server notifications a tick sends a tickle alone */
+    obj.options.flags &= ~OPTION_SERVERNOTIF;
+    obj.afp_version = leg == DSP_RELOAD_AFP2 ? 22 : 34;
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
+    obj.afp_version = version;
+    obj.options = options;
+    dsi_test_frame(req, DSIFUNC_CMD, 7, 0, 1, 0xff);
+
+    if (leg == DSP_RELOAD_FORK) {
+        closefork(&obj, refnum);
+    }
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    } else if (!dsp_running(ipc[0])) {
+        ret = -1;
+    } else if (leg == DSP_RELOAD_NO_TICK) {
+        /* the idle session acts on the signal before the request comes */
+        const struct timespec idle = { .tv_nsec = 200 * 1000 * 1000 };
+
+        if (kill(pid, SIGHUP) != 0 || nanosleep(&idle, NULL) != 0) {
+            ret = -1;
+        } else if (!dsp_serves(peer, 7)) {
+            ret = 1;
+        }
+    } else if (kill(pid, SIGALRM) != 0 || !dsp_ticked(peer)) {
+        ret = -1;
+    } else if (leg == DSP_RELOAD_QUEUED) {
+        if (write(peer, req, sizeof(req)) != (ssize_t)sizeof(req)
+                || kill(pid, SIGHUP) != 0) {
+            ret = -1;
+        } else if (!dsp_reply_is(peer, &served)) {
+            ret = 1;
+        }
+    } else if (kill(pid, SIGHUP) != 0) {
+        ret = -1;
+    } else if (leg == DSP_RELOAD_PAUSED ? !dsp_drains(peer)
+               : kill(pid, SIGALRM) != 0 || !dsp_ticked(peer)) {
+        ret = 1;
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "reload: session %d %s\n", (int)leg,
+                leg == DSP_RELOAD_PAUSED ? "stayed" : "ended");
+    }
+
+    if (pid != -1) {
+        kill(pid, SIGTERM);
+
+        if (dsi_test_reap(pid, peer) != 0 && ret == 0) {
+            ret = -1;
+        }
+    }
+
+    if (leg == DSP_RELOAD_FORK) {
+        delete (&obj, vol->v_vid, DIRDID_ROOT, name);
+    }
+
+    close(ipc[0]);
+    close(ipc[1]);
+    return ret;
+}
+#endif
+
+/*!
+ * @brief At a reload an AFP 3 client's session ends once its client paused;
+ *        an AFP 2 one, one with a file open, one that has not paused and one
+ *        with a request waiting serve on
+ *
+ * @param[in,out] vol  test volume
+ * @returns 0, 1 when a session ended or stayed against the rule, -1 when the
+ *          setup failed, or TEST_SKIP without loopback or a tick handler
+ */
+static int utest_dsi_reload_keeps_afp2_session(struct vol *vol)
+{
+#ifdef DEBUGGING
+    /* the build installs no handler for the tickle timer's signal */
+    return TEST_SKIP;
+#else
+    int ret = 0;
+
+    for (int leg = 0; leg < DSP_RELOAD_LEGS && ret == 0; leg++) {
+        ret = dsp_reload_leg(vol, (enum dsp_reload)leg);
+    }
+
+    return ret;
+#endif
+}
+
+/*!
+ * @brief A SIGURG with no takeover from the master leaves the session serving
+ *
+ * It has the signal by its first request and acts on it before the second.
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_dsi_stray_sigurg_keeps_session(void)
+{
+    static const struct dsp_reply first = { DSIFUNC_CMD, 8, AFPERR_NOOP };
+    static const struct dsp_reply second = { DSIFUNC_CMD, 9, AFPERR_NOOP };
+    uint8_t req[2][DSI_BLOCKSIZ + 1];
+    int peer = -1;
+    int ipc[2];
+    int ret = -1;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
+        return -1;
+    }
+
+    dsi_test_frame(req[0], DSIFUNC_CMD, 8, 0, 1, 0xff);
+    dsi_test_frame(req[1], DSIFUNC_CMD, 9, 0, 1, 0xff);
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    } else if (dsp_running(ipc[0]) && kill(pid, SIGURG) == 0
+               && write(peer, req[0], sizeof(req[0])) == (ssize_t)sizeof(req[0])
+               && dsp_reply_is(peer, &first)
+               && write(peer, req[1], sizeof(req[1])) == (ssize_t)sizeof(req[1])
+               && dsp_reply_is(peer, &second)) {
+        ret = 0;
+    }
+
+    if (pid != -1) {
+        kill(pid, SIGTERM);
+
+        if (dsi_test_reap(pid, peer) != 0) {
+            ret = -1;
+        }
+    }
+
+    close(ipc[0]);
+    close(ipc[1]);
+    return ret;
 }
 
 /*!
@@ -2361,6 +3422,10 @@ static int dsp_gate_fd = -1;
 static int dsp_hold_peer = -1;
 static int dsp_gate_peer = -1;
 
+/* whether a look reports its process's ids, as a struct dsp_look, rather
+ * than a byte */
+static bool dsp_look_ids;
+
 /*!
  * @brief readdir() hook: report a held read on dsp_hold_fd, wait up to a
  *        minute for its release or the channel's end, then end the read
@@ -2400,7 +3465,13 @@ static int dsp_looked(void)
         dsp_gate_peer = -1;
     }
 
-    (void)!write(dsp_look_fd, "", 1);
+    if (dsp_look_ids) {
+        const struct dsp_look ids = { geteuid(), getpid() };
+        (void)!write(dsp_look_fd, &ids, sizeof(ids));
+    } else {
+        (void)!write(dsp_look_fd, "", 1);
+    }
+
     return read(dsp_gate_fd, &byte, 1) == 1;
 }
 
@@ -2814,6 +3885,73 @@ static int utest_dsi_cut_tickle_finished(const struct vol *vol)
     }
 
     return dsp_gated_end(pid, peer, hold[0], gate[0], look[0], ret);
+#endif
+}
+
+#ifndef DEBUGGING
+/*!
+ * @brief dsp_login() as uid 1, its tickle thread's first look reported with
+ *        its process's ids, which name the worker, and then held
+ *
+ * @param[in] end  how the session ends
+ * @returns dsp_login()'s result, or -1 when the fixture failed
+ */
+static int dsp_login_with_look(enum dsp_end end)
+{
+    int gate[2];
+    int look[2];
+    int ret;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, gate) != 0) {
+        return -1;
+    }
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, look) != 0) {
+        close(gate[0]);
+        close(gate[1]);
+        return -1;
+    }
+
+    dsp_gate_fd = gate[1];
+    dsp_gate_peer = gate[0];
+    dsp_look_fd = look[1];
+    dsp_login_look = look[0];
+    dsp_look_ids = true;
+    fi.sleep_hook = dsp_looked;
+    fi.sleep_min = 1;
+    ret = dsp_login(1, false, AFP_OK, end);
+    fi.sleep_hook = NULL;
+    dsp_look_ids = false;
+    dsp_login_look = -1;
+    dsp_gate_peer = -1;
+    close(gate[0]);
+    close(gate[1]);
+    close(look[0]);
+    close(look[1]);
+    return ret;
+}
+#endif
+
+/*!
+ * @brief A login from root starts the tickle thread in the worker, after the
+ *        drop of root
+ *
+ * The worker, not its parent, runs the slow disk operations.
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback, root, the preload's sleep
+ *          hook or a tickle thread
+ */
+static int utest_login_worker_tickles(const struct vol *vol)
+{
+#ifdef DEBUGGING
+    return TEST_SKIP;
+#else
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_SLEEP_HOOK, vol)) {
+        return TEST_SKIP;
+    }
+
+    return dsp_login_with_look(DSP_BYE);
 #endif
 }
 
@@ -3470,6 +4608,236 @@ static int gi_info_fault(uint8_t *info, enum gi_fault fault)
     rc = afp_geticoninfo(&obj, (char *)info, GI_INFO, rbuf, &rbuflen);
     fault_inject_reset();
     return rbuflen == 0 ? rc : 1;
+}
+
+/*!
+ * @brief FPGetIconInfo serves no icon through a link in the desktop database
+ *
+ * Not through a creator folder or an icon file that is a link, nor from an
+ * icon of two links; as root, not from a user's desktop folder, but root's.
+ *
+ * @returns 0, 1 when a link or a user's folder gave an icon, or root's none,
+ *          -1 on a failed setup, TEST_SKIP when the root leg cannot run
+ */
+static int utest_geticoninfo_follows_no_link(struct vol *vol)
+{
+    uint8_t vialink[4] = { 'Y', 'l', 'n', 'k' };
+    uint8_t viafile[4] = { 'X', 'l', 'n', 'k' };
+    uint8_t viahard[4] = { 'Z', 'l', 'n', 'k' };
+    uint8_t own[2][4] = { { 'P', 'o', 'w', 'n' }, { 'Q', 'o', 'w', 'n' } };
+    uint8_t entry[GI_ENTRY];
+    uint8_t info[GI_INFO];
+    char ownfolder[2][MAXPATHLEN + 16] = { "", "" };
+    char ownicon[2][MAXPATHLEN + 32] = { "", "" };
+    char desktop[MAXPATHLEN + 1];
+    char outside[MAXPATHLEN + 16];
+    char icon[MAXPATHLEN + 32];
+    char linkfolder[MAXPATHLEN + 16];
+    char filefolder[MAXPATHLEN + 16];
+    char fileicon[MAXPATHLEN + 32];
+    char hardfolder[MAXPATHLEN + 16];
+    char hardicon[MAXPATHLEN + 32];
+    int ret = -1;
+    int stored;
+    int fd;
+    /* the creator folders and icons, named as dtfile() names them */
+    snprintf(desktop, sizeof(desktop), "%s/" APPLEDESKTOP, vol->v_dbpath);
+    snprintf(outside, sizeof(outside), "%s/outside", vol->v_dbpath);
+    snprintf(icon, sizeof(icon), "%s/Ylnk.icon", outside);
+    snprintf(linkfolder, sizeof(linkfolder), "%s/Y", desktop);
+    snprintf(filefolder, sizeof(filefolder), "%s/X", desktop);
+    snprintf(fileicon, sizeof(fileicon), "%s/Xlnk.icon", filefolder);
+    snprintf(hardfolder, sizeof(hardfolder), "%s/Z", desktop);
+    snprintf(hardicon, sizeof(hardicon), "%s/Zlnk.icon", hardfolder);
+    (void)mkdir(desktop, 0700);
+
+    if (mkdir(outside, 0700) != 0
+            || (fd = open(icon, O_RDWR | O_CREAT | O_TRUNC, 0600)) == -1) {
+        goto out;
+    }
+
+    stored = gi_store(fd, 1, GI_SMALL, 0x11);
+
+    if (close(fd) != 0 || stored != 0 || symlink(outside, linkfolder) != 0) {
+        goto out;
+    }
+
+    gi_entry(entry, 1, GI_SMALL);
+    gi_info(info, vol, vialink, 1);
+    ret = 0;
+
+    /* the icon has one link until the folder link's leg is done */
+    if (gi_info_is(&obj, info, entry)) {
+        fprintf(stderr, "FPGetIconInfo: an icon came through a folder "
+                        "link\n");
+        ret = 1;
+    }
+
+    if (mkdir(filefolder, 0700) != 0 || symlink(icon, fileicon) != 0) {
+        ret = -1;
+        goto out;
+    }
+
+    gi_info(info, vol, viafile, 1);
+
+    if (gi_info_is(&obj, info, entry)) {
+        fprintf(stderr, "FPGetIconInfo: an icon came through an icon file "
+                        "that is a link\n");
+        ret = 1;
+    }
+
+    if (mkdir(hardfolder, 0700) != 0 || link(icon, hardicon) != 0) {
+        ret = -1;
+        goto out;
+    }
+
+    gi_info(info, vol, viahard, 1);
+
+    if (gi_info_is(&obj, info, entry)) {
+        fprintf(stderr, "FPGetIconInfo: an icon came through a second "
+                        "link\n");
+        ret = 1;
+    }
+
+    /* a private volume's desktop folder is its owner's; the chown needs root */
+    if (geteuid() != 0 || (vol->v_flags & AFPVOL_PRIVATE)) {
+        ret = ret == 0 ? TEST_SKIP : ret;
+        goto out;
+    }
+
+    /* icons of their own folders: one served from root's .AppleDesktop, the
+     * other asked for, past the creator cache, once a user owns it */
+    for (int i = 0; i < 2 && ret != -1; i++) {
+        snprintf(ownfolder[i], sizeof(ownfolder[i]), "%s/%c", desktop,
+                 own[i][0]);
+        snprintf(ownicon[i], sizeof(ownicon[i]), "%s/%c%c%c%c.icon",
+                 ownfolder[i], own[i][0], own[i][1], own[i][2], own[i][3]);
+
+        if (mkdir(ownfolder[i], 0700) != 0
+                || (fd = open(ownicon[i], O_RDWR | O_CREAT | O_TRUNC, 0600))
+                == -1) {
+            ret = -1;
+        } else if (gi_store(fd, 1, GI_SMALL, 0x11) != 0 || close(fd) != 0) {
+            ret = -1;
+        }
+    }
+
+    if (ret == -1) {
+        goto out;
+    }
+
+    gi_info(info, vol, own[0], 1);
+
+    if (!gi_info_is(&obj, info, entry)) {
+        fprintf(stderr, "FPGetIconInfo: no icon came from root's "
+                        "desktop folder\n");
+        ret = 1;
+    }
+
+    if (chown(desktop, 1, (gid_t) -1) != 0) {
+        ret = -1;
+        goto out;
+    }
+
+    gi_info(info, vol, own[1], 1);
+    const bool through = gi_info_is(&obj, info, entry);
+
+    if (chown(desktop, 0, (gid_t) -1) != 0) {
+        ret = -1;
+    } else if (through) {
+        fprintf(stderr, "FPGetIconInfo: an icon came from a user's desktop "
+                        "folder\n");
+        ret = 1;
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (ownicon[i][0] != '\0') {
+            unlink(ownicon[i]);
+            rmdir(ownfolder[i]);
+        }
+    }
+
+    unlink(hardicon);
+    rmdir(hardfolder);
+    unlink(fileicon);
+    rmdir(filefolder);
+    unlink(linkfolder);
+    unlink(icon);
+    rmdir(outside);
+    return ret;
+}
+
+/*!
+ * @brief A private volume root's group or mode change follows no desktop link
+ *
+ * Neither a creator folder nor an icon that is a link passes it on.
+ *
+ * @returns 0, 1 when a file outside the database took the group or the mode,
+ *          -1 when the setup failed, TEST_SKIP without root
+ */
+static int utest_setdeskowner_follows_no_link(struct vol *vol)
+{
+    const int saved_flags = vol->v_flags;
+    char desktop[MAXPATHLEN + 1];
+    char outside[MAXPATHLEN + 16];
+    char target[MAXPATHLEN + 32];
+    char linkfolder[MAXPATHLEN + 16];
+    char folder[MAXPATHLEN + 16];
+    char linkicon[MAXPATHLEN + 32];
+    struct stat dst;
+    struct stat st;
+    int ret = -1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(desktop, sizeof(desktop), "%s/" APPLEDESKTOP, vol->v_dbpath);
+    snprintf(outside, sizeof(outside), "%s/outside", vol->v_dbpath);
+    snprintf(target, sizeof(target), "%s/target", outside);
+    snprintf(linkfolder, sizeof(linkfolder), "%s/W", desktop);
+    snprintf(folder, sizeof(folder), "%s/V", desktop);
+    snprintf(linkicon, sizeof(linkicon), "%s/Vlnk.icon", folder);
+    (void)mkdir(desktop, 0700);
+
+    if (stat(desktop, &dst) != 0 || mkdir(outside, 0700) != 0
+            || create_disk_file(target) != 0 || chown(target, 0, 0) != 0
+            || symlink(outside, linkfolder) != 0 || mkdir(folder, 0700) != 0
+            || symlink(target, linkicon) != 0) {
+        goto out;
+    }
+
+    vol->v_flags |= AFPVOL_PRIVATE;
+    ret = setdeskowner(vol, (uid_t) -1, 1) == 0 && stat(target, &st) == 0
+          && st.st_gid == 0 ? 0 : 1;
+
+    if (ret == 0 && (setdeskmode(vol, 0755) != 0 || stat(target, &st) != 0
+                     || (st.st_mode & 07777) != 0600)) {
+        ret = 1;
+    }
+
+    vol->v_flags = saved_flags;
+
+    if (ret == 1) {
+        fprintf(stderr, "setdeskowner, setdeskmode: a file through a link "
+                        "took the group or the mode\n");
+    }
+
+out:
+    unlink(linkicon);
+    rmdir(folder);
+    unlink(linkfolder);
+    unlink(target);
+    rmdir(outside);
+
+    if (ret != -1) {
+        (void)chown(desktop, (uid_t) -1, dst.st_gid);
+        (void)chmod(desktop, dst.st_mode & 07777);
+    }
+
+    return ret;
 }
 
 /*!
@@ -5268,7 +6636,7 @@ static int dsi_disconnect_checks(DSI *dsi, AFPObj *sess)
 /* dsi_disconnect() enters the disconnected state for a session that logged
  * in and refuses one that did not. login() refuses uid 0 and sets obj->uid
  * only on success, so that is the mark; the UAM's logout hook is not, since
- * the SRP, passwd, randnum and guest UAMs register none. */
+ * the SRP, passwd and guest UAMs register none. */
 static int utest_dsi_disconnect_needs_login(void)
 {
     DSI dsi;
@@ -5337,6 +6705,86 @@ static int utest_dsi_receive_rejects_write_offset_past_payload(void)
     return 0;
 }
 
+/* the folder of /var fixtures_keep_owners() made, and the process it made */
+static char fixtures_dir[] = "/var/afpdtest-XXXXXX";
+static pid_t fixtures_pid;
+
+/*!
+ * @brief Remove one entry of the fixtures' folder, its contents first
+ *
+ * @param[in] path  the entry, a link itself rather than its target
+ * @param[in] st    unused
+ * @param[in] flag  unused
+ * @param[in] ftw   unused
+ * @returns 0, to go on
+ */
+static int fixtures_entry_remove(const char *path, const struct stat *st _U_,
+                                 int flag _U_, struct FTW *ftw _U_)
+{
+    (void)remove(path);
+    return 0;
+}
+
+/*!
+ * @brief Remove the folder of /var at the exit of the process that made it
+ *
+ * The harness's forked sessions exit too, while the folder is in use.
+ */
+static void fixtures_dir_remove(void)
+{
+    if (getpid() == fixtures_pid && chdir("/") == 0) {
+        (void)nftw(fixtures_dir, fixtures_entry_remove, 16,
+                   FTW_DEPTH | FTW_PHYS);
+    }
+}
+
+/*!
+ * @brief Make the fixtures in a folder of /var when files made in the working
+ *        directory keep no owner there, as on an sshfs mount or an NFS one
+ *        that maps root
+ *
+ * /var, unlike /tmp, lets no other user write it, as a build directory's
+ * parents do not. The folder goes at the harness's exit.
+ *
+ * @returns 0, or -1 when no such folder could be made
+ */
+static int fixtures_keep_owners(void)
+{
+    char *const dir = fixtures_dir;
+    char probe[] = "afpdtest-owner-XXXXXX";
+    struct stat st;
+    const int fd = mkstemp(probe);
+    const bool kept = fd >= 0 && fstat(fd, &st) == 0 && st.st_uid == geteuid()
+                      && (geteuid() != 0 || (fchown(fd, 1, 1) == 0
+                                             && fstat(fd, &st) == 0
+                                             && st.st_uid == 1));
+
+    if (fd >= 0) {
+        close(fd);
+        unlink(probe);
+    }
+
+    if (kept) {
+        return 0;
+    }
+
+    /* other users reach the fixtures, as they do in a build directory */
+    if (mkdtemp(dir) == NULL) {
+        return -1;
+    }
+
+    fixtures_pid = getpid();
+    (void)atexit(fixtures_dir_remove);
+
+    if (chmod(dir, 0755) != 0 || chdir(dir) != 0) { //NOSONAR c:S2612: the test needs this mode
+        return -1;
+    }
+
+    fprintf(test_stream(), "# fixtures in %s: the working directory keeps no "
+            "owners\n", dir);
+    return 0;
+}
+
 /*!
  * @brief Run the afpd unit tests
  *
@@ -5358,6 +6806,8 @@ int main(int argc, char *argv[])
     struct path *path;
     int test_report_fd;
     signal(SIGPIPE, SIG_IGN);
+    /* no test has logged in yet */
+    dsi_test_preauth_table = afp_switch;
 
     /* Resolve test.conf to an absolute path before any chdir (see args[] note). */
     if (realpath("test.conf", confpath) == NULL) {
@@ -5391,6 +6841,12 @@ int main(int argc, char *argv[])
 
     if (test_output_tap) {
         setvbuf(test_report_stream, NULL, _IONBF, 0);
+    }
+
+    if (fixtures_keep_owners() != 0) {
+        fprintf(test_stream(), "Bail out! no folder of /var for the fixtures: "
+                               "%s\n", strerror(errno));
+        exit(1);
     }
 
     /* initialize */
@@ -5477,10 +6933,45 @@ int main(int argc, char *argv[])
              "signature: full-buffer plain and quoted lines do not hide a valid signature");
     TEST_int_or_skip(utest_conf_uuid_skips_full_buffer_lines(), 0,
                      "volume UUID: full-buffer plain and quoted lines do not hide a valid UUID");
+    TEST_int_or_skip(utest_conf_uuid_file_one_link(), 0,
+                     "volume UUID: a user's UUID file with a second link names "
+                     "no volume, root's names its volumes");
+    TEST_int_or_skip(utest_conf_uuid_line_else_derived(), 0,
+                     "volume UUID: a line wins, else the UUID the server's "
+                     "signature and the name imply, and nothing is written");
+    TEST_int_or_skip(utest_conf_uuid_quoted_or_malformed(), 0,
+                     "volume UUID: a quoted UUID names its volume, a "
+                     "malformed one names none, and a derived one is logged "
+                     "with the line that keeps it");
+    TEST_int_or_skip(utest_conf_uuid_one_run_signature(), 0,
+                     "volume UUID: a signature that lasts one run derives "
+                     "none, and a line still names its volume");
     TEST_int_or_skip(utest_conf_singleuser_state_paths(), 0,
                      "single-user: signature and volume uuid files live under vol dbpath, created 0700");
     TEST_int_or_skip(utest_conf_singleuser_dbpath_volume_root(), 0,
                      "single-user: a [Global] vol dbpath at a volume's path is refused");
+    TEST_int_or_skip(utest_conf_dbpath_in_volume_refused(), 0,
+                     "config: a volume that holds a shared volume's vol "
+                     "dbpath is refused, and that volume loads");
+    TEST_int_or_skip(utest_conf_private_link_refuses_itself(), 0,
+                     "config: a private volume linked to / refuses itself "
+                     "alone");
+    TEST_int_or_skip(utest_conf_user_state_loads_private_only(), 0,
+                     "config: root takes no shared volume from a config whose "
+                     "state is a user's");
+    TEST_int_or_skip(utest_conf_unreachable_path_logged(), 0,
+                     "config: a volume path that does not exist is logged");
+    TEST_int_or_skip(utest_conf_unsearchable_path_loaded(), 0,
+                     "config: a shared volume whose path root may not search "
+                     "loads, so its state is made");
+    TEST_int_or_skip(utest_conf_session_variables_refused(), 0,
+                     "config: a shared volume naming its user is skipped");
+    TEST_int_or_skip(utest_conf_shared_volume_needs_group(), 0,
+                     "config: a shared volume without the sessions' group is "
+                     "skipped, and a private one loads");
+    TEST_int_or_skip(utest_set_groups_adds_sessions_group(), 0,
+                     "login: root gives a session the sessions' group, and "
+                     "no group without one");
     TEST_int_or_skip(utest_conf_session_loads_after_login(), 0,
                      "session: a load before login builds no volume list, a "
                      "load after it does");
@@ -5488,6 +6979,9 @@ int main(int argc, char *argv[])
                      "private volume: the owner, sqlite and cnid search "
                      "inside it, a section option warned, a volume-section "
                      "$u refused");
+    TEST_int_or_skip(utest_conf_private_unresolved_quiet(), 0,
+                     "private volume: the master logs none whose path it "
+                     "cannot resolve, and logs a shared one");
     TEST_int_or_skip(utest_conf_unchanged_conf_read_once(), 0,
                      "loader: an unchanged afp.conf is read once for an empty "
                      "volume list, a changed one again");
@@ -5503,6 +6997,13 @@ int main(int argc, char *argv[])
                      "config: cnid server and cnid listen are ignored");
     TEST_int_or_skip(utest_conf_vol_dbnest_ignored(), 0,
                      "config: vol dbnest is ignored");
+    TEST_int_or_skip(utest_conf_deprecated_options_ignored(), 0,
+                     "config: retired options and a root force user are ignored");
+    TEST_int_or_skip(utest_conf_force_user_no_password_change(), 0,
+                     "config: force user turns set password off");
+    TEST_int_or_skip(utest_conf_derived_uuid_pinned(), 0,
+                     "config: the UUID a signature and a volume name imply "
+                     "never changes");
     TEST_int_or_skip(utest_conf_removed_options_appletalk_parse(), 0,
                      "config: the AppleTalk parse repeats no removed-option warning");
     TEST_int_or_skip(utest_conf_ea_fallback(), 0,
@@ -5588,20 +7089,61 @@ int main(int argc, char *argv[])
          "parse afpd command-line options");
     TEST_int(afp_config_parse(&obj, NULL), 0,
              "parse afp.conf into AFPObj config");
+    obj.options.netatalk_gid = test_sessions_gid();
     TEST_int(configinit(&obj, &aspobj), 0,
              "initialize server config state");
+    /* the tests act as a session of the user who runs them */
+    obj.euid = geteuid();
     TEST(cnid_init(), "initialize CNID subsystem");
     TEST_int_or_skip(utest_cnid_sqlite_symlinks_rejected(), 0,
                      "sqlite CNID rejects main, WAL, and SHM symlink attacks");
     TEST_int_or_skip(utest_cnid_open_unknown_scheme_uses_sqlite(), 0,
                      "cnid_open: an unknown scheme opens the sqlite backend");
+    TEST_int_or_skip(utest_cnid_was_reset(), 0,
+                     "cnid_was_reset: a reset is seen by a connection opened "
+                     "before it and by no other");
+    TEST_int_or_skip(utest_cnid_prepare_shared_sqlite(), 0,
+                     "cnid_prepare: a shared sqlite volume's state is shared "
+                     "and root's for the scheme sqlite serves; a link or a "
+                     "user-owned directory is refused, and a user's file or "
+                     "directory at a database name gives way");
+    TEST_int_or_skip(utest_cnid_prepare_widens_nothing(), 0,
+                     "cnid_prepare: widens no file, folder or directory it "
+                     "did not make, renames or removes no file of root's, "
+                     "narrows only the volume's own directory of an earlier "
+                     "release and only with no link in it, and refuses one "
+                     "others may rename in");
+    TEST_int_or_skip(utest_cnid_prepare_resolves_links(), 0,
+                     "cnid_prepare, cnid_open: the master and a tool run as "
+                     "root refuse a vol dbpath whose links lead through a "
+                     "user's directory, and make nothing there");
+    TEST_int_or_skip(utest_xapian_state_dirs_rooted(), 0,
+                     "xapian backend: the master gives the state directories "
+                     "their exact modes, refuses a user's, and moves aside an "
+                     "index entry of another group or a link");
+    TEST_int_or_skip(utest_cnid_prepare_refuses_open_parent(), 0,
+                     "cnid_prepare: the master refuses a vol dbpath below a "
+                     "directory a user owns or others may write");
+    TEST_int_or_skip(utest_cnid_prepare_refuses_default_acl(), 0,
+                     "cnid_prepare: on Linux the master refuses a vol dbpath "
+                     "below a directory with a default ACL");
+    TEST_int_or_skip(utest_cnid_shared_companions(), 0,
+                     "cnid_open: a shared volume's -wal, -shm and -journal "
+                     "files are root's and stay, and a session refuses "
+                     "others and a directory others may rename in");
+    TEST_int_or_skip(utest_cnid_unsearchable_reported(), 0,
+                     "cnid_open: a shared volume that other users cannot "
+                     "search to is reported at preparation and at a "
+                     "session's refusal, and one the sessions' group may "
+                     "search to is not");
+    TEST_int_or_skip(utest_cnid_vfs_refuses_super_journal(), 0,
+                     "cnid_open: SQLite deletes no file but a journal or a "
+                     "WAL, empties root's in place of a delete and deletes a "
+                     "link or a user's by its name, and opens no super-journal");
     TEST_int_or_skip(utest_cnid_open_scheme_case_insensitive(), 0,
                      "cnid_open: scheme names match without regard to case");
     TEST_int_or_skip(utest_cnid_open_missing_backend_refused(), 0,
                      "cnid_open: a backend this build lacks is refused");
-    TEST_int_or_skip(utest_cnid_mysql_open_drops_root(), 0,
-                     "cnid_open: a MySQL open that fails at the volume's "
-                     "folder gives up root");
     TEST_int(utest_cnid_scheme_registered(), 0,
              "cnid_scheme_registered: names the registered backends");
     TEST_int_or_skip(utest_cnid_sqlite_orphan_reported(), 0,
@@ -5786,8 +7328,8 @@ int main(int argc, char *argv[])
                      "cnid_open: a private volume's state is 0700/0600 and a "
                      "shared open widens it");
     TEST_int_or_skip(utest_cnid_desktop_folder_as_owner(&obj, vol), 0,
-                     "FPOpenDT: a private volume's desktop folder is the "
-                     "owner's, and root's ids come back");
+                     "FPOpenDT: the owner's session makes a private volume's "
+                     "desktop folder");
     /* Last of the CNID group: recovering from the reset empties the volume's
      * table, so anything expecting a CNID minted earlier must run before it */
     TEST_int_or_skip(utest_cnid_add_depletion_resets(vol), 0,
@@ -5941,6 +7483,27 @@ int main(int argc, char *argv[])
      * NULL and the test skips, like any other unmet capability). */
     TEST_int_or_skip(volsys ? utest_deletefile_nodelete(volsys) : TEST_SKIP, 0,
                      "deletefile honours NODELETE (ea=sys backend)");
+    TEST_int_or_skip(utest_enumerate_hides_unreadable(&obj, vol), 0,
+                     "a file its user cannot read stays out of a listing "
+                     "and a search, and its parameters, rename and delete "
+                     "are refused (v2 backend)");
+    TEST_int_or_skip(utest_enumerate_v2_rename_refused(&obj, vol), 0,
+                     "version 2: a rename and an EA listing are refused for a "
+                     "file its user cannot read, a rename for one whose "
+                     "metadata only root reads, and a rename moves one whose "
+                     "metadata the user may only read; a write-only file's "
+                     "comment is neither set nor removed");
+    TEST_int_or_skip(utest_enumerate_root_batches_skip_unreadable(&obj, vol),
+                     0, "the volume root in batches of one lists each name "
+                     "once beside a file its user cannot read");
+    TEST_int_or_skip(utest_enumerate_readable_file_shows(&obj, vol), 0,
+                     "a hidden file shows in the next pass of its saved "
+                     "listing once its user may read it");
+    TEST_int_or_skip(volsys ? utest_enumerate_hides_unreadable(&obj, volsys)
+                     : TEST_SKIP, 0,
+                     "a file its user cannot read stays out of a listing "
+                     "and a search, and its parameters, rename and delete "
+                     "are refused (ea=sys backend)");
     /* release path: per-fork unlock, overlap release, failed-unlock log */
     TEST_int_or_skip(utest_shared_rlock(vol), 0,
                      "shared read lock: kernel lock survives first release, drops on last");
@@ -6054,15 +7617,55 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_dsi_term_lets_write_finish(vol), 0,
                      "DSI: a termination lets a write still arriving finish");
     TEST_int_or_skip(utest_login_user_logs_out(), 0,
-                     "FPLogin: a session logs out with its login's rights");
+                     "FPLogin: a login from root serves from a worker with no "
+                     "root and none of the login's descriptors, and its parent "
+                     "logs out with root's rights");
+    TEST_int_or_skip(utest_login_parent_passes_term(), 0,
+                     "FPLogin: the master's SIGTERM reaches the worker through "
+                     "its parent, which then logs out");
+    TEST_int_or_skip(utest_login_parent_passes_signals(vol), 0,
+                     "FPLogin: the master's SIGUSR1, SIGUSR2, SIGQUIT and "
+                     "SIGHUP reach the worker through its parent");
+    TEST_int_or_skip(utest_login_stopped_worker_ended(), 0,
+                     "FPLogin: a stopped worker is ended, and its parent "
+                     "logs out");
+    TEST_int_or_skip(utest_login_worker_dies_with_parent(), 0,
+                     "FPLogin: a worker ends with the parent a SIGKILL ends");
+    TEST_int_or_skip(utest_login_worker_sends_veto_notice(), 0,
+                     "FPLogin: a worker tells its client of a vetoed name");
+    TEST_int_or_skip(utest_login_drops_kept_capabilities(), 0,
+                     "FPLogin: a session drops capabilities kept past its "
+                     "setuid() and logs in");
+    TEST_int_or_skip(utest_login_hooks_lack_sessions_group(), 0,
+                     "FPLogin: a split session's FCE notify script runs as "
+                     "the user, with the session's umask, outside the "
+                     "sessions' group");
+    TEST_int_or_skip(utest_login_stopped_hook_ended(), 0,
+                     "FPLogin: a split session's parent ends a stopped "
+                     "command, and the worker waiting for it serves on");
+    TEST_int_or_skip(utest_login_stop_amid_request_ended(), 0,
+                     "FPLogin: a split session's parent ends a worker "
+                     "stopped amid a command's request");
+    TEST_int_or_skip(utest_login_held_hook_wait_ends(), 0,
+                     "FPLogin: the master's SIGTERM ends a worker waiting "
+                     "for a held command");
+    TEST_int_or_skip(utest_login_worker_child_holds_socket(), 0,
+                     "FPLogin: a split session's parent ends with its "
+                     "worker, though the worker's child holds their socket");
     TEST_int_or_skip(utest_dsi_close_hints_written_fork(vol), 0,
                      "DSI: a closed session hints the file it wrote");
     TEST_int_or_skip(utest_dsi_term_closes_ipc_first(vol), 0,
                      "DSI: a terminated session closes its IPC channel first");
     TEST_int_or_skip(utest_dsi_handoff_logs_out(), 0,
-                     "DSI: a session handing its connection over logs out");
+                     "DSI: a session handing its connection over holds it "
+                     "until the old session has it, and logs out");
     TEST_int_or_skip(utest_dsi_handoff_term_logs_out(vol), 0,
                      "DSI: a session ending in a failed hand-off logs out");
+    TEST_int_or_skip(utest_dsi_handoff_refused_at_once(), 0,
+                     "DSI: a hand-off the master refuses answers the refusal");
+    TEST_int_or_skip(utest_dsi_handoff_unsent_shuts_pair(vol), 0,
+                     "DSI: a hand-off whose send fails answers AFPERR_MISC and "
+                     "shuts the session's end of the pair");
     TEST_int_or_skip(utest_dsi_handoff_keeps_timer(vol), 0,
                      "DSI: a failed hand-off keeps the timer it stopped");
     TEST_int_or_skip(utest_dsi_disconnected_term_logs_out(), 0,
@@ -6071,14 +7674,12 @@ int main(int argc, char *argv[])
                      "DSI: a disconnected session logs out as its time ends");
     TEST_int_or_skip(utest_login_refused_logs_out(), 0,
                      "FPLogin: a refused login logs out of the accepting UAM");
-    TEST_int_or_skip(utest_login_again_keeps_logout(), 0,
-                     "FPLogin: a refused second login keeps the first logout");
-    TEST_int_or_skip(utest_dsi_forced_admin_logs_out(), 0,
-                     "DSI: a forced admin session logs out at its close");
-    TEST_int_or_skip(utest_dsi_close_keeps_session_euid(vol), 0,
-                     "DSI: a session closes its volumes with its own euid");
-    TEST_int_or_skip(utest_dsi_close_switches_back(), 0,
-                     "DSI: a session left at root's euid switches back");
+    TEST_int_or_skip(utest_login_again_refused(), 0,
+                     "FPLogin: a logged-in session takes no second login or "
+                     "FPLoginCont, and keeps its first logout");
+    TEST_int_or_skip(utest_dsi_forced_user_logs_out(), 0,
+                     "DSI: a session under force user, and force group, serves "
+                     "as the forced ids and logs out at its close");
     TEST_int_or_skip(utest_dsi_logout_state(vol, DSP_STATE_ROOT_DIR), 0,
                      "DSI: a session logs out from the root directory");
     TEST_int_or_skip(utest_dsi_logout_state(vol, DSP_STATE_CHILD), 0,
@@ -6103,6 +7704,12 @@ int main(int argc, char *argv[])
                      "DSI: a termination lets a read the client takes finish");
     TEST_int_or_skip(utest_dsi_reconnect_counts_ticks_afresh(), 0,
                      "DSI: a reconnect counts the new connection's silence afresh");
+    TEST_int_or_skip(utest_dsi_stray_sigurg_keeps_session(), 0,
+                     "DSI: a SIGURG with no takeover leaves the session serving");
+    TEST_int_or_skip(utest_dsi_reload_keeps_afp2_session(vol), 0,
+                     "DSI: a reload ends an AFP 3 session after a pause, and "
+                     "an AFP 2 one, one with a file open, one not paused and "
+                     "one with a request waiting serve on");
     TEST_int_or_skip(utest_dsi_term_served_after_stalled_header(), 0,
                      "DSI: a termination is served once a stalled header times out");
     TEST_int_or_skip(utest_dsi_slow_write_completes(vol), 0,
@@ -6117,6 +7724,9 @@ int main(int argc, char *argv[])
                      "DSI: a tickle goes out only when the socket has room");
     TEST_int_or_skip(utest_dsi_cut_tickle_finished(vol), 0,
                      "DSI: a tickle the socket takes in pieces reaches the client whole");
+    TEST_int_or_skip(utest_login_worker_tickles(vol), 0,
+                     "FPLogin: a split session's worker runs the tickle "
+                     "thread");
     TEST_int_or_skip(utest_dsi_dead_signal_pipe_ends_session(), 0,
                      "DSI: a session whose signal pipe fails ends");
     TEST_int_or_skip(utest_delete_file_whatever_sidecar_holds(vol), 0,
@@ -6151,6 +7761,12 @@ int main(int argc, char *argv[])
              "FPGetIcon: a read larger than the reply buffer is refused");
     TEST_int(utest_geticoninfo_walks_by_index(vol), 0,
              "FPGetIconInfo: each index finds its entry, in any order");
+    TEST_int_or_skip(utest_geticoninfo_follows_no_link(vol), 0,
+                     "FPGetIconInfo: no icon comes through a link in the "
+                     "desktop database, nor from a user's desktop folder");
+    TEST_int_or_skip(utest_setdeskowner_follows_no_link(vol), 0,
+                     "desktop database: a volume root's group or mode change "
+                     "reaches no file through a link");
     TEST_int_or_skip(utest_icon_failed_io_replies_misc(vol), 0,
                      "FPGetIcon, FPGetIconInfo: a failed open, read or seek "
                      "answers AFPERR_MISC");
@@ -6259,8 +7875,49 @@ int main(int argc, char *argv[])
              "rfork cache: a fork is found by its name on disk");
     TEST_int(utest_rfork_cache_checks_identity(&obj, vol), 0,
              "rfork cache: an entry serves only the file it describes");
+    TEST_int(utest_ipc_sender_from_pipe(), 0,
+             "IPC: the parent knows a session by its pipe and its first "
+             "login report, and a short header closes the channel");
+    TEST_int_or_skip(utest_ipc_channels_pass_down_only(), 0,
+                     "IPC: a session's channels carry no descriptor to the "
+                     "parent");
+    TEST_int(utest_ipc_handoff_same_user_only(), 0,
+             "IPC: a reconnect goes over only between one user's sessions, "
+             "a refused one hears of it at once, and the parent keeps each "
+             "end it passed until its session has it");
+    TEST_int(utest_ipc_handoff_past_shadowed_token(), 0,
+             "IPC: a reconnect reaches its user's own session though another "
+             "user's session holds its token");
+#ifdef HAVE_PAM
+    TEST_int(utest_ipc_changepw_served(), 0,
+             "IPC: a password change goes to the password service, and a "
+             "server without one refuses it at once");
+    TEST_int(utest_pwsrv_check_request(), 0,
+             "password service: only the session's own account, NUL-ended");
+    TEST_int(utest_pwsrv_one_change_per_session(), 0,
+             "password service: one change at a time per logged-in session");
+    TEST_int_or_skip(utest_pwsrv_failed_pass_refused(vol), 0,
+                     "password service: a session whose end the master cannot "
+                     "pass hears a refusal at once");
+    TEST_int(utest_pwsrv_stopped_helper_killed(), 0,
+             "password service: a helper that stopped is killed");
+    TEST_int(utest_pwsrv_refuses_other_account(), 0,
+             "password service: a helper refuses another account's password");
+    TEST_int(utest_pwsrv_helper_keeps_log(), 0,
+             "password service: a helper writes to the log the master holds "
+             "and opens none by its name");
+    TEST_int(utest_pwsrv_session_end_stops_wait(), 0,
+             "password service: a session told to end stops waiting for "
+             "the master's pass or its helper");
+    TEST_int(utest_pwsrv_waits_for_helper_close(), 0,
+             "password service: a session waits for its helper's close, "
+             "however long it takes");
+#endif
     TEST_int(utest_hint_relay_drops_repeats(&obj, vol), 0,
              "hint relay: a sender's repeated refresh is buffered once");
+    TEST_int(utest_hint_relay_resets_per_sender(&obj, vol), 0,
+             "hint relay: a volume reset goes out after another session's "
+             "in the same second");
     TEST_int(utest_fork_first_change_hints_siblings(&obj, vol), 0,
              "fork: the first change and the close hint sibling sessions");
     TEST_int(utest_rfork_cache_drops_every_link_name(&obj, vol), 0,
@@ -6725,6 +8382,27 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_exchange_keeps_posix_acls(&obj, vol), 0,
                      "FPExchangeFiles: each name keeps its native POSIX ACL "
                      "and restrictive mask");
+    TEST_int_or_skip(utest_exchange_names_keep_group(&obj, vol), 0,
+                     "FPExchangeFiles: a name keeps its group and mode where "
+                     "the user is in the group, else the data keeps its own");
+    TEST_int_or_skip(utest_exchange_refused_step_keeps_data(&obj, vol), 0,
+                     "FPExchangeFiles: a refused group change answers AFP_OK, "
+                     "and the data keeps its own group and mode");
+    TEST_int(utest_exchange_link_mode_kept(&obj, vol), 0,
+             "FPExchangeFiles: data saved onto a symlink keeps its own mode");
+    TEST_int_or_skip(utest_sessions_group_kept_from_files(&obj, vol), 0,
+                     "FPSetFileParms: no owner change gives a file or folder "
+                     "the sessions' group, and no file of it is the user's");
+    TEST_int_or_skip(utest_sidecar_links_kept(&obj, vol), 0,
+                     "FPSetFileParms: a file's mode and group changes leave "
+                     "alone a link at its ._ name");
+    TEST_int_or_skip(utest_exchange_swapped_name_kept(&obj, vol), 0,
+                     "FPExchangeFiles: a document name that turns into a "
+                     "symlink leaves the link's file alone and the data "
+                     "takes the group");
+    TEST_int_or_skip(utest_exchange_refused_swap_keeps_access(&obj, vol), 0,
+                     "FPExchangeFiles: a refused header swap leaves each name "
+                     "its data, group and mode");
     TEST_int(utest_exchange_bare_held_destination(&obj, vol), 0,
              "FPExchangeFiles: a held destination without metadata gets a "
              "header and keeps its locks");
@@ -6756,14 +8434,19 @@ int main(int argc, char *argv[])
              "FPExchangeFiles: a file its user may not read is refused");
 #if defined(__linux__) && defined(HAVE_POSIX_ACLS)
     TEST_int_or_skip(utest_exchange_keeps_posix_acls_chmod_options(&obj, vol), 0,
-                     "FPExchangeFiles: names keep native POSIX access ACLs "
-                     "under both ACL chmod settings");
+                     "FPExchangeFiles: each name keeps its native POSIX "
+                     "access ACL under both ACL chmod settings");
 #endif
     TEST_int(utest_exchange_v2_names_kept(&obj, vol), 0,
              "FPExchangeFiles: on version 2 each name's header keeps its own "
              "name");
-    TEST_int_or_skip(utest_exchange_chmod_eperm(&obj, vol), 0,
-                     "FPExchangeFiles: chmod EPERM rolls back the exchange");
+    TEST_int_or_skip(utest_exchange_owner_group_move(&obj, vol), 0,
+                     "FPExchangeFiles: each file's owner moves with its data, "
+                     "and a colleague's name gives the user's data its group "
+                     "and mode");
+    TEST_int_or_skip(utest_exchange_foreign_files_move(&obj, vol), 0,
+                     "FPExchangeFiles: files neither the user's nor in the "
+                     "user's groups swap where the kernel allows it");
     TEST_int_or_skip(utest_sidecar_names_refused(&obj, vol), 0,
                      "FPCreateFile, FPCreateDir, FPRename, FPCopyFile: a ._ "
                      "name no file holds is refused");
@@ -6920,6 +8603,40 @@ int main(int argc, char *argv[])
              "enumerate: listing reads and continuation rereads are counted");
     TEST_int_or_skip(utest_enumerate_conversion_attempts(&obj, vol), 0,
                      "enumerate: conversion is attempted only where needed");
+    TEST_int_or_skip(utest_enumerate_conversion_keeps_v2_data(vol), 0,
+                     "conversion: a failed write keeps the version 2 file "
+                     "and its encoded name, and its header replaces a "
+                     "metadata EA of defaults or one the conversion made");
+    TEST_int_or_skip(utest_enumerate_conversion_fills_defaults(vol), 0,
+                     "conversion: a labelled EA of defaults takes the version "
+                     "2 comment, type and creator, and keeps its label");
+    TEST_int_or_skip(utest_enumerate_conversion_retried_whole(vol), 0,
+                     "conversion: one cut short after it made the metadata EA "
+                     "is done again in full");
+    TEST_int_or_skip(utest_enumerate_conversion_keeps_held_locks(&obj, vol), 0,
+                     "conversion: a listing converts no file the session "
+                     "holds open, known to the dircache or not, whose locks "
+                     "stay");
+    TEST_int_or_skip(utest_enumerate_conversion_owner_only(&obj, vol), 0,
+                     "conversion: a user converts no file the user does not "
+                     "own");
+    TEST_int_or_skip(utest_enumerate_dehex_replaces_nothing(&obj, vol), 0,
+                     "conversion: a user's dehex rename replaces no file and "
+                     "renames only the user's own names");
+    TEST_int_or_skip(utest_enumerate_sticky_fork_deletes(&obj, vol), 0,
+                     "FPDelete: a fork file or link at a file's ._ name does "
+                     "not keep its owner from deleting it");
+    TEST_int_or_skip(utest_enumerate_conversion_needs_own_fork(&obj, vol), 0,
+                     "conversion: a user converts only a file they may write, "
+                     "whose fork and version 2 files are the owner's, of one "
+                     "link and no symlink, and a fork keeps "
+                     "no group bits for a group the file could not give it");
+    TEST_int_or_skip(utest_enumerate_root_conversion_owner_rule(vol), 0,
+                     "conversion: root's, as dbd -c runs it, takes no fork file "
+                     "or version 2 file not the file owner's");
+    TEST_int_or_skip(utest_enumerate_v2_fifo_metadata_lists(&obj, vol), 0,
+                     "version 2: a FIFO at a file's metadata name hangs no "
+                     "listing");
     TEST_int_or_skip(utest_enumerate_dehex_keeps_cnid(&obj, vol), 0,
                      "enumerate: a dehexed name keeps its CNID");
     TEST_int_or_skip(utest_enumerate_folder_rename_retried(&obj, vol), 0,
@@ -7042,6 +8759,10 @@ int main(int argc, char *argv[])
              "dircache: a gone folder's children leave with it");
     TEST_int(utest_dircache_hint_gone_folder_children(&obj, vol, vid), 0,
              "dircache: a hint for a gone folder drops its children");
+    TEST_int(utest_dircache_hint_eof_parent_gone(&obj), 0,
+             "dircache: a worker whose parent ended ends at the hint pipe's "
+             "EOF, and serves on while its parent lives, as a session "
+             "without a parent does");
     TEST_int(utest_dircache_replaced_folder_listing(&obj, vol, vid), 0,
              "dircache: a replaced folder lists afresh, its old file gone");
     TEST_int(utest_dircache_stale_child_path_kept(&obj, vol, vid), 0,

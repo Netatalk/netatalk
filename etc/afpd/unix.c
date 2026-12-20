@@ -13,12 +13,14 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
+#include <unistd.h>
 
 #include <atalk/acl.h>
 #include <atalk/adouble.h>
@@ -100,6 +102,63 @@ static int utombits(mode_t bits)
 }
 
 /*!
+ * @brief Which of a file's mode classes applies to the session's user
+ *
+ * The ids are those login() set: the effective uid, the user's groups and
+ * the force group.
+ *
+ * @param[in] obj  session object
+ * @param[in] st   stat of the file
+ * @returns USER_OWNER, USER_GROUP or USER_OTHER
+ */
+enum user_class user_class(const AFPObj *obj, const struct stat *st)
+{
+    if (st->st_uid == obj->euid) {
+        return USER_OWNER;
+    }
+
+    return user_in_group(obj, st->st_gid) ? USER_GROUP : USER_OTHER;
+}
+
+/*!
+ * @brief Whether the session's user acts with a group
+ *
+ * One of the user's groups, or the force group; never the sessions' group,
+ * which is the session's alone.
+ *
+ * @param[in] obj  session object with the user's groups
+ * @param[in] gid  the group
+ * @returns true for such a group
+ */
+bool user_in_group(const AFPObj *obj, gid_t gid)
+{
+    return gid != obj->options.netatalk_gid
+           && ((obj->options.force_group && gid == obj->options.force_gid)
+               || gmem(gid, obj->ngroups, obj->groups));
+}
+
+/*!
+ * @brief Whether the session user may read a file, by its mode
+ *
+ * A refusing mode goes to faccessat(), as an ACL may grant what it does not.
+ * A file of the sessions' group is afpd's shared state, never the user's.
+ *
+ * @param[in] obj   session object with the user's ids
+ * @param[in] name  file in the current directory
+ * @param[in] st    stat of the file
+ * @returns true when the user may read the file
+ */
+bool file_readable(const AFPObj *obj, const char *name, const struct stat *st)
+{
+    if (st->st_gid == obj->options.netatalk_gid) {
+        return false;
+    }
+
+    return (st->st_mode & (S_IROTH << user_class(obj, st)))
+           || faccessat(AT_FDCWD, name, R_OK, AT_EACCESS) == 0;
+}
+
+/*!
  * @brief Derive the AFP access rights of owner, group, world, and user from a
  * stat
  *
@@ -128,12 +187,20 @@ static void utommode(const AFPObj *obj, const struct stat *stat,
     */
     if (obj->euid == 0) {
         ma->ma_user = AR_UREAD | AR_UWRITE | AR_USEARCH | AR_UOWN;
-    } else if (obj->uid == stat->st_uid) {
-        ma->ma_user = ma->ma_owner | AR_UOWN;
-    } else if (gmem(stat->st_gid, obj->ngroups, obj->groups)) {
-        ma->ma_user = ma->ma_group;
     } else {
-        ma->ma_user = ma->ma_world;
+        switch (user_class(obj, stat)) {
+        case USER_OWNER:
+            ma->ma_user = ma->ma_owner | AR_UOWN;
+            break;
+
+        case USER_GROUP:
+            ma->ma_user = ma->ma_group;
+            break;
+
+        default:
+            ma->ma_user = ma->ma_world;
+            break;
+        }
     }
 
     /*
@@ -281,12 +348,10 @@ mode_t mtoumode(struct maccess *ma)
  * @param[in]     vol     volume of the file
  * @param[in,out] path    file, its stat filled when missing
  * @param[in]     mode    new mode
- * @param[in]     strict  report EPERM from mode changes
  * @returns AFP_OK on success, -1 if the data file stat or mode change fails,
  *          or the VFS error from a metadata mode change
  */
-int setfilunixmode(const struct vol *vol, struct path *path, mode_t mode,
-                   bool strict)
+int setfilunixmode(const struct vol *vol, struct path *path, mode_t mode)
 {
     if (!path->st_valid) {
         of_stat(vol, path);
@@ -297,30 +362,32 @@ int setfilunixmode(const struct vol *vol, struct path *path, mode_t mode,
     }
 
     mode |= vol_fperm(vol);
-    vfs_setfilmode_fn set_mode = strict ? &setfilmode_strict : &setfilmode;
 
-    if (set_mode(vol, path->u_name, mode, &path->st) < 0) {
+    /* the sessions' group stays the session's alone */
+    if (path->st.st_gid == vol->v_obj->options.netatalk_gid) {
+        mode &= ~S_ISGID;
+    }
+
+    if (setfilmode(vol, path->u_name, mode, &path->st) < 0) {
         return -1;
     }
 
     /* we need to set write perm if read set for resource fork */
-    set_mode = strict ? vol->vfs->vfs_setfilmode_strict : vol->vfs->vfs_setfilmode;
-    return set_mode(vol, path->u_name, mode, &path->st);
+    return vol->vfs->vfs_setfilmode(vol, path->u_name, mode, &path->st);
 }
 
 
 /*!
  * @brief Apply a Unix mode to a directory and to its AppleDouble metadata
  *
- * The mode gains the volume directory permissions and DIRBITS, minus the
- * volume umask. A mode that grants the owner read and search access changes
- * the directory before the vfs_setdirunixmode hooks. Any other mode changes
- * it after them, so the metadata stays reachable.
+ * A mode that grants the owner read and search access changes the directory
+ * before the vfs_setdirunixmode hooks, any other after them.
  *
  * @param[in] vol   volume of the directory
  * @param[in] name  directory
  * @param[in] mode  new mode
- * @returns 0, or -1 when a mode change failed
+ * @returns 0, also when only metadata the user may not change kept its mode,
+ *          or -1 when a mode change failed
  */
 int setdirunixmode(const struct vol *vol, char *name, mode_t mode)
 {
@@ -338,7 +405,19 @@ int setdirunixmode(const struct vol *vol, char *name, mode_t mode)
         }
     }
 
-    if (vol->vfs->vfs_setdirunixmode(vol, name, mode, NULL) < 0) {
+    const int err = vol->vfs->vfs_setdirunixmode(vol, name, mode, NULL);
+
+    if (err < 0) {
+        /* the folder has its new mode; metadata the user may not change
+         * keeps its own */
+        if (dir_rx_set(mode) && (err == AFPERR_ACCESS
+                                 || errno == EPERM || errno == EACCES)) {
+            LOG(log_info, logtype_afpd,
+                "setdirunixmode(%s): its metadata keeps its mode",
+                fullpathname(name));
+            return 0;
+        }
+
         return  -1;
     }
 
@@ -354,32 +433,44 @@ int setdirunixmode(const struct vol *vol, char *name, mode_t mode)
 }
 
 /*!
+ * @brief The group an owner change may give: any but the sessions' group
+ *
+ * @param[in] vol  volume of the file
+ * @param[in] gid  the group asked for
+ * @returns gid, or (gid_t)-1 to keep the current group
+ */
+gid_t owner_gid(const struct vol *vol, gid_t gid)
+{
+    return gid == vol->v_obj->options.netatalk_gid ? (gid_t) -1 : gid;
+}
+
+/*!
  * @brief Give a file and its AppleDouble metadata a new owner and group
  *
- * Change the data file according to the volume's symlink policy, then run
- * the VFS ownership hooks for its metadata. In non-strict mode, EPERM from
- * either step counts as success.
+ * Change the data file under the volume's symlink policy, then its metadata
+ * through the VFS hooks; EPERM from either step counts as success.
  *
- * @param[in] vol     volume of the file
- * @param[in] uid     new owner, or (uid_t)-1 to keep the current owner
- * @param[in] gid     new group, or (gid_t)-1 to keep the current group
- * @param[in] path    file
- * @param[in] strict  report EPERM from ownership changes
+ * @param[in] vol   volume of the file
+ * @param[in] uid   new owner, or (uid_t)-1 to keep the current owner
+ * @param[in] want  new group, or (gid_t)-1 to keep the current group
+ * @param[in] path  file
  * @returns 0 on success, including tolerated EPERM, or -1 on a reported
  *          failure
  */
-int setfilowner(const struct vol *vol, const uid_t uid, const gid_t gid,
-                struct path *path, bool strict)
+int setfilowner(const struct vol *vol, const uid_t uid, const gid_t want,
+                struct path *path)
 {
+    const gid_t gid = owner_gid(vol, want);
+
     if (ochown(path->u_name, uid, gid, vol_syml_opt(vol)) < 0
-            && (strict || errno != EPERM)) {
+            && errno != EPERM) {
         LOG(log_debug, logtype_afpd, "setfilowner: chown %d/%d %s: %s",
             uid, gid, path->u_name, strerror(errno));
         return -1;
     }
 
     if (vol->vfs->vfs_chown(vol, path->u_name, uid, gid) < 0
-            && (strict || errno != EPERM)) {
+            && errno != EPERM) {
         LOG(log_debug, logtype_afpd, "setfilowner: rf_chown %d/%d %s: %s",
             uid, gid, path->u_name, strerror(errno));
         return -1;
@@ -391,19 +482,20 @@ int setfilowner(const struct vol *vol, const uid_t uid, const gid_t gid,
 /*!
  * @brief Give a directory and its AppleDouble metadata a new owner and group
  *
- * A failed change of the directory itself only logs. The vfs_setdirowner
- * hooks then update the metadata. A uid or gid of 0 gets no special
- * treatment.
+ * A failed change of the directory itself only logs; the vfs_setdirowner
+ * hooks then update the metadata.
  *
  * @param[in] vol   volume of the directory
  * @param[in] name  directory
  * @param[in] uid   new owner
- * @param[in] gid   new group
+ * @param[in] want  new group
  * @returns 0, or -1 when a hook failed
  */
 int setdirowner(const struct vol *vol, const char *name, const uid_t uid,
-                const gid_t gid)
+                const gid_t want)
 {
+    const gid_t gid = owner_gid(vol, want);
+
     if (ochown(name, uid, gid, vol_syml_opt(vol)) < 0 && errno != EPERM) {
         LOG(log_debug, logtype_afpd, "setdirowner: chown %d/%d %s: %s",
             uid, gid, fullpathname(name), strerror(errno));

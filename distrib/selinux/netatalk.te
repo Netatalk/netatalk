@@ -1,4 +1,4 @@
-policy_module(netatalk, 1.2.0)
+policy_module(netatalk, 1.2.1)
 
 ########################################
 # Declarations
@@ -35,12 +35,13 @@ logging_log_file(netatalk_log_t)
 
 # netatalk launches afpd; both remain in netatalk_t.
 can_exec(netatalk_t, netatalk_exec_t)
-allow netatalk_t self:process { fork signal_perms setrlimit setpgid setsched };
+allow netatalk_t self:process { fork getcap setcap signal_perms setrlimit setpgid setsched };
 allow netatalk_t self:fifo_file rw_fifo_file_perms;
 allow netatalk_t self:unix_stream_socket create_stream_socket_perms;
 
-# AFP sessions switch user/group and maintain ownership and permissions.
-allow netatalk_t self:capability { chown dac_override fowner fsetid setgid setuid net_bind_service };
+# AFP sessions switch user/group and maintain ownership and permissions; a
+# session's root parent signals its worker, which runs as the user.
+allow netatalk_t self:capability { chown dac_override fowner fsetid kill setgid setuid net_bind_service };
 
 allow netatalk_t self:netlink_route_socket { bind create getattr nlmsg_read };
 allow netatalk_t self:tcp_socket create_stream_socket_perms;
@@ -77,7 +78,10 @@ allow netatalk_t netatalk_etc_t:dir list_dir_perms;
 allow netatalk_t netatalk_etc_t:file read_file_perms;
 allow netatalk_t netatalk_etc_t:lnk_file read_lnk_file_perms;
 
-files_search_var_lib(netatalk_t)
+# the master walks to each vol dbpath by descriptor from /, opening each
+# directory for reading
+files_list_root(netatalk_t)
+files_list_var_lib(netatalk_t)
 manage_dirs_pattern(netatalk_t, netatalk_var_lib_t, netatalk_var_lib_t)
 manage_files_pattern(netatalk_t, netatalk_var_lib_t, netatalk_var_lib_t)
 files_var_lib_filetrans(netatalk_t, netatalk_var_lib_t, dir, "netatalk")
@@ -89,7 +93,7 @@ manage_files_pattern(netatalk_t, netatalk_cnid_t, netatalk_cnid_t)
 allow netatalk_t netatalk_cnid_t:file map;
 filetrans_pattern(netatalk_t, netatalk_var_lib_t, netatalk_cnid_t, dir, "CNID")
 
-files_search_var(netatalk_t)
+files_list_var(netatalk_t)
 manage_dirs_pattern(netatalk_t, netatalk_share_t, netatalk_share_t)
 manage_files_pattern(netatalk_t, netatalk_share_t, netatalk_share_t)
 manage_lnk_files_pattern(netatalk_t, netatalk_share_t, netatalk_share_t)

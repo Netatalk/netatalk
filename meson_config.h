@@ -34,6 +34,15 @@
 /* Whether acl_get_perm_np() is available */
 #mesondefine HAVE_ACL_GET_PERM_NP
 
+/* Whether acl_is_trivial_np() tells an NFSv4 ACL beyond the mode */
+#mesondefine HAVE_ACL_IS_TRIVIAL_NP
+
+/* Whether ACL_TYPE_EXTENDED names macOS's extended ACL */
+#mesondefine HAVE_ACL_TYPE_EXTENDED
+
+/* Whether facl_get() with ACL_NO_TRIVIAL tells an ACL beyond the mode */
+#mesondefine HAVE_FACL_GET
+
 /* Define to 1 if you have the <acl/libacl.h> header file. */
 #mesondefine HAVE_ACL_LIBACL_H
 
@@ -54,6 +63,9 @@
 
 /* Define to 1 if dbtob implementation is broken. */
 #mesondefine HAVE_BROKEN_DBTOB
+
+/* Define to 1 if you have the `closefrom' function. */
+#mesondefine HAVE_CLOSEFROM
 
 /* Define to 1 if you have the `crypt_checkpass' function. */
 #mesondefine HAVE_CRYPT_CHECKPASS
@@ -133,6 +145,12 @@
 /* Define to 1 if you have the `getpwnam_shadow' function. */
 #mesondefine HAVE_GETPWNAM_SHADOW
 
+/* Define to 1 if you have the `getresgid' function. */
+#mesondefine HAVE_GETRESGID
+
+/* Define to 1 if you have the `getresuid' function. */
+#mesondefine HAVE_GETRESUID
+
 /* Define to 1 if you have the `getxattr' function. */
 #mesondefine HAVE_GETXATTR
 
@@ -196,6 +214,9 @@
 /* Whether libunwind is available for backtraces */
 #mesondefine HAVE_LIBUNWIND
 
+/* Define to 1 if <linux/capability.h> has _LINUX_CAPABILITY_VERSION_3 */
+#mesondefine HAVE_LINUX_CAPABILITY_H
+
 /* Define to 1 if you have the `listea' function. */
 #mesondefine HAVE_LISTEA
 
@@ -232,6 +253,9 @@
 /* Whether NFSv4 ACLs are available */
 #mesondefine HAVE_NFSV4_ACLS
 
+/* Whether PAM is available, for afpd's password service */
+#mesondefine HAVE_PAM
+
 /* Whether the PAM header has a pam_conv struct with const pam_message member. */
 #mesondefine HAVE_PAM_CONV_CONST_PAM_MESSAGE
 
@@ -240,6 +264,21 @@
 
 /* Whether POSIX ACLs are available */
 #mesondefine HAVE_POSIX_ACLS
+
+/* Define to 1 if <sys/prctl.h> has PR_SET_NO_NEW_PRIVS */
+#mesondefine HAVE_PR_SET_NO_NEW_PRIVS
+
+/* Define to 1 if <sys/prctl.h> has PR_SET_PDEATHSIG */
+#mesondefine HAVE_PR_SET_PDEATHSIG
+
+/* Define to 1 if <sys/procctl.h> has PROC_NO_NEW_PRIVS_CTL */
+#mesondefine HAVE_PROC_NO_NEW_PRIVS_CTL
+
+/* Define to 1 if <sys/procctl.h> has PROC_PDEATHSIG_CTL */
+#mesondefine HAVE_PROC_PDEATHSIG_CTL
+
+/* Define to 1 if <sys/procctl.h> has PROC_TRACE_CTL */
+#mesondefine HAVE_PROC_TRACE_CTL
 
 /* Define to 1 if you have the `pthread_condattr_setclock' function. */
 #mesondefine HAVE_PTHREAD_CONDATTR_SETCLOCK
@@ -261,6 +300,9 @@
 
 /* Define to 1 if you have the `setea' function. */
 #mesondefine HAVE_SETEA
+
+/* Define to 1 if you have the `setppriv' function. */
+#mesondefine HAVE_SETPPRIV
 
 /* Define to 1 if you have the `setxattr' function. */
 #mesondefine HAVE_SETXATTR
@@ -396,6 +438,9 @@
 
 /* netatalk lockfile path */
 #mesondefine PATH_NETATALK_LOCK
+
+/* group of the afpd sessions, which owns the shared volumes' state */
+#mesondefine NETATALK_GROUP
 
 /* papd lockfile path */
 #mesondefine PATH_PAPD_LOCK

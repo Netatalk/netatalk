@@ -41,8 +41,14 @@ to the configured group.
 The socket is created by **afpd** on startup with mode 0660. By default,
 only root and users permitted by the socket's group ownership can query the
 session list. Use the **afpstats group** option in *afp.conf* to set the
-group owner explicitly, for example to a dedicated *netatalk* group.
+group owner explicitly, for example to a dedicated group of its own. Do not
+use the sessions' group (see **afpd**(8)): every session holds it.
 The socket path also depends on search permissions for the parent directory.
+
+The PID is that of the process the master started for the session, which
+names it to signals, server message files and **netatalk-diag -p**. A
+logged-in session of a server run as root serves from that process's
+child, whose own PID its log lines and debug files carry.
 
 # Examples
 

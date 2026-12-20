@@ -124,6 +124,8 @@ typedef struct _cnid_db {
                            cnid_replace_fn replace, void *arg);
     void (*cnid_close)(struct _cnid_db *cdb);
     int (*cnid_getstamp)(struct _cnid_db *cdb, void *buffer, const size_t len);
+    /*! 1 when the table was emptied after this connection opened */
+    int (*cnid_was_reset)(struct _cnid_db *cdb);
     int (*cnid_find)(struct _cnid_db *cdb, const struct sl_name_query *query,
                      const struct sl_name_pattern *const *seeds, int nseeds,
                      cnid_t scope_did, struct cnid_find_cursor *cursor,
@@ -153,6 +155,9 @@ struct _cnid_module {
     char *name;
     struct _cnid_module *next; /*!< Permanent registry link, owned by cnid.c. */
     struct _cnid_db *(*cnid_open)(struct cnid_open_args *args);
+    /*! makes and checks a shared volume's files in dirfd, its database
+     *  directory, which only root may add to; or NULL */
+    int (*cnid_prepare)(const struct vol *vol, int dirfd);
 };
 
 typedef struct _cnid_module cnid_module;
@@ -165,6 +170,8 @@ void cnid_register(struct _cnid_module *module);
 
 /* This function opens a CNID database for selected volume. */
 struct _cnid_db *cnid_open(struct vol *vol, char *type, int flags);
+/* A master at euid 0 makes the state a shared volume's sessions use */
+int cnid_prepare(const struct vol *vol);
 /* Whether a registered backend carries the scheme name (case-insensitive) */
 bool cnid_scheme_registered(const char *name);
 cnid_t cnid_add(struct _cnid_db *cdb, const struct stat *st, const cnid_t did,
@@ -176,6 +183,7 @@ int    cnid_delete_row(struct _cnid_db *cdb, cnid_t id, cnid_t did,
 cnid_t cnid_get(struct _cnid_db *cdb, const cnid_t did, char *name,
                 const size_t len);
 int    cnid_getstamp(struct _cnid_db *cdb, void *buffer, const size_t len);
+int    cnid_was_reset(struct _cnid_db *cdb);
 cnid_t cnid_lookup(struct _cnid_db *cdb, const struct stat *st,
                    const cnid_t did, char *name, const size_t len);
 char  *cnid_resolve(struct _cnid_db *cdb, cnid_t *id, void *buffer,

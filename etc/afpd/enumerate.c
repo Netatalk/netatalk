@@ -57,6 +57,7 @@
 #include "filedir.h"
 #include "fork.h"
 #include "tickle_worker.h"
+#include "unix.h"
 #include "virtual_icon.h"
 #include "volume.h"
 
@@ -93,6 +94,9 @@ struct savedir {
 #define SD_SKIP 3
 /* the volume's virtual icon, after the root's names */
 #define SD_ICON 4
+/* a file the user cannot read, stat'ed at each use: its mode can change
+ * without the folder's ctime */
+#define SD_HIDDEN 5
 #define SDBUFBRK	2048
 #define SD_SLOTS	8
 
@@ -326,22 +330,21 @@ static void sd_leave(struct savedir *sd, char *name, int len)
 /*!
  * @brief Stat a saved name, from its dircache entry when it has one
  *
- * Records the name's kind, which the walk to a batch's index counts by. An
- * entry of the other kind than readdir() gave is stale, so the name is
- * stat'ed instead. A name whose stat fails is marked SD_SKIP, so that no
- * later batch of the read stats it again, and has the folder's offspring
- * counted again.
+ * Records the name's kind, which the walk to a batch's index counts by. A
+ * failed stat marks it SD_SKIP, and a file the user cannot read SD_HIDDEN.
  *
+ * @param[in]     obj     session object
  * @param[in]     vol     the listing's volume
  * @param[in,out] sd      the listing
  * @param[in,out] name    the saved name, its kind byte at name + len + 1
  * @param[in]     len     the record's length byte, the name's length
  * @param[out]    s_path  the name, its stat and its dircache entry
  * @returns 0 with s_path filled and its d_cached the name's entry or NULL,
- *          -1 for a name whose stat failed
+ *          -1 for a name whose stat failed or that the listing hides
  */
-static int sd_stat(const struct vol *vol, struct savedir *sd, char *name,
-                   int len, struct path *s_path)
+static int sd_stat(const AFPObj *obj, const struct vol *vol,
+                   struct savedir *sd, char *name, int len,
+                   struct path *s_path)
 {
     char *kind = name + len + 1;
     struct dir *cached;
@@ -386,6 +389,12 @@ static int sd_stat(const struct vol *vol, struct savedir *sd, char *name,
             "enumerate: cache miss for '%s' (performed stat)", name);
     } else {
         sd_leave(sd, name, len);
+        return -1;
+    }
+
+    if (!S_ISDIR(s_path->st.st_mode)
+            && !file_readable(obj, name, &s_path->st)) {
+        *kind = SD_HIDDEN;
         return -1;
     }
 
@@ -656,7 +665,7 @@ for_each_dirent(const struct vol *vol, char *name, dir_loop fn, void *data)
  *          for a directory that is gone or replaced under its name,
  *          AFPERR_BITMAP, AFPERR_PARAM, or another AFPERR_* code
  */
-static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+static int enumerate_in(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                         char *rbuf, size_t *rbuflen, int ext,
                         struct savedir *own)
 {
@@ -822,8 +831,9 @@ static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
          * made holds no mark of a name whose stat failed in a batch before
          * it, so each name of a listed kind takes its stat */
         if ((*kind == SD_UNKNOWN
-                || (fresh && (*kind == SD_DIR ? dbitmap : fbitmap) != 0))
-                && sd_stat(vol, sd, name, len, &s_path) != 0) {
+                || ((fresh || *kind == SD_HIDDEN)
+                    && (*kind == SD_DIR ? dbitmap : fbitmap) != 0))
+                && sd_stat(obj, vol, sd, name, len, &s_path) != 0) {
             continue;
         }
 
@@ -839,7 +849,8 @@ static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
     int convert = vol->v_adouble == AD_VERSION_EA
                   && !(vol->v_flags & AFPVOL_NOV2TOEACONV);
     /* a file's adouble:v2 header can only be in this folder's .AppleDouble */
-    int v2dir = convert && lstat(".AppleDouble", &adst) == 0;
+    int v2dir = convert && lstat(".AppleDouble", &adst) == 0
+                && S_ISDIR(adst.st_mode);
     /* a batch that fails returns with sd_last back at the batch's first
      * name, so the next batch at sindex resumes there */
     char *batch = sd->sd_last;
@@ -860,7 +871,7 @@ static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         start = sd->sd_last;
         sd->sd_last++;
 
-        if (sd_stat(vol, sd, sd->sd_last, len, &s_path) != 0) {
+        if (sd_stat(obj, vol, sd, sd->sd_last, len, &s_path) != 0) {
             sd->sd_last += len + 2;
             continue;
         }
@@ -872,13 +883,21 @@ static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         /* On-the-fly v2→EA conversion. Skip when 'convert appledouble = no'
          * is set (AFPVOL_NOV2TOEACONV) — eliminates per-file disk IO. */
         const char *convname;
-        /* a folder's header is inside the folder; ad_convert() also renames
-         * a hex-encoded name */
+
+        /* of_findname() keys forks by device, which a stat from the dircache
+         * lacks; a file's device is its folder's */
+        if (cached != NULL && !S_ISDIR(s_path.st.st_mode)) {
+            s_path.st.st_dev = o_path->st.st_dev;
+        }
+
+        /* a folder's header is inside the folder; ad_convert() also renames a
+         * hex-encoded name, and its close would drop an open fork's locks */
         int attempt = convert && !icon
                       && (S_ISDIR(s_path.st.st_mode)
                           ? !(cached && (cached->d_flags & DIRF_CONVERTED))
-                          : v2dir || strstr(sd->sd_last, ":2e")
-                          || strstr(sd->sd_last, ":2f"));
+                          : (v2dir || strstr(sd->sd_last, ":2e")
+                             || strstr(sd->sd_last, ":2f"))
+                          && of_findname(vol, &s_path) == NULL);
 
         if (attempt
                 && ad_convert(sd->sd_last, &s_path.st, vol, &convname) == 0) {

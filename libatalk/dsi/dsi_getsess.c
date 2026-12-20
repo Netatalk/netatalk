@@ -35,6 +35,7 @@
 #include <atalk/dsi.h>
 #include <atalk/logger.h>
 #include <atalk/server_child.h>
+#include <atalk/server_ipc.h>
 #include <atalk/unix.h>
 #include <atalk/util.h>
 
@@ -176,8 +177,7 @@ int dsi_getsession(DSI *dsi, server_child_t *serv_children, int tickleval,
                    afp_child_t **childp)
 {
     pid_t pid;
-    int ipc_fds[2];
-    int hint_pipe[2];  /* Dedicated pipe for parent→child dircache hint delivery */
+    struct ipc_channels ch;
     afp_child_t *child;
 
     /* Pre-fork session limit check: reject without forking to avoid a
@@ -201,7 +201,7 @@ int dsi_getsession(DSI *dsi, server_child_t *serv_children, int tickleval,
         return -1;
     }
 
-    if (socketpair(PF_UNIX, SOCK_STREAM, 0, ipc_fds) < 0) {
+    if (ipc_channels_open(&ch) != 0) {
         int err = errno;
 
         if (err == EMFILE || err == ENFILE) {
@@ -213,54 +213,12 @@ int dsi_getsession(DSI *dsi, server_child_t *serv_children, int tickleval,
         return -1;
     }
 
-    if (setnonblock(ipc_fds[0], 1) != 0 || setnonblock(ipc_fds[1], 1) != 0) {
-        LOG(log_error, logtype_dsi, "dsi_getsess: setnonblock: %s", strerror(errno));
-        close(ipc_fds[0]);
-        close(ipc_fds[1]);
-        return -1;
-    }
-
-    /* Create dedicated pipe for parent→child dircache hint delivery.
-     * Separate from IPC socketpair to avoid interfering with session
-     * transfer send_fd()/recv_fd() + SIGURG signaling. Pipe writes
-     * ≤ PIPE_BUF (4096) are POSIX-guaranteed atomic — our 22-byte
-     * dircache hint messages always arrive as complete messages. */
-    if (pipe(hint_pipe) < 0) {
-        int err = errno;
-        close(ipc_fds[0]);
-        close(ipc_fds[1]);
-
-        if (err == EMFILE || err == ENFILE) {
-            dsi_refuse_starved(dsi, serv_children, err);
-        } else {
-            LOG(log_error, logtype_dsi, "dsi_getsess: pipe: %s", strerror(err));
-        }
-
-        return -1;
-    }
-
-    /* Set both pipe ends non-blocking to prevent parent relay from
-     * blocking on a slow/full child pipe, and child from blocking
-     * when no hints are queued */
-    if (setnonblock(hint_pipe[0], 1) != 0 || setnonblock(hint_pipe[1], 1) != 0) {
-        LOG(log_error, logtype_dsi, "dsi_getsess: hint pipe setnonblock: %s",
-            strerror(errno));
-        close(ipc_fds[0]);
-        close(ipc_fds[1]);
-        close(hint_pipe[0]);
-        close(hint_pipe[1]);
-        return -1;
-    }
-
     LOG(log_debug, logtype_dsi, "dsi_getsess: about to fork child (proto_open)");
 
     switch (pid = dsi->proto_open(dsi)) { /* in libatalk/dsi/dsi_tcp.c */
     case -1: {
         int err = errno;
-        close(ipc_fds[0]);
-        close(ipc_fds[1]);
-        close(hint_pipe[0]);
-        close(hint_pipe[1]);
+        ipc_channels_close(&ch);
 
         /* accept() succeeded but fork() did not */
         if (dsi->socket >= 0) {
@@ -286,14 +244,16 @@ int dsi_getsession(DSI *dsi, server_child_t *serv_children, int tickleval,
         LOG(log_debug, logtype_dsi, "dsi_getsess: forked child pid %d", pid);
         /* using SIGKILL is hokey, but the child might not have
          * re-established its signal handler for SIGTERM yet. */
-        close(ipc_fds[1]);
-        close(hint_pipe[0]);
+        close(ch.ipc[1]);
+        close(ch.pass[1]);
+        close(ch.hint[0]);
 
-        if ((child = server_child_add(serv_children, pid, ipc_fds[0],
-                                      hint_pipe[1])) == NULL) {
+        if ((child = server_child_add(serv_children, pid, ch.ipc[0],
+                                      ch.pass[0], ch.hint[1])) == NULL) {
             LOG(log_error, logtype_dsi, "dsi_getsess: %s", strerror(errno));
-            close(ipc_fds[0]);
-            close(hint_pipe[1]);
+            close(ch.ipc[0]);
+            close(ch.pass[0]);
+            close(ch.hint[1]);
             dsi->header.dsi_flags = DSIFL_REPLY;
             dsi->header.dsi_data.dsi_code = htonl(DSIERR_SERVBUSY);
             dsi_send(dsi);
@@ -309,20 +269,24 @@ int dsi_getsession(DSI *dsi, server_child_t *serv_children, int tickleval,
         return 0;
     }
 
-    /* Cache forked child PID and EUID at fork time.
-     * PID never changes for this child process.
-     * EUID is set to whatever the process inherited,
-     * EUID is then updated again after login in auth.c to reflect the logged-in user. */
+    /* a worker forked at login keeps this pid; the euid changes at login */
     dsi->AFPobj->pid = getpid();
     dsi->AFPobj->euid = geteuid();
     /* Save number of existing and maximum connections */
     dsi->AFPobj->cnx_cnt = serv_children->servch_count;
     dsi->AFPobj->cnx_max = serv_children->servch_nsessions;
     /* get rid of some stuff */
-    dsi->AFPobj->ipc_fd = ipc_fds[1];
-    dsi->AFPobj->hint_fd = hint_pipe[0];
-    close(ipc_fds[0]);
-    close(hint_pipe[1]);
+    dsi->AFPobj->ipc_fd = ch.ipc[1];
+    dsi->AFPobj->pass_fd = ch.pass[1];
+    dsi->AFPobj->hint_fd = ch.hint[0];
+    /* exec'd scripts inherit no channel and no client socket */
+    (void)fcntl(ch.ipc[1], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(ch.pass[1], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(ch.hint[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(dsi->socket, F_SETFD, FD_CLOEXEC);
+    close(ch.ipc[0]);
+    close(ch.pass[0]);
+    close(ch.hint[1]);
     close(dsi->serversock);
     dsi->serversock = -1;
     dsi_close_spare_fd();

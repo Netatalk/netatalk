@@ -42,15 +42,20 @@
 #include <atalk/cnid.h>
 #include <atalk/compat.h>
 #include <atalk/directory.h>
+#include <atalk/ea.h>
 #include <atalk/globals.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
+#include "acls.h"
 #include "afpfunc_helpers.h"
 #include "dircache.h"
 #include "directory.h"
 #include "faultinject.h"
 #include "file.h"
+#include "fork.h"
+#include "peer_lock.h"
+#include "subtests_conf.h"
 #include "subtests_enumerate.h"
 #include "test.h"
 #include "test_capabilities.h"
@@ -307,54 +312,59 @@ int utest_enumerate_conversion_attempts(AFPObj *obj, struct vol *vol)
 
     vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
     fault_inject_reset();
-    /* count every unlink(), failing none */
-    fi.unlink.armed = 1;
-    fi.unlink.fail_after = -1;
+    /* count the opens a version 2 header takes, read-write and
+     * non-blocking, failing none */
+    fi.open_armed = 1;
+    fi.open_fail_after = -1;
+    fi.open_fail_flags = O_RDWR | O_NONBLOCK;
 
     /* the interposer must see this file's own call, else the test skips */
-    if (unlink(adpath) == 0 || fi.unlink.calls != 1) {
+    if (open(adpath, O_RDWR | O_NONBLOCK) >= 0 || fi.open_calls != 1) {
         ret = TEST_SKIP;
         goto out;
     }
 
-    /* no .AppleDouble: each cached folder converts once, one unlink() of
-     * its absent .Parent header, and no file is attempted */
-    fi.unlink.calls = 0;
+    /* no .AppleDouble: each cached folder converts once, one open of its
+     * absent .Parent header and no unlink(), and no file is attempted */
+    fi.open_calls = 0;
+    fi.unlink.armed = 1;
+    fi.unlink.fail_after = -1;
 
-    if (enum_through(obj, vid, did) != 0 || fi.unlink.calls != 2) {
+    if (enum_through(obj, vid, did) != 0 || fi.open_calls != 2
+            || fi.unlink.calls != 0) {
         goto out;
     }
 
-    fi.unlink.calls = 0;
+    fi.open_calls = 0;
 
-    if (enum_through(obj, vid, did) != 0 || fi.unlink.calls != 0) {
+    if (enum_through(obj, vid, did) != 0 || fi.open_calls != 0) {
         goto out;
     }
 
-    /* with a .AppleDouble every file is attempted, one unlink() of its
-     * absent header apiece, and the .AppleDouble itself, which an
-     * adouble:ea listing shows as a folder; the listing's end removes the
-     * empty directory, so the next listing attempts no file */
-    fi.unlink.calls = 0;
+    /* with a .AppleDouble every file is attempted, one open of its absent
+     * header apiece, and the .AppleDouble itself, which an adouble:ea
+     * listing shows as a folder; the listing's end removes the empty
+     * directory, so the next listing attempts no file */
+    fi.open_calls = 0;
 
     if (mkdir(adpath, 0700) != 0 || enum_through(obj, vid, did) != 0
-            || fi.unlink.calls != ENUM_FILES + 1) {
+            || fi.open_calls != ENUM_FILES + 1) {
         goto out;
     }
 
-    fi.unlink.calls = 0;
+    fi.open_calls = 0;
 
-    if (enum_through(obj, vid, did) != 0 || fi.unlink.calls != 0) {
+    if (enum_through(obj, vid, did) != 0 || fi.open_calls != 0) {
         goto out;
     }
 
     /* a folder whose ctime changed is attempted once more, here where
      * every dircache lookup checks the entry's stat */
     obj->options.dircache_validation_freq = 1;
-    fi.unlink.calls = 0;
+    fi.open_calls = 0;
 
     if (next_second(folder) == 0 && enum_through(obj, vid, did) == 0
-            && fi.unlink.calls == 1) {
+            && fi.open_calls == 1) {
         ret = 0;
     }
 
@@ -371,6 +381,454 @@ out:
 
     remove_dir(obj, vid, dir_names[0], ENUM_FILES, did);
     return ret;
+}
+
+/* whether the EA layout keeps the resource fork as an EA of the file, with no
+ * ._ fork file */
+#ifdef HAVE_EAFD
+#define CONV_FORK_IS_EA true
+#else
+#define CONV_FORK_IS_EA false
+#endif
+
+/*!
+ * @brief Make a file with a version 2 AppleDouble file behind the server's back
+ *
+ * @param[in] vol     volume of the file
+ * @param[in] path    file to make
+ * @param[in] finder  give its header the type and creator TEXTttxt
+ * @param[in] fork    give it a resource fork of four bytes
+ * @returns 0, or -1 when a step failed
+ */
+static int conv_make_v2(struct vol *vol, const char *path, bool finder,
+                        bool fork)
+{
+    const int saved_adouble = vol->v_adouble;
+    struct adouble ad;
+    char *finfo;
+    int ret = -1;
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+    ad_init(&ad, vol);
+
+    if (create_disk_file(path) != 0
+            || ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RF | ADFLAGS_RDWR
+                       | ADFLAGS_CREATE, 0666) != 0) {
+        goto out;
+    }
+
+    finfo = ad_entry(&ad, ADEID_FINDERI);
+
+    if ((!finder || finfo != NULL)
+            && (!fork || ad_write(&ad, ADEID_RFORK, 0, 0, "fork", 4) == 4)) {
+        if (finder) {
+            memcpy(finfo, "TEXTttxt", 8);
+        }
+
+        ret = ad_flush(&ad) == 0 ? 0 : -1;
+    }
+
+    ad_close(&ad, ADFLAGS_HF | ADFLAGS_RF);
+out:
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief A failed conversion write keeps the version 2 file and its hex name
+ *
+ * A version 2 header replaces a metadata EA of defaults, from a write open or
+ * the conversion's own open of a dot file on a volume with invisible dots.
+ *
+ * @returns 0, 1 when version 2 data went, a name changed or defaults stayed,
+ *          -1 on a failed setup, TEST_SKIP off the EA layout or the injector,
+ *          or where EAs go through another call than fsetxattr(), as
+ *          FreeBSD's extattr_set_fd()
+ */
+int utest_enumerate_conversion_keeps_v2_data(struct vol *vol)
+{
+    /* the last name is the first one decoded, which a rename would give */
+    const char *names[] = {
+        "conv:2efork", "convmeta", "convplain", ".convdot", "conv.fork"
+    };
+    const int n = sizeof(names) / sizeof(names[0]);
+    const int noconv = vol->v_flags & AFPVOL_NOV2TOEACONV;
+    const int options = vol->v_ad_options;
+    char dir[MAXPATHLEN + 16];
+    char addir[MAXPATHLEN + 32];
+    char path[5][MAXPATHLEN + 32];
+    char adfile[5][MAXPATHLEN + 48];
+    char sidecar[MAXPATHLEN + 48];
+    char finfo[2][8] = { { 0 } };
+    struct adouble ad;
+    struct stat st;
+    bool kept[2] = { false, false };
+    bool gone[2] = { false, false };
+    bool named = false;
+    int cwd = -1;
+    int ret = -1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)
+            || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convkeep", vol->v_path);
+    snprintf(addir, sizeof(addir), "%s/.AppleDouble", dir);
+
+    for (int i = 0; i < n; i++) {
+        snprintf(path[i], sizeof(path[i]), "%s/%s", dir, names[i]);
+        snprintf(adfile[i], sizeof(adfile[i]), "%s/%s", addir, names[i]);
+    }
+
+    if (mkdir(dir, 0755) != 0 || conv_make_v2(vol, path[0], false, true) != 0 //NOSONAR c:S2612: the test needs this mode
+            || conv_make_v2(vol, path[1], true, false) != 0
+            || conv_make_v2(vol, path[2], true, false) != 0
+            || conv_make_v2(vol, path[3], true, false) != 0) {
+        goto out;
+    }
+
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path[2], ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                0666) != 0) {
+        goto out;
+    }
+
+    ad_close(&ad, ADFLAGS_HF);
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+
+    /* a user at quota: every write of the fork, then of the metadata, fails */
+    for (int i = 0; i < 2; i++) {
+        struct fi_call *call = i == 0 ? &fi.pwrite : &fi.fsetxattr;
+        fault_inject_reset();
+        call->armed = 1;
+        call->errnum = EDQUOT;
+        call->fail_more = 100;
+
+        if (stat(path[i], &st) == 0) {
+            (void)ad_convert(path[i], &st, vol, NULL);
+        }
+
+        const int seen = call->calls;
+        fault_inject_reset();
+        kept[i] = stat(adfile[i], &st) == 0;
+
+        if (seen == 0) {
+            ret = TEST_SKIP;
+            goto out;
+        }
+    }
+
+    named = stat(path[0], &st) == 0;
+
+    if (stat(path[2], &st) == 0) {
+        (void)ad_convert(path[2], &st, vol, NULL);
+    }
+
+    /* a listing converts a name in its folder */
+    vol->v_ad_options |= ADVOL_INVDOTS;
+
+    if ((cwd = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0
+            || chdir(dir) != 0) { //NOSONAR c:S5847: the test's own fixture
+        goto out;
+    }
+
+    if (stat(names[3], &st) == 0) {
+        (void)ad_convert(names[3], &st, vol, NULL);
+    }
+
+    if (fchdir(cwd) != 0) {
+        goto out;
+    }
+
+    vol->v_ad_options = options;
+
+    for (int i = 0; i < 2; i++) {
+        const int k = 2 + i;
+        gone[i] = stat(adfile[k], &st) != 0 && errno == ENOENT;
+        ad_init(&ad, vol);
+
+        if (ad_metadata(path[k], 0, &ad) == 0) {
+            if (ad_entry(&ad, ADEID_FINDERI) != NULL) {
+                memcpy(finfo[i], ad_entry(&ad, ADEID_FINDERI), 8);
+            }
+
+            ad_close(&ad, ADFLAGS_HF);
+        }
+    }
+
+    ret = kept[0] && kept[1] && named && gone[0] && gone[1]
+          && memcmp(finfo[0], "TEXTttxt", 8) == 0
+          && memcmp(finfo[1], "TEXTttxt", 8) == 0 ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "version 2 conversion: kept after a failed fork "
+                        "write %d, its name %d, after a failed metadata write %d; "
+                        "over defaults the version 2 file gone %d, type %.4s; over "
+                        "a new dot file EA gone %d, type %.4s\n", kept[0], named,
+                kept[1], gone[0], finfo[0], gone[1], finfo[1]);
+    }
+
+out:
+
+    if (cwd >= 0) {
+        if (fchdir(cwd) != 0) {
+            fprintf(stderr, "version 2 conversion: cannot return to the "
+                            "working directory\n");
+        }
+
+        close(cwd);
+    }
+
+    vol->v_ad_options = options;
+    fault_inject_reset();
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+
+    for (int i = 0; i < n; i++) {
+        snprintf(sidecar, sizeof(sidecar), "%s/._%s", dir, names[i]);
+        unlink(sidecar);
+        unlink(adfile[i]);
+        unlink(path[i]);
+    }
+
+    rmdir(addir);
+    rmdir(dir);
+    return ret;
+}
+
+/*!
+ * @brief Give a file's version 2 header a comment, behind the server's back
+ *
+ * @param[in] vol   volume of the file
+ * @param[in] path  file with a version 2 file
+ * @param[in] text  the comment
+ * @returns 0, or -1 when a step failed
+ */
+static int conv_v2_comment(struct vol *vol, const char *path,
+                           const char *text)
+{
+    const int saved_adouble = vol->v_adouble;
+    const size_t len = strlen(text);
+    struct adouble ad;
+    char *entry;
+    int ret = -1;
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDWR) == 0) {
+        if ((entry = ad_entry(&ad, ADEID_COMMENT)) != NULL) {
+            ad_setentrylen(&ad, ADEID_COMMENT, len);
+            memcpy(entry, text, len);
+            ret = ad_flush(&ad) == 0 ? 0 : -1;
+        }
+
+        ad_close(&ad, ADFLAGS_HF);
+    }
+
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief A labelled EA of defaults takes version 2's comment, type and creator
+ *
+ * It keeps its label, which a session's write left before the conversion.
+ *
+ * @returns 0, 1 when the comment, type or label is wrong or the version 2
+ *          file stayed, -1 when the setup failed, TEST_SKIP off the EA layout
+ */
+int utest_enumerate_conversion_fills_defaults(struct vol *vol)
+{
+    static const char note[] = "the owner's note";
+    const int noconv = vol->v_flags & AFPVOL_NOV2TOEACONV;
+    char dir[MAXPATHLEN + 16];
+    char path[MAXPATHLEN + 32];
+    char adfile[MAXPATHLEN + 48];
+    char addir[MAXPATHLEN + 32];
+    char type[8] = { 0 };
+    char comment[sizeof(note)] = { 0 };
+    int label = 0;
+    struct adouble ad;
+    struct stat st;
+    char *entry;
+    bool gone;
+    int ret = -1;
+
+    if (vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convfill", vol->v_path);
+    snprintf(path, sizeof(path), "%s/doc", dir);
+    snprintf(addir, sizeof(addir), "%s/.AppleDouble", dir);
+    snprintf(adfile, sizeof(adfile), "%s/doc", addir);
+
+    if (mkdir(dir, 0755) != 0 || conv_make_v2(vol, path, true, false) != 0 //NOSONAR c:S2612: the test needs this mode
+            || conv_v2_comment(vol, path, note) != 0) {
+        goto out;
+    }
+
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                0666) != 0) {
+        goto out;
+    }
+
+    /* a session saw the defaults and gave the file a label */
+    if ((entry = ad_entry(&ad, ADEID_FINDERI)) != NULL) {
+        memset(entry, 0, 8);
+        entry[FINDERINFO_FRFLAGOFF] = 0x01;
+        entry[FINDERINFO_FRFLAGOFF + 1] = 0x04;
+    }
+
+    if (entry == NULL || ad_flush(&ad) != 0) {
+        ad_close(&ad, ADFLAGS_HF);
+        goto out;
+    }
+
+    ad_close(&ad, ADFLAGS_HF);
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+
+    if (stat(path, &st) != 0) {
+        goto out;
+    }
+
+    (void)ad_convert(path, &st, vol, NULL);
+    gone = stat(adfile, &st) != 0 && errno == ENOENT;
+    ad_init(&ad, vol);
+
+    if (ad_metadata(path, 0, &ad) == 0) {
+        if ((entry = ad_entry(&ad, ADEID_FINDERI)) != NULL) {
+            memcpy(type, entry, sizeof(type));
+            label = entry[FINDERINFO_FRFLAGOFF + 1] & FINDERINFO_COLOR;
+        }
+
+        if (ad_getentrylen(&ad, ADEID_COMMENT) == (ssize_t)strlen(note)
+                && (entry = ad_entry(&ad, ADEID_COMMENT)) != NULL) {
+            memcpy(comment, entry, strlen(note));
+        }
+
+        ad_close(&ad, ADFLAGS_HF);
+    }
+
+    ret = gone && memcmp(type, "TEXTttxt", 8) == 0 && strcmp(comment, note) == 0
+          && label == 0x04 ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "version 2 conversion over a labelled EA: the version "
+                        "2 file gone %d, type %.4s, comment \"%s\", label %d\n",
+                gone, type, comment, label >> 1);
+    }
+
+out:
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    unlink(adfile);
+    unlink(path);
+    rmdir(addir);
+    rmdir(dir);
+    return ret;
+}
+
+/*!
+ * @brief Whether a listing keeps the locks of a file the session holds open
+ *
+ * @param[in]     obj     session
+ * @param[in,out] vol     test volume, whose conversion flag the call restores
+ * @param[in]     folder  name of the folder the call makes and removes
+ * @param[in]     seen    list the folder before the open, so that the
+ *                        dircache knows the file
+ * @returns 0, 1 when the open fork's lock went, -1 when the setup failed
+ */
+static int listing_keeps_held_locks(AFPObj *obj, struct vol *vol,
+                                    const char *folder, bool seen)
+{
+    const int noconv = vol->v_flags & AFPVOL_NOV2TOEACONV;
+    const uint16_t vid = vol->v_vid;
+    char path[MAXPATHLEN + 32];
+    char adfile[MAXPATHLEN + 48];
+    char addir[MAXPATHLEN + 32];
+    uint16_t refnum = 0;
+    cnid_t did = 0;
+    int before;
+    int after;
+    int ret = -1;
+    snprintf(path, sizeof(path), "%s/%s/held", vol->v_path, folder);
+    snprintf(addir, sizeof(addir), "%s/%s/.AppleDouble", vol->v_path, folder);
+    snprintf(adfile, sizeof(adfile), "%s/held", addir);
+
+    if (make_dir(obj, vid, folder, 0, &did) != 0
+            || conv_make_v2(vol, path, true, true) != 0) {
+        goto out;
+    }
+
+    if (seen) {
+        vol->v_flags |= AFPVOL_NOV2TOEACONV;
+        (void)enum_batch(obj, vid, did, 1);
+        vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    }
+
+    if (openfork(obj, vid, did, "held", OPENFORK_DATA,
+                 OPENACC_RD | OPENACC_WR, &refnum) != AFP_OK) {
+        goto out;
+    }
+
+    /* a peer meets the open fork's lock, which no listing may drop */
+    before = peer_try_lock(path, F_WRLCK, AD_FILELOCK_OPEN_WR, 1);
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+    (void)enum_batch(obj, vid, did, 1);
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    after = peer_try_lock(path, F_WRLCK, AD_FILELOCK_OPEN_WR, 1);
+    ret = before == 0 && after == 0 ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "listing a held file%s: its lock held before %d, "
+                        "after %d\n", seen ? " the dircache knows" : "",
+                before == 0, after == 0);
+    }
+
+out:
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+
+    if (refnum != 0) {
+        closefork(obj, refnum);
+    }
+
+    unlink(adfile);
+    rmdir(addir);
+
+    if (did != 0) {
+        delete (obj, vid, did, "held");
+    }
+
+    remove_dir(obj, vid, folder, 0, did);
+    return ret;
+}
+
+/*!
+ * @brief A listing converts no file the session holds open, whether or not
+ *        the dircache knows the file
+ *
+ * The conversion's close of its own descriptor would drop the session's locks.
+ *
+ * @returns 0, 1 when the open fork's lock went, -1 when the setup failed,
+ *          TEST_SKIP off the EA layout
+ */
+int utest_enumerate_conversion_keeps_held_locks(AFPObj *obj, struct vol *vol)
+{
+    int ret;
+
+    if (vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    ret = listing_keeps_held_locks(obj, vol, "convheld", false);
+    return ret == 0 ? listing_keeps_held_locks(obj, vol, "convseen", true)
+           : ret;
 }
 
 /*!
@@ -1907,6 +2365,1287 @@ int utest_movecwd_rechecks_root(AFPObj *obj, struct vol *vol)
 
 out:
     remove_dir(obj, vol->v_vid, dir_names[0], 0, did);
+    return ret;
+}
+
+/*!
+ * @brief Act as uid in the process and the session, as a login sets both
+ *
+ * @param[in,out] obj  the test session
+ * @param[in]     uid  the effective uid, 0 to act as root again
+ * @returns 0, or -1 when seteuid() fails
+ */
+static int act_as(AFPObj *obj, uid_t uid)
+{
+    if (seteuid(uid) != 0) {
+        return -1;
+    }
+
+    obj->euid = uid;
+    return 0;
+}
+
+/*!
+ * @brief The files a catalog search by long name finds
+ *
+ * @param[in] obj   session
+ * @param[in] vid   volume
+ * @param[in] name  name to search for
+ * @returns the count, or -1 when the search failed
+ */
+static int search_name(AFPObj *obj, uint16_t vid, const char *name)
+{
+    unsigned char spec[3 + MACFILELEN];
+    char lname[MACFILELEN + 1];
+    const size_t len = strnlen(name, MACFILELEN);
+    uint32_t nrecs = 0;
+    int rc;
+    /* the name's offset past the fixed part, then its length and bytes */
+    spec[0] = 0;
+    spec[1] = 2;
+    spec[2] = (unsigned char)len;
+    memcpy(spec + 3, name, len);
+    rc = catsearch_ext(obj, vid, 0, 1U << FILPBIT_LNAME, spec, spec,
+                       (uint16_t)(3 + len), &nrecs, lname);
+    return rc == AFP_OK || rc == AFPERR_EOF ? (int)nrecs : -1;
+}
+
+/*!
+ * @brief A listing without metadata leaves out a file its user cannot read
+ *
+ * On any EA backend each call on it answers AFPERR_ACCESS, as a write-only
+ * open of a write-only file does; a search misses it, a readable file stays.
+ *
+ * @returns 0, 1 when the unreadable file showed, moved or went, -1 when the
+ *          setup failed, TEST_SKIP for a user other than root or no volume
+ */
+int utest_enumerate_hides_unreadable(AFPObj *obj, struct vol *vol)
+{
+    char lnames[3][MACFILELEN + 1];
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 1];
+    struct stat root;
+    cnid_t did;
+    cnid_t fid = 0;
+    cnid_t other = 0;
+    int listed = -1;
+    int params = AFP_OK;
+    int idmade = AFP_OK;
+    int idresolved = AFP_OK;
+    int iddeleted = AFP_OK;
+    int renamed = AFP_OK;
+    int deleted = AFP_OK;
+    int found = -1;
+    int control = -1;
+    int copied = AFP_OK;
+    int written = AFP_OK;
+    int commented = AFP_OK;
+#ifdef HAVE_ACLS
+    const int calls = 7;
+#else
+    const int calls = 4;
+#endif
+    int eas[7] = { AFP_OK, AFP_OK, AFP_OK, AFP_OK, AFP_OK, AFP_OK, AFP_OK };
+    int appls[2] = { AFP_OK, AFP_OK };
+    int easrefused = 0;
+    char eareply[256];
+    size_t ealen = 0;
+    uint16_t refnum = 0;
+    int ret = -1;
+
+    /* root reads every file, so the listing's user is uid 1 */
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "unreadable") != AFP_OK) {
+        return -1;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/unreadable", vol->v_path);
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+
+    /* uid 1 reaches and may write the folder; files made behind the server's
+     * back have no dircache entry, so the listing stats them */
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0600) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/shown", dir);
+
+    if (create_disk_file(path) != 0 || chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/writeonly", dir);
+
+    /* a file uid 1 may write and not read */
+    if (create_disk_file(path) != 0 || chmod(path, 0602) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    /* root, who reads the file, gives it its ID */
+    idmade = createid(obj, vol->v_vid, did, "hidden", &fid);
+
+    if ((idmade != AFP_OK && idmade != AFPERR_EXISTID) || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    listed = enumerate_lnames(obj, vol->v_vid, did, lnames, 3);
+    params = getfiledirparms_bitmap(obj, vol->v_vid, did, "hidden",
+                                    1 << FILPBIT_DFLEN, 0);
+    idmade = createid(obj, vol->v_vid, did, "hidden", &other);
+    idresolved = resolveid(obj, vol->v_vid, fid);
+    iddeleted = deleteid(obj, vol->v_vid, fid);
+    renamed = renameobj(obj, vol->v_vid, did, "hidden", "moved");
+    deleted = delete (obj, vol->v_vid, did, "hidden");
+    /* the listing gave the readable file its ID, which the search finds */
+    found = search_name(obj, vol->v_vid, "hidden");
+    control = search_name(obj, vol->v_vid, "shown");
+    copied = copyfileobj(obj, vol->v_vid, did, "hidden", did, "copy");
+    written = openfork(obj, vol->v_vid, did, "writeonly", OPENFORK_DATA,
+                       OPENACC_WR, &refnum);
+
+    if (written == AFP_OK) {
+        closefork(obj, refnum);
+    }
+
+    commented = getcomment(obj, vol->v_vid, did, "hidden");
+    eas[0] = listextattr(obj, vol->v_vid, did, "hidden", sizeof(eareply),
+                         eareply, &ealen);
+    eas[1] = getextattr(obj, vol->v_vid, did, "hidden", "rq_ea",
+                        sizeof(eareply), eareply, &ealen);
+    eas[2] = setextattr(obj, vol->v_vid, did, "hidden", "rq_ea", "x", 1);
+    eas[3] = remextattr(obj, vol->v_vid, did, "hidden", "rq_ea");
+#ifdef HAVE_ACLS
+    /* the folder's mode lets the user delete the file */
+    eas[4] = checkaccess(obj, vol->v_vid, did, "hidden", DARWIN_ACE_DELETE);
+    eas[5] = getacl(obj, vol->v_vid, did, "hidden", kFileSec_ACL);
+    eas[6] = setacl(obj, vol->v_vid, did, "hidden", 0, NULL, 0);
+#endif
+    appls[0] = applcall(obj, vol->v_vid, did, "hidden", false);
+    appls[1] = applcall(obj, vol->v_vid, did, "hidden", true);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    for (int i = 0; i < calls; i++) {
+        easrefused += eas[i] == AFPERR_ACCESS;
+    }
+
+    ret = listed == 1 && strcmp(lnames[0], "shown") == 0
+          && params == AFPERR_ACCESS && idmade == AFPERR_ACCESS
+          && idresolved == AFPERR_ACCESS && iddeleted == AFPERR_ACCESS
+          && renamed == AFPERR_ACCESS && deleted == AFPERR_ACCESS
+          && found == 0 && control == 1 && copied == AFPERR_ACCESS
+          && written == AFPERR_ACCESS && commented == AFPERR_ACCESS
+          && easrefused == calls && appls[0] == AFPERR_ACCESS
+          && appls[1] == AFPERR_ACCESS ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "unreadable file: %d listed, first %s, "
+                        "parameters %d, IDs %d %d %d, rename %d, delete %d, "
+                        "search %d (readable %d), copy %d, write-only open %d, "
+                        "comment %d, EA and ACL calls %d %d %d %d %d %d %d, "
+                        "application added %d, removed %d\n",
+                listed, listed > 0 ? lnames[0] : "-", params, idmade,
+                idresolved, iddeleted, renamed, deleted, found, control,
+                copied, written, commented, eas[0], eas[1], eas[2], eas[3],
+                eas[4], eas[5], eas[6], appls[0], appls[1]);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    delete (obj, vol->v_vid, did, "moved");
+    delete (obj, vol->v_vid, did, "copy");
+    delete (obj, vol->v_vid, did, "hidden");
+    delete (obj, vol->v_vid, did, "shown");
+    delete (obj, vol->v_vid, did, "writeonly");
+    delete (obj, vol->v_vid, DIRDID_ROOT, "unreadable");
+    return ret;
+}
+
+/*!
+ * @brief On version 2 a rename or EA listing needs a readable file and metadata
+ *
+ * A writable folder is not enough; read-only metadata still moves, and a
+ * write-only file takes no comment and loses none.
+ *
+ * @returns 0, 1 when a rename, the listing or a comment call answered wrongly,
+ *          -1 when the setup failed, TEST_SKIP without root or a volume
+ */
+int utest_enumerate_v2_rename_refused(AFPObj *obj, struct vol *vol)
+{
+    const char *names[] = {
+        "dark", "dark2", "lit", "lit2", "seen", "seen2", "wonly"
+    };
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 1];
+    char eareply[256];
+    struct adouble ad;
+    struct stat root;
+    cnid_t did = 0;
+    size_t ealen = 0;
+    int saved_adouble;
+    int dark = AFP_OK;
+    int listed = AFP_OK;
+    int lit = AFP_OK;
+    int seen = AFPERR_MISC;
+    int added = AFP_OK;
+    int removed = AFP_OK;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    saved_adouble = vol->v_adouble;
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+
+    if (createdir(obj, vol->v_vid, DIRDID_ROOT, "v2rename") != AFP_OK) {
+        goto out;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/v2rename", vol->v_path);
+    snprintf(path, sizeof(path), "%s/dark", dir);
+
+    /* both made behind the server's back, so no cache answers for them */
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0600) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/lit", dir);
+    ad_init(&ad, vol);
+
+    if (create_disk_file(path) != 0 || chmod(path, 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+            || ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                       0600) != 0) {
+        goto out;
+    }
+
+    ad_flush(&ad);
+    ad_close(&ad, ADFLAGS_HF);
+    snprintf(path, sizeof(path), "%s/seen", dir);
+    ad_init(&ad, vol);
+
+    /* metadata the user may read and not write */
+    if (create_disk_file(path) != 0 || chmod(path, 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+            || ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                       0644) != 0) {
+        goto out;
+    }
+
+    ad_flush(&ad);
+    ad_close(&ad, ADFLAGS_HF);
+    snprintf(path, sizeof(path), "%s/.AppleDouble", dir);
+
+    if (chmod(path, 0777) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/.AppleDouble/seen", dir);
+
+    if (chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/.AppleDouble/lit", dir);
+
+    if (chmod(path, 0600) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/wonly", dir);
+
+    /* a file the user may write, not read, with metadata the user may make */
+    if (create_disk_file(path) != 0 || chmod(path, 0602) != 0 //NOSONAR c:S2612: the test needs this mode
+            || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    dark = renameobj(obj, vol->v_vid, did, "dark", "dark2");
+    listed = listextattr(obj, vol->v_vid, did, "dark", sizeof(eareply),
+                         eareply, &ealen);
+    lit = renameobj(obj, vol->v_vid, did, "lit", "lit2");
+    seen = renameobj(obj, vol->v_vid, did, "seen", "seen2");
+    added = addcomment(obj, vol->v_vid, did, "wonly");
+    removed = rmvcomment(obj, vol->v_vid, did, "wonly");
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = dark == AFPERR_ACCESS && listed == AFPERR_ACCESS
+          && lit == AFPERR_ACCESS && seen == AFP_OK && added == AFPERR_ACCESS
+          && removed == AFPERR_ACCESS ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "version 2 rename: unreadable file %d, its EA list "
+                        "%d, unreadable metadata %d, metadata read only %d; "
+                        "write-only file's comment set %d, removed %d\n", dark,
+                listed, lit, seen, added, removed);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    if (did != 0) {
+        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+            delete (obj, vol->v_vid, did, names[i]);
+        }
+
+        delete (obj, vol->v_vid, DIRDID_ROOT, "v2rename");
+    }
+
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief On version 2, a FIFO at a file's metadata name hangs no listing
+ *
+ * @returns 0, 1 when the listing failed, -1 when the setup failed,
+ *          TEST_SKIP for a user other than root or no volume
+ */
+int utest_enumerate_v2_fifo_metadata_lists(AFPObj *obj, struct vol *vol)
+{
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 16];
+    char adir[MAXPATHLEN + 16];
+    char fifo[MAXPATHLEN + 32];
+    struct stat root;
+    cnid_t did = 0;
+    int listed = AFPERR_MISC;
+    int saved_adouble;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || stat(vol->v_path, &root) != 0) {
+        return TEST_SKIP;
+    }
+
+    saved_adouble = vol->v_adouble;
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+
+    if (createdir(obj, vol->v_vid, DIRDID_ROOT, "v2fifo") != AFP_OK) {
+        goto out;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/v2fifo", vol->v_path);
+    snprintf(path, sizeof(path), "%s/piped", dir);
+    snprintf(adir, sizeof(adir), "%s/.AppleDouble", dir);
+    snprintf(fifo, sizeof(fifo), "%s/piped", adir);
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+            || (mkdir(adir, 0777) != 0 && errno != EEXIST) //NOSONAR c:S2612: the test needs this mode
+            || chmod(adir, 0777) != 0 || mkfifo(fifo, 0444) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || lchown(fifo, 2, 2) != 0 || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    listed = enumerate(obj, vol->v_vid, did);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = listed == AFP_OK ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "a listing beside a FIFO at a metadata name: %d\n",
+                listed);
+    }
+
+out:
+
+    if (geteuid() != 0) {
+        (void)act_as(obj, 0);
+    }
+
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(fifo);
+    unlink(path);
+    rmdir(adir);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "v2fifo");
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief A conversion cut short after its open made the metadata EA is done
+ *        again in full
+ *
+ * The EA the cut attempt made holds a new header, with a dot file's invisible
+ * flag on a volume with invisible dots, which the retry must not keep as the
+ * user's own Finder data.
+ *
+ * @returns 0, 1 when the retry kept the cut attempt's header, -1 on a failed
+ *          setup, TEST_SKIP off the EA layout or the injector, or where EAs go
+ *          through another call than fsetxattr()
+ */
+int utest_enumerate_conversion_retried_whole(struct vol *vol)
+{
+    static const char name[] = ".convhalf";
+    const uint32_t made = 1000000000;
+    const int noconv = vol->v_flags & AFPVOL_NOV2TOEACONV;
+    const int options = vol->v_ad_options;
+    const int saved_adouble = vol->v_adouble;
+    char dir[MAXPATHLEN + 16];
+    char path[MAXPATHLEN + 32];
+    char addir[MAXPATHLEN + 32];
+    char adfile[MAXPATHLEN + 48];
+    struct adouble ad;
+    struct stat st;
+    uint32_t date = 0;
+    int cwd = -1;
+    int seen;
+    int ret = -1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)
+            || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convhalf", vol->v_path);
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    snprintf(addir, sizeof(addir), "%s/.AppleDouble", dir);
+    snprintf(adfile, sizeof(adfile), "%s/%s", addir, name);
+
+    if (mkdir(dir, 0755) != 0 || conv_make_v2(vol, path, true, false) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    /* a creation date of the version 2 header's own, which only a whole
+     * conversion carries over */
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+    ad_init(&ad, vol);
+    const int opened = ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDWR);
+
+    if (opened == 0) {
+        ad_setdate(&ad, AD_DATE_CREATE | AD_DATE_UNIX, made);
+        (void)ad_flush(&ad);
+        ad_close(&ad, ADFLAGS_HF);
+    }
+
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+
+    if (opened != 0) {
+        goto out;
+    }
+
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+    vol->v_ad_options |= ADVOL_INVDOTS;
+
+    if ((cwd = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0
+            || chdir(dir) != 0) { //NOSONAR c:S5847: the test's own fixture
+        goto out;
+    }
+
+    /* the open's write of the new header passes, the header's copy fails */
+    fault_inject_reset();
+    fi.fsetxattr.armed = 1;
+    fi.fsetxattr.fail_after = 1;
+    fi.fsetxattr.errnum = EDQUOT;
+
+    if (stat(name, &st) == 0) {
+        (void)ad_convert(name, &st, vol, NULL);
+    }
+
+    seen = fi.fsetxattr.calls;
+    fault_inject_reset();
+
+    if (seen < 2) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    if (stat(name, &st) == 0) {
+        (void)ad_convert(name, &st, vol, NULL);
+    }
+
+    ad_init(&ad, vol);
+
+    if (ad_metadata(name, 0, &ad) == 0) {
+        (void)ad_getdate(&ad, AD_DATE_CREATE | AD_DATE_UNIX, &date);
+        ad_close(&ad, ADFLAGS_HF);
+    }
+
+    ret = date == made ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "conversion retried after a cut one: creation date "
+                        "%u, not %u\n", (unsigned int)date, (unsigned int)made);
+    }
+
+out:
+
+    if (cwd >= 0) {
+        (void)fchdir(cwd);
+        close(cwd);
+    }
+
+    fault_inject_reset();
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    vol->v_ad_options = options;
+    unlink(adfile);
+    rmdir(addir);
+    unlink(path);
+    rmdir(dir);
+    return ret;
+}
+
+/*!
+ * @brief A user's conversion quietly passes over a file it may not write
+ *
+ * The fork and version 2 files must be the owner's, of one link and no
+ * symlink; a fork that cannot take the file's group gets no group bits.
+ *
+ * @param[in,out] obj  the test session
+ * @param[in,out] vol  a volume of the EA layout
+ * @returns 0, 1 when a conversion went wrong, -1 when the setup failed,
+ *          TEST_SKIP off the EA layout, without root or a volume, or where
+ *          the resource fork is an EA of the file (HAVE_EAFD), with no fork
+ *          file to own
+ */
+int utest_enumerate_conversion_needs_own_fork(AFPObj *obj, struct vol *vol)
+{
+    static const char *const names[] = {
+        "ro", "seeded", "group", "dangling", "linked", "foreign"
+    };
+    const int noconv = vol ? vol->v_flags & AFPVOL_NOV2TOEACONV : 0;
+    const int adopts = vol ? vol->v_ad_options : 0;
+    char dir[MAXPATHLEN + 16];
+    char adpath[MAXPATHLEN + 32] = "";
+    char target[MAXPATHLEN + 32] = "";
+    char extra[MAXPATHLEN + 32] = "";
+    char path[6][MAXPATHLEN + 32];
+    char adfile[6][MAXPATHLEN + 48];
+    char sidecar[6][MAXPATHLEN + 48];
+    char logpath[64] = "";
+    struct adouble ad;
+    struct stat root;
+    struct stat st[6];
+    struct stat seeded;
+    bool ro_logged = true;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || vol->v_adouble != AD_VERSION_EA
+            || CONV_FORK_IS_EA) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0 || conf_mklog(logpath, sizeof(logpath))
+            != 0) {
+        return -1;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convfork", vol->v_path);
+    snprintf(target, sizeof(target), "%s/target", dir);
+    snprintf(extra, sizeof(extra), "%s/extra", dir);
+
+    for (int i = 0; i < 6; i++) {
+        snprintf(path[i], sizeof(path[i]), "%s/%s", dir, names[i]);
+        snprintf(adfile[i], sizeof(adfile[i]), "%s/.AppleDouble/%s", dir,
+                 names[i]);
+        snprintf(sidecar[i], sizeof(sidecar[i]), "%s/._%s", dir, names[i]);
+    }
+
+    /* uid 1's files: read-only, uid 2's fork file, a group of no member, a
+     * dangling fork link, a second version 2 link, uid 2's version 2 file */
+    if (chmod(vol->v_path, 0755) != 0 || mkdir(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(dir, 0777) != 0) { //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+        goto out;
+    }
+
+    for (int i = 0; i < 6; i++) {
+        if (conv_make_v2(vol, path[i], true, true) != 0
+                || chown(path[i], 1, i == 2 ? 65534 : 1) != 0
+                || chmod(path[i], i == 0 ? 0444 : i == 2 ? 0640 : 0644) != 0
+                || chmod(adfile[i], 0666) != 0) { //NOSONAR c:S2612: the test needs this mode
+            goto out;
+        }
+    }
+
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path[1], ADFLAGS_RF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                0666) != 0) {
+        goto out;
+    }
+
+    ad_close(&ad, ADFLAGS_RF);
+    snprintf(adpath, sizeof(adpath), "%s/.AppleDouble", dir);
+
+    if (chown(sidecar[1], 2, 2) != 0 || chmod(sidecar[1], 0666) != 0 //NOSONAR c:S2612: the test needs this mode
+            || stat(sidecar[1], &seeded) != 0 || chmod(adpath, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || symlink(target, sidecar[3]) != 0 || link(adfile[4], extra) != 0
+            || chown(adfile[5], 2, 2) != 0) {
+        goto out;
+    }
+
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+    vol->v_ad_options |= ADVOL_FOLLO_SYML;
+    setuplog("default:info", logpath, true);
+
+    if (act_as(obj, 1) != 0) {
+        setuplog("default:note", "/dev/stderr", true);
+        goto out;
+    }
+
+    for (int i = 0; i < 6; i++) {
+        if (stat(path[i], &st[i]) == 0) {
+            (void)ad_convert(path[i], &st[i], vol, NULL);
+        }
+    }
+
+    if (act_as(obj, 0) != 0) {
+        setuplog("default:note", "/dev/stderr", true);
+        goto out;
+    }
+
+    setuplog("default:note", "/dev/stderr", true);
+    ro_logged = conf_log_contains(logpath, "error creating metadata EA") != 0;
+    ret = 0;
+
+    /* the read-only file's version 2 file stays, with no error */
+    if (stat(adfile[0], &st[0]) != 0 || ro_logged) {
+        fprintf(stderr, "conversion of a read-only file: version 2 file %s, "
+                        "error logged %d\n", stat(adfile[0], &st[0]) == 0 ? "kept"
+                : "gone", ro_logged);
+        ret = 1;
+    }
+
+    /* uid 2's fork file holds no data of the owner's */
+    if (stat(adfile[1], &st[1]) != 0 || stat(sidecar[1], &st[1]) != 0
+            || st[1].st_size != seeded.st_size) {
+        fprintf(stderr, "conversion into another user's fork file: version 2 "
+                        "file or fork file not as seeded\n");
+        ret = 1;
+    }
+
+    /* the fork that keeps another group has no group bits */
+    if (stat(sidecar[2], &st[2]) != 0 || (st[2].st_mode & 0777) != 0600) {
+        fprintf(stderr, "conversion in a group of no member: fork mode "
+                        "%04o\n", (unsigned int)(st[2].st_mode & 07777));
+        ret = 1;
+    }
+
+    /* no fork file came through the link, and the version 2 file stays */
+    if (lstat(target, &st[3]) == 0 || stat(adfile[3], &st[3]) != 0) {
+        fprintf(stderr, "conversion through a link at a fork file's name: "
+                        "the link's target %s\n", lstat(target, &st[3]) == 0
+                ? "was made" : "is missing, and so is the version 2 file");
+        ret = 1;
+    }
+
+    /* the two-link and uid 2's version 2 files stay, copied to no EA */
+    for (int i = 4; i < 6; i++) {
+        if (stat(adfile[i], &st[i]) != 0 || lstat(sidecar[i], &st[i]) == 0
+                || sys_getxattr(path[i], AD_EA_META, NULL, 0) >= 0) {
+            fprintf(stderr, "conversion of the version 2 file of %s: it %s\n",
+                    names[i], stat(adfile[i], &st[i]) != 0 ? "went"
+                    : lstat(sidecar[i], &st[i]) == 0 ? "made a fork file"
+                    : "gave its header");
+            ret = 1;
+        }
+    }
+
+out:
+
+    if (ret == -1) {
+        fprintf(stderr, "conversion of files a user may not write: the setup "
+                        "failed: %s\n", strerror(errno));
+    }
+
+    if (geteuid() != 0) {
+        (void)act_as(obj, 0);
+    }
+
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    vol->v_ad_options = adopts;
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < 6; i++) {
+        unlink(sidecar[i]);
+        unlink(adfile[i]);
+        unlink(path[i]);
+    }
+
+    unlink(target);
+    unlink(extra);
+    rmdir(adpath);
+    rmdir(dir);
+    unlink(logpath);
+    return ret;
+}
+
+/*!
+ * @brief Root's conversion, as dbd -c runs it, keeps the files' owner rule
+ *
+ * A fork file or version 2 file not the file owner's stays as it is.
+ *
+ * @returns 0, 1 when root took a file not the owner's, -1 on a failed setup,
+ *          TEST_SKIP off the EA layout, without root or a volume, or where
+ *          the resource fork is an EA of the file (HAVE_EAFD), with no fork
+ *          file to own
+ */
+int utest_enumerate_root_conversion_owner_rule(struct vol *vol)
+{
+    static const char *const names[] = { "seeded", "foreign" };
+    const int noconv = vol ? vol->v_flags & AFPVOL_NOV2TOEACONV : 0;
+    char dir[MAXPATHLEN + 16];
+    char adpath[MAXPATHLEN + 32] = "";
+    char path[2][MAXPATHLEN + 32];
+    char adfile[2][MAXPATHLEN + 48];
+    char sidecar[2][MAXPATHLEN + 48];
+    struct adouble ad;
+    struct stat root;
+    struct stat st;
+    struct stat seeded;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || vol->v_adouble != AD_VERSION_EA
+            || CONV_FORK_IS_EA) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convroot", vol->v_path);
+    snprintf(adpath, sizeof(adpath), "%s/.AppleDouble", dir);
+
+    for (int i = 0; i < 2; i++) {
+        snprintf(path[i], sizeof(path[i]), "%s/%s", dir, names[i]);
+        snprintf(adfile[i], sizeof(adfile[i]), "%s/%s", adpath, names[i]);
+        snprintf(sidecar[i], sizeof(sidecar[i]), "%s/._%s", dir, names[i]);
+    }
+
+    /* uid 1's files with version 2 data and a fork: one with an empty fork
+     * file of uid 2's at its name, one with a version 2 file of uid 2's */
+    if (chmod(vol->v_path, 0755) != 0 || mkdir(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(dir, 0777) != 0) { //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+        goto out;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (conv_make_v2(vol, path[i], true, true) != 0
+                || chown(path[i], 1, 1) != 0 || chmod(path[i], 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+                || chmod(adfile[i], 0666) != 0) { //NOSONAR c:S2612: the test needs this mode
+            goto out;
+        }
+    }
+
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path[0], ADFLAGS_RF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                0666) != 0) {
+        goto out;
+    }
+
+    ad_close(&ad, ADFLAGS_RF);
+
+    if (chown(sidecar[0], 2, 2) != 0 || stat(sidecar[0], &seeded) != 0
+            || chown(adfile[1], 2, 2) != 0) {
+        goto out;
+    }
+
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+
+    for (int i = 0; i < 2; i++) {
+        if (stat(path[i], &st) == 0) {
+            (void)ad_convert(path[i], &st, vol, NULL);
+        }
+    }
+
+    ret = 0;
+
+    /* uid 2's fork file holds no data of the owner's */
+    if (stat(adfile[0], &st) != 0 || stat(sidecar[0], &st) != 0
+            || st.st_size != seeded.st_size || st.st_uid != 2) {
+        fprintf(stderr, "root's conversion into another user's fork file: "
+                        "version 2 file or fork file not as seeded\n");
+        ret = 1;
+    }
+
+    /* uid 2's version 2 file stays, its header in no EA */
+    if (stat(adfile[1], &st) != 0 || lstat(sidecar[1], &st) == 0
+            || sys_getxattr(path[1], AD_EA_META, NULL, 0) >= 0) {
+        fprintf(stderr, "root's conversion of another user's version 2 file: "
+                        "it %s\n", stat(adfile[1], &st) != 0 ? "went"
+                : lstat(sidecar[1], &st) == 0 ? "made a fork file"
+                : "gave its header");
+        ret = 1;
+    }
+
+out:
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < 2; i++) {
+        unlink(sidecar[i]);
+        unlink(adfile[i]);
+        unlink(path[i]);
+    }
+
+    rmdir(adpath);
+    rmdir(dir);
+    return ret;
+}
+
+/*!
+ * @brief A user's conversion leaves a writable file it does not own unconverted
+ *
+ * @returns 0, 1 when the conversion made an EA or took the version 2 file, -1
+ *          on a failed setup, TEST_SKIP without the EA layout, root or a volume
+ */
+int utest_enumerate_conversion_owner_only(AFPObj *obj, struct vol *vol)
+{
+    const int noconv = vol ? vol->v_flags & AFPVOL_NOV2TOEACONV : 0;
+    char dir[MAXPATHLEN + 16];
+    char addir[MAXPATHLEN + 32];
+    char path[MAXPATHLEN + 32];
+    char adfile[MAXPATHLEN + 48];
+    char sidecar[MAXPATHLEN + 48];
+    struct adouble ad;
+    struct stat root;
+    struct stat st;
+    bool kept = false;
+    bool made = true;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convowner", vol->v_path);
+    snprintf(addir, sizeof(addir), "%s/.AppleDouble", dir);
+    snprintf(path, sizeof(path), "%s/theirs", dir);
+    snprintf(adfile, sizeof(adfile), "%s/theirs", addir);
+    snprintf(sidecar, sizeof(sidecar), "%s/._theirs", dir);
+
+    /* root's file and metadata, open to every user's writes */
+    if (chmod(vol->v_path, 0755) != 0 || mkdir(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(dir, 0777) != 0 || conv_make_v2(vol, path, true, false) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || chmod(path, 0666) != 0 || chmod(addir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(adfile, 0666) != 0 || stat(path, &st) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    vol->v_flags &= ~AFPVOL_NOV2TOEACONV;
+
+    if (act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    (void)ad_convert(path, &st, vol, NULL);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    kept = stat(adfile, &st) == 0;
+    ad_init(&ad, vol);
+
+    /* a metadata EA here would be the user's conversion's */
+    if (ad_metadata(path, 0, &ad) == 0) {
+        ad_close(&ad, ADFLAGS_HF);
+    } else if (errno == ENOENT) {
+        made = false;
+    }
+
+    ret = kept && !made ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "conversion of another user's file: version 2 file "
+                        "kept %d, metadata EA made %d\n", kept, made);
+    }
+
+out:
+
+    if (geteuid() != 0) {
+        (void)act_as(obj, 0);
+    }
+
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(sidecar);
+    unlink(adfile);
+    unlink(path);
+    rmdir(addir);
+    rmdir(dir);
+    return ret;
+}
+
+/*!
+ * @brief A user's dehex rename replaces nothing, renaming only the user's names
+ *
+ * @returns 0, 1 when a rename went wrong, -1 when the setup failed,
+ *          TEST_SKIP off the EA layout, without root or a volume
+ */
+int utest_enumerate_dehex_replaces_nothing(AFPObj *obj, struct vol *vol)
+{
+    /* uid 1's name whose decoded name uid 2's file holds, uid 2's name, and
+     * uid 1's name with a free decoded name */
+    static const char *const hexed[] = {
+        "taken:2edoc", "theirs:2edoc", "own:2edoc"
+    };
+    static const char *const plain[] = { "taken.doc", "theirs.doc", "own.doc" };
+    static const uid_t owner[] = { 1, 2, 1 };
+    const int noconv = vol ? vol->v_flags & AFPVOL_NOV2TOEACONV : 0;
+    char dir[MAXPATHLEN + 16];
+    char from[3][MAXPATHLEN + 32];
+    char to[3][MAXPATHLEN + 32];
+    struct stat root;
+    struct stat st;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/convhex", vol->v_path);
+
+    for (int i = 0; i < 3; i++) {
+        snprintf(from[i], sizeof(from[i]), "%s/%s", dir, hexed[i]);
+        snprintf(to[i], sizeof(to[i]), "%s/%s", dir, plain[i]);
+    }
+
+    if (chmod(vol->v_path, 0755) != 0 || mkdir(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(dir, 0777) != 0 || write_disk_file(to[0], "theirs", 6) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || chown(to[0], 2, 2) != 0) {
+        goto out;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        if (create_disk_file(from[i]) != 0
+                || chown(from[i], owner[i], owner[i]) != 0) {
+            goto out;
+        }
+    }
+
+    /* the rename alone, which runs on the EA layout whatever the setting */
+    vol->v_flags |= AFPVOL_NOV2TOEACONV;
+
+    if (act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        if (lstat(from[i], &st) == 0) {
+            (void)ad_convert(from[i], &st, vol, NULL);
+        }
+    }
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = 0;
+
+    if (stat(to[0], &st) != 0 || st.st_uid != 2 || st.st_size != 6
+            || lstat(from[0], &st) != 0) {
+        fprintf(stderr, "dehex: a rename replaced %s\n", to[0]);
+        ret = 1;
+    }
+
+    if (lstat(from[1], &st) != 0 || lstat(to[1], &st) == 0) {
+        fprintf(stderr, "dehex: another user's %s was renamed\n", from[1]);
+        ret = 1;
+    }
+
+    if (lstat(to[2], &st) != 0 || lstat(from[2], &st) == 0) {
+        fprintf(stderr, "dehex: the user's %s was not renamed\n", from[2]);
+        ret = 1;
+    }
+
+out:
+
+    if (geteuid() != 0) {
+        (void)act_as(obj, 0);
+    }
+
+    vol->v_flags = (vol->v_flags & ~AFPVOL_NOV2TOEACONV) | noconv;
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < 3; i++) {
+        unlink(from[i]);
+        unlink(to[i]);
+    }
+
+    rmdir(dir);
+    return ret;
+}
+
+/*!
+ * @brief An owner deletes a file in a sticky folder whatever is at its ._ name
+ *
+ * @returns 0, 1 when the delete was refused or the file stayed, -1 when the
+ *          setup failed, TEST_SKIP off the EA layout or without root
+ */
+int utest_enumerate_sticky_fork_deletes(AFPObj *obj, struct vol *vol)
+{
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 16];
+    char sidecar[MAXPATHLEN + 16];
+    struct stat root;
+    cnid_t did = 0;
+    int deleted = AFP_OK;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "seededfork")
+            != AFP_OK) {
+        return -1;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/seededfork", vol->v_path);
+    snprintf(path, sizeof(path), "%s/plan.txt", dir);
+    snprintf(sidecar, sizeof(sidecar), "%s/._plan.txt", dir);
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 01777) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    /* uid 1's file, and at its fork's name uid 2's fork file of mode 0000
+     * or link to a missing file */
+    for (int kind = 0; kind < 2; kind++) {
+        const int seeded = kind == 0 ? create_disk_file(sidecar)
+                           : symlink("missing", sidecar);
+
+        if (create_disk_file(path) != 0 || chown(path, 1, 1) != 0
+                || seeded != 0 || lchown(sidecar, 2, 2) != 0
+                || (kind == 0 && chmod(sidecar, 0) != 0)
+                || act_as(obj, 1) != 0) {
+            ret = -1;
+            goto out;
+        }
+
+        deleted = delete (obj, vol->v_vid, did, "plan.txt");
+
+        if (act_as(obj, 0) != 0) {
+            ret = -1;
+            goto out;
+        }
+
+        ret = deleted == AFP_OK && access(path, F_OK) != 0 ? 0 : 1;
+
+        if (ret == 1) {
+            fprintf(stderr, "delete beside another user's %s: %d\n",
+                    kind == 0 ? "fork file" : "link", deleted);
+            goto out;
+        }
+
+        unlink(sidecar);
+    }
+
+out:
+
+    if (geteuid() != 0) {
+        (void)act_as(obj, 0);
+    }
+
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(sidecar);
+    unlink(path);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "seededfork");
+    return ret;
+}
+
+/*!
+ * @brief Listing the volume root one entry a batch gives each name once
+ *
+ * The unreadable file is left out; the root takes a fresh read at each
+ * request, and the walk to a batch's index counts what the batches list.
+ *
+ * @returns 0, 1 when a name repeated or went or the hidden one showed, -1 on a
+ *          failed setup, TEST_SKIP without root or a volume
+ */
+int utest_enumerate_root_batches_skip_unreadable(AFPObj *obj,
+                                                 struct vol *vol)
+{
+    static const char *const files[] = {
+        "batch-hidden", "batch-shown1", "batch-shown2", "batch-shown3"
+    };
+    const int nfiles = (int)(sizeof(files) / sizeof(files[0]));
+    char names[512][MACFILELEN + 1];
+    char unames[1][UTF8FILELEN_EARLY + 1];
+    char path[MAXPATHLEN + 1];
+    struct stat root;
+    int n = 0;
+    int ret = -1;
+
+    /* root reads every file, so the listing's user is uid 1 */
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    for (int i = 0; i < nfiles; i++) {
+        snprintf(path, sizeof(path), "%s/%s", vol->v_path, files[i]);
+
+        if (create_disk_file(path) != 0
+                || chmod(path, i == 0 ? 0600 : 0644) != 0) {
+            goto out;
+        }
+    }
+
+    if (chmod(vol->v_path, 0755) != 0 || act_as(obj, 1) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    while (n < 512
+            && enumerate_names_from(obj, vol->v_vid, DIRDID_ROOT,
+                                    (uint32_t)n + 1, &names[n], unames,
+                                    1) == 1) {
+        n++;
+    }
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = 0;
+
+    for (int i = 0; ret == 0 && i < n; i++) {
+        ret = strcmp(names[i], files[0]) == 0;
+
+        for (int j = i + 1; ret == 0 && j < n; j++) {
+            ret = strcmp(names[i], names[j]) == 0;
+        }
+    }
+
+    for (int i = 1; ret == 0 && i < nfiles; i++) {
+        int found = 0;
+
+        for (int j = 0; j < n; j++) {
+            found += strcmp(names[j], files[i]) == 0;
+        }
+
+        ret = found != 1;
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "volume root in batches of one: %d names\n", n);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < nfiles; i++) {
+        delete (obj, vol->v_vid, DIRDID_ROOT, files[i]);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A file a saved listing hid shows in its next pass once it is readable
+ *
+ * It shows with no new read of the folder, whose stamp the mode change leaves.
+ *
+ * @returns 0, 1 when the file stayed hidden or the folder was read again, -1
+ *          when the setup failed, TEST_SKIP without root or a volume
+ */
+int utest_enumerate_readable_file_shows(AFPObj *obj, struct vol *vol)
+{
+    char lnames[3][MACFILELEN + 1];
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 1];
+    struct enumerate_stats before;
+    struct enumerate_stats after;
+    struct stat root;
+    cnid_t did;
+    int hidden = -1;
+    int shown = -1;
+    int ret = -1;
+
+    /* root reads every file, so the listing's user is uid 1 */
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "readable") != AFP_OK) {
+        return -1;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/readable", vol->v_path);
+    snprintf(path, sizeof(path), "%s/shown", dir);
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/later", dir);
+
+    if (create_disk_file(path) != 0 || chmod(path, 0600) != 0
+            || settle(dir) != 0 || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    hidden = enumerate_lnames(obj, vol->v_vid, did, lnames, 3);
+
+    if (act_as(obj, 0) != 0 || chmod(path, 0644) != 0 || act_as(obj, 1) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    enumerate_stats_get(&before);
+    shown = enumerate_lnames(obj, vol->v_vid, did, lnames, 3);
+    enumerate_stats_get(&after);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = hidden == 1 && shown == 2 && after.reads == before.reads ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "file made readable: %d listed, then %d, %llu "
+                        "reads\n", hidden, shown, after.reads - before.reads);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    delete (obj, vol->v_vid, did, "later");
+    delete (obj, vol->v_vid, did, "shown");
+    delete (obj, vol->v_vid, DIRDID_ROOT, "readable");
     return ret;
 }
 

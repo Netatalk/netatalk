@@ -1,8 +1,9 @@
 # AFP Daemon
 
 The `afpd` daemon implements the AFP server with a process per connection.
-Its parent listens for clients, forks session workers, and relays control
-messages and cache hints. Each worker owns its authentication state, open
+Its parent listens for clients, forks session workers, relays control
+messages and cache hints, prepares the volumes' shared state, and serves
+password changes. Each worker owns its authentication state, open
 volumes and forks, transport buffers, and caches. The
 [Netatalk Controller Daemon](netatalk.md) supervises the parent.
 
@@ -21,6 +22,8 @@ sessions use a separate transport path; see [AppleTalk](ddp.md).
 | `libatalk/util/server_ipc.c`, `libatalk/util/sigpipe.c` | Control messages, cache hint relay, and signal wakeups |
 | `etc/afpd/idle_worker.c`, `etc/afpd/idle_worker.h` | Deferred cleanup and cache-access handshake |
 | `etc/afpd/tickle_worker.c`, `etc/afpd/tickle_worker.h` | Tickles while a slow disk operation holds the worker loop |
+| `libatalk/cnid/cnid.c` (cnid_prepare()) | The parent's preparation of each shared volume's CNID directory and desktop folder |
+| `etc/afpd/passwd_service.c` | The parent's password service: a helper per change, the session's end of its socket |
 
 ```mermaid
 flowchart TD
@@ -30,7 +33,8 @@ flowchart TD
     Dispatch --> Forks[Open forks and volumes]
     Dispatch --> Caches[Private worker caches]
     Dispatch --> CNID[CNID backend]
-    Worker -->|Control socket| Parent
+    Worker -->|IPC pipe| Parent
+    Parent -->|Descriptor socket| Worker
     Parent -->|Hint pipe| Worker
     Worker --- Idle[Idle cleanup thread]
     Worker --- Tickle[Tickle thread]
@@ -41,7 +45,7 @@ flowchart TD
 File-scope state in `main.c` includes `dsi_obj` and optional `asp_obj`
 protocol objects, the `server_children` table, the `asev` poll descriptor
 set, and `reloadconfig`/`gotsigchld` signal flags. The loop polls listening
-sockets, child IPC sockets, and the optional afpstats Unix socket.
+sockets, child IPC pipes, and the optional afpstats Unix socket.
 
 Buffered hints set the poll timeout to the time left until the oldest has
 waited `HINT_FLUSH_INTERVAL_MS` (50 ms); otherwise poll blocks indefinitely.
@@ -51,11 +55,14 @@ immediately afterward. The set includes SIGALRM, SIGHUP, SIGUSR1, and SIGCHLD.
 The processing order preserves child-table and descriptor validity:
 
 1. Save poll's `errno`, then reap children if `gotsigchld` is set.
-   child_handler() removes their table entries and poll descriptors.
+   child_handler() removes their table entries and poll descriptors, and
+   when it reaps the reload's preparing child, signals the sessions with
+   SIGHUP.
 2. Handle poll errors using the saved value; reaping can overwrite `errno`.
-   EINTR restarts the loop.
+   EINTR restarts the loop, unless SIGHUP asked for a reload.
 3. If `reloadconfig` is set, reset listeners, reparse configuration,
-   initialize listeners, and signal workers with SIGHUP.
+   offer the password service, initialize listeners, and fork the child
+   that prepares the volumes' shared state (prepare_reload_state()).
 4. Dispatch ready descriptors: `LISTEN_FD` starts sessions, `IPC_FD` calls
    ipc_server_read(), and `STATS_FD` serves afpstats requests.
 5. Flush the buffered hints once the oldest has waited 50 ms or the buffer
@@ -71,7 +78,7 @@ flowchart TD
     Result -->|EINTR| Timeout
     Result -->|Other error| Exit[Leave event loop]
     Result -->|Success or timeout| Reload{Reload requested?}
-    Reload -->|Yes| Config[Rebuild listeners and signal workers with SIGHUP]
+    Reload -->|Yes| Config[Reparse, fork the child that prepares volume state]
     Config --> Timeout
     Reload -->|No| Events[Dispatch ready listener, IPC, and stats descriptors]
     Events --> Pending{Hints pending?}
@@ -89,24 +96,34 @@ Delivery and drop handling are covered by
 
 ## Session creation and channel ownership
 
-dsi_start() calls dsi_getsession(), which creates a nonblocking control
-socketpair and hint pipe before calling the transport's `proto_open` hook.
-The TCP implementation accepts the connection and forks. The session cap
-is checked before forking, with a second check when adding the child.
+dsi_start() calls dsi_getsession(), which creates the session's nonblocking
+channels with ipc_channels_open() before calling the transport's
+`proto_open` hook. The TCP implementation accepts the connection and forks.
+The session cap is checked before forking, with a second check when adding
+the child.
 
 | Channel | Parent endpoint | Worker endpoint | Role |
 | --- | --- | --- | --- |
-| Control socketpair | `afpch_ipc_fd` | `AFPObj.ipc_fd` | Bidirectional state updates, outgoing hints, and reconnect transfer |
+| IPC pipe | `afpch_ipc_fd` (read) | `AFPObj.ipc_fd` (write) | State updates, outgoing hints, and requests to the parent |
+| Descriptor socket pair | `afpch_pass_fd` | `AFPObj.pass_fd`, shut for sending | Descriptors the parent passes: a password change's socket and a reconnect's pair |
 | Hint pipe | `afpch_hint_fd` (write) | `AFPObj.hint_fd` (read) | Incoming cache invalidation hints |
 | Client socket | Closed after fork setup | DSI socket | AFP requests and replies |
 
+No channel carries a descriptor from a worker to the parent: a worker runs
+as its user, and the parent's close of a descriptor the user prepared could
+wait, for a socket that lingers or a file on a FUSE mount the user serves.
+The worker's end of the socket pair is shut for sending before the fork.
+
 The parent closes worker-side channel ends, records the child through
-server_child_add(), closes its accepted client socket, and adds the control
-socket to its poll set. The worker closes parent-side ends and inherited
+server_child_add(), closes its accepted client socket, and adds the IPC pipe
+to its poll set. The worker closes parent-side ends and inherited
 listener state, frees its copy of the child table, and negotiates OpenSession.
 It returns to dsi_start(), which releases unneeded configuration/listener
-state through configfree() and enters afp_over_dsi(). A GetStatus request
-has its own reply-and-exit path.
+state through configfree(). session_leave_master() then calls setsid(),
+points the standard descriptors away from the master's terminal, and closes
+the afpstats listener and the other protocol's listeners, before
+afp_over_dsi() starts the session. A GetStatus request has its own
+reply-and-exit path.
 
 The successful OpenSession path splits into independent parent and worker
 branches after fork:
@@ -115,35 +132,38 @@ branches after fork:
 sequenceDiagram
     participant P as AFP listener
     participant W as Session worker
-    P->>P: dsi_getsession(): create control socketpair and hint pipe
-    P->>P: Set all four channel descriptors nonblocking
+    P->>P: dsi_getsession(): create IPC pipe, socket pair and hint pipe
+    P->>P: Shut the worker's end of the pair for sending, set all six nonblocking
     P->>W: TCP transport accepts connection and forks
     par Parent setup
-        P->>P: Close ipc_fds[1] and hint_pipe[0]
-        P->>P: server_child_add(): keep ipc_fds[0] and hint_pipe[1]
+        P->>P: Close the worker's ends
+        P->>P: server_child_add(): keep the parent's three ends
         P->>P: Close accepted client socket
-        P->>P: Add child control socket to poll set
+        P->>P: Add child IPC pipe to poll set
     and Worker setup
-        W->>W: Keep ipc_fds[1] and hint_pipe[0] in AFPObj
-        W->>W: Close ipc_fds[0], hint_pipe[1], and inherited listener
+        W->>W: Keep its three ends in AFPObj
+        W->>W: Close the parent's ends and inherited listener
         W->>W: Release spare descriptor and inherited child table
         W->>W: dsi_opensession(): negotiate transport options
         W->>W: Return to dsi_start(), then configfree()
+        W->>W: session_leave_master(): setsid, no terminal, close the other listeners
         W->>W: Enter afp_over_dsi()
     end
 ```
 
-Separate hint delivery keeps invalidations out of the reconnect descriptor
-transfer stream. Bounded writes within `PIPE_BUF` do not interleave, but
-pipe reads can be partial; receiver framing must preserve incomplete messages.
+Separate hint delivery keeps invalidations off the descriptor socket.
+Bounded writes within `PIPE_BUF` do not interleave, but pipe reads can be
+partial; receiver framing must preserve incomplete messages.
 
 ## Worker loop and dispatch
 
-afp_over_dsi() initializes the directory cache, starts the optional idle
-worker through iw_init() and, outside DEBUGGING builds, the tickle thread
-through tw_init(), applies socket options, and creates the signal
-self-pipe. Failure to start the idle worker selects synchronous cleanup;
-without the tickle thread, no tickle goes out during a slow disk operation.
+afp_over_dsi() initializes the directory cache, applies socket options,
+creates the signal self-pipe, and records the descriptors the session holds
+with fd_snapshot(). Once the session has the user's ids, login() starts the
+optional idle worker through iw_init() and, outside DEBUGGING builds, the
+tickle thread through tw_init(). Failure to start the idle worker selects
+synchronous cleanup; without the tickle thread, no tickle goes out during a
+slow disk operation.
 
 The loop processes deferred actions, and drains the signal self-pipe when
 poll reports it readable; a self-pipe that poll reports broken ends the
@@ -252,13 +272,39 @@ reclaiming cache ownership.
 
 | Signal | Installed handler | Deferred action |
 | --- | --- | --- |
-| SIGHUP | afp_dsi_reload() | Reload volume configuration in normal mode |
+| SIGHUP | afp_dsi_reload() | End the session once no fork is open and the client has paused, for it to reconnect |
 | SIGURG | afp_dsi_transfer_handler() | Receive a transferred socket and resume the session |
 | SIGTERM / SIGQUIT | afp_dsi_die_handler() | Close/exit with the recorded cause |
 | SIGUSR1 | afp_dsi_timedown_handler() | Begin the five-minute shutdown path |
 | SIGUSR2 | afp_dsi_getmesg_handler() | Deliver server-message attention |
-| SIGINT | afp_dsi_debug() | Dump caches and toggle debug logging |
+| SIGINT | afp_dsi_debug() | Dump caches and toggle debug logging, for a signal from root or a single-user server's owner |
 | SIGALRM | alarm_handler() | Process tickles and state-dependent timeouts |
+
+A worker that logs in with root's ids forks in login() through
+fork_worker(). The process the parent started keeps root's ids and the
+UAM's PAM handle in watch_worker(): it closes its copies of the client
+socket and the channels, passes SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGURG,
+SIGUSR1 and SIGUSR2 on to its child, kills a child that stops, and runs
+the UAM's logout once the child exits. It also runs the child's preexec,
+postexec and FCE notify commands, which afprun() and afprun_bg() hand it
+over a socket (`struct afprun_request` in `etc/afpd/afprun.h`): hook_exec()
+forks each one as the user without the sessions' group, and the parent
+answers with the exit status of a command the child waits for. A SIGCHLD wakes its
+poll() through a pipe. The child puts /dev/null on each
+descriptor opened since the snapshot but its end of that socket
+(fd_neuter_new()), which PAM and the
+name services opened as root, gives up root, and dies with its parent where
+the system has PR_SET_PDEATHSIG or PROC_PDEATHSIG_CTL, or with the session's
+process group, which the listener's SIGKILL of an unresponsive session
+targets; elsewhere it ends when the listener, reaping the parent, closes
+the session's hint pipe. It closes descriptors, not memory: as a copy of
+the process that ran the login as root, its heap may still hold what PAM
+and the name services read then. The parent's pid, which the listener's child table and afpstats
+hold, names the session in `AFPObj.pid` in both processes: the server
+message file and FCE events take it. What the child writes for itself, its
+log lines, tmpdir() and the debug files in it, carries getpid(). The
+listener reads no pid from a message: it takes the sender's from its
+table.
 
 alarm_handler() records pending work; handle_alarm() performs timer actions.
 Recent `DSI_DATA` clears the idle indication. Otherwise tickles advance and
@@ -317,9 +363,10 @@ contracts are in [Caching and Consistency](caching.md).
 
 `server_child_t` holds the current count, session limit, and a 32-bucket
 table of `afp_child_t` records. The PID hash is
-`((pid >> 8) ^ pid) & (CHILD_HASHSIZE - 1)`. Each record owns parent-side
-control/hint descriptors and tracks UID, client identity and boot time,
-login time, reconnect token, hostname, session state, and mounted volumes.
+`((pid >> 8) ^ pid) & (CHILD_HASHSIZE - 1)`. Each record owns the parent's
+ends of the session's channels and tracks UID, client identity and boot
+time, login time, reconnect token, hostname, session state, and mounted
+volumes.
 
 server_child_add() enforces the session limit. server_child_remove()
 unlinks the entry, closes its descriptors, frees its state, and returns the
@@ -328,9 +375,25 @@ server_child_free() releases the inherited table in a forked worker;
 server_child_kill() signals tracked sessions.
 
 `IPC_SESSIONTOKEN` publishes an opaque random eight-byte token through
-server_child_set_session_token(). server_child_transfer_session() validates
-the token and requesting UID, transfers the new socket and DSI request ID,
-and wakes the retained worker with SIGURG. The worker receives the socket
-in ordinary loop context. See
+server_child_set_session_token(). For a reconnect's `IPC_DISCOLDSESSION`,
+server_child_transfer_session() validates the token and that the retained
+worker has the new worker's user. It gives the retained worker its end of a
+new socket pair with the DSI request ID and wakes it with SIGURG, and gives
+the new worker the other end, or a refusal. The new worker passes the
+client socket over the pair and exits; the retained worker receives it in
+ordinary loop context. The parent never holds the client socket. See
 [Authentication and Session Identity](authentication.md) for token security
 and protocol compatibility constraints.
+
+`IPC_CHANGEPW` asks the parent for a password change, since a session has no
+root to store one. The password service (etc/afpd/passwd_service.c) forks a
+root helper per request, only for a logged-in session and one at a time per
+session (`afpch_pwhelper`), with one end of a new socket pair, and passes the
+session the other end, or a refusal. A PAM UAM decrypts the passwords in the
+session and calls uam_change_password(), which writes the request to its end
+and waits for the answer. The helper keeps descriptors 0 to 2, the request
+socket and the log of the parent's descriptors, refuses a name whose uid is
+not the session's login uid, runs PAM authenticate, acct_mgmt and
+chauthtok, writes the AFP result and exits. child_handler() frees the slot
+when it reaps the helper, and pwsrv_start() when the helper has already
+exited; a session's removal or the parent's termination ends its helper.

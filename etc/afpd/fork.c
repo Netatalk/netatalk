@@ -65,6 +65,7 @@
 #include "directory.h"
 #include "file.h"
 #include "fork.h"
+#include "unix.h"
 #include "virtual_icon.h"
 #include "volume.h"
 
@@ -1040,7 +1041,7 @@ static int fork_open_rsrc(struct ofork *ofork, bool is_read)
  *          AFPERR_NFILE, AFPERR_VLOCK, AFPERR_BADTYPE, AFPERR_NOOBJ, or
  *          AFPERR_PARAM
  */
-int afp_openfork(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
+int afp_openfork(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
                  size_t *rbuflen)
 {
     struct vol      *vol;
@@ -1220,6 +1221,11 @@ int afp_openfork(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
         if (file_access(obj, vol, s_path, access) < 0) {
             return AFPERR_ACCESS;
         }
+    }
+
+    /* a write-only open needs read access too */
+    if (!file_readable(obj, upath, st)) {
+        return AFPERR_ACCESS;
     }
 
     if ((opened = of_findname(vol, s_path))) {

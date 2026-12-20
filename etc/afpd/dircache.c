@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <bstrlib.h>
 
@@ -2816,7 +2817,8 @@ void dircache_dump(void)
     const struct dir *dir;
     int i;
     LOG(log_warning, logtype_afpd, "Dumping directory cache...");
-    snprintf(tmpnam, sizeof(tmpnam) - 1, "%s/dircache.%u", tmpdir(), AFPobj->pid);
+    snprintf(tmpnam, sizeof(tmpnam) - 1, "%s/dircache.%u", tmpdir(),
+             (unsigned int)getpid());
 
     if ((dump = fopen(tmpnam, "w+")) == NULL) {
         LOG(log_error, logtype_afpd, "dircache_dump: %s", strerror(errno));
@@ -3044,8 +3046,9 @@ void dircache_reset_validation_counter(void)
  * The DSI command loop calls it after every AFP command. Each call reads the
  * hint pipe without blocking and applies up to 32 hints, the
  * MAX_HINTS_PER_CYCLE limit. A partial message waits for the next call. End
- * of file means the parent afpd closed the pipe, so the call closes its end
- * and later calls return at once.
+ * of file means the master closed the pipe, so the call closes its end and
+ * later calls return at once; a worker whose session parent ended ends the
+ * session instead.
  *
  * The lookup uses hash_lookup on the DID index, because
  * dircache_search_by_did drops file entries and hints cover files too.
@@ -3057,8 +3060,8 @@ void dircache_reset_validation_counter(void)
  * dir_modify defers it for one that takes another. A miss still purges a pfd
  * slot for the directory events.
  *
- * CACHE_HINT_VOLUME_RESET matches an open volume by its CNID tag and ends the
- * session with SIGTERM, so the client reconnects to the rebuilt CNID table.
+ * CACHE_HINT_VOLUME_RESET ends the session with SIGTERM once an open volume's
+ * database shows a reset; the client reconnects to the rebuilt CNID table.
  *
  * @param[in,out] obj  session object holding the hint pipe
  */
@@ -3078,6 +3081,15 @@ void process_cache_hints(AFPObj *obj)
     ssize_t n = read(obj->hint_fd, buf + carry, sizeof(buf) - carry);
 
     if (n == 0) {
+        /* without a parent death signal, a worker outlives its watching
+         * parent; the master closes this pipe's write end as it reaps it */
+        if (obj->pid != getpid() && getppid() != obj->pid) {
+            LOG(log_error, logtype_afpd,
+                "process_cache_hints: the session's parent %d ended; the "
+                "session ends", (int)obj->pid);
+            obj->exit(EXITERR_SYS);
+        }
+
         /*
          * EOF: parent write end closed. This is expected during parent
          * shutdown/restart, but can also happen if the parent crashed.
@@ -3130,7 +3142,8 @@ void process_cache_hints(AFPObj *obj)
                 }
             }
 
-            if (!reset_vol) {
+            /* the volume's own database confirms the reset */
+            if (!reset_vol || cnid_was_reset(reset_vol->v_cdb) != 1) {
                 cache_hint_stat.hints_no_match++;
                 continue;
             }

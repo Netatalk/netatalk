@@ -80,7 +80,7 @@ below explains the **(G)** and **(V)** markers.
 The [Homes] section shares the home directories of the server's UNIX
 users. Its one mandatory option is **basedir regex**. Set it to a path
 that matches the parent directory of the user homes. Each home volume is
-private to its owner by default, see **private**.
+private to its owner, see **private**.
 
 The optional **path** parameter shares only the named subdirectory of
 each home directory instead of the entire home directory. With all user
@@ -124,7 +124,9 @@ preset**, may override it.
 # Variable Substitutions
 
 You can use variables in volume names and paths. In a path, $b, $d, and
-$v expand to nothing.
+$v expand to nothing. A volume whose name, path or **vol dbpath** uses $c,
+$f, $g, $i or $u must be private: the shared one is skipped, as no master
+can make its state.
 
 1. An unknown variable stays as typed, dollar sign included.
 
@@ -188,22 +190,19 @@ ad domain = *domain* **(G)**
 Directory environments that otherwise would require the user to enter
 the full user@domain string.
 
-admin group = *group* **(G)**
-
-> The server treats members of *group* as the superuser when they log in.
-Unset by default.
-
 force user = *user* **(G)**
 
 > Makes every connecting user act as this UNIX user on the server. Use it
 with care: an incorrect setting can cause security problems. A server with
-this option skips every volume section that sets **private**, and shares
-the **[Homes]** volumes.
+this option skips every volume section that sets **private** and the
+**[Homes]** volumes, and offers no password change. A user with uid 0 is
+ignored with a warning: no session runs as root.
 
 force group = *group* **(G)**
 
 > Assigns this UNIX group as the default primary group for every user
-connecting to the server.
+connecting to the server. A group of gid 0, such as root, or wheel on BSD
+and macOS, and the sessions' group are ignored with a warning.
 
 guest account = *name* (default: *nobody*) **(G)**
 
@@ -261,12 +260,6 @@ Kerberos support and a properly configured Kerberos environment.
 > > Allows logins with unencrypted passwords (INSECURE). Compatible with
 Mac OS 9 and earlier. Provided by uams_pam.so or uams_passwd.so.
 >
-> uams_randnum.so
->
-> > Allows Random Number and Two-Way Random Number Exchange authentication
-(INSECURE). Requires a separate password file: the default *afppasswd*
-file or the one set with **passwd file**, as **afppasswd**(1) describes.
->
 > uams_dhx.so
 >
 > > Allows Diffie-Hellman eXchange (DHX) authentication. It is INSECURE.
@@ -323,12 +316,8 @@ is the same as **unix charset**.
 
 ## Password Options
 
-The options below control the password files and whether clients may
-save or change passwords.
-
-passwd file = *path* **(G)**
-
-> Sets the path to the Random Number UAM's password file.
+The options below control the SRP verifier directory and whether clients
+may save or change passwords.
 
 passwd minlen = *number* **(G)**
 
@@ -342,7 +331,8 @@ this hint to clients, but honoring it is up to the client.
 set password = *BOOLEAN* (default: *no*) **(G)**
 
 > Whether clients may change their passwords, if the UAM in use supports
-it.
+it. Users can change only their own password, and not while **force user**
+maps them to another account.
 
 srp verifier path = *path* **(G)**
 
@@ -408,6 +398,11 @@ IP address it advertises. It defaults to the system host name up to the
 first period. The server does not use the name for listening. **afp
 listen** can override it. To set the name clients see, use **server
 name**.
+>
+> The name also picks the server's line in **afp_signature.conf**(5).
+Without a **signature** option, a new name gives the server a new
+signature, and so a new UUID to every volume without a line in
+**afp_voluuid.conf**(5).
 
 zeroconf = *BOOLEAN* (default: *yes*) **(G)**
 
@@ -507,7 +502,12 @@ cnid mysql host = *MySQL server address* **(G)**
 
 cnid mysql user = *MySQL user* **(G)**
 
-> MySQL user for authentication with the server. Each time the server
+> MySQL user for authentication with the server. Every session holds this
+> user's password, so give it an account of its own, never the database
+> server's root, with rights on the CNID database alone: create the
+> database, then `GRANT CREATE, ALTER, DROP, INDEX, SELECT, INSERT,
+> UPDATE, DELETE, LOCK TABLES, CREATE TEMPORARY TABLES ON netatalk.* TO
+> 'netatalk'@'localhost';`. Each time the server
 > opens a volume, it checks the layout of the volume's table, which needs
 > the CREATE TEMPORARY TABLES privilege. If a security policy later
 > removes that privilege, the volume still opens, and the log shows a
@@ -549,15 +549,41 @@ Specify a writable location, even if the volume is read-only. The
 default is a subdirectory named after the volume under
 *$localstatedir/netatalk/CNID*. A **(G)** value without a variable gets
 the volume name appended as a subdirectory. The server uses a volume or
-preset value as given. For a server run as root, the *sqlite* backend
-creates the directory if needed and sets mode 1777 on it. It sets the
-database files to 0666, so that **afpd** sessions running as the
-connected user and **nad** can share them. A **private** volume keeps its
-own directory owner-only, by default *.AppleDB* inside the volume, and
-ignores a preset's and the **(G)** value, see **private**. Apart from that
-*.AppleDB*, keep the path outside any volume, on a filesystem that supports
-POSIX record locks. The server locks the *sqlite* database and the desktop
-database icons as it writes them.
+preset value as given. For a server run as root, **afpd** creates the
+directory when it starts or reloads, owned by root and the sessions' group
+(**_netatalk**, see **afpd**(8)) with mode 0750, and for *sqlite* the
+database file and its *-wal*, *-shm* and *-journal* files in it, of the same
+owner and group, with mode 0660, so that sessions running as the connected
+user and **nad** run as root can share them, and other users cannot.
+Without that group, **afpd** serves no shared volume. It refuses a
+directory that root does not own, one that group or others may write
+without the sticky bit, and a sticky one others may write, unless it holds
+an earlier release's state of the volume and nothing else, as the
+Upgrading chapter of the manual describes: then it gives the directory the
+group and narrows it to mode 0750. Root's file at one of those names, of
+mode 0660 or 0666, of any group and with one link, takes the sessions'
+group and mode 0660 and keeps the volume's CNIDs. It refuses a link of
+root's, or a file of root's of another mode or with a second name, at
+those names, and replaces a file a user left there; `chmod 0660` and
+`chgrp _netatalk` such a file of one name to keep the volume's CNIDs, and
+move one with a second name aside, as the other name may be another file.
+It refuses a volume that holds a
+shared volume's **vol dbpath**.
+Every directory above it must let the volume's users search it,
+and **afpd** refuses a path unless every directory above it is root's and
+writable by root alone or sticky, along the path as written and through
+any link, and so do **dbd** and **nad** run as root. Keep it below
+directories only root can write, not in a sticky one such as */var/tmp*.
+On FreeBSD, NetBSD, illumos and Solaris, a directory whose ACL goes beyond
+its mode, which ZFS can give it by inheritance, counts as one others may
+write. On macOS, a directory with any ACL counts as such, and on Linux and
+the BSDs one with a default ACL, which the database would take. Remove the
+ACL entries: `setfacl -b` on FreeBSD and NetBSD, `chmod -N` on macOS,
+`chmod A-` on illumos and Solaris, and a default ACL with `setfacl -k`. A **private** volume keeps its own
+directory owner-only, by default *.AppleDB* inside the volume, and ignores
+a preset's and the **(G)** value, see **private**. Keep the path on a
+filesystem that supports POSIX record locks. The server locks the *sqlite*
+database and the desktop database icons as it writes them.
 
 ## Directory Cache Tuning
 
@@ -651,11 +677,6 @@ socket with mode 0660, so only root and members of this group can access
 the runtime statistics. If unset, the socket keeps the group the
 operating system assigns when **afpd** creates it.
 
-close vol = *BOOLEAN* (default: *no*) **(G)**
-
-> Whether a configuration reload closes a volume it removes, even when
-clients may have it open.
-
 disconnect time = *number* (default: *24*) **(G)**
 
 > Keeps a disconnected AFP session for *number* hours before dropping it.
@@ -670,12 +691,6 @@ extmap file = *path* **(G)**
 
 > Sets the path to the file that defines file extension type/creator
 mappings.
-
-force xattr with sticky bit = *BOOLEAN* (default: *no*) **(G)**/**(V)**
-
-> With *yes*, **afpd** writes a directory's metadata xattr as root. On a
-directory with the sticky bit set, only the owner may write xattrs, so
-the write otherwise may fail even with write access.
 
 ignored attributes = *all* | *nowrite* | *nodelete* | *norename* **(G)**/**(V)**
 
@@ -718,6 +733,12 @@ clustered environments, for example to provide fault isolation. By
 default, **afpd** generates a random signature and saves it in the file
 **afp_signature.conf**. A **netatalk \-\-single-user** server keeps that
 file under **vol dbpath**.
+>
+> The signature also seeds the UUID of every volume without a line in
+**afp_voluuid.conf**(5). Setting, changing or removing this option gives
+each such volume a new UUID: the first open under it removes the volume's
+CNID table, and Time Machine treats it as a new disk. Give each volume a
+line in that file, or a **volume uuid**, first.
 
 strict locking = *BOOLEAN* (default: *no*) **(G)**
 
@@ -740,7 +761,8 @@ veto message = *BOOLEAN* (default: *no*) **(G)**
 
 > Whether the server sends a client an AFP message when it tries to open
 a vetoed name (see **veto files**). The message names the file and the
-directory.
+directory. A server message file in the message directory replaces this
+notice while it exists; see **afpd**(8).
 
 volnamelen = *number* (default: *80*) **(G)**
 
@@ -959,7 +981,8 @@ link matches its target.
 
 fce notify script = *path* **(G)**
 
-> Script that the server runs for every FCE event. Netatalk installs
+> Script that the server runs for every FCE event, as the session's user,
+with the limits of **preexec**. Netatalk installs
 **fce_ev_script**(8) as a notification helper under its libexec directory.
 By default it writes each event to syslog.
 
@@ -1029,7 +1052,8 @@ ldap auth dn = *dn* **(G)**
 
 ldap auth pw = *password* **(G)**
 
-> Password for simple bind.
+> Password for simple bind. Every session holds it, so bind as an account
+> that may only read the user and group entries afpd looks up.
 
 ldap uri = *ldap://somehost:1234/* **(G)**
 
@@ -1258,9 +1282,12 @@ process opens the volume. Finder search uses the *cnid*
 never *$u*. An empty value leaves the volume shared. A server with
 **force user** skips the volume.
 >
-> Every **[Homes]** volume is private to its owner, unless **[Homes]** sets
-**private =** with no value or the server sets **force user**. For private
-homes, a **vol dbpath** in **[Homes]** applies only when it contains *$u*.
+> Every **[Homes]** volume is private to its owner. **[Homes]** with
+**private =** empty, or under **force user**, is skipped with a warning,
+and so is a shared volume whose path, name or **vol dbpath** holds *$u*,
+*$g*, *$f*, *$c* or *$i*: no master can list such a volume to make its CNID
+state. For private homes, a **vol dbpath** in
+**[Homes]** applies only when it contains *$u*.
 >
 > The Configuration chapter of the manual has more on private volumes.
 
@@ -1283,11 +1310,9 @@ ea = *sys* | *samba* | *ad* | *none* (default: auto detect) **(G)**/**(V)**
 > How the server stores Extended Attributes and Mac OS Resource Forks.
 >
 > By default, the server tries **sys** (filesystem Extended Attributes).
-If that fails, it falls back to **ad** (AppleDouble sidecars). The auto
-detection sets a marker EA on the shared directory itself, as root. A
-read-only volume skips that test and assumes support, so auto detection
-gives it **sys**. Set this option explicitly on a read-only volume whose
-filesystem has no Extended Attributes.
+If the filesystem has none, it falls back to **ad** (AppleDouble
+sidecars). The detection reads a marker EA on the shared directory itself
+and sets the marker where it may write.
 >
 > sys
 >
@@ -1341,8 +1366,8 @@ multi protocol volume uses a different ea format.
 settings, so one multi protocol volume applies them to every volume. A
 volume that sets **multi protocol = no** still gets them. Only the
 exclusions from the resource fork and extended attribute caches are
-per-volume. Volumes load with the configuration present at startup, so a
-change to this option takes effect for sessions that connect afterwards.
+per-volume. A change to this option takes effect at the next reload, for
+sessions that connect after it.
 >
 > With *no* (the default), the server assumes it is the only process
 writing its volumes and serves them from its caches for maximum
@@ -1410,6 +1435,17 @@ preexec = *command* **(V)**
 > Shell command the server runs through /bin/sh when a client mounts the
 volume.
 >
+> The command runs as the connected user, with that user's groups but
+without the sessions' group, which the session itself holds (see
+**afpd**(8)). On
+Linux and FreeBSD it cannot gain privileges: setuid and setgid programs
+such as **sudo**, **su**, or a mount helper run with the user's rights. On
+illumos and Solaris such a program gains no privilege beyond the basic
+set, but takes its owner's uid or group, and with it that owner's files.
+On macOS, DragonFly, NetBSD and OpenBSD it keeps its privileges, as in the
+user's own shell. Give a hook that needs more rights to a service the administrator
+runs.
+>
 > Variable substitutions such as **$u**, **$f**, **$d**, and **$v** are passed
 as literal shell words. They may be unquoted, single-quoted, or double-quoted
 in the command; spaces and shell metacharacters in their values remain data.
@@ -1433,8 +1469,9 @@ separate script and pass values as arguments, for example:
 
 postexec = *command* **(V)**
 
-> Shell command the server runs through /bin/sh when the volume closes.
-Variable substitution follows the same rules as **preexec**.
+> Shell command the server runs through /bin/sh when the volume closes,
+as the connected user, with the limits of **preexec**. Variable
+substitution follows the same rules as **preexec**.
 
 rolist = *users/groups* **(V)**
 
@@ -1459,14 +1496,16 @@ volume uuid = *UUID* **(V)**
 
 > Specifies a custom UUID for the volume, in the standard format, for
 example **550E8400-E29B-41D4-A716-446655440000**. If not specified, the
-server generates a random UUID for the volume at startup. It saves the
-UUID in the file **afp_voluuid.conf** in the shared state directory, or
-under **vol dbpath** for a **netatalk \-\-single-user** server.
+volume takes its line in the file **afp_voluuid.conf**, in the shared state
+directory, or under **vol dbpath** for a **netatalk \-\-single-user**
+server, else a UUID derived from the server signature and the volume name,
+which the server writes nowhere. See **afp_voluuid.conf**(5).
 >
 > Time Machine clients identify a backup volume by this UUID. In most
-circumstances you should let the server manage it. Set it when **afpd**
-runs unprivileged, without **netatalk \-\-single-user**, and cannot write
-to the shared state directory.
+circumstances you should let the server manage it. An **afpd** run without
+root and without **netatalk \-\-single-user** may not keep its signature
+from one start to the next, and serves only private volumes: set it for
+each of them.
 
 ## Volume options
 
@@ -1496,7 +1535,10 @@ Otherwise the server rebuilds the CNID database on every reboot.
 convert appledouble = *BOOLEAN* (default: *no*) **(V)**
 
 > Whether to convert AppleDouble v2 metadata files to filesystem Extended
-Attributes as clients access them.
+Attributes as clients access them. A session converts only the files its
+user owns and may write; run **dbd**(1) with **-c** as root to convert the
+rest. Both leave a version 2 file of a user other than the data file's
+owner and root, or with a second link, and **dbd** names each.
 >
 > This helps when upgrading from Netatalk v2 to a later version, but
 slows every filesystem access a little. If you
@@ -1550,8 +1592,9 @@ immediately, so clients cannot see or mount it.
 
 read only = *BOOLEAN* (default: *no*) **(V)**
 
-> Makes the volume read-only for all users. With **ea** unset, the
-auto detection assumes Extended Attribute support and uses **sys**.
+> Makes the volume read-only for all users. With **ea** unset, a
+filesystem that answers that it has no Extended Attributes gets **ad**;
+otherwise the auto detection assumes support and uses **sys**.
 >
 > Set this option for a volume whose filesystem refuses writes without
 saying so in advance, such as one on an NFS export the server makes
@@ -1591,7 +1634,7 @@ Each user's home volume path is */home/$u/afp-data*.
 
     [Global]
     afpstats = yes
-    afpstats group = netatalk
+    afpstats group = afpstats
     spotlight = yes
     mimic model = RackMac
 
@@ -1602,9 +1645,9 @@ Each user's home volume path is */home/$u/afp-data*.
 ## Example: Classic Mac clients
 
 This example enables AppleTalk in a Netatalk build with AppleTalk
-support. The Random Number and Cleartext authentication modules support
-older Mac clients. The **legacy icon** option gives the volume a custom
-icon when mounted on Classic Mac OS clients.
+support. The Cleartext authentication module supports older Mac clients.
+The **legacy icon** option gives the volume a custom icon when mounted on
+Classic Mac OS clients.
 
 **legacy volume size** is for Macs running System 7.1 or earlier, and
 **prodos** for volumes an Apple II netboots from. Their entries under
@@ -1612,7 +1655,7 @@ icon when mounted on Classic Mac OS clients.
 
     [Global]
     appletalk = yes
-    uam list = uams_dhx.so uams_dhx2.so uams_randnum.so uams_clrtxt.so
+    uam list = uams_dhx.so uams_dhx2.so uams_clrtxt.so
     legacy icon = daemon
 
     [mac]

@@ -77,6 +77,9 @@ int LLVMFuzzerInitialize(int *argc _U_, char ***argv _U_)
         return 0;
     }
 
+    /* as root the test volumes are shared, which needs the sessions' group */
+    obj.options.netatalk_gid = test_sessions_gid();
+
     if (configinit(&obj, &aspobj) != 0) {
         return 0;
     }

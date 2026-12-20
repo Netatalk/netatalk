@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #define uam_afpserver_option dhx_logincont_bounds_uam_afpserver_option
+#define uam_change_password dhx_logincont_bounds_uam_change_password
 #define uam_checkuser dhx_logincont_bounds_uam_checkuser
 #define uam_getname dhx_logincont_bounds_uam_getname
 #define uam_register dhx_logincont_bounds_uam_register
@@ -92,6 +93,7 @@ static const char *test_pam_strerror(const pam_handle_t *handle, int status);
 #endif
 #undef gcry_cipher_decrypt
 #undef uam_afpserver_option
+#undef uam_change_password
 #undef uam_checkuser
 #undef uam_getname
 #undef uam_register
@@ -198,6 +200,14 @@ int dhx_logincont_bounds_uam_afpserver_option(void *private _U_,
                                               void *option _U_, size_t *len _U_)
 {
     return -1;
+}
+
+int dhx_logincont_bounds_uam_change_password(void *obj _U_,
+                                             const char *user _U_,
+                                             const char *oldpw _U_,
+                                             const char *newpw _U_)
+{
+    return AFPERR_MISC;
 }
 
 static gcry_error_t test_gcry_cipher_decrypt(gcry_cipher_hd_t handle,

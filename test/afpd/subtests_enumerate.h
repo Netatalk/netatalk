@@ -13,6 +13,11 @@
 
 extern int utest_enumerate_rereads_counted(AFPObj *obj, uint16_t vid);
 extern int utest_enumerate_conversion_attempts(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_conversion_keeps_v2_data(struct vol *vol);
+extern int utest_enumerate_conversion_fills_defaults(struct vol *vol);
+extern int utest_enumerate_conversion_keeps_held_locks(AFPObj *obj,
+                                                       struct vol *vol);
+extern int utest_enumerate_conversion_retried_whole(struct vol *vol);
 extern int utest_enumerate_dehex_keeps_cnid(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_folder_rename_retried(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_unrenamed_keeps_cnid(AFPObj *obj, struct vol *vol);
@@ -46,6 +51,20 @@ extern int utest_movecwd_skips_getcwd(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_at_descriptor_limit(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_volume_walks(const struct vol *vol);
 extern int utest_movecwd_rechecks_root(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_hides_unreadable(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_v2_rename_refused(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_conversion_owner_only(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_root_conversion_owner_rule(struct vol *vol);
+extern int utest_enumerate_conversion_needs_own_fork(AFPObj *obj,
+                                                     struct vol *vol);
+extern int utest_enumerate_v2_fifo_metadata_lists(AFPObj *obj,
+                                                  struct vol *vol);
+extern int utest_enumerate_dehex_replaces_nothing(AFPObj *obj,
+                                                  struct vol *vol);
+extern int utest_enumerate_sticky_fork_deletes(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_root_batches_skip_unreadable(AFPObj *obj,
+                                                        struct vol *vol);
+extern int utest_enumerate_readable_file_shows(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_walk_ignores_case(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_stale_root(AFPObj *obj, struct vol *vol);
 extern int utest_cname_steps_down_a_path(AFPObj *obj, struct vol *vol);

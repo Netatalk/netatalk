@@ -61,12 +61,12 @@ extern int copy_file_fd(int sfd, int dfd);
 extern int copy_ea(const char *ea, int sfd, const char *src, const char *dst,
                    mode_t mode);
 
-extern void become_root(void);
-extern void unbecome_root(void);
 extern int gmem(gid_t gid, int ngroups, gid_t *groups);
 extern int set_groups(AFPObj *obj, struct passwd *pwd);
 extern const char *print_groups(int ngroups, gid_t *groups);
 extern int count_open_fds(int *limit);
+extern int fd_snapshot(void);
+extern int fd_neuter_new(int keep);
 extern bool log_backoff(unsigned int *count);
 extern int write_full(int fd, const void *buf, size_t len);
 extern bool usage_level_update(int *level, int64_t used, int64_t limit);

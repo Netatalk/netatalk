@@ -19,17 +19,29 @@ Changes in 4.7.0
   verifier directory (`afppasswd -c -p`), with `-P`/`--pidfile` for its PID
   file. Every volume must be private to that user (`private = <user>`),
   which keeps its CNID state in sqlite, owned by that user alone; the
-  server's signature and the volume UUIDs are kept under a global
-  `vol dbpath` readable by that user alone, the configuration file must live
+  server's signature is kept under a global `vol dbpath` readable by that
+  user alone, the configuration file must live
   in a mode-0700 directory the user owns, and an `afp port` below 1024 is
   warned about rather than refused.
   Without `--single-user`, `netatalk` requires root and exits with status 1
   otherwise.
+* BREAKING: afpd: no session holds root after its login, so Unix
+  permissions decide every operation, and a file its user cannot read is
+  hidden and refused. Shared homes and the Randnum UAMs are gone;
+  'admin group', 'close vol', 'force xattr with sticky bit' and
+  'passwd file' are ignored with a warning. The afpd master
+  prepares shared volumes' CNID state and changes passwords. Shared
+  volumes' state belongs to root and the sessions' group, _netatalk
+  (-Dwith-netatalk-group): a root meson install creates the group, a
+  package must create it, and without it shared volumes are skipped. A
+  shared vol dbpath must lie outside every volume, below directories only
+  root can write. afp_voluuid.conf is read and never written, so a volume
+  without a line takes a UUID derived from the server signature and its
+  name. See the Upgrading chapter
 * NEW: afpd: private volumes. `private = <user>` gives a volume to one
   account. Its CNID database lives inside the volume by default, owned by
   that account, not in the server's central CNID store. Every [Homes] volume
-  is now private to its owner. To keep homes shared, set `private =`
-  with no value in [Homes], see the Upgrading chapter, GitHub #3419
+  is now private to its owner, see the Upgrading chapter, GitHub #3419
 * NEW: netatalk-diag: a script that collects diagnostics of a slow AFP
   server into one archive to send to the developers: the AFP traffic, the
   server's counters, and optionally a trace of one afpd session, with

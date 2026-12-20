@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 
 #include <unistd.h>
@@ -34,6 +35,7 @@
 #include <atalk/atp.h>
 #include <atalk/asp.h>
 #include <atalk/server_child.h>
+#include <atalk/server_ipc.h>
 #include <atalk/util.h>
 
 #include "asp_child.h"
@@ -86,18 +88,6 @@ static void tickle_handler(int sig _U_)
 }
 
 /*!
- * @brief Send a signal to every ASP session child of the server
- *
- * @param[in] sig  signal to send
- */
-void asp_kill(int sig)
-{
-    if (children) {
-        server_child_kill(children, sig);
-    }
-}
-
-/*!
  * @brief Stop the tickle timer of the ASP server, once asp_getsession has set
  * it up
  */
@@ -120,8 +110,8 @@ static void set_asp_ac(int sid, struct asp_child *tmp);
  * status, cut to the packets the requester asks for. A tickle refreshes the
  * slot of its session.
  *
- * An open request with a free slot gets a new ATP socket, an IPC socket pair,
- * and a hint pipe, then a fork. The child returns the session, with
+ * An open request with a free slot gets a new ATP socket and the session's
+ * IPC channels, then a fork. The child returns the session, with
  * asp->child set. The parent records the child, answers with the session
  * socket and the session ID, or ASPERR_SERVBUSY on any failure, and returns
  * the server object.
@@ -296,36 +286,11 @@ ASP asp_getsession(ASP asp, server_child_t *server_children,
                 return NULL;
             }
 
-            int ipc_fds[2] = { -1, -1 };
-            int hint_pipe[2] = { -1, -1 };
-            int ipc_ok = 0;
+            struct ipc_channels ch;
 
-            if (socketpair(PF_UNIX, SOCK_STREAM, 0, ipc_fds) < 0) {
+            if (ipc_channels_open(&ch) != 0) {
                 LOG(log_error, logtype_default,
-                    "asp_getsess: socketpair: %s", strerror(errno));
-            } else if (pipe(hint_pipe) < 0) {
-                LOG(log_error, logtype_default,
-                    "asp_getsess: pipe: %s", strerror(errno));
-                close(ipc_fds[0]);
-                close(ipc_fds[1]);
-                ipc_fds[0] = ipc_fds[1] = -1;
-            } else if (setnonblock(ipc_fds[0], 1) != 0
-                       || setnonblock(ipc_fds[1], 1) != 0
-                       || setnonblock(hint_pipe[0], 1) != 0
-                       || setnonblock(hint_pipe[1], 1) != 0) {
-                LOG(log_error, logtype_default,
-                    "asp_getsess: setnonblock: %s", strerror(errno));
-                close(ipc_fds[0]);
-                close(ipc_fds[1]);
-                close(hint_pipe[0]);
-                close(hint_pipe[1]);
-                ipc_fds[0] = ipc_fds[1] = -1;
-                hint_pipe[0] = hint_pipe[1] = -1;
-            } else {
-                ipc_ok = 1;
-            }
-
-            if (!ipc_ok) {
+                    "asp_getsess: IPC channels: %s", strerror(errno));
                 atp_close(atp);
                 asp->cmdbuf[0] = 0;
                 asp->cmdbuf[1] = 0;
@@ -356,8 +321,14 @@ ASP asp_getsession(ASP asp, server_child_t *server_children,
                 server_child_free(children);
                 children = NULL;
                 atp_close(asp->asp_atp);
-                close(ipc_fds[0]);
-                close(hint_pipe[1]);
+                /* exec'd scripts inherit no channel and no client socket */
+                (void)fcntl(ch.ipc[1], F_SETFD, FD_CLOEXEC);
+                (void)fcntl(ch.pass[1], F_SETFD, FD_CLOEXEC);
+                (void)fcntl(ch.hint[0], F_SETFD, FD_CLOEXEC);
+                (void)fcntl(atp_fileno(atp), F_SETFD, FD_CLOEXEC);
+                close(ch.ipc[0]);
+                close(ch.pass[0]);
+                close(ch.hint[1]);
                 /* the master's spare descriptor, which only it needs */
                 dsi_close_spare_fd();
                 asp->child = 1;
@@ -367,15 +338,13 @@ ASP asp_getsession(ASP asp, server_child_t *server_children,
                 asp->asp_seq = 0;
                 asp->asp_sid = sid;
                 asp->asp_flags = ASPFL_SSS;
-                asp->asp_ipc_fd = ipc_fds[1];
-                asp->asp_hint_fd = hint_pipe[0];
+                asp->asp_ipc_fd = ch.ipc[1];
+                asp->asp_pass_fd = ch.pass[1];
+                asp->asp_hint_fd = ch.hint[0];
                 return asp;
 
             case -1 : /* error */
-                close(ipc_fds[0]);
-                close(ipc_fds[1]);
-                close(hint_pipe[0]);
-                close(hint_pipe[1]);
+                ipc_channels_close(&ch);
                 atp_close(atp);
                 asp->cmdbuf[0] = 0;
                 asp->cmdbuf[1] = 0;
@@ -383,15 +352,16 @@ ASP asp_getsession(ASP asp, server_child_t *server_children,
                 break;
 
             default : /* parent process */
-                close(ipc_fds[1]);
-                close(hint_pipe[0]);
+                close(ch.ipc[1]);
+                close(ch.pass[1]);
+                close(ch.hint[0]);
 
                 /* we need atomic setting or pb with tickle_handler */
-                if ((child = server_child_add(children, pid, ipc_fds[0],
-                                              hint_pipe[1]))) {
+                if ((child = server_child_add(children, pid, ch.ipc[0],
+                                              ch.pass[0], ch.hint[1]))) {
                     if ((asp_ac_tmp = malloc(sizeof(struct asp_child))) == NULL) {
                         /* Roll back the just-added entry; server_child_remove
-                         * closes both the IPC and hint fds and frees the
+                         * closes the session's channels and frees the
                          * record, so we don't leak the parent ends. */
                         (void)server_child_remove(children, pid);
                         kill(pid, SIGQUIT);
@@ -415,8 +385,9 @@ ASP asp_getsession(ASP asp, server_child_t *server_children,
 
                     asperr = ASPERR_OK;
                 } else {
-                    close(ipc_fds[0]);
-                    close(hint_pipe[1]);
+                    close(ch.ipc[0]);
+                    close(ch.pass[0]);
+                    close(ch.hint[1]);
                     kill(pid, SIGQUIT);
                     asp->cmdbuf[0] = 0;
                     asp->cmdbuf[1] = 0;

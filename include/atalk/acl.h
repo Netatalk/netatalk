@@ -42,7 +42,8 @@
 
 #ifdef HAVE_NFSV4_ACLS
 
-#define chmod_acl nfsv4_chmod
+#define chmod_acl(name, mode) nfsv4_chmod((name), -1, (mode))
+#define fchmod_acl(fd, mode) nfsv4_chmod(NULL, (fd), (mode))
 
 extern int get_nfsv4_acl(const char *name, ace_t **retAces);
 extern int remove_nfsv4_acl_vfs(const char *name);
@@ -50,7 +51,7 @@ extern int strip_trivial_aces(ace_t **saces, int sacecount);
 extern int strip_nontrivial_aces(ace_t **saces, int sacecount);
 extern ace_t *concat_aces(ace_t *aces1, int ace1count, ace_t *aces2,
                           int ace2count);
-extern int nfsv4_chmod(char *name, mode_t mode);
+extern int nfsv4_chmod(const char *name, int fd, mode_t mode);
 
 #endif  /* HAVE_NFSV4_ACLS */
 
@@ -74,6 +75,7 @@ extern int posix_fchmod(int fd, mode_t mode);
 #define O_NETATALK_ACL 0
 #define O_IGNORE 0
 #define chmod_acl chmod
+#define fchmod_acl fchmod
 
 #endif /* HAVE_ACLS */
 

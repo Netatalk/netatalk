@@ -186,6 +186,13 @@ static int check_adfile(const char *fname, const struct stat *st,
             }
         }
 
+        struct stat kept;
+
+        /* ad_convert() gives the decoded name whether or not it renamed */
+        if (*newname != NULL && lstat(fname, &kept) == 0) {
+            *newname = NULL;
+        }
+
         return 0;
     }
 

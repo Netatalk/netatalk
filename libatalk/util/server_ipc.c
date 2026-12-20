@@ -5,17 +5,19 @@
 
 /*!
  * @file
- * @brief IPC over socketpair between parent and children
+ * @brief IPC between the afpd master and its sessions
  */
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
 
+#include <ctype.h>
 #include <errno.h>
 #include <limits.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,13 +45,16 @@ _Static_assert(IPC_HEADERLEN == sizeof(uint16_t) + sizeof(pid_t) + sizeof(
                    uid_t) + sizeof(uint32_t),
                "IPC_HEADERLEN must match sum of wire format field sizes");
 
+/* a session's message reaches the master's pipe whole */
+_Static_assert(IPC_MAXMSGSIZE <= PIPE_BUF,
+               "an IPC message must fit within PIPE_BUF");
+
 typedef struct ipc_header {
     uint16_t command;
     pid_t	 child_pid;
     uid_t    uid;
     uint32_t len;
     char 	 *msg;
-    int      afp_socket;
     uint16_t DSI_requestID;
 } ipc_header_t;
 
@@ -59,7 +64,8 @@ static char *ipc_cmd_str[] = { "IPC_DISCOLDSESSION",
                                "IPC_VOLUMES",
                                "IPC_LOGINDONE",
                                "IPC_CACHE_HINT",
-                               "IPC_SESSIONTOKEN"
+                               "IPC_SESSIONTOKEN",
+                               "IPC_CHANGEPW"
                              };
 
 /***********************************************************************************
@@ -171,29 +177,31 @@ static int check_and_increment_reset_rate(pid_t child_pid)
     return ++rate_track[rate_slot(child_pid)].resets_in_window;
 }
 
-/* Volume tags whose reset was broadcast, and when */
+/* Volume tags whose reset a session sent out, and when */
 static struct {
     uint32_t tag;
+    pid_t    pid;
     time_t   when;
 } reset_seen[RESET_SEEN_SIZE];
 
 /*!
- * @brief Tell whether the reset of a volume went out in the current second
+ * @brief Tell whether a session's reset of a volume went out this second
  *
- * Every sibling needs one notification per volume, and each costs a forced
- * flush to every session. A repeat inside the same second returns 1, so the
- * caller drops it. A new tag takes the oldest slot.
+ * Each reset costs a forced flush to every session. One sender's reset stands
+ * for no other's: each sibling checks a reset against the volume's database.
  *
  * @param[in] tag  cnid_volume_tag of the reset volume, in network byte order
- * @returns 1 for a repeat, 0 for a new tag
+ * @param[in] pid  the sending session
+ * @returns 1 for a repeat, 0 otherwise
  */
-static int reset_already_broadcast(uint32_t tag)
+static int reset_already_broadcast(uint32_t tag, pid_t pid)
 {
     const time_t now = time(NULL);
     int oldest = 0;
 
     for (int i = 0; i < RESET_SEEN_SIZE; i++) {
-        if (reset_seen[i].tag == tag && reset_seen[i].when == now) {
+        if (reset_seen[i].tag == tag && reset_seen[i].pid == pid
+                && reset_seen[i].when == now) {
             return 1;
         }
 
@@ -203,6 +211,7 @@ static int reset_already_broadcast(uint32_t tag)
     }
 
     reset_seen[oldest].tag = tag;
+    reset_seen[oldest].pid = pid;
     reset_seen[oldest].when = now;
     return 0;
 }
@@ -321,30 +330,6 @@ static int serialize_hint(char *buf, const struct hint_entry *e)
 
 
 /*!
- * @brief Pass the socket of a new session to the disconnected session with the
- * same reconnect token
- *
- * @param[in] ipc       IPC_DISCOLDSESSION message with the token, the socket,
- *                      and the DSI request ID
- * @param[in] children  child table
- * @returns 1 after a transfer, 0 without a matching session, or -1 for an empty
- *          token or a failed transfer
- */
-static int ipc_kill_token(struct ipc_header *ipc, server_child_t *children)
-{
-    if (ipc->len == 0) {
-        return -1;
-    }
-
-    return server_child_transfer_session(children,
-                                         ipc->uid,
-                                         ipc->msg,
-                                         ipc->len,
-                                         ipc->afp_socket,
-                                         ipc->DSI_requestID);
-}
-
-/*!
  * @brief Record the client ID and boot time of a session, and end older
  * sessions of a rebooted client
  *
@@ -423,15 +408,15 @@ static int ipc_set_session_token(const struct ipc_header *ipc,
 {
     LOG(log_debug, logtype_afpd, "ipc_set_session_token(pid: %u, uid: %u)",
         ipc->child_pid, ipc->uid);
-    return server_child_set_session_token(children,
-                                          ipc->child_pid,
-                                          ipc->uid,
-                                          ipc->msg,
+    return server_child_set_session_token(children, ipc->child_pid, ipc->msg,
                                           ipc->len);
 }
 
 /*!
  * @brief Store the session state that a child reports, for afpstats
+ *
+ * DSI_RUNNING, which a takeover's end reports too, closes the master's copy
+ * of the reconnect pair end the session got.
  *
  * @param[in] ipc       IPC_STATE message with the state in 2 bytes
  * @param[in] children  child table
@@ -447,6 +432,12 @@ static int ipc_set_state(struct ipc_header *ipc, server_child_t *children)
     }
 
     memcpy(&child->afpch_state, ipc->msg, sizeof(uint16_t));
+
+    if (child->afpch_state == DSI_RUNNING && child->afpch_handfd >= 0) {
+        close(child->afpch_handfd);
+        child->afpch_handfd = -1;
+    }
+
 EC_CLEANUP:
     EC_EXIT;
 }
@@ -470,12 +461,18 @@ static int ipc_set_volumes(struct ipc_header *ipc, server_child_t *children)
     }
 
     if (child->afpch_volumes) {
+        explicit_bzero(child->afpch_volumes, strlen(child->afpch_volumes));
         free(child->afpch_volumes);
         child->afpch_volumes = NULL;
     }
 
-    if (ipc->len) {
-        child->afpch_volumes = strdup(ipc->msg);
+    if (ipc->len && (child->afpch_volumes = strdup(ipc->msg)) != NULL) {
+        /* afpstats prints one session a line */
+        for (char *c = child->afpch_volumes; *c; c++) {
+            if (iscntrl((unsigned char) * c)) {
+                *c = '?';
+            }
+        }
     }
 
 EC_CLEANUP:
@@ -548,9 +545,8 @@ static int ipc_relay_cache_hint(struct ipc_header *ipc,
         /* Siblings need to hear a volume was reset, not how often. Deduped
          * against what was already broadcast, not against hint_buf: each reset
          * forces a flush below, so the buffer never holds one by the time the
-         * next arrives. Keyed on the tag alone — vid is per-process, so two
-         * children reporting one volume disagree on it. */
-        if (reset_already_broadcast(hint.cnid)) {
+         * next arrives. Keyed on the tag and the sender; vid is per-process. */
+        if (reset_already_broadcast(hint.cnid, ipc->child_pid)) {
             return 0;
         }
     }
@@ -630,30 +626,162 @@ static int ipc_relay_cache_hint(struct ipc_header *ipc,
  */
 
 /*!
+ * @brief Make a session's channels with the master, every end non-blocking
+ *
+ * The session's end of the socket pair is shut for sending: the master takes
+ * no descriptor from a session.
+ *
+ * @param[out] ch  receives the channels
+ * @returns 0, or -1 with errno set and nothing open
+ */
+int ipc_channels_open(struct ipc_channels *ch)
+{
+    int err;
+    ch->ipc[0] = ch->ipc[1] = ch->pass[0] = ch->pass[1] = -1;
+    ch->hint[0] = ch->hint[1] = -1;
+
+    if (pipe(ch->ipc) != 0 || socketpair(AF_UNIX, SOCK_STREAM, 0, ch->pass) != 0
+            || pipe(ch->hint) != 0 || shutdown(ch->pass[1], SHUT_WR) != 0) {
+        goto fail;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (setnonblock(ch->ipc[i], 1) != 0 || setnonblock(ch->pass[i], 1) != 0
+                || setnonblock(ch->hint[i], 1) != 0) {
+            goto fail;
+        }
+    }
+
+    return 0;
+fail:
+    err = errno;
+    ipc_channels_close(ch);
+    errno = err;
+    return -1;
+}
+
+/*!
+ * @brief Close the ends of a session's channels that are still open
+ *
+ * @param[in,out] ch  the channels, each end -1 after the call
+ */
+void ipc_channels_close(struct ipc_channels *ch)
+{
+    int *const ends[] = {
+        &ch->ipc[0], &ch->ipc[1], &ch->pass[0], &ch->pass[1], &ch->hint[0],
+        &ch->hint[1]
+    };
+
+    for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {
+        if (*ends[i] >= 0) {
+            close(*ends[i]);
+            *ends[i] = -1;
+        }
+    }
+}
+
+/*!
+ * @brief Pass a session a descriptor or a refusal, with no wait for room
+ *
+ * @param[in] sock       the master's end of the socket
+ * @param[in] kind       one of the IPC_PASS_* values
+ * @param[in] requestID  for IPC_PASS_TAKEOVER, the reconnect request's ID
+ * @param[in] fd         descriptor to pass, or -1 for a refusal
+ * @returns 0, or -1 with errno set
+ */
+int ipc_pass(int sock, uint16_t kind, uint16_t requestID, int fd)
+{
+    const struct ipc_pass msg = { .kind = kind, .requestID = requestID };
+
+    if (fd >= 0) {
+        return send_fd(sock, &msg, sizeof(msg), fd, 0);
+    }
+
+    if (send(sock, &msg, sizeof(msg), MSG_DONTWAIT) != (ssize_t)sizeof(msg)) {
+        return -1;
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief Take the descriptor the master passes the session
+ *
+ * A wait needs no timer: the master answers at once, the socket ends with it,
+ * and the session's end ends the wait. A takeover arrives before its SIGURG.
+ *
+ * @param[in]  obj        session object
+ * @param[in]  kind       the IPC_PASS_* value the session takes
+ * @param[out] requestID  receives the message's request ID, or NULL
+ * @param[in]  wait       wait for the message, else take one already there
+ * @returns the descriptor, or -1 for a refusal, another kind, the master's
+ *          end or no message
+ */
+int ipc_passed(const AFPObj *obj, uint16_t kind, uint16_t *requestID,
+               bool wait)
+{
+    struct ipc_pass msg;
+    int fd = -1;
+
+    if (wait) {
+        if (atalk_sigpipe_wait(obj->pass_fd, obj->ending) == 0) {
+            fd = recv_fd(obj->pass_fd, &msg, sizeof(msg), 0);
+        }
+    } else if (recv_with_fd(obj->pass_fd, &msg, sizeof(msg), &fd)
+               != (ssize_t)sizeof(msg) && fd != -1) {
+        close(fd);
+        fd = -1;
+    }
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (msg.kind != kind) {
+        LOG(log_error, logtype_afpd, "ipc_passed: kind %u, not %u",
+            msg.kind, kind);
+        close(fd);
+        return -1;
+    }
+
+    if (requestID != NULL) {
+        *requestID = msg.requestID;
+    }
+
+    return fd;
+}
+
+static int ipc_dispatch(server_child_t *children, afp_child_t *child,
+                        struct ipc_header ipc);
+
+/*!
  * @brief Read a IPC message from a child
  *
  * This is using an fd with non-blocking IO, so EAGAIN is not an error
  *
+ * The sender is the pipe's child, its uid the one its login report gave.
+ *
  * @param[in,out] children   pointer to our structure with all childs
- * @param[in] fd             IPC socket with child
+ * @param[in]     child      the child whose IPC pipe has the message
  *
  * @returns -1 on error, 0 on success
  */
-int ipc_server_read(server_child_t *children, int fd)
+int ipc_server_read(server_child_t *children, afp_child_t *child)
 {
+    const int fd = child->afpch_ipc_fd;
     int       ret;
     struct ipc_header ipc;
     char      buf[IPC_MAXMSGSIZE], *p;
 
     if ((ret = read(fd, buf, IPC_HEADERLEN)) != IPC_HEADERLEN) {
-        if (ret != 0) {
-            if (errno == EAGAIN) {
-                return 0;
-            }
+        if (ret < 0 && errno == EAGAIN) {
+            return 0;
+        }
 
+        if (ret != 0) {
             LOG(log_error, logtype_afpd,
                 "Reading IPC header failed (%i of %u bytes read): %s",
-                ret, IPC_HEADERLEN, strerror(errno));
+                ret, IPC_HEADERLEN, ret < 0 ? strerror(errno) : "cut short");
         }
 
         return -1;
@@ -667,6 +795,11 @@ int ipc_server_read(server_child_t *children, int fd)
     memcpy(&ipc.uid, p, sizeof(ipc.uid));
     p += sizeof(ipc.uid);
     memcpy(&ipc.len, p, sizeof(ipc.len));
+    ipc.child_pid = child->afpch_pid;
+
+    if (ipc.command != IPC_LOGINDONE || child->afpch_valid) {
+        ipc.uid = child->afpch_uid;
+    }
 
     /* This should never happen */
     if (ipc.len > (IPC_MAXMSGSIZE - IPC_HEADERLEN)) {
@@ -679,14 +812,31 @@ int ipc_server_read(server_child_t *children, int fd)
     if (ipc.len != 0) {
         if ((ret = read(fd, buf, ipc.len)) != (int) ipc.len) {
             LOG(log_info, logtype_afpd,
-                "Reading IPC message failed (%u of %u  bytes read): %s",
-                ret, ipc.len, strerror(errno));
+                "Reading IPC message failed (%d of %u bytes read): %s",
+                ret, ipc.len, ret < 0 ? strerror(errno) : "cut short");
+            explicit_bzero(buf, sizeof(buf));
             return -1;
         }
     }
 
     ipc.msg = buf;
+    ret = ipc_dispatch(children, child, ipc);
+    /* a session forked next inherits this stack frame */
+    explicit_bzero(buf, sizeof(buf));
+    return ret;
+}
 
+/*!
+ * @brief Act on an IPC message from a session
+ *
+ * @param[in,out] children  child table
+ * @param[in,out] child     the sender
+ * @param[in]     ipc       the message, with the sender's pid and uid
+ * @returns 0, or -1 to close the sender's channel
+ */
+static int ipc_dispatch(server_child_t *children, afp_child_t *child,
+                        struct ipc_header ipc)
+{
     /* Bounds check before accessing ipc_cmd_str[] — corrupted IPC messages with
      * command > array size would cause undefined behavior without this guard */
     if (ipc.command >= sizeof(ipc_cmd_str) / sizeof(ipc_cmd_str[0])) {
@@ -701,28 +851,19 @@ int ipc_server_read(server_child_t *children, int fd)
 
     switch (ipc.command) {
     case IPC_DISCOLDSESSION:
-        if (readt(fd, &ipc.DSI_requestID, 2, 0, 2) != 2) {
-            LOG(log_error, logtype_afpd,
-                "ipc_read(%s:child[%u]): couldn't read DSI id: %s",
-                ipc_cmd_str[ipc.command], ipc.child_pid, strerror(errno));
+
+        /* the token, then the client's request ID */
+        if (ipc.len < sizeof(ipc.DSI_requestID)) {
+            LOG(log_error, logtype_afpd, "ipc_read(%s:child[%u]): no DSI id",
+                ipc_cmd_str[ipc.command], ipc.child_pid);
             return -1;
         }
 
-        if ((ipc.afp_socket = recv_fd(fd, 1)) == -1) {
-            LOG(log_error, logtype_afpd, "ipc_read(%s:child[%u]): recv_fd: %s",
-                ipc_cmd_str[ipc.command], ipc.child_pid, strerror(errno));
-            return -1;
-        }
-
-        if (ipc_kill_token(&ipc, children) == 1) {
-            /* Transfered session (ie afp_socket) to old disconnected child, now kill the new one */
-            LOG(log_note, logtype_afpd,
-                "Reconnect: killing new session child[%u] after transfer",
-                ipc.child_pid);
-            kill(ipc.child_pid, SIGTERM);
-        }
-
-        close(ipc.afp_socket);
+        ipc.len -= sizeof(ipc.DSI_requestID);
+        memcpy(&ipc.DSI_requestID, ipc.msg + ipc.len,
+               sizeof(ipc.DSI_requestID));
+        server_child_transfer_session(children, child, ipc.msg, ipc.len,
+                                      ipc.DSI_requestID);
         break;
 
     case IPC_GETSESSION:
@@ -747,6 +888,15 @@ int ipc_server_read(server_child_t *children, int fd)
         break;
 
     case IPC_LOGINDONE:
+
+        /* the one report a session makes while it still has root's ids */
+        if (child->afpch_valid) {
+            LOG(log_warning, logtype_afpd,
+                "ipc_read: child[%u]: a second login report, ignored",
+                ipc.child_pid);
+            break;
+        }
+
         if (ipc_login_done(&ipc, children) != 0) {
             return -1;
         }
@@ -765,6 +915,15 @@ int ipc_server_read(server_child_t *children, int fd)
 
         break;
 
+    case IPC_CHANGEPW:
+        if (children->servch_changepw) {
+            children->servch_changepw(child);
+        } else {
+            (void)ipc_pass(child->afpch_pass_fd, IPC_PASS_CHANGEPW, 0, -1);
+        }
+
+        break;
+
     default:
         /* Don't destroy IPC channel for unrecognized commands */
         LOG(log_error, logtype_afpd, "ipc_read: unhandled command: %d", ipc.command);
@@ -778,9 +937,9 @@ int ipc_server_read(server_child_t *children, int fd)
  * @brief Send an IPC message from a session to the master
  *
  * The header carries the command, the pid, the euid, and the length. The
- * write waits up to 1 second for socket space.
+ * write waits up to 1 second for room in the pipe.
  *
- * @param[in] obj      AFP object with the IPC socket
+ * @param[in] obj      AFP object with the IPC pipe
  * @param[in] command  IPC command
  * @param[in] len      length of msg
  * @param[in] msg      message body
@@ -802,11 +961,7 @@ int ipc_child_write(AFPObj *obj, uint16_t command, size_t len, const void *msg)
     p   += sizeof(command);
     memcpy(p, &obj->pid, sizeof(pid_t));
     p += sizeof(pid_t);
-    /* FIXME
-     * using uid is wrong. It will not disconnect if the new connection
-     * is with a different user.
-     * But we really don't want a remote kill command.
-    */
+    /* the master reads the uid of the login report alone */
     memcpy(p, &obj->euid, sizeof(uid_t));
     p += sizeof(uid_t);
     memcpy(p, &msglen, sizeof(msglen));
@@ -831,7 +986,7 @@ int ipc_child_write(AFPObj *obj, uint16_t command, size_t len, const void *msg)
 /*!
  * @brief Report the session state to the master, for afpstats
  *
- * @param[in] obj    AFP object with the IPC socket
+ * @param[in] obj    AFP object with the IPC pipe
  * @param[in] state  session state flags
  * @returns the result of ipc_child_write
  */
@@ -1019,7 +1174,7 @@ int hint_flush_pending(server_child_t *children)
 }
 
 /***********************************************************************************
- * Cross-process dircache hint sender (child → parent via IPC socketpair)
+ * Cross-process dircache hint sender (child → parent via the IPC pipe)
  ***********************************************************************************/
 
 /* Sender-side statistics counters — exposed via getters for log_dircache_stat() */
@@ -1039,7 +1194,7 @@ unsigned long long ipc_get_hints_sent(void)
 
 /*!
  * @brief Return the number of dircache hints that this session dropped on a
- * full IPC socket
+ * full IPC pipe
  *
  * @returns the count since the session started
  */
@@ -1080,10 +1235,10 @@ static const char *cache_hint_name(uint8_t event)
  * Called directly from AFP command handlers that modify dircache state.
  * Independent of the external FCE system — always active when IPC is available.
  *
- * Uses a direct non-blocking write() to the IPC socketpair instead of
+ * Uses a direct non-blocking write() to the IPC pipe rather than
  * ipc_child_write()/writet() — this ensures the AFP command handler is
- * never blocked waiting for IPC buffer space. If the kernel socket buffer
- * is full (parent not draining fast enough), the hint is silently dropped.
+ * never blocked waiting for IPC buffer space. If the pipe is full (parent
+ * not draining fast enough), the hint is silently dropped.
  * Hints are best-effort optimizations, and the dircache validation mechanism
  * & graceful fail-on-use detection makes drops safe.
  *
@@ -1091,9 +1246,8 @@ static const char *cache_hint_name(uint8_t event)
  * resolving CNIDs that the wipe has recycled onto other files, so it waits
  * briefly for pipe space and reports failure to the caller.
  *
- * The 22-byte message (14-byte IPC header + 8-byte payload) is well under
- * the kernel socket buffer size, so partial writes cannot occur when space
- * is available.
+ * The 22-byte message (14-byte IPC header + 8-byte payload) is under
+ * PIPE_BUF: a write delivers all of it or none.
  *
  * @param[in] obj    AFPObj with ipc_fd
  * @param[in] vid    Volume ID (network byte order, matches vol->v_vid)

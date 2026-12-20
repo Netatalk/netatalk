@@ -2553,7 +2553,7 @@ struct path *cname(struct vol *vol, struct dir *dir, char **cpath)
 
                 /* Client may make multiple attempts, only send the message the first time */
                 if (setmessage(bdata(message)) == 0 && vol->v_obj->pid > 0) {
-                    kill(vol->v_obj->pid, SIGUSR2);
+                    kill(getpid(), SIGUSR2);
                 }
 
                 bdestroy(message);

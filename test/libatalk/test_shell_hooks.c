@@ -22,6 +22,7 @@
 #endif
 
 #include <errno.h>
+#include <grp.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,7 +126,21 @@ int main(void)
     snprintf(obj.username, sizeof(obj.username), "%s", payload);
     obj.options.hostname = payload;
     obj.options.servername = payload;
+    /* afprun()'s child leaves through exit(), which writes what stdout holds */
+    setvbuf(stdout, NULL, _IOLBF, 0);
     printf("TAP version 13\n");
+
+    /* hooks run with a user's ids alone: the tests below run as uid 1, in
+     * group 1 only */
+    if (getuid() == 0) {
+        const gid_t one = 1;
+        report(afprun(":", NULL) == 81, "a process with root's ids runs no hook");
+
+        if (setgroups(1, &one) != 0 || setgid(1) != 0 || setuid(1) != 0) {
+            printf("Bail out! cannot switch to uid 1\n");
+            return 1;
+        }
+    }
 
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
         report(runs_as(&obj, &pwd, commands[i], payload, payload, payload),

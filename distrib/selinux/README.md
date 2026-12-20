@@ -89,13 +89,15 @@ sudo restorecon -Rv /srv/afp-database
 
 Database labeling must cover the directory, SQLite databases, and their
 `-wal`, `-shm`, and journal files. New files inherit the database directory's
-label. Prefer a dedicated database directory. For a database inside a share
-(a `vol dbpath` under the share path), inspect the actual layout and add
-specific database mappings; do not relabel the whole shared volume as database
-storage. Local fcontext rules take precedence over module rules, so check
-overlapping mappings.
+label. Use a dedicated database directory: **afpd** refuses a share that
+holds a `vol dbpath`. Local fcontext rules take precedence over module rules,
+so check overlapping mappings.
 
-Parent directories must be searchable by the service. Home directories,
+Parent directories must be searchable by the service, and the master also
+reads each directory above a `vol dbpath`, as it walks to it from `/`. For a
+`vol dbpath` outside */var/lib*, give the directories above it a local type
+as below, with `dir { getattr open read search }` in place of `dir search`.
+Home directories,
 alternate authentication modules, and shares also served by Samba may need
 additional site-specific policy; this sample does not grant access to all home
 directories or all filesystem content. Maintenance tools run under the

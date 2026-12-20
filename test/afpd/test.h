@@ -28,9 +28,11 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <atalk/cnid.h>
 #include <atalk/directory.h>
@@ -54,6 +56,13 @@ extern FILE *test_report_stream;
 static inline FILE *test_stream(void)
 {
     return test_report_stream ? test_report_stream : stdout;
+}
+
+/*! @brief The sessions' group's stand-in: nobody's, which root's files lack */
+static inline gid_t test_sessions_gid(void)
+{
+    const struct passwd *pw = getpwnam("nobody");
+    return pw != NULL && pw->pw_gid != 0 ? pw->pw_gid : getegid();
 }
 
 static inline void alignok(int len)

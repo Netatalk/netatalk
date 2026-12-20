@@ -97,9 +97,6 @@ else
             if [ -n "$AFP_JUNIT_REPORT_PATH" ]; then
                 set -- "$@" -j "$AFP_JUNIT_REPORT_PATH"
             fi
-            if [ -n "$SINGLE_USER" ]; then
-                set -- "$@" -N
-            fi
             $TEST_CPU_PIN afp_spectest $TEST_FLAGS "$@"
             TEST_EXIT_CODE=$?
             if [ -n "$PRIVATE_VOL" ] && [ ! -d "$NETATALK_SHARE_DIR/.AppleDB" ]; then
