@@ -435,10 +435,8 @@ server quantum = *number* (default: *1048576*) **(G)**
 write or read request, excluding frame overhead. The default is 1 MiB,
 the maximum is 268435456 (256 MiB), and the minimum is 32000. Values
 below the minimum fall back to the default. The server caps values above
-the maximum at the maximum. The server rounds the session value up, by
-at most 256 KiB, to a 4 KiB multiple whose write frame fills its final
-TCP segment. It logs the result at session open, and the result never
-falls below the configured value.
+the maximum at the maximum. The server rounds the value up to a
+multiple of 4 KiB.
 
 dsireadbuf = *number* (default: *32*) **(G)**
 

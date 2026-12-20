@@ -45,6 +45,8 @@
  * stat_dev.path = P with stat_dev.dev = D: a stat() or lstat() of P reports
  * D as the device, as a mount point's would.
  * openat_watch = 1 with openat_fd = D: openat() calls from D are counted.
+ * cork_watch = 1 with cork_fd = D: D's cork (TCP_CORK, or TCP_NOPUSH on
+ * FreeBSD) and its send() (Linux) and sendfile() calls are recorded.
  * write_hook = fn: fn sees every write() first, and one it answers 1 writes
  * nothing.
  * rename_hook.fn = fn with rename_hook.to = P: fn runs once, right after the
@@ -168,6 +170,12 @@ struct fault_inject {
     struct fi_call sendfile;
     int sendfile_fake;      /*!< a sendfile() reports its count, moving none */
     int sendfile_eof_einval; /*!< a sendfile() at the file's end: EINVAL */
+    int cork_watch;         /*!< watch cork_fd's cork and its send calls */
+    int cork_fd;
+    int cork_on;            /*!< the cork cork_fd took last */
+    int cork_sets;          /*!< corks cork_fd took, set or cleared */
+    int cork_calls;         /*!< send() (Linux) and sendfile() calls seen */
+    int cork_held;          /*!< those calls made under the cork */
     int fstat_watch;        /*!< count the fstat() calls on fstat_fd */
     int fstat_fd;           /*!< descriptor whose fstat() calls count, -1
                              * for every descriptor */

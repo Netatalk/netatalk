@@ -29,6 +29,7 @@ extern int utest_conf_strict_locking_keys(void);
 extern int utest_conf_srp_verifier_path_keys(void);
 extern int utest_conf_k5_keytab_env(void);
 extern int utest_conf_spotlight_results_limit_keys(void);
+extern int utest_conf_server_quantum_4k(void);
 extern int utest_conf_multiproto_defaults(void);
 extern int utest_conf_multiproto_explicit_wins(void);
 extern int utest_conf_no_multiproto_regression(void);

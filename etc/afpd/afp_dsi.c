@@ -342,6 +342,7 @@ static void handle_transfer_session(AFPObj *obj)
         socket);
     dsi->proto_close(dsi);
     dsi->socket = socket;
+    dsi_cork_check(dsi);
     dsi->flags = DSI_RECONSOCKET;
     dsi->datalen = 0;
     dsi->eof = dsi->start = dsi->buffer;
@@ -995,6 +996,7 @@ void afp_over_dsi(AFPObj *obj)
             obj->options.tcp_rcvbuf, obj->options.tcp_sndbuf,
             actual_rcvbuf, actual_sndbuf);
     }
+    dsi_cork_check(dsi);
     /* set TCP_NODELAY */
     int flag = 1;
     setsockopt(dsi->socket, SOL_TCP, TCP_NODELAY, &flag, sizeof(flag));

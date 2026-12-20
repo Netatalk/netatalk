@@ -1,5 +1,6 @@
 /*
- * Tests for dsi_getsession(): session starts that fail, and the status child
+ * Tests for dsi_getsession(): session starts that fail, the status child,
+ * and the quantum a session advertises
  *
  * Copyright (C) 2026 Andy Lemin (andylemin)
  *
@@ -19,8 +20,8 @@
 
 /*!
  * @file
- * @brief Tests for dsi_getsession(): session starts that fail, and the
- *        status child
+ * @brief Tests for dsi_getsession(): session starts that fail, the status
+ *        child, and the quantum a session advertises
  */
 
 #ifdef HAVE_CONFIG_H
@@ -366,6 +367,124 @@ static int test_status_child_waits(void)
     return waited && ended;
 }
 
+/*!
+ * @brief A session opened over TCP advertises its configured server quantum
+ *
+ * The client queues DSIOpenSession before the real dsi_tcp_open() forks the
+ * session that answers it.
+ *
+ * @param[in] quantum  the configured server quantum
+ *
+ * @returns 1, 0, or -1 when no loopback listener can be had
+ */
+static int test_session_quantum(uint32_t quantum)
+{
+    /* DSIOpenSession, request 1, with no options */
+    static const uint8_t request[DSI_BLOCKSIZ] = { 0, DSIFUNC_OPEN, 0, 1 };
+    struct timespec tick = { .tv_nsec = 10 * 1000 * 1000 };
+    struct sockaddr_in addr;
+    socklen_t alen = sizeof(addr);
+    uint8_t reply[DSI_BLOCKSIZ + 2 + sizeof(uint32_t)];
+    static AFPObj obj;
+    server_child_t *children = NULL;
+    afp_child_t *child = NULL;
+    struct pollfd pfd;
+    uint32_t code, len, value;
+    pid_t pid = -1;
+    int csock = -1;
+    int got = 0;
+    DSI *dsi;
+    memset(&obj, 0, sizeof(obj));
+    obj.options.server_quantum = quantum;
+    obj.options.dsireadbuf = 1;
+
+    /* what cannot be set up here is the host's doing, not a defect;
+     * dsi_init() wants a host name, which the address leaves unread */
+    if ((dsi = dsi_init(&obj, "localhost", "127.0.0.1", "0")) == NULL) {
+        return -1;
+    }
+
+    dsi->AFPobj = &obj;
+    children = server_child_alloc(1);
+    csock = socket(AF_INET, SOCK_STREAM, 0);
+
+    /* children must not inherit buffered TAP output */
+    if (children != NULL && csock >= 0
+            && getsockname(dsi->serversock, (struct sockaddr *)&addr,
+                           &alen) == 0
+            && connect(csock, (struct sockaddr *)&addr, sizeof(addr)) == 0
+            && write(csock, request, sizeof(request))
+            == (ssize_t)sizeof(request)
+            && fflush(stdout) != EOF
+            && dsi_getsession(dsi, children, 30, &child) == 0) {
+        if (child == NULL) {
+            /* the session: its reply is out; the client's close ends it */
+            close(csock);
+            pfd.fd = dsi->socket;
+            pfd.events = POLLIN;
+            poll(&pfd, 1, 10000);
+            dsi_free(dsi);
+            free(dsi);
+            _exit(0);
+        }
+
+        pid = child->afpch_pid;
+    }
+
+    pfd.fd = csock;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+
+    if (pid != -1 && poll(&pfd, 1, 5000) == 1
+            && recv(csock, reply, sizeof(reply), MSG_WAITALL)
+            == (ssize_t)sizeof(reply)) {
+        memcpy(&code, reply + 4, sizeof(code));
+        memcpy(&len, reply + 8, sizeof(len));
+        memcpy(&value, reply + DSI_BLOCKSIZ + 2, sizeof(value));
+        got = reply[0] == DSIFL_REPLY && reply[1] == DSIFUNC_OPEN
+              && code == 0 && ntohl(len) >= sizeof(reply) - DSI_BLOCKSIZ
+              && reply[DSI_BLOCKSIZ] == DSIOPT_SERVQUANT
+              && reply[DSI_BLOCKSIZ + 1] == sizeof(value)
+              && ntohl(value) == quantum;
+
+        if (!got) {
+            printf("# reply %u/%u code %u len %u option %u/%u: advertised "
+                   "%u for %u\n", reply[0], reply[1], ntohl(code), ntohl(len),
+                   reply[DSI_BLOCKSIZ], reply[DSI_BLOCKSIZ + 1], ntohl(value),
+                   quantum);
+        }
+    } else {
+        printf("# no reply for %u\n", quantum);
+    }
+
+    if (csock >= 0) {
+        close(csock);
+    }
+
+    /* the session's own status is valgrind's under it: not checked */
+    for (int i = 0; i < 500 && pid != -1; i++) {
+        if (waitpid(pid, NULL, WNOHANG) == 0) {
+            nanosleep(&tick, NULL);
+            continue;
+        }
+
+        pid = -1;
+    }
+
+    if (pid != -1) {
+        kill(pid, SIGKILL);
+        waitpid(pid, NULL, 0);
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    dsi_free(dsi);
+    free(dsi);
+    return got;
+}
+
 /*! @brief Run the tests and print their TAP report */
 int main(void)
 {
@@ -373,6 +492,13 @@ int main(void)
         "with no descriptor free, a waiting client gets a busy reply";
     const char *status_wait =
         "a status child above FD_SETSIZE waits for the client to close";
+    static const struct {
+        uint32_t quantum;
+        const char *name;
+    } quanta[] = {
+        {1048576, "a session advertises its configured quantum of 1 MiB"},
+        {2097152, "a session advertises its configured quantum of 2 MiB"},
+    };
     int result;
     printf("TAP version 13\n");
     report(test_no_leak(open_accept_fails),
@@ -393,6 +519,16 @@ int main(void)
         skip(status_wait, "the descriptor limit allows none above FD_SETSIZE");
     } else {
         report(result, status_wait);
+    }
+
+    for (size_t i = 0; i < sizeof(quanta) / sizeof(quanta[0]); i++) {
+        result = test_session_quantum(quanta[i].quantum);
+
+        if (result < 0) {
+            skip(quanta[i].name, "no loopback listener can be had here");
+        } else {
+            report(result, quanta[i].name);
+        }
     }
 
     printf("1..%d\n", tests_run);

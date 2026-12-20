@@ -23,6 +23,9 @@ extern int utest_buffered_read_ext_fits_dsi_length(AFPObj *obj,
                                                    struct vol *vol);
 extern int utest_sendfile_refused_file_sent_from_buffer(AFPObj *obj,
                                                         struct vol *vol);
+extern int utest_sendfile_reply_corked_to_its_end(AFPObj *obj,
+                                                  struct vol *vol);
+extern int utest_sendfile_cork_check(AFPObj *obj, struct vol *vol);
 extern int utest_virtual_icon_fork_frees_adouble(AFPObj *obj, struct vol *vol);
 extern int utest_virtual_icon_read_from_reply_buffer(AFPObj *obj,
                                                      struct vol *vol);

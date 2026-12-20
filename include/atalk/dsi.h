@@ -68,6 +68,7 @@ typedef struct DSI {
     off_t    read_count, write_count;
     uint32_t flags;             /*!< DSI flags like DSI_SLEEPING, DSI_DISCONNECTED */
     int      socket;            /*!< AFP session socket */
+    int      cork;              /*!< sendfile replies are corked: dsi_cork_check() */
     int      serversock;        /*!< listening socket */
     int      splice_pipe[2];    /*!< recvfile pipe, opened on first use */
     int      splice_size;       /*!< recvfile round size, 0 once declined */
@@ -139,9 +140,6 @@ typedef struct DSI {
 /* On-wire overhead of an FPWriteExt frame: DSI header + request block. */
 #define DSI_FRAME_OVERHEAD_EXT (DSI_BLOCKSIZ + DSI_WROFF_FPWRITEEXT)
 
-/*! max growth of the session quantum during MSS alignment (256 KiB) */
-#define DSI_QUANTUM_GROWTH_MAX (256 * 1024)
-
 /*! default port number */
 #define DSI_AFPOVERTCP_PORT 548
 
@@ -163,8 +161,6 @@ extern DSI *dsi_init(AFPObj *obj, const char *hostname, const char *address,
 extern void dsi_setstatus(DSI *, char *, const size_t);
 extern int dsi_tcp_init(DSI *dsi, const char *hostname, const char *address,
                         const char *port);
-extern uint32_t dsi_effective_mss(const DSI *);
-extern uint32_t dsi_align_quantum(uint32_t configured, uint32_t mss);
 extern void dsi_free(DSI *dsi);
 
 /* in dsi_getsess.c */
@@ -191,6 +187,7 @@ extern int dsi_stream_send(DSI *, void *, size_t);
 extern int dsi_stream_receive(DSI *);
 extern int dsi_disconnect(DSI *dsi);
 extern int dsi_wait_input(DSI *dsi);
+extern void dsi_cork_check(DSI *dsi);
 
 #ifdef WITH_SENDFILE
 extern int dsi_stream_read_file(DSI *, int, off_t off, const size_t len,

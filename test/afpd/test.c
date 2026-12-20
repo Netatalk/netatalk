@@ -5070,65 +5070,6 @@ static int utest_dsi_receive_validates_doff(void)
     return ret == DSIFUNC_WRITE ? 0 : -1;
 }
 
-/* Alignment search: grows to the smallest page multiple at or above the
- * configured value meeting the fill threshold; growth bounded by 256
- * KiB and DSI_SERVQUANT_MAX; never returns less than configured. */
-static int utest_dsi_align_quantum(void)
-{
-    static const uint32_t mss_cases[] = { 1448, 1460, 8948, 8960, 65483, 536 };
-    static const uint32_t quanta[] = { 0x100000, 0x400000, 0x100ABC };
-
-    for (size_t q = 0; q < sizeof(quanta) / sizeof(quanta[0]); q++) {
-        for (size_t m = 0; m < sizeof(mss_cases) / sizeof(mss_cases[0]); m++) {
-            uint32_t mss = mss_cases[m];
-            uint32_t configured = quanta[q];
-            uint32_t d = dsi_align_quantum(configured, mss);
-
-            if (d < configured || d > configured + DSI_QUANTUM_GROWTH_MAX
-                    || d % 4096 != 0 || d > DSI_SERVQUANT_MAX) {
-                return -1;
-            }
-        }
-    }
-
-    /* No usable MSS: page-align up only. */
-    if (dsi_align_quantum(0x100000, 0) != 0x100000) {
-        return -1;
-    }
-
-    if (dsi_align_quantum(0x100ABC, 0) != 0x101000) {
-        return -1;
-    }
-
-    /* MSS shaping not worthwhile (4 * mss >= quantum): page-align up. */
-    if (dsi_align_quantum(32768, 8960) != 32768) {
-        return -1;
-    }
-
-    /* Fill search: 36864 + 36 fills poorly at mss 8960; first hit is
-     * 53248 (53284 % 8960 = 8484 >= 7840). */
-    if (dsi_align_quantum(33000, 8960) != 53248) {
-        return -1;
-    }
-
-    /* Fill search: first hit above 32768 at mss 1448 is 49152
-     * (49188 % 1448 = 1404 >= 1267). */
-    if (dsi_align_quantum(32001, 1448) != 49152) {
-        return -1;
-    }
-
-    /* Values above the maximum cap to it; page-up must not wrap. */
-    if (dsi_align_quantum(0xFFFFFF00, 1448) != DSI_SERVQUANT_MAX) {
-        return -1;
-    }
-
-    if (dsi_align_quantum(DSI_SERVQUANT_MAX, 0) != DSI_SERVQUANT_MAX) {
-        return -1;
-    }
-
-    return 0;
-}
-
 /* Read-ahead product clamp: the limit always wins, floored at 1. */
 static int utest_readbuf_clamp(void)
 {
@@ -5424,7 +5365,7 @@ int main(int argc, char *argv[])
              "ad_copy_header leaves the destination untouched when an entry is rejected");
     TEST_int(utest_ad_copy_header_skips_dfork(), 0,
              "ad_copy_header does not copy data-fork entries");
-    /* DSI unit tests: frame acceptance, write handoff, quantum shaping. */
+    /* DSI unit tests: frame acceptance and write handoff. */
     TEST_int(utest_dsi_receive_accepts_full_quantum_write(DSI_WROFF_FPWRITE), 0,
              "dsi_stream_receive accepts full-quantum FPWrite in one record");
     TEST_int(utest_dsi_receive_accepts_full_quantum_write(DSI_WROFF_FPWRITEEXT), 0,
@@ -5439,8 +5380,6 @@ int main(int argc, char *argv[])
              "dsi_stream_receive validates write data offset");
     TEST_int(utest_dsi_writeinit_no_duplicate_copy(), 0,
              "dsi_writeinit hands buffered payload off without copying");
-    TEST_int(utest_dsi_align_quantum(), 0,
-             "dsi_align_quantum terminates within floors and page-aligns");
     TEST_int(utest_readbuf_clamp(), 0,
              "netatalk_readbuf_clamp bounds the read-ahead product");
     TEST_int(utest_dsi_receive_valid_cmd(), 0,
@@ -5515,6 +5454,8 @@ int main(int argc, char *argv[])
                      "k5 keytab overrides the environment and survives config cleanup");
     TEST_int_or_skip(utest_conf_spotlight_results_limit_keys(), 0,
                      "spotlight results limit key, sparql results limit alias, precedence");
+    TEST_int_or_skip(utest_conf_server_quantum_4k(), 0,
+                     "server quantum: a multiple of 4 KiB within its bounds");
     TEST_int_or_skip(utest_conf_multiproto_defaults(), 0,
                      "multi protocol = yes applies the coherency defaults with notes");
     TEST_int_or_skip(utest_conf_multiproto_explicit_wins(), 0,
@@ -6147,6 +6088,12 @@ int main(int argc, char *argv[])
                      "DSI reply");
     TEST_int_or_skip(utest_sendfile_refused_file_sent_from_buffer(&obj, vol), 0,
                      "sendfile: a file sendfile refuses goes through a buffer");
+    TEST_int_or_skip(utest_sendfile_reply_corked_to_its_end(&obj, vol), 0,
+                     "sendfile: a reply, sent or copied, goes out corked and "
+                     "uncorked at its end; a declined check corks none");
+    TEST_int_or_skip(utest_sendfile_cork_check(&obj, vol), 0,
+                     "sendfile: Linux corks, FreeBSD where the send buffer "
+                     "holds a tail");
     TEST_int(utest_geticon_within_reply_buffer(vol), 0,
              "FPGetIcon: a read larger than the reply buffer is refused");
     TEST_int(utest_geticoninfo_walks_by_index(vol), 0,

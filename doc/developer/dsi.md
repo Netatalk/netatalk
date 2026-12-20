@@ -27,11 +27,10 @@ request blocks and write data have different limits, and ordinary commands
 must contain an AFP function byte. Oversized lengths must be rejected rather
 than silently truncated into a different request.
 
-OpenSession advertises the negotiated server quantum and replay-cache
-capacity. The quantum limits incoming write data; it is not a filesystem
-block size or a universal bound on streamed read replies. Session setup
-can align the quantum to transport characteristics within configured bounds
-and re-clamp buffering after alignment.
+OpenSession advertises the server quantum as afp_config_parse() sets it, a
+multiple of 4 KiB, and the replay-cache capacity. The quantum limits
+incoming write data; it is not a filesystem block size or a universal bound
+on streamed read replies.
 
 ## Streaming and reply serialization
 
@@ -45,6 +44,21 @@ A streamed read starts with dsi_readinit(), continues through dsi_read(),
 and completes with dsi_readdone(). `DSI_NOREPLY` tells the command loop that
 the handler is sending the reply itself. Incoming writes use dsi_writeinit()
 and dsi_write(); dsi_writeflush() drains unread payload when required.
+
+A read reply sent with sendfile, dsi_stream_read_file(), can leave in more
+than one call, and on Linux in more than one pipe round of a sendfile()
+call, so on Linux and FreeBSD it holds the socket's partial segments
+(TCP_CORK, TCP_NOPUSH) from its header to its last call. On FreeBSD a held
+tail can be what dsi_peek()'s wait for room waits on in a small send buffer,
+so dsi_cork_check() corks a FreeBSD session only where its buffer holds a
+tail beside the low-water mark sendfile() raises; afpd runs it at session
+start and when a reconnect brings a socket. On Linux, with nothing in
+flight, a timer sends a held segment after 200 ms or more; on FreeBSD with
+TSO, a burst that reaches the end of the queued data still sends its partial
+last segment. On illumos and Solaris nothing is held: there, with a
+configured `tcpsndbuf` under ten segments, a held remainder can be what that
+wait waits on. The streamed read of dsi_readinit() and dsi_read() is not
+held.
 
 The session's `in_write` count prevents tickles, attentions, and close frames
 from interleaving with an unfinished reply. dsi_tickle(), dsi_attention(),

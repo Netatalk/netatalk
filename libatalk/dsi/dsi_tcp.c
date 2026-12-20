@@ -53,11 +53,8 @@ int deny_severity = log_warning;
 
 #include <atalk/dsi.h>
 #include <atalk/compat.h>
-#include <atalk/netatalk_conf.h>
 #include <atalk/util.h>
 #include <atalk/errchk.h>
-
-#define min(a,b)  ((a) < (b) ? (a) : (b))
 
 #ifndef DSI_TCPMAXPEND
 #define DSI_TCPMAXPEND      128      /*!< max # of pending connections */
@@ -118,7 +115,6 @@ static void dsi_init_buffer(DSI *dsi)
         AFP_PANIC("OOM in dsi_init_buffer");
     }
 
-    /* dsi_peek() read ahead buffer, default is 12 * 300k = 3,6 MB (Apr 2011) */
     if ((dsi->buffer = malloc(dsi->dsireadbuf * dsi->server_quantum)) == NULL) {
         LOG(log_error, logtype_dsi, "dsi_init_buffer: OOM");
         AFP_PANIC("OOM in dsi_init_buffer");
@@ -127,117 +123,6 @@ static void dsi_init_buffer(DSI *dsi)
     dsi->start = dsi->buffer;
     dsi->eof = dsi->buffer;
     dsi->end = dsi->buffer + (dsi->dsireadbuf * dsi->server_quantum);
-}
-
-/*!
- * @brief Effective TCP segment payload of the session socket
- *
- * Live values from TCP_INFO or TCP_CONNECTION_INFO already account for the
- * active TCP options. TCP_MAXSEG, the negotiated value, is the fallback.
- *
- * @param[in] dsi  DSI session with a connected socket
- * @returns the segment payload in bytes, or 0 when it is unavailable or outside
- *          512 to 65536
- */
-uint32_t dsi_effective_mss(const DSI *dsi)
-{
-    uint32_t mss = 0;
-#if defined(HAVE_TCP_INFO_SND_MSS)
-    {
-        struct tcp_info info;
-        socklen_t len = sizeof(info);
-
-        if (getsockopt(dsi->socket, IPPROTO_TCP, TCP_INFO, &info, &len) == 0
-                && len >= sizeof(info)) {
-            mss = info.tcpi_snd_mss;
-        }
-    }
-#elif defined(HAVE_TCP_CONNECTION_INFO)
-    {
-        struct tcp_connection_info info;
-        socklen_t len = sizeof(info);
-
-        if (getsockopt(dsi->socket, IPPROTO_TCP, TCP_CONNECTION_INFO,
-                       &info, &len) == 0 && len >= sizeof(info)) {
-            mss = info.tcpi_maxseg;
-        }
-    }
-#endif
-#ifdef TCP_MAXSEG
-
-    if (mss == 0) {
-        int maxseg = 0;
-        socklen_t len = sizeof(maxseg);
-
-        if (getsockopt(dsi->socket, IPPROTO_TCP, TCP_MAXSEG, &maxseg,
-                       &len) == 0 && maxseg > 0) {
-            mss = (uint32_t)maxseg;
-        }
-    }
-
-#endif
-
-    if (mss < 512 || mss > 65536) {
-        return 0;
-    }
-
-    return mss;
-}
-
-/*!
- * @brief Round the configured server quantum up so FPWriteExt frames fill their
- * last TCP segment
- *
- * The result is the smallest 4 KiB multiple at or above configured that fills
- * the last TCP segment well. An FPWriteExt frame is the data plus 36 bytes. A
- * last segment at least 7/8 full counts as filled. Growth stops at
- * DSI_QUANTUM_GROWTH_MAX above configured and at DSI_SERVQUANT_MAX, and the
- * call returns the best fill when no candidate reaches the threshold. Without
- * a usable mss, or when the quantum fits in four segments, the result only
- * rounds up to a page.
- *
- * @param[in] configured  quantum from the configuration, capped at
- *                        DSI_SERVQUANT_MAX
- * @param[in] mss         TCP segment payload from dsi_effective_mss, or 0
- * @returns the rounded quantum, never below the capped configured value
- */
-uint32_t dsi_align_quantum(uint32_t configured, uint32_t mss)
-{
-    uint32_t d;
-    uint32_t limit;
-    uint32_t best;
-    uint32_t best_fill = 0;
-
-    if (configured > DSI_SERVQUANT_MAX) {
-        configured = DSI_SERVQUANT_MAX;
-    }
-
-    d = (configured + 4095) & ~(uint32_t)4095;
-
-    if (mss == 0 || (uint64_t)mss * 4 >= d) {
-        /* No usable MSS or shaping won't pay off: page-align up only. */
-        return d;
-    }
-
-    best = d;
-    limit = (configured < DSI_SERVQUANT_MAX - DSI_QUANTUM_GROWTH_MAX)
-            ? configured + DSI_QUANTUM_GROWTH_MAX : DSI_SERVQUANT_MAX;
-
-    for (; d <= limit; d += 4096) {
-        uint32_t r = (d + DSI_FRAME_OVERHEAD_EXT) % mss;
-        uint32_t fill = r ? r : mss;
-
-        if (fill >= mss - mss / 8) {
-            return d;
-        }
-
-        if (fill > best_fill) {
-            best_fill = fill;
-            best = d;
-        }
-    }
-
-    return best;
 }
 
 /*!
@@ -267,10 +152,9 @@ static struct itimerval itimer;
  *
  * TCP wrappers can refuse the peer with ECONNREFUSED. The child resets the
  * signal handlers and gives the client 120 seconds, the DSI_TCPTIMEOUT limit,
- * for its first request. It derives the session quantum from the TCP segment
- * size, sizes the read-ahead buffer, and reads the first DSI header and
- * payload. A malformed header or a payload beyond the server quantum ends the
- * child.
+ * for its first request. It allocates the session's buffers and reads the
+ * first DSI header and payload. A malformed header or a payload beyond the
+ * server quantum ends the child.
  *
  * @param[in,out] dsi  DSI listener, which the child keeps as its session
  * @returns the child pid in the parent, 0 in the child, or -1 when accept or
@@ -329,28 +213,6 @@ static pid_t dsi_tcp_open(DSI *dsi)
         }
 
 #endif
-        /* Resolve the session quantum before any buffer exists: growth
-         * must be reflected in every buffer sized from it. */
-        uint32_t mss = dsi_effective_mss(dsi);
-        dsi->server_quantum = dsi_align_quantum(
-                                  (dsi->server_quantum < DSI_SERVQUANT_MIN ||
-                                   dsi->server_quantum > DSI_SERVQUANT_MAX) ?
-                                  DSI_SERVQUANT_DEF : dsi->server_quantum,
-                                  mss);
-        dsi->dsireadbuf = netatalk_readbuf_clamp((int)dsi->dsireadbuf,
-                                                 dsi->server_quantum,
-                                                 NETATALK_READBUF_LIMIT);
-
-        if (mss == 0) {
-            LOG(log_warning, logtype_dsi,
-                "dsi_tcp_open: no usable TCP segment size, "
-                "quantum %u page-aligned without MSS shaping",
-                dsi->server_quantum);
-        }
-
-        LOG(log_info, logtype_dsi,
-            "dsi_tcp_open: MSS %u, session quantum %u",
-            mss, dsi->server_quantum);
         dsi_init_buffer(dsi);
         /* read in commands. this is similar to dsi_receive except
          * for the fact that we do some sanity checking to prevent
