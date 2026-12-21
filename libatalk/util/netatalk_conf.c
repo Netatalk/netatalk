@@ -4774,6 +4774,11 @@ void afp_config_free(AFPObj *obj)
         CONFIG_ARG_FREE(obj->options.ignored_attr)
     }
 
+    CONFIG_ARG_FREE(obj->options.cnid_mysql_host)
+    CONFIG_ARG_FREE(obj->options.cnid_mysql_user)
+    CONFIG_ARG_FREE(obj->options.cnid_mysql_pw)
+    CONFIG_ARG_FREE(obj->options.cnid_mysql_db)
+
     if (obj->options.unixcodepage) {
         CONFIG_ARG_FREE(obj->options.unixcodepage)
     }
@@ -4798,6 +4803,11 @@ void afp_config_free(AFPObj *obj)
     obj->options.passwdbits = 0;
     /* Free everything called from afp_config_parse() */
     free_extmap();
-    iniparser_freedict(obj->iniconfig);
+
+    if (obj->iniconfig) {
+        iniparser_freedict(obj->iniconfig);
+        obj->iniconfig = NULL;
+    }
+
     free_charset_names();
 }

@@ -75,6 +75,66 @@ backend; SQLite WAL and an external MySQL connection are different workloads,
 not a universal speed ranking. Search backends also have different indexing
 and query costs; see [Indexed Spotlight Search](indexing.md).
 
+## Memory profiling with Valgrind
+
+On Linux, install Valgrind alongside the usual build dependencies.
+From the source tree, build with debug symbols and enable the Meson tests.
+It is recommended to run the `unit` suite (C unit tests) through the Valgrind
+wrapper.
+
+```sh
+meson setup build-valgrind -Dbuildtype=debugoptimized -Dwith-tests=true
+meson compile -C build-valgrind
+meson test -C build-valgrind --suite unit --logbase unit --print-errorlogs \
+    --wrapper='valgrind --leak-check=full --error-exitcode=1'
+```
+
+Meson writes `build-valgrind/meson-logs/unit-valgrind.txt`.
+
+For `nad`, profile a standalone command against a local test volume.
+Keep the fixture and inputs consistent when comparing runs.
+
+```sh
+profile_dir=$(cd "$(mktemp -d)" && pwd -P)
+mkdir -p "$profile_dir/volume" "$profile_dir/cnid"
+cat > "$profile_dir/afp.conf" <<EOF
+[Global]
+log file = $profile_dir/netatalk.log
+
+[nad_profile]
+path = $profile_dir/volume
+cnid scheme = sqlite
+vol dbpath = $profile_dir/cnid
+ea = sys
+volume uuid = 11111111-1111-4111-8111-111111111111
+EOF
+printf 'sample\n' > "$profile_dir/volume/example.txt"
+```
+
+Run the `nad` subcommand that exercises the suspected path directly under
+Valgrind. This example checks `ls` for leaks:
+
+```sh
+valgrind --leak-check=full --show-leak-kinds=all --error-exitcode=1 \
+    --log-file="$profile_dir/valgrind.log" \
+    build-valgrind/bin/nad/nad -F "$profile_dir/afp.conf" \
+    ls "$profile_dir/volume"
+```
+
+Inspect `valgrind.log` for errors and the leak summary, particularly
+"definitely lost" and "indirectly lost" bytes. To measure peak heap use for
+the same operation, run it again with Massif and inspect its report:
+
+```sh
+valgrind --tool=massif --massif-out-file="$profile_dir/massif.out" \
+    build-valgrind/bin/nad/nad -F "$profile_dir/afp.conf" \
+    ls "$profile_dir/volume"
+ms_print "$profile_dir/massif.out" | less
+```
+
+Replace `ls` and its path with the operation and representative input being
+investigated.
+
 ## Flamegraph workflow
 
 Netatalk provides a containerized profiling workflow that generates
