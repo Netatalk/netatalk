@@ -69,6 +69,29 @@ For example, when */home* links to */usr/home*:
 For a detailed explanation of all available options,
 refer to the [afp.conf](afp.conf.5.html) man page.
 
+### Service discovery
+
+Netatalk advertises its AFP server on the local network via Zeroconf (Bonjour)
+when built with Avahi or mDNSResponder. The **zeroconf** option in *afp.conf*
+controls these advertisements and defaults to **yes**.
+
+- Netatalk Client 1.0.0 and later can discover the server when built with
+  Avahi or mDNSResponder support.
+- Mac OS X 10.2 and later can discover the server through built-in Zeroconf
+  support.
+- Mac OS 9 can discover the server over TCP with the
+  [AFP Browser Chooser extension](https://github.com/Netatalk/AFPBrowserOS9).
+  The built-in AppleShare Chooser can also discover the server when
+  [AppleTalk is enabled](AppleTalk.html).
+- Mac OS X 10.1 and earlier use SLP (Server Location Protocol) for IP service
+  discovery. Netatalk does not support SLP. Connect to the server by entering
+  its hostname or IP address in the Finder's "Connect to Server" dialog.
+
+When AppleTalk is enabled, the server is also discoverable by Mac OS 9 and earlier clients
+through the AppleTalk protocol. See [AppleTalk](AppleTalk.html) for details.
+Note that AppleShare clients with ASIP support (AFP over TCP) will establish
+the AFP connection over TCP, even when the server is discovered via AppleTalk.
+
 ### Running a single-user server without root
 
 Normally **netatalk** is a system service and must run as root. To share
