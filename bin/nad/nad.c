@@ -49,6 +49,8 @@
 #define my_gid_type gid_t
 #endif
 
+static AFPObj obj;
+
 typedef enum {
     CMD_UNKNOWN = -1,
     CMD_LS,
@@ -170,6 +172,22 @@ static void show_version(void)
 }
 
 /*!
+ * @brief Release volume and configuration state on normal and fatal exits
+ */
+static void nad_cleanup(void)
+{
+    for (struct vol *vol = getvolumes(); vol; vol = vol->v_next) {
+        if (vol->v_cdb) {
+            cnid_close(vol->v_cdb);
+        }
+    }
+
+    unload_volumes(&obj);
+    afp_config_free(&obj);
+    free(obj.groups);
+}
+
+/*!
  * @brief Parse the global options of nad, load afp.conf, and run a subcommand
  *
  * The -F option names the afp.conf file, and --force lets the commands work
@@ -184,7 +202,6 @@ static void show_version(void)
  */
 int main(int argc, char **argv)
 {
-    AFPObj obj = { 0 };
     int arg_idx = 1;
 
     if (argc < 2) {
@@ -206,6 +223,11 @@ int main(int argc, char **argv)
         } else {
             break;
         }
+    }
+
+    if (atexit(nad_cleanup) != 0) {
+        fputs("nad: cannot register configuration cleanup\n", stderr);
+        return 1;
     }
 
     if (afp_config_parse(&obj, "nad") != 0) {

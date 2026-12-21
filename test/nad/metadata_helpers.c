@@ -36,6 +36,7 @@
 #include <atalk/vfs.h>
 #include <atalk/volume.h>
 
+static AFPObj obj;
 static unsigned count, failed;
 
 static void check(int condition, const char *label)
@@ -59,6 +60,14 @@ static int read_header(struct vol *vol, const char *path, struct adouble *ad)
     ad_init(ad, vol);
     errno = 0;
     return ad_open(ad, path, ADFLAGS_HF | ADFLAGS_RDONLY);
+}
+
+/*!
+ * @brief Release the configuration used to load the test charsets
+ */
+static void cleanup_config(void)
+{
+    afp_config_free(&obj);
 }
 
 int main(int argc, char **argv)
@@ -103,9 +112,12 @@ int main(int argc, char **argv)
 
     initvol_vfs(&vol);
 
-    AFPObj obj = {0};
-
     obj.cmdlineconfigfile = argv[2];
+
+    if (atexit(cleanup_config) != 0) {
+        puts("Bail out! Cannot register configuration cleanup");
+        return 1;
+    }
 
     if (afp_config_parse(&obj, "nad metadata tests") != 0
             || load_charset(&vol) != 0) {

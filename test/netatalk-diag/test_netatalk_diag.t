@@ -959,7 +959,7 @@ sub run_sampler {
     my $pid = fork() // BAIL_OUT("fork: $!");
     if (!$pid) {
         my $ok = eval { NetatalkDiag::sample($target, $out, 200); 1 };
-        POSIX::_exit($ok ? 0 : 1);
+        exit($ok ? 0 : 1);
     }
 
     # the file appears once the sampler's handlers are in place

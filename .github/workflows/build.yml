@@ -109,8 +109,8 @@ jobs:
         with:
           paths: build/meson-logs/testlog.junit.xml
           folded: true
-      - name: Run memory profiling
-        run: meson test --no-suite perl --wrapper='valgrind --leak-check=full --error-exitcode=1' -C build
+      - name: Profile C unit tests
+        run: meson test -C build --suite unit --logbase unit --wrapper='valgrind --leak-check=full --error-exitcode=1'
       - name: Install
         run: meson install -C build
       - name: Check netatalk capabilities
@@ -307,8 +307,8 @@ jobs:
         with:
           paths: build/meson-logs/testlog.junit.xml
           folded: true
-      - name: Run memory profiling
-        run: meson test --no-suite perl --wrapper='valgrind --leak-check=full --error-exitcode=1' -C build
+      - name: Profile C unit tests
+        run: meson test -C build --suite unit --logbase unit --wrapper='valgrind --leak-check=full --error-exitcode=1'
       - name: Install
         run: meson install -C build
       - name: Check netatalk capabilities
@@ -413,8 +413,8 @@ jobs:
         with:
           paths: build/meson-logs/testlog.junit.xml
           folded: true
-      - name: Run memory profiling
-        run: meson test --no-suite perl --wrapper='valgrind --leak-check=full --error-exitcode=1' -C build
+      - name: Profile C unit tests
+        run: meson test -C build --suite unit --logbase unit --wrapper='valgrind --leak-check=full --error-exitcode=1'
       - name: Install
         run: sudo meson install -C build
       - name: Check netatalk capabilities
