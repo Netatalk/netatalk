@@ -447,8 +447,9 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - name: Convert SVG to PNG for PR comment preview
         run: |
-          sudo apt-get install -y -qq librsvg2-bin > /dev/null
+          sudo apt-get install -y -qq librsvg2-bin pngquant > /dev/null
           rsvg-convert -w 1200 flamegraph.svg -o flamegraph.png
+          pngquant --force --ext .png flamegraph.png
           echo "PNG size: $(du -h flamegraph.png | cut -f1)"
       - name: Upload flamegraph artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1750,7 +1751,7 @@ jobs:
           # rely on the runner image preinstalling it.
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            gnuplot-nox fonts-dejavu-core
+            gnuplot-nox fonts-dejavu-core pngquant
           COMMIT_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
           SHORT_SHA="$(echo "$COMMIT_SHA" | cut -c1-7)"
           perl contrib/scripts/plot_lantest.pl lantest.csv \
@@ -1769,6 +1770,7 @@ jobs:
             --meta rfork_budget_kb=${{ env.AFP_DIRCACHE_RFORK_BUDGET }} \
             --meta server_cpu=${{ env.AFP_SERVER_CPUS }} \
             --meta client_cpu=${{ env.AFP_TEST_CPUS }}
+          pngquant --force --ext .png lantest.png
           echo "PNG size: $(du -h lantest.png | cut -f1)"
       - name: Extract metrics for PR comment
         id: lantest-summary
@@ -1923,7 +1925,7 @@ jobs:
           # rely on the runner image preinstalling it.
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            gnuplot-nox fonts-dejavu-core
+            gnuplot-nox fonts-dejavu-core pngquant
           COMMIT_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
           SHORT_SHA="$(echo "$COMMIT_SHA" | cut -c1-7)"
           perl contrib/scripts/plot_speedtest.pl speedtest.csv \
@@ -1942,6 +1944,7 @@ jobs:
             --meta warmup=1 \
             --meta server_cpu=${{ env.AFP_SERVER_CPUS }} \
             --meta client_cpu=${{ env.AFP_TEST_CPUS }}
+          pngquant --force --ext .png speedtest.png
           echo "PNG size: $(du -h speedtest.png | cut -f1)"
       - name: Extract metrics for PR comment
         id: speedtest-summary
@@ -2123,7 +2126,7 @@ jobs:
           fi
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            gnuplot-nox fonts-dejavu-core
+            gnuplot-nox fonts-dejavu-core pngquant
           COMMIT_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
           SHORT_SHA="$(echo "$COMMIT_SHA" | cut -c1-7)"
           if perl contrib/scripts/plot_perf_history.pl \
@@ -2131,6 +2134,7 @@ jobs:
             -o perf-trend \
             --subtitle "commit ${SHORT_SHA} · band: decaying min–max envelope · solid: rolling average (last 30 PRs)"
           then
+            pngquant --force --ext .png perf-trend.png
             echo "rendered=1" >> "$GITHUB_OUTPUT"
             URL="https://netatalk.github.io/netatalk/perf-history/pr-${PR_NUMBER}.png"
             echo "image_md=[![Performance trend](${URL})](${URL})" >> "$GITHUB_OUTPUT"
