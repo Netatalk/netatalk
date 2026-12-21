@@ -1,0 +1,5 @@
+# Merge with the organization's CodeRabbit settings, not replace them.
+inheritance: true
+reviews:
+  auto_review:
+    drafts: true
