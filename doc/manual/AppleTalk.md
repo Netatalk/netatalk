@@ -27,9 +27,7 @@ a timeserver **timelord** for older Mac or Apple II clients,
 and a network boot server **a2boot** for Apple II clients.
 
 In addition, if you are serving Classic Mac OS or Apple II clients,
-you should consider using AppleTalk for service propagation/location.
-The AppleShare client in Mac OS 9, for instance, uses AppleTalk for service discovery,
-while establishing the AFP connection itself via AFP over TCP.
+you should consider using AppleTalk for native service propagation/location.
 
 To use the different base AppleTalk protocols with Netatalk, one has to
 use **atalkd**. It can also be used as an AppleTalk router to connect

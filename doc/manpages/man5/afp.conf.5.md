@@ -411,8 +411,12 @@ name**.
 
 zeroconf = *BOOLEAN* (default: *yes*) **(G)**
 
-> Whether to advertise the server through Zeroconf (Bonjour), so Macs find
-it without an address, when the build includes Avahi or mDNSResponder.
+> Whether to advertise the server through Zeroconf (Bonjour) so that AFP
+clients can discover it automatically. Requires that Netatalk was built
+with Zeroconf support.
+>
+> Netatalk Client 1.0.0 and Mac OS X 10.2 or later clients have built-in
+Zeroconf support.
 
 ## Transfer Tuning
 
