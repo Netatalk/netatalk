@@ -1,16 +1,16 @@
 ---
 type: Build Record
 title: "Build record"
-description: "Netatalk commit 903277bfb4fc rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0."
-resource: "https://github.com/Netatalk/netatalk/commit/903277bfb4fc92c9eba6fe639e3f59d15926da80"
+description: "Netatalk commit 4f4ef504e414 rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0."
+resource: "https://github.com/Netatalk/netatalk/commit/4f4ef504e414fd73efae9c9a5c266cdad55f394f"
 tags: ["build"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-21T14:23:12+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-22T22:04:55+01:00 }
 ---
 
 # Source
 
-* Commit: [903277bfb4fc92c9eba6fe639e3f59d15926da80](https://github.com/Netatalk/netatalk/commit/903277bfb4fc92c9eba6fe639e3f59d15926da80), committed 2026-12-21T14:23:12+11:00
+* Commit: [4f4ef504e414fd73efae9c9a5c266cdad55f394f](https://github.com/Netatalk/netatalk/commit/4f4ef504e414fd73efae9c9a5c266cdad55f394f), committed 2026-12-22T22:04:55+01:00
 * Scanned directories: `bin`, `etc`, `include`, `libatalk`, `sys`
 * Doxygen: 1.15.0, configured from `doc/Doxyfile.in` with XML output and reference relations
 

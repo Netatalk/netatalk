@@ -5,7 +5,7 @@ description: "The APPL desktop database: FPAddAPPL, FPRemoveAPPL, and FPGetAPPL.
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/appl.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-22T22:04:55+01:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -183,7 +183,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_getappl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 562 to 716.
+Defined at lines 562 to 719.
 
 FPGetAPPL: return the file parameters of an application from the APPL file of its creator.
 
