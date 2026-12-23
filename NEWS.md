@@ -55,6 +55,9 @@ Changes in 4.7.0
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'
   and 'with-bdb-version' options are gone, GitHub #3351
+* BREAKING: meson: iniparser is located with pkg-config, and the
+  'with-iniparser-path' option is gone; for an iniparser in a custom
+  prefix, add its pkgconfig directory to 'pkg_config_path', GitHub #3536
 * FIX: testsuite: afp_lantest CSV summary rows carry one field per header
   column, GitHub #3351
 * FIX: afpd: harden fork writes against errors, disconnects, and full disks,
