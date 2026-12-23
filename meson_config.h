@@ -148,14 +148,8 @@
 /* Define to 1 if you have the <gssapi.h> header file. */
 #mesondefine HAVE_GSSAPI_H
 
-/* Define to 1 if you have the <iniparser/iniparser.h> header file. */
+/* Define to 1 to include <iniparser/iniparser.h> instead of <iniparser.h>. */
 #mesondefine HAVE_INIPARSER_INIPARSER_H
-
-/* Define to 1 if iniparser functions accept const dictionary pointers. */
-#mesondefine HAVE_INIPARSER_CONST_DICTIONARY
-
-/* Whether iniparser can parse an already-open stream */
-#mesondefine HAVE_INIPARSER_LOAD_FILE
 
 /* Define if Kerberos 5 is available */
 #mesondefine HAVE_KERBEROS

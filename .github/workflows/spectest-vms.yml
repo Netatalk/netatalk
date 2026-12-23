@@ -570,9 +570,8 @@ jobs:
             export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/lib/amd64/pkgconfig
             meson setup build \
               -Dbuildtype=debugoptimized \
-              -Dpkg_config_path=/usr/lib/amd64/pkgconfig \
+              -Dpkg_config_path=/usr/local/lib/pkgconfig,/usr/lib/amd64/pkgconfig \
               -Dwith-eventloop=libev \
-              -Dwith-iniparser-path=/usr/local \
               -Dwith-stuffit=true \
               -Dwith-tests=true \
               -Dwith-testsuite=true
@@ -674,8 +673,7 @@ jobs:
             meson setup build \
               --prefix=/usr/local \
               -Dbuildtype=debugoptimized \
-              -Dpkg_config_path=/usr/lib/amd64/pkgconfig \
-              -Dwith-iniparser-path=/usr/local \
+              -Dpkg_config_path=/usr/local/lib/pkgconfig,/usr/lib/amd64/pkgconfig \
               -Dwith-stuffit=true \
               -Dwith-tests=true \
               -Dwith-testsuite=true
