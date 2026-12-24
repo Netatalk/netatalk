@@ -198,6 +198,54 @@ static int utest_fork_range_rejects_wrapped_read(void)
     return 0;
 }
 
+/*!
+ * @brief FPMapName maps a name that ends its request and leaves the request
+ *        as it was, and refuses a name or a name offset the request lacks
+ */
+static int utest_mapname_name_in_request(void)
+{
+    const struct passwd *pw = getpwuid(0);
+    AFPObj sess;
+    char req[64];
+    char reply[16];
+    size_t replylen = sizeof(reply);
+    size_t namelen;
+
+    if (pw == NULL || (namelen = strlen(pw->pw_name)) + 4 > sizeof(req)) {
+        return 1;
+    }
+
+    memset(&sess, 0, sizeof(sess));
+    req[0] = AFP_MAPNAME;
+    req[1] = 3;
+    req[2] = (char)namelen;
+    memcpy(req + 3, pw->pw_name, namelen);
+    req[3 + namelen] = 'x';
+
+    if (afp_mapname(&sess, req, 3 + namelen, reply, &replylen) != AFP_OK
+            || replylen != 4 || memcmp(reply, "\0\0\0\0", 4) != 0
+            || req[3 + namelen] != 'x') {
+        return 2;
+    }
+
+    req[2] = (char)(namelen + 1);
+    replylen = sizeof(reply);
+
+    if (afp_mapname(&sess, req, 3 + namelen, reply, &replylen)
+            != AFPERR_PARAM) {
+        return 3;
+    }
+
+    req[2] = (char)namelen;
+    replylen = sizeof(reply);
+
+    if (afp_mapname(&sess, req, 0, reply, &replylen) != AFPERR_PARAM) {
+        return 4;
+    }
+
+    return 0;
+}
+
 /*! A reply a session owes a request: its frame's command, id and code, and
  *  the len bytes of data at data it carries, at most 16 */
 struct dsp_reply {
@@ -846,17 +894,6 @@ static void dsp_logout(void)
 }
 
 /*!
- * @brief The logout of a UAM whose login login() refuses on a logged-in
- *        session: 2 on dsp_logout_fd, which dsp_logged_out() takes for no
- *        logout of the session's first UAM
- */
-static void dsp_other_logout(void)
-{
-    const uint8_t other = 2;
-    (void)!write(dsp_logout_fd, &other, sizeof(other));
-}
-
-/*!
  * @brief Read what dsp_logout() left on the read end fd of its pipe, once the
  *        session ended
  *
@@ -898,14 +935,15 @@ static pid_t dsp_logged_in(void (*hook)(void), int ipc_fd, int out, int *peer)
     return pid;
 }
 
-/* the account dsp_uam_login() accepts, and its name */
+/* the account dsp_uam_login() accepts, its name, and the answer */
 static struct passwd dsp_uam_pwd;
 static char dsp_uam_name[] = "dsp_user";
+static int dsp_uam_answer = AFP_OK;
 
 /*!
  * @brief A UAM's login that accepts any request as dsp_uam_pwd
  *
- * @returns AFP_OK
+ * @returns dsp_uam_answer, AFP_OK or AFPERR_PWDEXPR
  */
 static int dsp_uam_login(void *uam_obj _U_, struct passwd **pwd,
                          char *ibuf _U_, int ibuflen _U_, char *rbuf _U_,
@@ -913,7 +951,7 @@ static int dsp_uam_login(void *uam_obj _U_, struct passwd **pwd,
 {
     *pwd = &dsp_uam_pwd;
     *rbuflen = 0;
-    return AFP_OK;
+    return dsp_uam_answer;
 }
 
 /*!
@@ -939,6 +977,20 @@ static size_t dsp_login_frame(uint8_t *frame, uint16_t reqid, const char *uam)
 }
 
 /*!
+ * @brief Send a session an FPLogin through the UAM named uam as request reqid
+ *
+ * @returns whether it answers code
+ */
+static bool dsp_logs_in(int peer, uint16_t reqid, const char *uam, int code)
+{
+    const struct dsp_reply reply = { DSIFUNC_CMD, reqid, code };
+    uint8_t frame[DSI_BLOCKSIZ + 64];
+    const size_t len = dsp_login_frame(frame, reqid, uam);
+    return write(peer, frame, len) == (ssize_t)len
+           && dsp_reply_is(peer, &reply);
+}
+
+/*!
  * @brief Send a session a DSICloseSession
  *
  * @returns whether the request went out whole
@@ -951,22 +1003,47 @@ static bool dsp_bye(int peer)
 }
 
 /*!
+ * @brief Send a session a request of command alone as request reqid
+ *
+ * @returns whether it answers code
+ */
+static bool dsp_asks(int peer, uint16_t reqid, uint8_t command, int code)
+{
+    const struct dsp_reply reply = { DSIFUNC_CMD, reqid, code };
+    uint8_t frame[DSI_BLOCKSIZ + 1];
+    const size_t len = dsi_test_frame(frame, DSIFUNC_CMD, reqid, 0, 1,
+                                      command);
+    return write(peer, frame, len) == (ssize_t)len
+           && dsp_reply_is(peer, &reply);
+}
+
+/*!
+ * @brief Send a session an FPLogout as request reqid
+ *
+ * @returns whether it answers AFP_OK and its logout reports on out while
+ *          the session lives
+ */
+static bool dsp_logs_out(int peer, uint16_t reqid, int out)
+{
+    struct pollfd report = { .fd = out, .events = POLLIN };
+    return dsp_asks(peer, reqid, AFP_LOGOUT, AFP_OK)
+           && poll(&report, 1, 10000) == 1;
+}
+
+/*!
  * @brief Log a served session in through a stand-in UAM as uid, and end it
  *
- * The UAM accepts a user of uid and gid uid. A login that gets AFP_OK ends
- * with a DSICloseSession, a refused one with the refusal. With again the
- * session is logged in before, and the UAM has a logout of its own.
+ * The UAM accepts a user of uid, with gid uid under root and the harness's
+ * gid as a plain user. A login that gets AFP_OK ends with a DSICloseSession,
+ * after an FPLogout with logout, and a refused one with the refusal.
  *
  * @returns 0 when the FPLogin gets code and the session logs out as
  *          dsp_logged_out() checks, -1 otherwise, or TEST_SKIP without loopback
  */
-static int dsp_login(uid_t uid, bool again, int code)
+static int dsp_login(uid_t uid, bool logout, int code)
 {
     static const char uam[] = "dsp login";
-    const struct dsp_reply reply = { DSIFUNC_CMD, 1, code };
     const int cnx_max = obj.cnx_max;
-    uint8_t frame[DSI_BLOCKSIZ + 64];
-    size_t len;
     int peer = -1;
     int out[2];
     int ret = -1;
@@ -978,7 +1055,7 @@ static int dsp_login(uid_t uid, bool again, int code)
     }
 
     if (uam_register(UAM_SERVER_LOGIN, "dsp", uam, dsp_uam_login, NULL,
-                     again ? &dsp_other_logout : &dsp_logout) != 0) {
+                     dsp_logout) != 0) {
         close(out[0]);
         close(out[1]);
         return -1;
@@ -986,29 +1063,21 @@ static int dsp_login(uid_t uid, bool again, int code)
 
     dsp_uam_pwd.pw_name = dsp_uam_name;
     dsp_uam_pwd.pw_uid = uid;
-    dsp_uam_pwd.pw_gid = uid;
-    len = dsp_login_frame(frame, 1, uam);
+    dsp_uam_pwd.pw_gid = getuid() != 0 ? getgid() : uid;
     /* login() refuses a session past the master's limit */
     obj.cnx_max = 1;
-
-    if (again) {
-        pid = dsp_logged_in(dsp_logout, -1, out[1], &peer);
-        err = errno;
-    } else {
-        dsp_logout_fd = out[1];
-        pid = dsi_test_serve(&obj, &peer);
-        err = errno;
-        dsp_logout_fd = -1;
-        close(out[1]);
-    }
-
+    dsp_logout_fd = out[1];
+    pid = dsi_test_serve(&obj, &peer);
+    err = errno;
+    dsp_logout_fd = -1;
+    close(out[1]);
     obj.cnx_max = cnx_max;
 
     if (pid == -1) {
         ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
     } else {
-        if (write(peer, frame, len) == (ssize_t)len
-                && dsp_reply_is(peer, &reply)
+        if (dsp_logs_in(peer, 1, uam, code)
+                && (!logout || dsp_logs_out(peer, 2, out[0]))
                 && (code != AFP_OK || dsp_bye(peer))) {
             ret = 0;
         } else {
@@ -1053,16 +1122,66 @@ static int utest_login_refused_logs_out(void)
     return dsp_login(0, false, AFPERR_NOTAUTH);
 }
 
+static const uint8_t dsp_login_command[] = {
+    AFP_LOGIN, AFP_LOGINCONT, AFP_LOGIN_EXT
+};
+
 /*!
- * @brief A logged-in session whose FPLogin login() refuses keeps its
- *        login's logout, which runs once as the refusal ends it, and runs no
- *        logout of the refused login's UAM
+ * @brief A logged-in session answers FPLogin, FPLoginCont and FPLoginExt
+ *        with AFPERR_MISC and ends, logging out of its UAM once
+ *
+ * @returns 0, the number of the request whose check fails, or TEST_SKIP
+ *          without loopback
+ */
+static int utest_login_while_logged_in(void)
+{
+    for (int i = 0; i < 3; i++) {
+        int peer = -1;
+        int out[2];
+        bool refused;
+        pid_t pid;
+
+        if (pipe(out) != 0) {
+            return i + 1;
+        }
+
+        pid = dsp_logged_in(dsp_logout, -1, out[1], &peer);
+
+        if (pid == -1) {
+            const int err = errno;
+            close(out[0]);
+            return dsi_test_no_loopback(err) ? TEST_SKIP : i + 1;
+        }
+
+        refused = dsp_asks(peer, 1, dsp_login_command[i], AFPERR_MISC);
+
+        if (!refused) {
+            kill(pid, SIGTERM);
+        }
+
+        if (dsi_test_reap(pid, peer) != 0 || !dsp_logged_out(out[0])) {
+            refused = false;
+        }
+
+        close(out[0]);
+
+        if (!refused) {
+            return i + 1;
+        }
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief FPLogout logs a session out of its UAM, with root's ids under root,
+ *        and its close does not
  *
  * @returns 0, -1, or TEST_SKIP without loopback
  */
-static int utest_login_again_keeps_logout(void)
+static int utest_logout_logs_out(void)
 {
-    return dsp_login(0, true, AFPERR_NOTAUTH);
+    return dsp_login(DSP_USER, true, AFP_OK);
 }
 
 /*!
@@ -1851,6 +1970,131 @@ static int utest_dsi_term_ends_stalled_read(struct vol *vol)
 static int utest_dsi_term_finishes_read(struct vol *vol)
 {
     return dsp_read_ending(vol, true);
+}
+
+/*!
+ * @brief A session logs out and in again, through a stand-in UAM that answers
+ *        answer, and each login logs out of the UAM once
+ *
+ * A command after each FPLogout must get AFPERR_NOOP. After AFPERR_PWDEXPR a
+ * command must get that, FPChangePassword must run, and the session logs out
+ * and in once more. The login command last must then get AFPERR_MISC. With 0
+ * for last the client disconnects instead, and the session must stay for its
+ * reconnect.
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int dsp_login_again(int answer, uint8_t last)
+{
+    static const char uam[] = "dsp login";
+    const struct afp_options options = obj.options;
+    const int cnx_max = obj.cnx_max;
+    const ssize_t logins = answer == AFP_OK ? 2 : 3;
+    uint8_t logouts[4];
+    int peer = -1;
+    int ipc[2];
+    int out[2];
+    int ret = -1;
+    pid_t pid;
+
+    if (uam_register(UAM_SERVER_LOGIN, "dsp", uam, dsp_uam_login, NULL,
+                     dsp_logout) != 0) {
+        return -1;
+    }
+
+    if (dsp_channels(ipc, out) != 0) {
+        uam_unregister(UAM_SERVER_LOGIN, uam);
+        return -1;
+    }
+
+    /* a user login() can switch to with and without root */
+    dsp_uam_pwd.pw_name = dsp_uam_name;
+    dsp_uam_pwd.pw_uid = DSP_USER;
+    dsp_uam_pwd.pw_gid = getuid() != 0 ? getgid() : 1;
+    dsp_uam_answer = answer;
+    /* login() refuses a session past the master's limit */
+    obj.cnx_max = 1;
+    /* the admin group, which keeps the euid: on macOS and FreeBSD a session
+     * with its user's euid cannot take its ids again */
+    obj.options.admingid = dsp_uam_pwd.pw_gid;
+    pid = dsp_logged_in(dsp_logout, ipc[1], out[1], &peer);
+    obj.options = options;
+    obj.cnx_max = cnx_max;
+    dsp_uam_answer = AFP_OK;
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    } else {
+        bool done = dsp_logs_out(peer, 1, out[0])
+                    && dsp_asks(peer, 2, AFP_GETSRVPARAM, AFPERR_NOOP)
+                    && dsp_logs_in(peer, 3, uam, AFP_OK);
+
+        if (done && answer != AFP_OK) {
+            done = dsp_asks(peer, 4, AFP_GETSRVPARAM, AFPERR_PWDEXPR)
+                   /* its answer without the set password option */
+                   && dsp_asks(peer, 5, AFP_CHANGEPW, AFPERR_NOOP)
+                   && dsp_logs_out(peer, 6, out[0])
+                   && dsp_asks(peer, 7, AFP_GETSRVPARAM, AFPERR_NOOP)
+                   && dsp_logs_in(peer, 8, uam, AFP_OK);
+        }
+
+        if (last == 0) {
+            close(peer);
+            peer = -1;
+            done = dsp_reports(ipc[0], DSI_DISCONNECTED) && done;
+        } else {
+            done = done && dsp_asks(peer, 9, last, AFPERR_MISC);
+        }
+
+        /* AFPERR_MISC ends the session itself */
+        if (!done || last == 0) {
+            kill(pid, SIGTERM);
+        }
+
+        if (dsi_test_reap(pid, peer) == 0 && done
+                && setnonblock(out[0], 1) == 0
+                && read(out[0], logouts, sizeof(logouts)) == logins
+                && memchr(logouts, 0, (size_t)logins) == NULL) {
+            ret = 0;
+        }
+    }
+
+    uam_unregister(UAM_SERVER_LOGIN, uam);
+    close(ipc[0]);
+    close(out[0]);
+    return ret;
+}
+
+/*! @brief A session that logged in again refuses a further login */
+static int utest_logout_then_login(void)
+{
+    return dsp_login_again(AFP_OK, AFP_LOGIN);
+}
+
+/*! @brief A session that logged in again waits for a client that leaves */
+static int utest_logout_then_login_disconnects(void)
+{
+    return dsp_login_again(AFP_OK, 0);
+}
+
+/*!
+ * @brief A session that logged in again with an expired password answers a
+ *        command with AFPERR_PWDEXPR, serves a login after an FPLogout, and
+ *        refuses each login command before one
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_logout_then_login_expired(void)
+{
+    for (int i = 0; i < 3; i++) {
+        const int ret = dsp_login_again(AFPERR_PWDEXPR, dsp_login_command[i]);
+
+        if (ret != 0) {
+            return ret;
+        }
+    }
+
+    return 0;
 }
 
 /*!
@@ -5357,6 +5601,8 @@ int main(int argc, char *argv[])
              "decompose_w reserves space for its UTF-16 terminator");
     TEST_int(utest_fork_range_rejects_wrapped_read(), 0,
              "fork read bounds reject signed offset-plus-count overflow");
+    TEST_int(utest_mapname_name_in_request(), 0,
+             "FPMapName takes the name from within the request");
     TEST_int(utest_ad_copy_header_valid_finderinfo(), 0,
              "ad_copy_header copies a valid FinderInfo entry");
     TEST_int(utest_ad_copy_header_bounds_finderinfo(), 0,
@@ -6012,8 +6258,16 @@ int main(int argc, char *argv[])
                      "DSI: a disconnected session logs out as its time ends");
     TEST_int_or_skip(utest_login_refused_logs_out(), 0,
                      "FPLogin: a refused login logs out of the accepting UAM");
-    TEST_int_or_skip(utest_login_again_keeps_logout(), 0,
-                     "FPLogin: a refused second login keeps the first logout");
+    TEST_int_or_skip(utest_login_while_logged_in(), 0,
+                     "FPLogin: a logged-in session's login gets AFPERR_MISC");
+    TEST_int_or_skip(utest_logout_logs_out(), 0,
+                     "FPLogout: a session logs out of its UAM once");
+    TEST_int_or_skip(utest_logout_then_login(), 0,
+                     "FPLogout: a login after it is served");
+    TEST_int_or_skip(utest_logout_then_login_disconnects(), 0,
+                     "FPLogout: a login after it can be reconnected");
+    TEST_int_or_skip(utest_logout_then_login_expired(), 0,
+                     "FPLogout: a login after it with an expired password");
     TEST_int_or_skip(utest_dsi_forced_admin_logs_out(), 0,
                      "DSI: a forced admin session logs out at its close");
     TEST_int_or_skip(utest_dsi_close_keeps_session_euid(vol), 0,
@@ -6812,6 +7066,8 @@ int main(int argc, char *argv[])
                      "FPSetACL: removing an ACL marks the volume");
     TEST_int_or_skip(utest_volpoll_setacl_group_uuid(&obj, vol), 0,
                      "FPSetACL: the ACL follows a lone group or owner UUID");
+    TEST_int_or_skip(utest_volpoll_setacl_counts_aces(&obj, vol), 0,
+                     "FPSetACL: an ACL that does not fit its request fails");
     TEST_int(utest_volpoll_readonly_refused(&obj, vol), 0,
              "read only: EA and ACL changes fail with kFPVolLocked");
     TEST_int_or_skip(utest_write_fork_marks_volume(&obj, vol), 0,

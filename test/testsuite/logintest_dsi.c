@@ -431,8 +431,8 @@ test_exit:
     exit_test("Logintest:loginext_guest_direct: FPLoginExt + No User Authent (direct)");
 }
 
-/* Smoke test for AFPLoginCont primitive (Part B4). Drives DHCAST128 with
- * an empty UserAuthInfo to provoke kFPAuthContinue, then sends garbage
+/* Smoke test for AFPLoginCont primitive. Drives DHCAST128 with 16 garbage
+ * bytes as the client's key to provoke kFPAuthContinue, then sends garbage
  * via AFPLoginCont to verify the wire format reaches the server's
  * logincont entry point. Skipped if the server does not load DHCAST128
  * (returns AFPERR_BADUAM) or doesn't return kFPAuthContinue. Does NOT
@@ -456,7 +456,8 @@ void test_logincont_roundtrip(void)
         goto test_exit;
     }
 
-    ret = AFPopenLoginExt(Conn, vers, uam, User, NULL, 0);
+    memset(garbage, 0xAA, sizeof(garbage));
+    ret = AFPopenLoginExt(Conn, vers, uam, User, garbage, sizeof(garbage));
 
     if (ntohl(ret) != (uint32_t) AFPERR_AUTHCONT) {
         if (is_bad_uam(ret)) {
@@ -480,7 +481,6 @@ void test_logincont_roundtrip(void)
         goto test_exit;
     }
 
-    memset(garbage, 0xAA, sizeof(garbage));
     ret = AFPLoginCont(Conn, garbage, sizeof(garbage));
 
     /* Any non-zero result is acceptable: the server rejected our garbage

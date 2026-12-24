@@ -189,10 +189,11 @@ or performs a streamed transfer. See [Request Processing](request-flow.md)
 and [DSI over TCP](dsi.md) for operation and framing contracts.
 
 The 256-entry `preauth_switch` and `postauth_switch` tables live in `switch.c`.
-Before login, only afp_login(), afp_logincont(), afp_logout(), and
-afp_login_ext() are available. set_auth_switch() enables authenticated
-commands according to protocol version and features; UAMs can modify handlers.
-See [Authentication and Session Identity](authentication.md).
+Before login and after FPLogout, only afp_login(), afp_logincont(),
+afp_logout(), and afp_login_ext() are available. set_auth_switch() enables
+authenticated commands according to protocol version and features, or for an
+expired password its own table, which adds only afp_changepw(); UAMs can
+modify handlers. See [Authentication and Session Identity](authentication.md).
 
 The replay cache stores request ID, AFP command, and result code in
 `replaycache[REPLAYCACHE_SIZE]`, indexed by `dsi->clientID % REPLAYCACHE_SIZE`

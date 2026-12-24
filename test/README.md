@@ -26,6 +26,10 @@ AFP server or C test helper.
 Each run removes its temporary files. Set `NAD_TEST_KEEP_DIR=1` to retain them
 for debugging; the TAP output reports the path.
 
+`test_nad_ls.c` is a C unit test of the type and creator columns of `nad ls`,
+and of its columns for metadata without Finder info, built from
+`bin/nad/nad_ls.c` with stand-ins for its AppleDouble and volume calls.
+
 ## netacnv
 
 `netacnv/` contains Perl TAP tests for the built character conversion tool.

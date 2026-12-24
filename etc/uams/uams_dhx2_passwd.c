@@ -398,8 +398,8 @@ static int login(void *obj, char *username, int ulen,
  * @param[in]  ibuflen  length of ibuf
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
- * @returns AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer,
- *          AFPERR_NOTAUTH, or AFPERR_MISC
+ * @returns AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer or
+ *          the request, AFPERR_NOTAUTH, or AFPERR_MISC
  */
 static int passwd_login(void *obj, struct passwd **uam_pwd,
                         char *ibuf, size_t ibuflen,
@@ -418,9 +418,14 @@ static int passwd_login(void *obj, struct passwd **uam_pwd,
         return AFPERR_PARAM;
     }
 
-    len = (unsigned char) * ibuf++;
+    if (ibuflen < 1) {
+        return AFPERR_PARAM;
+    }
 
-    if (len > ulen) {
+    len = (unsigned char) * ibuf++;
+    ibuflen--;
+
+    if (len > ibuflen || len > ulen) {
         LOG(log_info, logtype_uams, "DHX2: Signature Retieval Failure -- %s",
             strerror(errno));
         return AFPERR_PARAM;

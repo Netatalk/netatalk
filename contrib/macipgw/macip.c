@@ -291,7 +291,7 @@ static void arp_set(uint32_t ip, struct sockaddr_at *sat)
 static void arp_input(struct sockaddr_at *sat, char *buffer, int len)
 {
     struct nbpnve *nve;
-    char s[32];
+    char s[NBPSTRLEN + 1];
     uint32_t ip;
 
     while ((nve = nbp_parse_lkup_repl(buffer, len)) != NULL) {

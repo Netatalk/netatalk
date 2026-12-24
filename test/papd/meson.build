@@ -15,6 +15,28 @@ test(
     suite: 'unit',
 )
 
+papd_markline_test = executable(
+    'papd_markline_test',
+    'test_markline.c',
+    '../../etc/papd/file.c',
+    include_directories: root_includes,
+    install: false,
+)
+
+test('papd last line without a line end', papd_markline_test, suite: 'unit')
+
+papd_uam_getname_test = executable(
+    'papd_uam_getname_test',
+    'test_uam_getname.c',
+    include_directories: root_includes,
+    dependencies: [bstring, iniparser],
+    link_with: libatalk,
+    c_args: cc.get_supported_arguments('-fsigned-char'),
+    install: false,
+)
+
+test('papd login name lowering', papd_uam_getname_test, suite: 'unit')
+
 papd_session_font_reply_test = executable(
     'papd_session_font_reply_test',
     [

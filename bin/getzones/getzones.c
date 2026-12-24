@@ -19,6 +19,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <netdb.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -33,7 +34,8 @@
 #define MACCHARSET "MAC_ROMAN"
 #define ZIPOP_DEFAULT ZIPOP_GETZONELIST
 
-static void print_zones(short n, const char *buf, charset_t charset);
+static bool print_zones(uint16_t n, const unsigned char *buf, size_t len,
+                        charset_t charset);
 void do_atp_lookup(struct sockaddr_at *saddr, uint8_t lookup_type,
                    charset_t charset);
 static void print_gnireply(ssize_t len, uint8_t *buf, charset_t charset);
@@ -227,6 +229,8 @@ int main(int argc, char *argv[])
     if (requested_zone != NULL) {
         free(requested_zone);
     }
+
+    return 0;
 }
 
 /*!
@@ -235,7 +239,7 @@ int main(int argc, char *argv[])
  * GetZoneList and GetLocalZones ask page by page, from index 1 on, until a
  * reply carries the last flag. GetMyZone asks once with index 0. Each request
  * has a timeout of 2 seconds and 5 tries. The call exits with 0 after the
- * last page, or with 1 for an ATP error.
+ * last page, or with 1 for an ATP error or a short reply.
  *
  * @param[in] saddr        router to ask
  * @param[in] lookup_type  ZIPOP_GETZONELIST, ZIPOP_GETLOCALZONES, or
@@ -300,11 +304,26 @@ void do_atp_lookup(struct sockaddr_at *saddr, uint8_t lookup_type,
             exit(1);
         }
 
+        if (iov.iov_len < 4) {
+            fprintf(stderr,
+                    "zone list reply too short (%zu bytes), bailing out\n",
+                    iov.iov_len);
+            exit(1);
+        }
+
         /* Print the zones out */
         uint16_t zone_count_returned;
         memcpy(&zone_count_returned, (char *) iov.iov_base + 2, 2);
         zone_count_returned = ntohs(zone_count_returned);
-        print_zones(zone_count_returned, (char *) iov.iov_base + 4, charset);
+
+        if (!print_zones(zone_count_returned,
+                         (unsigned char *) iov.iov_base + 4,
+                         iov.iov_len - 4, charset)) {
+            fprintf(stderr,
+                    "zone list reply too short (%zu bytes) for %u zones, bailing out\n",
+                    iov.iov_len, zone_count_returned);
+            exit(1);
+        }
 
         /* If we're doing a GetMyZone request, we can just bail out now; there will
            never be more than one zone returned, so we don't need to ask for the next
@@ -330,16 +349,21 @@ void do_atp_lookup(struct sockaddr_at *saddr, uint8_t lookup_type,
 
 /*!
  * @brief Print zones from a getzone reply
- * @param n        number of zones in this packet
- * @param buf      zone length/name pairs
- * @param charset  charset to convert zone names from
+ *
+ * @param[in] n        number of zones in this packet
+ * @param[in] buf      zone length/name pairs
+ * @param[in] len      bytes of buf that the reply holds
+ * @param[in] charset  charset to convert zone names from
+ * @returns whether the reply holds all n zones
  */
-static void print_zones(short n, const char *buf, charset_t charset)
+static bool print_zones(uint16_t n, const unsigned char *buf, size_t len,
+                        charset_t charset)
 {
     size_t zone_len;
     char *zone;
 
-    for (; n--; buf += (*buf) + 1) {
+    for (; n > 0 && len > 0 && *buf < len;
+            n--, len -= *buf + 1, buf += *buf + 1) {
         if ((size_t)(-1) == (zone_len = convert_string_allocate(charset,
                                                                 CH_UNIX, buf + 1, *buf, &zone))) {
             /* If the string conversion fails, just copy the MacRoman string
@@ -359,6 +383,8 @@ static void print_zones(short n, const char *buf, charset_t charset)
         printf("%.*s\n", (int)zone_len, zone);
         free(zone);
     }
+
+    return n == 0;
 }
 
 /*!

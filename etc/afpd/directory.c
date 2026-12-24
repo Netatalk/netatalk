@@ -4603,18 +4603,20 @@ int afp_mapid(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
  * and need AFP 3.2 and the OPTION_UUID server option.
  *
  * @param[in]     obj      session object
- * @param[in,out] ibuf     request block, receives a NUL after the name
+ * @param[in]     ibuf     request block
  * @param[in]     ibuflen  request block length
  * @param[out]    rbuf     reply block, receives the ID or UUID
  * @param[in,out] rbuflen  reply buffer capacity on entry, reply length on
  *                         return
  * @returns AFP_OK, AFPERR_NOITEM for an unknown name, or AFPERR_PARAM
  */
-int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
+int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
                 size_t *rbuflen)
 {
     struct passwd   *pw;
     struct group    *gr;
+    const char      *start = ibuf;
+    char            name[256];
     int             len, sfunc;
     uint32_t       id;
     uint16_t       ulen;
@@ -4656,11 +4658,16 @@ int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
         return AFPERR_PARAM;
     }
 
-    if (len >= ibuflen - 1) {
+    if ((size_t)(ibuf - start) + (size_t)len > ibuflen) {
         return AFPERR_PARAM;
     }
 
-    ibuf[len] = '\0';
+    if ((size_t)len >= sizeof(name)) {
+        return AFPERR_NOITEM;
+    }
+
+    memcpy(name, ibuf, len);
+    name[len] = '\0';
 
     if (len == 0) {
         return AFPERR_PARAM;
@@ -4668,7 +4675,7 @@ int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
         switch (sfunc) {
         case 1 : /* unicode */
         case 3 :
-            if (NULL == (pw = (struct passwd *)getpwnam(ibuf))) {
+            if (NULL == (pw = getpwnam(name))) {
                 return AFPERR_NOITEM;
             }
 
@@ -4680,24 +4687,25 @@ int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
 
         case 2 : /* unicode */
         case 4 :
-            LOG(log_debug, logtype_afpd, "afp_mapname: getgrnam for name: %s", ibuf);
+            LOG(log_debug, logtype_afpd, "afp_mapname: getgrnam for name: %s",
+                name);
 
-            if (NULL == (gr = (struct group *)getgrnam(ibuf))) {
+            if (NULL == (gr = getgrnam(name))) {
                 return AFPERR_NOITEM;
             }
 
             id = gr->gr_gid;
             LOG(log_debug, logtype_afpd, "afp_mapname: getgrnam for name: %s -> id: %d",
-                ibuf, id);
+                name, id);
             id = htonl(id);
             memcpy(rbuf, &id, sizeof(id));
             *rbuflen = sizeof(id);
             break;
 
         case 5 :        /* username -> UUID */
-            LOG(log_debug, logtype_afpd, "afp_mapname: name: %s", ibuf);
+            LOG(log_debug, logtype_afpd, "afp_mapname: name: %s", name);
 
-            if (0 != getuuidfromname(ibuf, UUID_USER, (unsigned char *)rbuf)) {
+            if (0 != getuuidfromname(name, UUID_USER, (unsigned char *)rbuf)) {
                 return AFPERR_NOITEM;
             }
 
@@ -4705,9 +4713,9 @@ int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
             break;
 
         case 6 :        /* groupname -> UUID */
-            LOG(log_debug, logtype_afpd, "afp_mapname: name: %s", ibuf);
+            LOG(log_debug, logtype_afpd, "afp_mapname: name: %s", name);
 
-            if (0 != getuuidfromname(ibuf, UUID_GROUP, (unsigned char *)rbuf)) {
+            if (0 != getuuidfromname(name, UUID_GROUP, (unsigned char *)rbuf)) {
                 return AFPERR_NOITEM;
             }
 

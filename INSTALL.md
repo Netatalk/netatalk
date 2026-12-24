@@ -157,6 +157,14 @@ If meson cannot find the some required dependencies at configure time then the
 user can also specify the path a library if it is installed in an unconventional
 location.
 
+Netatalk builds with the compiler and linker hardening flags that the
+toolchain supports: stack protection and read-only relocations bound at load
+time. With `-Db_sanitize=none`, and an `-Doptimization` other than `0` or
+`plain`, the build also gets `_FORTIFY_SOURCE`, unless the compiler or the
+build flags already set it. A build that sets hardening flags itself, for
+example a distribution package, can turn them off with
+`meson setup build -Dwith-hardening=false`.
+
 Please see [meson_options.txt](https://github.com/Netatalk/netatalk/blob/main/meson_options.txt)
 for full details of all Netatalk-specific options,
 and the [Meson documentation](https://mesonbuild.com/Builtin-options.html)

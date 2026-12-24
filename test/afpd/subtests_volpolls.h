@@ -48,6 +48,7 @@ extern int utest_volpoll_mark_setvolparms(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_setvolparms_unwritten(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_mark_setacl(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_setacl_group_uuid(AFPObj *obj, struct vol *vol);
+extern int utest_volpoll_setacl_counts_aces(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_readonly_refused(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_openvol_failed_keeps_curdir(AFPObj *obj,
                                                      struct vol *vol);

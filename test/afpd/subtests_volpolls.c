@@ -1780,6 +1780,62 @@ int utest_volpoll_setacl_group_uuid(AFPObj *obj, struct vol *vol)
 }
 
 /*!
+ * @brief FPSetACL refuses an ACE count larger than the ACEs its request
+ *        carries, and an ACL header that its request does not hold
+ */
+int utest_volpoll_setacl_counts_aces(AFPObj *obj, struct vol *vol)
+{
+#ifndef HAVE_ACLS
+    return TEST_SKIP;
+#else
+    /* clear: zeroes, then an ACE for this user where body's request ends,
+     * which the helper keeps; body: an owner UUID and a header counting one */
+    unsigned char clear[UUID_BINSIZE + sizeof(darwin_acl_header_t)
+                        + sizeof(darwin_ace_t)];
+    unsigned char body[UUID_BINSIZE + sizeof(darwin_acl_header_t)];
+    uint32_t count = htonl(1);
+    darwin_ace_t ace;
+    struct stat st;
+    int ret;
+
+    /* creatvol() clears the flag where the root's ACL cannot be read */
+    if (!(vol->v_flags & AFPVOL_ACLS)
+            || !test_capability(TEST_CAP_ACL_SET, vol)) {
+        return TEST_SKIP;
+    }
+
+    memset(&ace, 0, sizeof(ace));
+    localuuid_from_id(ace.darwin_ace_uuid, UUID_USER, geteuid());
+    ace.darwin_ace_flags = htonl(DARWIN_ACE_FLAGS_PERMIT);
+    ace.darwin_ace_rights = htonl(DARWIN_ACE_READ_DATA);
+    memset(clear, 0, sizeof(clear));
+    memcpy(clear + sizeof(body), &ace, sizeof(ace));
+
+    if (setacl(obj, vol->v_vid, DIRDID_ROOT, "", kFileSec_REMOVEACL, clear,
+               sizeof(clear)) != AFP_OK || stat(vol->v_path, &st) != 0) {
+        return -1;
+    }
+
+    memset(body, 0, sizeof(body));
+    memcpy(body + UUID_BINSIZE, &count, sizeof(count));
+
+    if (setacl(obj, vol->v_vid, DIRDID_ROOT, "", kFileSec_UUID | kFileSec_ACL,
+               body, sizeof(body)) != AFPERR_MISC) {
+        ret = 1;
+    } else if (setacl(obj, vol->v_vid, DIRDID_ROOT, "", kFileSec_ACL, NULL, 0)
+               != AFPERR_MISC) {
+        ret = 2;
+    } else {
+        ret = 0;
+    }
+
+    (void)setacl(obj, vol->v_vid, DIRDID_ROOT, "", kFileSec_REMOVEACL, NULL, 0);
+    (void)chmod(vol->v_path, st.st_mode & 07777);
+    return ret;
+#endif /* HAVE_ACLS */
+}
+
+/*!
  * @brief FPSetExtAttr, FPRemoveExtAttr and FPSetACL refuse a read-only
  *        volume with kFPVolLocked
  */

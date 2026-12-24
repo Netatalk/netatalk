@@ -24,9 +24,8 @@ ARG BUILD_DEPS="\
     pkg-config \
     systemtap-sdt-dev \
     "
-ARG WEBMIN_VERSION=2.680
-ARG WEBMIN_SETUP_REPOS_COMMIT=c6ab8972eecdf54786e61cce1348241af9d97f00
-ARG WEBMIN_SETUP_REPOS_SHA256=c752127dcd345494432979eb13140f358243b95b249e9fb7744034393dbccab9
+ARG WEBMIN_VERSION=2.690
+ARG WEBMIN_ASC_SHA256=a611327d7aec27e3696651a0a3d3220c55bf3e0173d28f76be75832ea1f84441
 
 ARG RUN_DEPS
 ARG BUILD_DEPS
@@ -35,15 +34,17 @@ ENV BUILD_DEPS=$BUILD_DEPS
 ENV PERLLIB=/usr/share/webmin
 
 ARG DEBIAN_FRONTEND=noninteractive
-ADD "https://raw.githubusercontent.com/webmin/webmin/${WEBMIN_SETUP_REPOS_COMMIT}/webmin-setup-repo.sh" webmin-setup-repo.sh
+ADD --checksum=sha256:${WEBMIN_ASC_SHA256} --chmod=644 \
+    https://download.webmin.com/developers-key.asc /etc/apt/keyrings/webmin.asc
 RUN apt-get update \
 &&  apt-get install --yes --no-install-recommends \
     $RUN_DEPS \
     $BUILD_DEPS \
-&&  printf '%s  webmin-setup-repo.sh\n' "${WEBMIN_SETUP_REPOS_SHA256}" | sha256sum -c - \
-&&  sh webmin-setup-repo.sh --force \
+&&  echo "deb [signed-by=/etc/apt/keyrings/webmin.asc] https://download.webmin.com/download/newkey/repository stable contrib" \
+    > /etc/apt/sources.list.d/webmin.list \
+&&  apt-get update \
 &&  apt-get install --yes --no-install-recommends webmin=${WEBMIN_VERSION} \
-&&  apt-get clean
+&&  rm -rf /var/lib/apt/lists/*
 
 WORKDIR /netatalk-code
 COPY bin/ ./bin/
@@ -85,17 +86,13 @@ RUN sed -i 's/hide_service_controls=0/hide_service_controls=1/' /netatalk-code/c
 &&  meson compile -C build \
 &&  meson install -C build \
 &&  apt-get remove --yes --auto-remove --purge $BUILD_DEPS \
-&&  apt-get --quiet --yes autoclean \
-&&  apt-get --quiet --yes autoremove \
-&&  apt-get --quiet --yes clean \
 &&  rm -rf \
     /netatalk-code \
     /usr/include/netatalk \
     /usr/share/man \
     /usr/share/mime \
     /usr/share/doc \
-    /usr/share/poppler \
-    /var/lib/apt/lists
+    /usr/share/poppler
 
 COPY /distrib/docker/entrypoint_webmin.sh /entrypoint.sh
 
