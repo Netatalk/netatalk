@@ -78,7 +78,7 @@ static int afp_null(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
  * Routines marked "afp_null" are AFP functions
  * which are not yet implemented. A fine line...
  */
-static AFPCmd preauth_switch[] = {
+AFPCmd preauth_switch[] = {
     NULL, NULL, NULL, NULL,
     NULL, NULL, NULL, NULL,					/*   0 -   7 */
     NULL, NULL, NULL, NULL,
@@ -164,7 +164,7 @@ AFPCmd postauth_switch[] = {
     afp_opendt, afp_closedt, afp_null, afp_geticon,
     afp_geticoninfo, afp_addappl, afp_rmvappl, afp_getappl,	/*  48 -  55 */
     afp_addcomment, afp_rmvcomment, afp_getcomment, NULL,
-    NULL, NULL, NULL, NULL,					/*  56 -  63 */
+    NULL, NULL, NULL, afp_login_ext,				/*  56 -  63 */
     NULL, NULL, NULL, NULL,
     NULL, NULL, NULL, NULL,					/*  64 -  71 */
     NULL, NULL, NULL, NULL,
@@ -217,12 +217,12 @@ AFPCmd postauth_switch[] = {
 
 
 /*!
- * @brief Replace a command handler in the preauth or postauth table
+ * @brief Replace a command handler in the postauth table
  *
  * UAMs and the login code use it to add or override AFP commands.
  *
  * @param[in]  id         AFP command number
- * @param[in]  which      UAM_AFPSERVER_PREAUTH or UAM_AFPSERVER_POSTAUTH
+ * @param[in]  which      UAM_AFPSERVER_POSTAUTH
  * @param[in]  new_table  new handler, or NULL to keep the current one
  * @param[out] old        receives the previous handler, or NULL
  * @returns 0, or -1 for an unknown table
@@ -231,17 +231,6 @@ int uam_afpserver_action(const int id, const int which,
                          AFPCmd new_table, AFPCmd *old)
 {
     switch (which) {
-    case UAM_AFPSERVER_PREAUTH:
-        if (old) {
-            *old = preauth_switch[id];
-        }
-
-        if (new_table) {
-            preauth_switch[id] = new_table;
-        }
-
-        break;
-
     case UAM_AFPSERVER_POSTAUTH:
         if (old) {
             *old = postauth_switch[id];

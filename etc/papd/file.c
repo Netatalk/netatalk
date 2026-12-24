@@ -55,6 +55,7 @@ int markline(struct papfile *pf, char **start, int *linelength, int *crlflength)
     if (*linelength >= pf->pf_datalen) {
         if (pf->pf_state & PF_EOF) {
             append(pf, "\n", 1);
+            *start = pf->pf_data;
         } else {
             return -1;
         }

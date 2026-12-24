@@ -104,7 +104,7 @@ int main(int ac, char **av)
     char		*p;
     int			c;
     int         lflag = 0;
-    long		req, mtime, resp;
+    uint32_t		req, mtime, resp;
     extern char		*optarg;
     extern int		optind;
 
@@ -221,13 +221,14 @@ int main(int ac, char **av)
         atpb.atp_saddr = &sat;
         atpb.atp_rreqdata = buf;
         bzero(&sat, sizeof(struct sockaddr_at));
-        atpb.atp_rreqdlen = sizeof(buf);
+        atpb.atp_rreqdlen = sizeof(buf) - 1;
 
         if (atp_rreq(atp, &atpb) < 0) {
             LOG(log_error, logtype_default, "main: atp_rreq: %s", strerror(errno));
             exit(1);
         }
 
+        buf[atpb.atp_rreqdlen] = '\0';
         p = buf;
         bcopy(p, &req, SIZEOF_MAC_LONG);
         req = ntohl(req);
@@ -235,10 +236,12 @@ int main(int ac, char **av)
 
         switch (req) {
         case TL_GETTIME :
-            if (atpb.atp_rreqdlen > 5) {
+
+            /* the request code, a flag and the client's time, then its name */
+            if (atpb.atp_rreqdlen >= 9) {
                 bcopy(p + 1, &mtime, SIZEOF_MAC_LONG);
                 mtime = ntohl(mtime);
-                LOG(log_info, logtype_default, "gettime from %s %s was %lu",
+                LOG(log_info, logtype_default, "gettime from %s %s was %u",
                     (*(p + 5) == '\0') ? "<unknown>" : p + 5,
                     (*p == 0) ? "at boot" : "in chooser",
                     mtime);
@@ -257,14 +260,14 @@ int main(int ac, char **av)
                     exit(1);
                 }
 
-                mtime = timegm(&tm) + EPOCH;
+                mtime = (uint32_t)(timegm(&tm) + EPOCH);
             } else {
                 if (gmtime_r(&tv.tv_sec, &tm) == NULL) {
                     LOG(log_error, logtype_default, "main: gmtime_r: %s", strerror(errno));
                     exit(1);
                 }
 
-                mtime = tv.tv_sec + EPOCH;
+                mtime = (uint32_t)(tv.tv_sec + EPOCH);
             }
 
             mtime = htonl(mtime);

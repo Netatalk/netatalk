@@ -204,16 +204,17 @@ static void clrtxt_log_pam_error(enum loglevels level, pam_handle_t *ph,
  *                          name of a match
  * @param[in]     ulen      size of the username buffer
  * @param[out]    uam_pwd   receives the user entry after a successful login
- * @param[in,out] ibuf      password field of the request, cut after 8 bytes
- * @param[in]     ibuflen   length of the request data, which must exceed 8
+ * @param[in]     ibuf      password field of the request
+ * @param[in]     ibuflen   length of ibuf, at least 8
  * @param[out]    rbuf      reply block, unused
  * @param[out]    rbuflen   unused
  * @returns AFP_OK, AFPERR_PWDEXPR, AFPERR_NOTAUTH, or AFPERR_PARAM
  */
 static int login(void *obj, char *username, int ulen,  struct passwd **uam_pwd,
-                 char *ibuf, size_t ibuflen _U_,
+                 char *ibuf, size_t ibuflen,
                  char *rbuf _U_, size_t *rbuflen _U_)
 {
+    char password[PASSWDLEN + 1];
     struct passwd *pwd;
     int err, PAM_error;
 
@@ -224,25 +225,23 @@ static int login(void *obj, char *username, int ulen,  struct passwd **uam_pwd,
         hostname = NULL;
     }
 
-    if (ibuflen <= PASSWDLEN) {
+    if (ibuflen < PASSWDLEN) {
         return AFPERR_PARAM;
     }
-
-    ibuf[PASSWDLEN] = '\0';
 
     if ((pwd = uam_getname(obj, username, ulen)) == NULL) {
         return AFPERR_NOTAUTH;
     }
 
     if (uam_checkuser(NULL, pwd) < 0) {
-        free(PAM_password);
-        PAM_password = NULL;
         return AFPERR_NOTAUTH;
     }
 
     LOG(log_warning, logtype_uams, "cleartext login: %s (INSECURE)", username);
     PAM_username = username;
-    PAM_password = ibuf; /* Set these things up for the conv function */
+    memcpy(password, ibuf, PASSWDLEN);
+    password[PASSWDLEN] = '\0';
+    PAM_password = password; /* Set these things up for the conv function */
     err = AFPERR_NOTAUTH;
     LOG(log_debug, logtype_uams, "PAM: calling pam_start for %s", username);
     PAM_error = pam_start("netatalk", username, &PAM_conversation,
@@ -340,11 +339,11 @@ static int login(void *obj, char *username, int ulen,  struct passwd **uam_pwd,
     *uam_pwd = pwd;
     LOG(log_debug, logtype_uams, "PAM: login complete for %s", username);
 
-    if (err == AFPERR_PWDEXPR) {
-        return err;
+    if (err != AFPERR_PWDEXPR) {
+        err = AFP_OK;
     }
 
-    return AFP_OK;
+    goto login_done;
 login_err:
 
     if (pamh != NULL) {
@@ -352,6 +351,9 @@ login_err:
         pamh = NULL;
     }
 
+login_done:
+    explicit_bzero(password, sizeof(password));
+    PAM_password = NULL;
     return err;
 }
 
@@ -368,8 +370,8 @@ login_err:
  * @param[in]  ibuflen  length of ibuf
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
- * @returns the result of login, AFPERR_PARAM for a name longer than the buffer,
- *          or AFPERR_MISC
+ * @returns the result of login, AFPERR_PARAM for a name longer than the buffer
+ *          or the request, or AFPERR_MISC
  */
 static int pam_login(void *obj, struct passwd **uam_pwd,
                      char *ibuf, size_t ibuflen,
@@ -384,18 +386,25 @@ static int pam_login(void *obj, struct passwd **uam_pwd,
         return AFPERR_MISC;
     }
 
-    len = (unsigned char) * ibuf++;
+    if (ibuflen < 1) {
+        return AFPERR_PARAM;
+    }
 
-    if (len > ulen) {
+    len = (unsigned char) * ibuf++;
+    ibuflen--;
+
+    if (len > ibuflen || len > ulen) {
         return AFPERR_PARAM;
     }
 
     memcpy(username, ibuf, len);
     ibuf += len;
+    ibuflen -= len;
     username[len] = '\0';
 
-    if ((unsigned long) ibuf & 1) { /* pad character */
+    if (((unsigned long) ibuf & 1) && ibuflen > 0) { /* pad character */
         ++ibuf;
+        ibuflen--;
     }
 
     return login(obj, username, ulen, uam_pwd, ibuf, ibuflen, rbuf, rbuflen);
@@ -634,7 +643,8 @@ static int pam_printer(char *start, char *stop, char *username,
         return -1;
     }
 
-    strlcpy(data, start, stop - start + 1);
+    memcpy(data, start, stop - start);
+    data[stop - start] = '\0';
 
     /* We are looking for the following format in data:
      * (username) (password)

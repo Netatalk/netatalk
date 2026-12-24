@@ -229,15 +229,15 @@ static void convert_octal(char *string, charset_t dest)
     long int ch;
     q = p = (unsigned char *)string;
 
-    while (*p != '\0') {
+    while (*p != '\0') { //NOSONAR c:S3519: a NUL ends the value
         ch = 0;
 
-        if (*p == '\\') {
+        if (*p == '\\' && *(p + 1) != '\0') {
             p++;
 
             if (dest && isdigit(*p) && isdigit(*(p + 1)) && isdigit(*(p + 2))) {
                 temp[0] = *p;
-                temp[1] = *(p + 1);
+                temp[1] = *(p + 1); //NOSONAR c:S3519: isdigit() is false for the NUL that ends the value
                 temp[2] = *(p + 2);
                 temp[3] = 0;
                 ch = strtol(temp, NULL, 8);

@@ -57,7 +57,7 @@ struct uam_mod *uam_load(const char *path, const char *name)
     struct uam_mod *mod;
     void *module;
 
-    if ((module = mod_open(path)) == NULL) {
+    if ((module = mod_open(path)) == NULL) { //NOSONAR csecurity:S5334: path is papd.conf's uam path and a name of its uam list
         LOG(log_error, logtype_papd, "uam_load(%s): failed to load: %s", name,
             mod_error());
         return NULL;
@@ -247,7 +247,7 @@ struct passwd *uam_getname(void *private _U_, char *name, const int len)
     }
 
     for (i = 0; i < len; i++) {
-        name[i] = tolower(name[i]);
+        name[i] = (char)tolower((unsigned char)name[i]);
     }
 
     setpwent();

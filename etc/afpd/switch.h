@@ -30,10 +30,10 @@
 #define AFPD_SWITCH_H 1
 
 extern AFPCmd	*afp_switch;
+extern AFPCmd	preauth_switch[];
 extern AFPCmd	postauth_switch[];
 
 /* switch.c */
-#define UAM_AFPSERVER_PREAUTH  (0)
 #define UAM_AFPSERVER_POSTAUTH (1 << 0)
 
 extern int uam_afpserver_action(const int /*id*/, const int /*switch*/,

@@ -2067,17 +2067,18 @@ int afp_getacl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
  *
  * @param[in]     obj      session object
  * @param[in]     ibuf     request block
- * @param[in]     ibuflen  request block length, unused
+ * @param[in]     ibuflen  request block length
  * @param[out]    rbuf     reply block, unused
  * @param[in,out] rbuflen  reply buffer capacity on entry, 0 on return
  * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_PARAM, AFPERR_MISC, AFPERR_VLOCK on a
  *          read-only volume, or the error of remove_acl
  */
-int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
+int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
                size_t *rbuflen)
 {
     struct vol      *vol;
     struct dir      *dir;
+    const char      *start = ibuf;
     int         ret = AFP_OK;
     uint32_t            did;
     uint16_t        vid, bitmap;
@@ -2199,15 +2200,20 @@ int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
     /* Change ACL ? */
     if (bitmap & kFileSec_ACL) {
         LOG(log_debug, logtype_afpd, "afp_setacl: Change ACL request.");
-        size_t ibuflen0 = ibuflen;
-        const char *ibuf0 = ibuf;
+        size_t used = (size_t)(ibuf - start) + sizeof(darwin_acl_header_t);
+
+        if (used > ibuflen) {
+            LOG(log_error, logtype_afpd, "afp_setacl: no ACL in the request");
+            return AFPERR_MISC;
+        }
+
         /*  Get no of ACEs the client put on the wire */
         uint32_t ace_count;
         memcpy(&ace_count, ibuf, sizeof(uint32_t));
         ace_count = htonl(ace_count);
         ibuf += 8;      /* skip ACL flags (see acls.h) */
 
-        if (ibuf + ace_count * sizeof(darwin_ace_t) > ibuf0 + ibuflen0) {
+        if (ace_count > (ibuflen - used) / sizeof(darwin_ace_t)) {
             LOG(log_error, logtype_afpd, "afp_setacl: ace_count is too big");
             return AFPERR_MISC;
         }

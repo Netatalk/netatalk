@@ -73,6 +73,9 @@
 /* extattr API has full fledged fds for EAs */
 #mesondefine HAVE_EAFD
 
+/* Define to 1 if you have the `explicit_bzero' function. */
+#mesondefine HAVE_EXPLICIT_BZERO
+
 /* Define to 1 if you have the `extattr_delete_file' function. */
 #mesondefine HAVE_EXTATTR_DELETE_FILE
 
@@ -225,6 +228,9 @@
 
 /* Define to 1 if you have the `mempcpy' function. */
 #mesondefine HAVE_MEMPCPY
+
+/* Define to 1 if you have the `memset_explicit' function. */
+#mesondefine HAVE_MEMSET_EXPLICIT
 
 /* Define to 1 if you have the <mntent.h> header file. */
 #mesondefine HAVE_MNTENT_H

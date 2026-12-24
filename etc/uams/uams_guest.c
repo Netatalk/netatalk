@@ -128,7 +128,8 @@ static int noauth_printer(char *start, char *stop, char *username,
         return -1;
     }
 
-    strlcpy(data, start, stop - start + 1);
+    memcpy(data, start, stop - start);
+    data[stop - start] = '\0';
 
     /* We are looking for the following format in data:
      * (username)

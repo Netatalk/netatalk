@@ -345,8 +345,8 @@ static int afp_null_nolog(AFPObj *obj _U_, char *ibuf _U_, size_t ibuflen _U_,
  * - 3.2 adds the extended attribute commands and, with ACL support, the ACL
  *   commands.
  *
- * An expired password keeps the preauth table. Every command then answers
- * AFPERR_PWDEXPR, except FPLogout and FPChangePassword.
+ * An expired password selects a table where every command answers
+ * AFPERR_PWDEXPR, except the login commands, FPLogout, and FPChangePassword.
  *
  * @param[in] obj      session object
  * @param[in] expired  nonzero when the UAM reported an expired password
@@ -414,19 +414,23 @@ static int set_auth_switch(const AFPObj *obj, int expired)
             break;
         }
     } else {
+        static AFPCmd expired_switch[0x100];
+
         /*
          * BF: expired password handling
          * to allow the user to change his/her password we have to allow login
-         * but every following call except for FPChangePassword will be thrown
-         * away with an AFPERR_PWDEXPR error. (thanks to Leland Wallace from Apple
-         * for clarifying this)
+         * (thanks to Leland Wallace from Apple for clarifying this)
          */
         for (i = 0; i <= 0xff; i++) {
-            uam_afpserver_action(i, UAM_AFPSERVER_PREAUTH, afp_errpwdexpired, NULL);
+            expired_switch[i] = afp_errpwdexpired;
         }
 
-        uam_afpserver_action(AFP_LOGOUT, UAM_AFPSERVER_PREAUTH, afp_logout, NULL);
-        uam_afpserver_action(AFP_CHANGEPW, UAM_AFPSERVER_PREAUTH, afp_changepw, NULL);
+        expired_switch[AFP_LOGIN] = afp_login;
+        expired_switch[AFP_LOGINCONT] = afp_logincont;
+        expired_switch[AFP_LOGIN_EXT] = afp_login_ext;
+        expired_switch[AFP_LOGOUT] = afp_logout;
+        expired_switch[AFP_CHANGEPW] = afp_changepw;
+        afp_switch = expired_switch;
     }
 
     return AFP_OK;
@@ -451,12 +455,12 @@ bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
 /*!
  * @brief Finish a login after the UAM accepted the user
  *
- * The call records the UAM's logout first, unless an earlier login holds one,
- * so a session it refuses still logs out at its end. It refuses root, a user
- * that a single-user server may not serve, and a login past the connection
- * limit. It sets the groups and switches the euid and egid to the user. A
- * member of the admin group keeps the root euid instead. The force user and
- * force group options then override the switch.
+ * The call records the UAM's logout first, so a session it refuses still logs
+ * out at its end. It refuses root, a user that a single-user server may not
+ * serve, and a login past the connection limit. It sets the groups and
+ * switches the euid and egid to the user. A member of the admin group keeps
+ * the root euid instead. The force user and force group options then override
+ * the switch.
  *
  * Next the call installs the command table and reports the login with the
  * client address to the master afpd. It resets the umask, because PAM may
@@ -473,11 +477,7 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
 {
     bool admin = false;
     int i;
-
-    /* an earlier login's logout stays until this one succeeds */
-    if (obj->logout == NULL) {
-        obj->logout = logout;
-    }
+    obj->logout = logout;
 
     /* don't allow root login */
     if (pwd->pw_uid == 0) {
@@ -550,7 +550,6 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
     LOG(log_debug, logtype_afpd, "login: supplementary groups: %s",
         print_groups(obj->ngroups, obj->groups));
     set_auth_switch(obj, expired);
-    obj->logout = logout;
     obj->uid = pwd->pw_uid;
     obj->euid = geteuid();
     obj->pid = getpid();
@@ -570,6 +569,7 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
     /* Some PAM module might have reset our signal handlers and timer, so we need to reestablish them */
     if (obj->proto == AFPPROTO_DSI) {
         afp_over_dsi_sighandlers(obj);
+        obj->dsi->flags &= ~DSI_AFP_LOGGED_OUT;
     }
 
 #ifdef WITH_FCE
@@ -1140,14 +1140,35 @@ static int get_version(AFPObj *obj, char *ibuf, size_t ibuflen, size_t len)
 }
 
 /*!
+ * @brief Answer a logged-in session's login request with AFPERR_MISC and end it
+ *
+ * @param[in]  obj      session object
+ * @param[out] rbuflen  0 on return for a refused request
+ * @returns true for a request it refused
+ */
+static bool second_login_refused(const AFPObj *obj, size_t *rbuflen)
+{
+    if (obj->uid == 0 || afp_switch == preauth_switch) {
+        return false;
+    }
+
+    LOG(log_info, logtype_afpd, "login refused: %s is logged in",
+        obj->username);
+    *rbuflen = 0;
+    send_reply(obj, AFPERR_MISC);
+    return true;
+}
+
+/*!
  * @brief FPLogin: select the AFP version and the UAM, and run the first login
  * step
  *
  * The request holds the version string and the UAM name as Pascal strings,
  * then the data of the UAM. A UAM that needs another round trip answers
  * AFPERR_AUTHCONT, and FPLoginCont continues. An accepted user goes through
- * login. Every other failure answers the client and ends the session. After
- * the master announced a shutdown, the failure is AFPERR_SHUTDOWN.
+ * login. Every other failure answers the client and ends the session. A
+ * logged-in session gets AFPERR_MISC, and any other AFPERR_SHUTDOWN after the
+ * master announced a shutdown.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1164,6 +1185,10 @@ int afp_login(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
     size_t len;
     int     i;
     *rbuflen = 0;
+
+    if (second_login_refused(obj, rbuflen)) {
+        return AFP_OK;
+    }
 
     if (nologin & 1) {
         return send_reply(obj, AFPERR_SHUTDOWN);
@@ -1254,6 +1279,10 @@ int afp_login_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
     uint16_t   len16;
     char        *username;
     *rbuflen = 0;
+
+    if (second_login_refused(obj, rbuflen)) {
+        return AFP_OK;
+    }
 
     if (nologin & 1) {
         return send_reply(obj, AFPERR_SHUTDOWN);
@@ -1408,8 +1437,9 @@ int afp_login_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
 /*!
  * @brief FPLoginCont: pass the next login step to the UAM that FPLogin selected
  *
- * Without a selected UAM or a logincont hook, the call answers AFPERR_NOTAUTH
- * and ends the session. An accepted user goes through login.
+ * The call answers a logged-in session with AFPERR_MISC, and one without a
+ * selected UAM or a logincont hook with AFPERR_NOTAUTH, and ends it. An
+ * accepted user goes through login.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1424,6 +1454,10 @@ int afp_logincont(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
 {
     struct passwd *pwd = NULL;
     int err;
+
+    if (second_login_refused(obj, rbuflen)) {
+        return AFP_OK;
+    }
 
     if (afp_uam == NULL || afp_uam->u.uam_login.logincont == NULL || ibuflen < 2) {
         *rbuflen = 0;
@@ -1444,11 +1478,12 @@ int afp_logincont(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
 }
 
 /*!
- * @brief FPLogout: close every fork and volume of the session
+ * @brief FPLogout: close every fork and volume, log out of the UAM, and serve
+ *        only the login commands and FPLogout from then on
  *
- * A DSI session sets DSI_AFP_LOGGED_OUT, so the session ends at the next
- * failed receive, such as the client closing the connection. With FCE the
- * call also sends a logout event.
+ * A DSI session sets DSI_AFP_LOGGED_OUT, so until a new login the session ends
+ * at the next failed receive, such as the client closing the connection. With
+ * FCE the call also sends a logout event.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block, unused
@@ -1463,6 +1498,13 @@ int afp_logout(AFPObj *obj, char *ibuf _U_, size_t ibuflen  _U_,
     LOG(log_note, logtype_afpd, "AFP logout by %s", obj->username);
     close_all_vol(obj);
     of_close_all_forks(obj);
+
+    if (obj->logout) {
+        auth_logout(obj);
+        obj->logout = NULL;
+    }
+
+    afp_switch = preauth_switch;
 
     if (obj->proto == AFPPROTO_DSI) {
         DSI *dsi = obj->dsi;

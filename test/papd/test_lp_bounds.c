@@ -1,5 +1,6 @@
 /*
- * Regression tests for CAP authentication paths and spool filenames
+ * Regression tests for CAP authentication paths, spool filenames and DSC
+ * comment values
  *
  * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
@@ -179,9 +180,21 @@ static void test_hostname_and_spool_names(void)
           "three-digit sequence padding is preserved");
 }
 
+static void test_comment_escapes(void)
+{
+    char job[] = "job\\\0tail";
+    char octal[] = "\\101b";
+    convert_octal(job, 0);
+    check(strcmp(job, "job\\") == 0 && strcmp(job + 5, "tail") == 0,
+          "a backslash that ends a value stays in it");
+    convert_octal(octal, CH_MAC);
+    check(strcmp(octal, "Ab") == 0, "an octal escape becomes its byte");
+}
+
 int main(void)
 {
     test_auth_paths();
     test_hostname_and_spool_names();
+    test_comment_escapes();
     return failures ? 1 : 0;
 }

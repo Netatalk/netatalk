@@ -228,13 +228,13 @@ static struct pam_conv PAM_conversation = {
  *
  * @param[in]  obj      session object, which also seeds the session ID
  * @param[in]  ibuf     Ma of the client, 16 bytes
- * @param[in]  ibuflen  length of ibuf, unused
+ * @param[in]  ibuflen  length of ibuf, at least 16
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
  * @returns AFPERR_AUTHCONT, AFPERR_MISC for a libgcrypt version mismatch, or
- *          AFPERR_PARAM when a step fails
+ *          AFPERR_PARAM for a short Ma or when a step fails
  */
-static int dhx_setup(void *obj, const unsigned char *ibuf, size_t ibuflen _U_,
+static int dhx_setup(void *obj, const unsigned char *ibuf, size_t ibuflen,
                      unsigned char *rbuf, size_t *rbuflen)
 {
     uint16_t sessid;
@@ -242,6 +242,10 @@ static int dhx_setup(void *obj, const unsigned char *ibuf, size_t ibuflen _U_,
     size_t nwritten;
     /* A new exchange supersedes any unfinished challenge. */
     explicit_bzero(randbuf, sizeof(randbuf));
+
+    if (ibuflen < KEYSIZE) {
+        return AFPERR_PARAM;
+    }
 
     if (!gcry_check_version(UAM_NEED_LIBGCRYPT_VERSION)) {
         LOG(log_error, logtype_uams,
@@ -423,8 +427,8 @@ static int login(void *obj, unsigned char *username, int ulen,
  * @param[in]  ibuflen  length of ibuf
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
- * @returns AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer,
- *          AFPERR_NOTAUTH, or AFPERR_MISC
+ * @returns AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer or
+ *          the request, AFPERR_NOTAUTH, or AFPERR_MISC
  */
 static int pam_login(void *obj, struct passwd **uam_pwd,
                      unsigned char *ibuf, size_t ibuflen,
@@ -443,9 +447,14 @@ static int pam_login(void *obj, struct passwd **uam_pwd,
         return AFPERR_PARAM;
     }
 
-    len = *ibuf++;
+    if (ibuflen < 1) {
+        return AFPERR_PARAM;
+    }
 
-    if (len > ulen) {
+    len = *ibuf++;
+    ibuflen--;
+
+    if (len > ibuflen || len > ulen) {
         LOG(log_info, logtype_uams,
             "uams_dhx_pam.c :PAM: Signature Retieval Failure -- %s",
             strerror(errno));
@@ -454,11 +463,13 @@ static int pam_login(void *obj, struct passwd **uam_pwd,
 
     memcpy(username, ibuf, len);
     ibuf += len;
+    ibuflen -= len;
     username[len] = '\0';
 
     /* pad to even boundary */
-    if ((unsigned long) ibuf & 1) {
+    if (((unsigned long) ibuf & 1) && ibuflen > 0) {
         ++ibuf;
+        ibuflen--;
     }
 
     return login(obj, username, ulen, uam_pwd, ibuf, ibuflen, rbuf, rbuflen);

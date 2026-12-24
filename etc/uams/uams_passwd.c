@@ -65,7 +65,7 @@ extern UAM_MODULE_EXPORT void append(struct papfile *, const char *, int);
  *                          name of a match
  * @param[in]     ulen      size of the username buffer
  * @param[out]    uam_pwd   receives the user entry before the password check
- * @param[in,out] ibuf      password field of the request, cut after 8 bytes
+ * @param[in,out] ibuf      password field of the request, wiped by a match
  * @param[in]     ibuflen   length of ibuf, at least 8
  * @param[out]    rbuf      reply block, unused
  * @param[out]    rbuflen   unused
@@ -76,8 +76,10 @@ static int pwd_login(void *obj, char *username, int ulen,
                      char *ibuf, size_t ibuflen,
                      char *rbuf _U_, size_t *rbuflen _U_)
 {
+    char password[PASSWDLEN + 1];
     char  *p;
     struct passwd *pwd;
+    int match;
 #ifdef SHADOWPW
     struct spwd *sp;
 #endif /* SHADOWPW */
@@ -85,8 +87,6 @@ static int pwd_login(void *obj, char *username, int ulen,
     if (ibuflen < PASSWDLEN) {
         return AFPERR_PARAM;
     }
-
-    ibuf[PASSWDLEN] = '\0';
 
     if ((pwd = uam_getname(obj, username, ulen)) == NULL) {
         return AFPERR_NOTAUTH;
@@ -125,14 +125,17 @@ static int pwd_login(void *obj, char *username, int ulen,
     }
 
     *uam_pwd = pwd;
+    memcpy(password, ibuf, PASSWDLEN);
+    password[PASSWDLEN] = '\0';
 #ifdef HAVE_CRYPT_CHECKPASS
-
-    if (crypt_checkpass(ibuf, pwd->pw_passwd) == 0) {
+    match = crypt_checkpass(password, pwd->pw_passwd) == 0;
 #else
-    p = crypt(ibuf, pwd->pw_passwd);
-
-    if (strcmp(p, pwd->pw_passwd) == 0) {
+    p = crypt(password, pwd->pw_passwd);
+    match = strcmp(p, pwd->pw_passwd) == 0;
 #endif
+    explicit_bzero(password, sizeof(password));
+
+    if (match) {
         explicit_bzero(ibuf, PASSWDLEN);
         return AFP_OK;
     }
@@ -185,7 +188,7 @@ static int passwd_login(void *obj, struct passwd **uam_pwd,
     ibuflen -= len;
     username[len] = '\0';
 
-    if ((unsigned long) ibuf & 1) { /* pad character */
+    if (((unsigned long) ibuf & 1) && ibuflen > 0) { /* pad character */
         ++ibuf;
         ibuflen--;
     }
@@ -277,7 +280,8 @@ static int passwd_printer(char	*start, char *stop, char *username,
         return -1;
     }
 
-    strlcpy(data, start, stop - start + 1);
+    memcpy(data, start, stop - start);
+    data[stop - start] = '\0';
 
     /* We are looking for the following format in data:
      * (username) (password)

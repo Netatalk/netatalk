@@ -88,15 +88,15 @@ static uint8_t randbuf[16];
  * @param[in]     ulen      size of the username buffer
  * @param[out]    uam_pwd   unused
  * @param[in]     ibuf      Ma of the client, 16 bytes
- * @param[in]     ibuflen   length of ibuf, unused
+ * @param[in]     ibuflen   length of ibuf, at least 16
  * @param[out]    rbuf      reply block
  * @param[out]    rbuflen   reply length on return
  * @returns AFPERR_AUTHCONT, AFPERR_NOTAUTH for an unknown or refused user,
- *          AFPERR_PARAM when a step fails, or AFPERR_MISC
+ *          AFPERR_PARAM for a short Ma or when a step fails, or AFPERR_MISC
  */
 static int pwd_login(void *obj, char *username, int ulen,
                      struct passwd **uam_pwd _U_,
-                     char *ibuf, size_t ibuflen _U_,
+                     char *ibuf, size_t ibuflen,
                      char *rbuf, size_t *rbuflen)
 {
     unsigned char iv[8] = "CJalbert";
@@ -111,6 +111,10 @@ static int pwd_login(void *obj, char *username, int ulen,
     size_t nwritten;
     size_t i;
 
+    if (ibuflen < KEYSIZE) {
+        return AFPERR_PARAM;
+    }
+
     if (!gcry_check_version(UAM_NEED_LIBGCRYPT_VERSION)) {
         LOG(log_error, logtype_uams,
             "uams_dhx_passwd.c: libgcrypt versions mismatch. Needs: %s Has: %s",
@@ -119,9 +123,6 @@ static int pwd_login(void *obj, char *username, int ulen,
     }
 
     gcry_mpi_t p, g, Rb, Ma, Mb;
-    Mb = gcry_mpi_new(0);
-    dhx_release_key();
-    K = gcry_mpi_new(0);
     unsigned char Rb_binary[32], K_binary[16];
     gcry_cipher_hd_t ctx;
     gcry_error_t ctxerror;
@@ -151,6 +152,9 @@ static int pwd_login(void *obj, char *username, int ulen,
         return AFPERR_NOTAUTH;
     }
 
+    Mb = gcry_mpi_new(0);
+    dhx_release_key();
+    K = gcry_mpi_new(0);
     /* Extract Ma, client's "public" key */
     gcry_mpi_scan(&Ma, GCRYMPI_FMT_USG, ibuf, KEYSIZE, NULL);
     /* Get p and g into a form that libgcrypt can use */
@@ -305,7 +309,7 @@ static int passwd_login(void *obj, struct passwd **uam_pwd,
     ibuflen -= len;
     username[len] = '\0';
 
-    if ((unsigned long) ibuf & 1) { /* pad character */
+    if (((unsigned long) ibuf & 1) && ibuflen > 0) { /* pad character */
         ++ibuf;
         ibuflen--;
     }

@@ -60,6 +60,7 @@ enable_debugging = get_option('with-debugging')
 enable_dtrace = get_option('with-dtrace')
 enable_fce = get_option('with-fce')
 enable_gssapi = get_option('with-gssapi')
+enable_hardening = get_option('with-hardening')
 enable_libunwind = get_option('with-libunwind')
 enable_iconv = get_option('with-libiconv')
 enable_kerberos = get_option('with-kerberos')
@@ -345,10 +346,50 @@ if build_type == 'debug'
     netatalk_common_flags += '-DDEBUG'
 endif
 
+netatalk_common_link_args = []
+
+if enable_hardening
+    # GCC links libssp on this flag where the C library has no stack protector
+    stack_protector = cc.get_supported_link_arguments('-fstack-protector-strong')
+    netatalk_common_flags += stack_protector
+    netatalk_common_flags += cc.get_supported_arguments('-fstack-clash-protection')
+    netatalk_common_link_args += stack_protector
+    netatalk_common_link_args += cc.get_supported_link_arguments(
+        '-Wl,-z,relro',
+        '-Wl,-z,now',
+    )
+
+    # _FORTIFY_SOURCE needs an optimized build and no b_sanitize; a level that
+    # the compiler or c_args sets stays
+    if (
+        get_option('optimization') not in ['0', 'plain']
+        and get_option('b_sanitize') == 'none'
+    )
+        predefined = run_command(
+            cc.cmd_array(),
+            get_option('c_args'),
+            '-O2',
+            '-dM',
+            '-E',
+            '-x', 'c',
+            '/dev/null',
+            check: false,
+        ).stdout()
+
+        # glibc warns in every file where it treats level 3 as 2
+        if not predefined.contains('_FORTIFY_SOURCE')
+            fortify_level = cc.compiles(
+                '#include <string.h>',
+                args: ['-O2', '-Werror', '-D_FORTIFY_SOURCE=3'],
+                name: '_FORTIFY_SOURCE=3',
+            ) ? '3' : '2'
+            netatalk_c_flags += '-D_FORTIFY_SOURCE=' + fortify_level
+        endif
+    endif
+endif
+
 add_global_arguments(netatalk_common_flags, language: 'c')
 add_global_arguments(netatalk_c_flags, language: 'c')
-
-netatalk_common_link_args = []
 
 if enable_spotlight_xapian
     cpp_found = add_languages('cpp', native: false, required: false)
@@ -2542,6 +2583,7 @@ summary_info = {
     'C compiler': cc.get_id(),
     'build stype': build_type,
     'Shared or static libraries': get_option('default_library'),
+    'Hardening': enable_hardening,
 }
 summary(summary_info, bool_yn: true, section: 'Compilation:')
 

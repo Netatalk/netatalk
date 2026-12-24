@@ -168,7 +168,6 @@ PrepareRequest()
 			{
 			/usr/bin/atlookup -a "$1" | grep -v "^#  Found"
 			}
-		ATPErrMsg="ATPsndreq\:\ Operation\ timed\ out"
 		CheckProductName()
 			{
 			echo "Unknown"
@@ -199,7 +198,6 @@ PrepareRequest()
 			${NetatalkBinDir}/nbplkup "$1" | \
 			perl -ne 'chomp; next if /^$/; m|^\s+(.+)\s+\d+\.\d+:|; my $entry = $1; $entry =~ s/\s+$//; print "$entry\n"'
 			}
-		ATPErrMsg="atp_rresp\:\ Connection\ timed\ out"
 		CheckProductName()
 			{
 			# We'll try to ask the printer for its so called
@@ -260,15 +258,9 @@ LookupDevices()
 
 GetZoneList()
 {
-	# check whether we have to deal with zones
-	
-	eval ${ZoneLookup} >/dev/null
-	
-	if [ $? -eq 0 ]; then     # okay, zones are available
-		eval ${ZoneLookup} 2>&1 | sed "s|${ATPErrMsg}|*|;"
-	else
-		echo '*'
-	fi
+	# no zones: the local one
+	zones=`eval ${ZoneLookup}` && [ -n "${zones}" ] || zones='*'
+	echo "${zones}"
 }
 
 GetPrinterProperties()

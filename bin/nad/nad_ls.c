@@ -265,6 +265,7 @@ static void print_flags(char *path, afpvol_t *vol, const struct stat *st)
 {
     int adflags = 0;
     struct adouble ad;
+    static const char no_finder_info[ADEDLEN_FINDERI];
     const char *FinderInfo;
     uint16_t FinderFlags;
     uint16_t AFPattributes;
@@ -305,6 +306,11 @@ static void print_flags(char *path, afpvol_t *vol, const struct stat *st)
     }
 
     FinderInfo = ad_entry(&ad, ADEID_FINDERI);
+
+    if (FinderInfo == NULL) {
+        FinderInfo = no_finder_info;
+    }
+
     memcpy(&FinderFlags, FinderInfo + 8, 2);
     FinderFlags = ntohs(FinderFlags);
     memcpy(type, FinderInfo, 4);
@@ -447,7 +453,7 @@ static void print_flags(char *path, afpvol_t *vol, const struct stat *st)
 
     /* Type & Creator */
     for (i = 0; i < 4; i++) {
-        if (isalnum(type[i])) {
+        if (isalnum((unsigned char)type[i])) {
             putchar(type[i]);
         } else {
             putchar('-');
@@ -457,7 +463,7 @@ static void print_flags(char *path, afpvol_t *vol, const struct stat *st)
     putchar(' ');
 
     for (i = 0; i < 4; i++) {
-        if (isalnum(creator[i])) {
+        if (isalnum((unsigned char)creator[i])) {
             putchar(creator[i]);
         } else {
             putchar('-');

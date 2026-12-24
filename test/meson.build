@@ -17,9 +17,11 @@ if build_tests
     endif
 
     if enable_appletalk
+        subdir('getzones')
         subdir('macipgw')
         subdir('nbp')
         subdir('papd')
+        subdir('timelord')
     endif
 endif
 
