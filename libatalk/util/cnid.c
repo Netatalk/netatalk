@@ -1,4 +1,5 @@
 /*
+ * Copyright (C) 2009 Frank Lahm <franklahm@gmail.com>
  * Copyright (C) 2025 Daniel Markstedt <daniel@markstedt.net>
  *
  * This program is free software; you can redistribute it and/or modify
@@ -17,7 +18,6 @@
  * The permission notice below remains in effect for the material to which
  * it applies. It does not separately license the work of later contributors.
  *
- * Copyright (C) 2009 Frank Lahm <franklahm@gmail.com>
  * Copyright (C) 1991, 1993, 1994
  * The Regents of the University of California.  All rights reserved.
  *

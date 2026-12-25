@@ -1,4 +1,5 @@
 /*
+ * Copyright (C) 2010 Frank Lahm
  * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute it and/or modify
@@ -27,7 +28,6 @@
  * without expressed or implied warranties of any kind.
  *
  * Copyright (C) 1990,1991 Regents of The University of Michigan.
- * Copyright (C) 2010 Frank Lahm
  *
  * All Rights Reserved.
  *
