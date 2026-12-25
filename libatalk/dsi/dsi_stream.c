@@ -1,4 +1,5 @@
 /*
+ * Copyright (C) 2010,2011,2012 Frank Lahm <franklahm@googlemail.com>
  * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute it and/or modify
@@ -18,7 +19,6 @@
  * it applies. It does not separately license the work of later contributors.
  *
  * Copyright (C) 1998 Adrian Sun (asun@cobalt.com)
- * Copyright (C) 2010,2011,2012 Frank Lahm <franklahm@googlemail.com>
  *
  * Permission to use, copy, modify, and distribute this software and
  * its documentation for any purpose and without fee is hereby granted,
