@@ -57,11 +57,36 @@ they can coexist with each other.
 
 ## Upgrading to Netatalk 4.6
 
+### Default CNID backend changed to SQLite
+
+Netatalk 4.6 selects *sqlite* ahead of *dbd* as the default CNID backend
+when SQLite is built. A volume without an explicit **cnid scheme** in its own
+section, its **vol preset**, or **[Global]** starts using a new SQLite
+database. Netatalk does not convert its Berkeley DB data automatically; the
+old files remain unused, and the new database may assign different CNIDs,
+invalidating Classic Mac OS aliases or saved references.
+
+During a 4.6 upgrade, set **cnid scheme = dbd** for affected volumes before
+starting the new server if you need to keep their existing databases. This
+only defers migration: Netatalk 4.7 removes *dbd* entirely, as described in
+[Berkeley DB (dbd) CNID backend removal](#berkeley-db-dbd-cnid-backend-removal).
+To move to *sqlite*, back up the volume metadata and CNID state, disconnect
+clients and stop other writers, select **cnid scheme = sqlite**, then rebuild
+the database with **dbd -f** for each volume. Existing CNIDs may change.
+
+### Randnum UAM hardening
+
+Randnum remains a legacy, weak UAM intended only for old clients. Managing its
+*afppasswd* file is now root-only: use **afppasswd -r -a** *username* to reset
+or update a Randnum credential.
+
+### SRP UAM credentials store
+
 Netatalk 4.6 changes how the credential store used by the SRP UAM
 is maintained. Review the following steps before starting
 the new server if **uams_srp.so** is enabled.
 
-### afppasswd invocation
+#### afppasswd invocation
 
 **afppasswd** again accepts **-p** *path* for a non-default credential store.
 In SRP mode, *path* is the verifier directory and must match **srp verifier
@@ -76,7 +101,7 @@ Regular users may use **-p** when changing their own SRP verifier. It grants
 no additional privilege: filesystem permissions enforce access, so selecting
 someone else's store results in an access error.
 
-### SRP verifier migration
+#### SRP verifier migration
 
 SRP no longer uses one shared *afppasswd.srp* flat file. Its configured path
 is now a root-owned verifier directory containing one file for each numeric
@@ -143,11 +168,24 @@ root-owned disabled placeholder (and creates one if it is absent); use
 **afppasswd -a** *username* to set a password and re-enable the account.
 Existing sessions and other UAMs are unaffected.
 
-### Randnum hardening
+## Upgrading to Netatalk 4.5
 
-Randnum remains a legacy, weak UAM intended only for old clients. Managing its
-*afppasswd* file is now root-only: use **afppasswd -r -a** *username* to reset
-or update a Randnum credential.
+### DHX removed from the default UAM list
+
+Starting with Netatalk 4.5.0, the default **uam list** no longer includes
+**uams_dhx.so** (DHCAST128). DHX is insecure by today's standards, so the
+default configuration offers only **uams_dhx2.so** to harden authentication.
+An explicit **uam list** in *afp.conf* is not changed by the upgrade.
+
+If users need to authenticate from Mac OS 9 clients, append DHX explicitly
+to your current **uam list**, or if you don't have it set, configure one like
+the below example, which appends DHX to the default DHX2.
+
+    [Global]
+    uam list = uams_dhx2.so uams_dhx.so
+
+Enable DHX only when those older clients require it. Otherwise, leave the
+default **uam list** in place.
 
 ## Upgrading from Netatalk 3 to Netatalk 4
 
