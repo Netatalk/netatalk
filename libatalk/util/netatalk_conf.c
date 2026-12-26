@@ -1098,7 +1098,7 @@ int netatalk_readbuf_clamp(int readbuf, uint32_t quantum, uint64_t limit)
  *
  * @returns       const option string from "vol" or "defsec", or "defval" if not found
  */
-static const char *getoption_str(INIPARSER_DICTIONARY *conf, const char *vol,
+static const char *getoption_str(dictionary *conf, const char *vol,
                                  const char *opt, const char *defsec, const char *defval)
 {
     const char *result;
@@ -1130,7 +1130,7 @@ static const char *getoption_str(INIPARSER_DICTIONARY *conf, const char *vol,
  *
  * @returns       dynamically allocated option string from "vol" or "defsec", or "defval" if not found
  */
-static char *getoption_strdup(INIPARSER_DICTIONARY *conf, const char *vol,
+static char *getoption_strdup(dictionary *conf, const char *vol,
                               const char *opt, const char *defsec, const char *defval)
 {
     char *result;
@@ -1172,7 +1172,7 @@ static char *getoption_strdup(INIPARSER_DICTIONARY *conf, const char *vol,
  *
  * @returns dynamically allocated option string, or NULL on allocation failure
  */
-static char *getoption_strdup_alias(INIPARSER_DICTIONARY *conf, const char *vol,
+static char *getoption_strdup_alias(dictionary *conf, const char *vol,
                                     const char *opt, const char *alias,
                                     const char *defsec, const char *defval,
                                     const char *alias_warn, bool *alias_used)
@@ -1259,7 +1259,7 @@ static int conf_parse_bool(const char *opt, const char *val)
  *
  * @returns 1 when the key is set non-empty in [Global], else 0
  */
-static int conf_key_present(INIPARSER_DICTIONARY *conf, const char *opt)
+static int conf_key_present(dictionary *conf, const char *opt)
 {
     const char *raw = INIPARSER_GETSTR(conf, INISEC_GLOBAL, opt, NULL);
     return raw && *raw;
@@ -1279,7 +1279,7 @@ static int conf_key_present(INIPARSER_DICTIONARY *conf, const char *opt)
  *
  * @returns 1 when the key is set to a value in [min, max], else 0
  */
-static int conf_int_key_usable(INIPARSER_DICTIONARY *conf, const char *opt,
+static int conf_int_key_usable(dictionary *conf, const char *opt,
                                int min, int max)
 {
     const char *raw = INIPARSER_GETSTR(conf, INISEC_GLOBAL, opt, NULL);
@@ -1306,7 +1306,7 @@ static int conf_int_key_usable(INIPARSER_DICTIONARY *conf, const char *opt,
  *
  * @returns       const option string from "vol" or "defsec", or "defval" if not found
  */
-static int getoption_bool(INIPARSER_DICTIONARY *conf, const char *vol,
+static int getoption_bool(dictionary *conf, const char *vol,
                           const char *opt, const char *defsec, int defval)
 {
     int result;
@@ -1388,7 +1388,7 @@ int safe_atoi(const char *str, const char *param_name,
  *
  * @returns       int option from "vol" or "defsec", or "defval" if not found
  */
-static int getoption_int(INIPARSER_DICTIONARY *conf, const char *vol,
+static int getoption_int(dictionary *conf, const char *vol,
                          const char *opt, const char *defsec, int defval)
 {
     const char *strval;
@@ -1421,7 +1421,7 @@ static int getoption_int(INIPARSER_DICTIONARY *conf, const char *vol,
  *
  * @returns       uint32 option from "vol" or "defsec", or "defval"
  */
-static uint32_t getoption_uint32_strict(INIPARSER_DICTIONARY *conf,
+static uint32_t getoption_uint32_strict(dictionary *conf,
                                         const char *vol, const char *opt,
                                         const char *defsec, uint32_t minval,
                                         uint32_t maxval, uint32_t defval)
@@ -1490,7 +1490,7 @@ static uint32_t getoption_uint32_strict(INIPARSER_DICTIONARY *conf,
  *
  * @returns       1 or 0 from "vol", "defsec" or global, or "defval" if not found
  */
-static int vdgoption_bool(INIPARSER_DICTIONARY *conf, const char *vol,
+static int vdgoption_bool(dictionary *conf, const char *vol,
                           const char *opt, const char *defsec, int defval)
 {
     int result;
@@ -1531,7 +1531,7 @@ static int vdgoption_bool(INIPARSER_DICTIONARY *conf, const char *vol,
  *
  * @returns       const option string from "vol", "defsec" or global, or "defval" if not found
  */
-static const char *vdgoption_str(INIPARSER_DICTIONARY *conf, const char *vol,
+static const char *vdgoption_str(dictionary *conf, const char *vol,
                                  const char *opt, const char *defsec,
                                  const char *defval)
 {
@@ -1547,7 +1547,11 @@ static const char *vdgoption_str(INIPARSER_DICTIONARY *conf, const char *vol,
 
     if (result == NULL) {
         snprintf(option, sizeof(option), "%s:%s", INISEC_GLOBAL, opt);
-        result = iniparser_getstring(conf, option, defval);
+        result = iniparser_getstring(conf, option, NULL);
+    }
+
+    if (result == NULL) {
+        result = defval;
     }
 
     return result;

@@ -14,6 +14,6 @@ libasp = static_library(
     'asp',
     asp_sources,
     include_directories: root_includes,
-    dependencies: [bstring],
+    dependencies: [bstring, iniparser],
     install: false,
 )

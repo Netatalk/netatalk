@@ -416,7 +416,8 @@ uamdir = '-D_PATH_AFPDUAMPATH="' + libdir + '/netatalk/"'
 # Includes #
 ############
 
-include_dirs = [
+# Include paths shared by build targets and probes that need the same paths.
+build_include_dirs = [
     '.',
     'include',
     'sys',
@@ -424,11 +425,11 @@ include_dirs = [
 ]
 
 if host_os in ['dragonfly', 'freebsd', 'openbsd']
-    include_dirs += ['/usr/local/include']
+    build_include_dirs += ['/usr/local/include']
 elif host_os == 'netbsd'
-    include_dirs += ['/usr/pkg/include']
+    build_include_dirs += ['/usr/pkg/include']
 elif uname.found() and uname_stdout.to_lower().contains('omnios')
-    include_dirs += ['/opt/local/include']
+    build_include_dirs += ['/opt/local/include']
 endif
 
 # note: the brew app is not visible from within the brew build wrapper iteslf,
@@ -439,7 +440,7 @@ if use_homebrew
         if cpu == 'aarch64' and fs.is_dir('/opt/homebrew')
             brew_prefix = '/opt/homebrew'
             if fs.is_dir(brew_prefix + '/include')
-                include_dirs += brew_prefix + '/include'
+                build_include_dirs += brew_prefix + '/include'
             endif
         elif cpu == 'x86_64'
             brew_prefix = '/usr/local'
@@ -447,7 +448,7 @@ if use_homebrew
     elif host_os == 'linux' and fs.is_dir('/opt/linuxbrew/.linuxbrew')
         brew_prefix = '/home/linuxbrew/.linuxbrew'
         if fs.is_dir(brew_prefix + '/include')
-            include_dirs += brew_prefix + '/include'
+            build_include_dirs += brew_prefix + '/include'
         endif
     endif
 endif
@@ -537,9 +538,10 @@ endif
 # Header checks #
 #################
 
-header_dir = []
+# Keep system dependency probes narrow; BSD ports may live in /usr/local.
+system_probe_include_dirs = []
 if host_os in ['dragonfly', 'freebsd', 'openbsd']
-    header_dir += '/usr/local/include'
+    system_probe_include_dirs += '/usr/local/include'
 endif
 
 check_headers = [
@@ -547,7 +549,6 @@ check_headers = [
     'attr/xattr.h',
     'crypt.h',
     'dlfcn.h',
-    'iniparser/iniparser.h',
     'langinfo.h',
     'linux/dqblk/xfs.h',
     'linux/xqm.h',
@@ -569,7 +570,7 @@ check_headers = [
 ]
 
 foreach h : check_headers
-    if cc.has_header(h, include_directories: include_directories(header_dir))
+    if cc.has_header(h, include_directories: include_directories(build_include_dirs))
         cdata.set('HAVE_' + h.underscorify().to_upper(), 1)
     endif
 endforeach
@@ -759,55 +760,25 @@ endif
 # Check for iniparser
 #
 
-iniparser_path = get_option('with-iniparser-path')
+# The pkg-config file supplies the include path for <iniparser.h>.
+iniparser = dependency('iniparser', method: 'pkg-config', required: false)
 
-if iniparser_path != ''
-    iniparser = cc.find_library(
-        'iniparser',
-        dirs: iniparser_path / 'lib',
-        required: false,
+if not iniparser.found()
+    # Some packages have no pkg-config file: iniparser 4.1 in Debian 12 and
+    # Ubuntu 24.04, and iniparser 3.1 in OpenBSD and pkgsrc. Depending on the
+    # package, the header is in include/iniparser or directly in include.
+    iniparser = cc.find_library('iniparser', dirs: libsearch_dirs, required: false)
+
+    if cc.has_header(
+        'iniparser/iniparser.h',
+        include_directories: include_directories(build_include_dirs),
     )
-    include_dirs += [iniparser_path / 'include']
-else
-    iniparser = dependency('iniparser', required: false)
-
-    if not iniparser.found()
-        iniparser = cc.find_library('iniparser', dirs: libsearch_dirs, required: false)
+        cdata.set('HAVE_INIPARSER_INIPARSER_H', 1)
     endif
 endif
 
 if not iniparser.found()
     error('iniparser library required but not found!')
-endif
-
-iniparser_const_test_code = '''
-#include <iniparser.h>
-int main() {
-    const dictionary *d = 0;
-    iniparser_getboolean(d, "", 0);
-    return 0;
-}
-'''
-
-if cdata.has('HAVE_INIPARSER_INIPARSER_H')
-    iniparser_const_test_code = '''
-#include <iniparser/iniparser.h>
-int main() {
-    const dictionary *d = 0;
-    iniparser_getboolean(d, "", 0);
-    return 0;
-}
-'''
-endif
-
-have_iniparser_const = cc.compiles(
-    iniparser_const_test_code,
-    dependencies: iniparser,
-    name: 'iniparser functions accept const dictionary',
-)
-
-if have_iniparser_const
-    cdata.set('HAVE_INIPARSER_CONST_DICTIONARY', 1)
 endif
 
 #
@@ -860,7 +831,7 @@ elif eventloop_opt in ['auto', 'libev']
         # Find the header: standard include paths, then ev/ subdirs
         # (e.g. NetBSD pkgsrc installs to /usr/pkg/include/ev/)
         if libev_lib.found()
-            libev_incdirs = include_dirs
+            libev_incdirs = build_include_dirs
             if not cc.has_header(
                 'ev.h',
                 include_directories: include_directories(libev_incdirs),
@@ -954,7 +925,7 @@ else
         if cc.has_header(
             header,
             include_directories: include_directories(
-                [gssapi_path / 'include', header_dir],
+                [gssapi_path / 'include', system_probe_include_dirs],
             ),
         )
             cdata.set('HAVE_' + header.underscorify().to_upper(), 1)
@@ -1030,7 +1001,7 @@ else
         if cc.has_header(
             header,
             include_directories: include_directories(
-                [kerberos_path / 'include', header_dir],
+                [kerberos_path / 'include', system_probe_include_dirs],
             ),
         )
             cdata.set('HAVE_' + header.underscorify().to_upper(), 1)
@@ -1759,7 +1730,7 @@ else
 
         if cc.compiles(
             iconv_code,
-            include_directories: include_directories(include_dirs),
+            include_directories: include_directories(build_include_dirs),
             name: 'iconv with const inbuf',
         )
             cdata.set('ICONV_CONST', 'const')
@@ -1841,7 +1812,7 @@ else
         endif
     endif
 
-    pam_header_dirs = include_directories(header_dir)
+    pam_header_dirs = include_directories(system_probe_include_dirs)
 
     have_pam = pam.found() and (
         cc.has_header('security/pam_appl.h', include_directories: pam_header_dirs)
@@ -2525,7 +2496,7 @@ configure_file(
 # Building the modules  #
 #########################
 
-root_includes = include_directories(include_dirs)
+root_includes = include_directories(build_include_dirs)
 subdir('include')
 subdir('libatalk')
 subdir('bin')
