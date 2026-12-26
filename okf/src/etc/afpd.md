@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "etc/afpd"
-description: "68 files, 716 functions."
+description: "68 files, 717 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/etc/afpd"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-21T14:23:12+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 # Files

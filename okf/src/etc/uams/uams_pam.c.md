@@ -5,7 +5,7 @@ description: "Cleartext UAM with PAM authentication and the ClearTxtUAM printer 
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_pam.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,14 +28,14 @@ Initialized at line 167. Dispatches to: [PAM_conv](uams_pam.c.md#pam_conv)
 
 ### uams_clrtxt
 
-Initialized at line 821 as `struct uam_export`. Assigns:
+Initialized at line 831 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_pam.c.md#uam_setup)
 
 ### uams_pam
 
-Initialized at line 827 as `struct uam_export`. Assigns:
+Initialized at line 837 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_pam.c.md#uam_setup)
@@ -95,7 +95,7 @@ Called by: [login](uams_pam.c.md#login), [pam_changepw](uams_pam.c.md#pam_change
 static int login(void *obj, char *username, int ulen, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 213 to 356.
+Defined at lines 213 to 358.
 
 Check a cleartext password of up to 8 bytes with PAM.
 
@@ -106,14 +106,14 @@ Parameters:
 * `username`: user name from the request, receives the account name of a match
 * `ulen`: size of the username buffer
 * `uam_pwd`: receives the user entry after a successful login
-* `ibuf`: password field of the request, cut after 8 bytes
-* `ibuflen`: length of the request data, which must exceed 8
+* `ibuf`: password field of the request
+* `ibuflen`: length of ibuf, at least 8
 * `rbuf`: reply block, unused
 * `rbuflen`: unused
 
 Returns: AFP_OK, AFPERR_PWDEXPR, AFPERR_NOTAUTH, or AFPERR_PARAM
 
-Calls: [clrtxt_log_pam_error](uams_pam.c.md#clrtxt_log_pam_error), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option), [uam_checkuser](../afpd/uam.c.md#uam_checkuser), [uam_getname](../afpd/uam.c.md#uam_getname)
+Calls: [clrtxt_log_pam_error](uams_pam.c.md#clrtxt_log_pam_error), [explicit_bzero](../../libatalk/compat/explicit_bzero.c.md#explicit_bzero), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option), [uam_checkuser](../afpd/uam.c.md#uam_checkuser), [uam_getname](../afpd/uam.c.md#uam_getname)
 
 Called by: [pam_login](uams_pam.c.md#pam_login), [pam_login_ext](uams_pam.c.md#pam_login_ext)
 
@@ -123,7 +123,7 @@ Called by: [pam_login](uams_pam.c.md#pam_login), [pam_login_ext](uams_pam.c.md#p
 static int pam_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 374 to 402.
+Defined at lines 376 to 411.
 
 Read the user name of a cleartext FPLogin request and check its password with PAM.
 
@@ -137,7 +137,7 @@ Parameters:
 * `rbuf`: reply block, unused
 * `rbuflen`: 0 on return
 
-Returns: the result of login, AFPERR_PARAM for a name longer than the buffer, or AFPERR_MISC
+Returns: the result of login, AFPERR_PARAM for a name longer than the buffer or the request, or AFPERR_MISC
 
 Calls: [login](uams_pam.c.md#login), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option)
 
@@ -149,7 +149,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static int pam_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 421 to 450.
+Defined at lines 430 to 459.
 
 Read the user name of a cleartext FPLoginExt request and check its password with PAM.
 
@@ -176,7 +176,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static void pam_logout(void)
 ```
 
-Defined at lines 455 to 460.
+Defined at lines 464 to 469.
 
 Close the PAM session of the login and call pam_end.
 
@@ -188,7 +188,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static int pam_changepw(void *obj, char *username, struct passwd *pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 481 to 601.
+Defined at lines 490 to 610.
 
 Change a cleartext password with PAM.
 
@@ -217,7 +217,7 @@ Uses file-scope variables: `PAM_chauthtok_count`, `PAM_chauthtok_mode`, `PAM_old
 static int pam_printer(char *start, char *stop, char *username, struct papfile *out)
 ```
 
-Defined at lines 621 to 776.
+Defined at lines 630 to 786.
 
 Check a ClearTxtUAM printer login with PAM and close its session at once.
 
@@ -231,7 +231,7 @@ Parameters:
 
 Returns: 0, or -1 for a malformed string, a refused user, or a failed PAM step
 
-Calls: [append](../afpd/uam.c.md#append), [clrtxt_log_pam_error](uams_pam.c.md#clrtxt_log_pam_error), [explicit_bzero](../../libatalk/compat/explicit_bzero.c.md#explicit_bzero), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy), [uam_checkuser](../afpd/uam.c.md#uam_checkuser), [uam_getname](../afpd/uam.c.md#uam_getname)
+Calls: [append](../afpd/uam.c.md#append), [clrtxt_log_pam_error](uams_pam.c.md#clrtxt_log_pam_error), [explicit_bzero](../../libatalk/compat/explicit_bzero.c.md#explicit_bzero), [uam_checkuser](../afpd/uam.c.md#uam_checkuser), [uam_getname](../afpd/uam.c.md#uam_getname)
 
 Called by: [uam_setup](uams_pam.c.md#uam_setup)
 
@@ -241,7 +241,7 @@ Called by: [uam_setup](uams_pam.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 789 to 808.
+Defined at lines 799 to 818.
 
 Register the Cleartxt Passwrd login and password change and the ClearTxtUAM printer login.
 
@@ -265,7 +265,7 @@ Dispatched via: [uams_clrtxt](uams_pam.c.md#uams_clrtxt), [uams_pam](uams_pam.c.
 static void uam_cleanup(void)
 ```
 
-Defined at lines 814 to 819.
+Defined at lines 824 to 829.
 
 Unregister the Cleartxt Passwrd login and password change and the ClearTxtUAM printer login.
 

@@ -5,7 +5,7 @@ description: "DHCAST128 UAM with Unix password authentication."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_dhx_passwd.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -22,14 +22,14 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_dhx
 
-Initialized at line 570 as `struct uam_export`. Assigns:
+Initialized at line 574 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 
 ### uams_dhx_passwd
 
-Initialized at line 576 as `struct uam_export`. Assigns:
+Initialized at line 580 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
@@ -54,7 +54,7 @@ Called by: [passwd_logincont](uams_dhx_passwd.c.md#passwd_logincont), [pwd_login
 static int pwd_login(void *obj, char *username, int ulen, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 97 to 263.
+Defined at lines 97 to 267.
 
 Look up the user of a DHCAST128 login and answer the public key of the client with Mb and a challenge.
 
@@ -66,11 +66,11 @@ Parameters:
 * `ulen`: size of the username buffer
 * `uam_pwd`: unused
 * `ibuf`: Ma of the client, 16 bytes
-* `ibuflen`: length of ibuf, unused
+* `ibuflen`: length of ibuf, at least 16
 * `rbuf`: reply block
 * `rbuflen`: reply length on return
 
-Returns: AFPERR_AUTHCONT, AFPERR_NOTAUTH for an unknown or refused user, AFPERR_PARAM when a step fails, or AFPERR_MISC
+Returns: AFPERR_AUTHCONT, AFPERR_NOTAUTH for an unknown or refused user, AFPERR_PARAM for a short Ma or when a step fails, or AFPERR_MISC
 
 Calls: [dhx_release_key](uams_dhx_passwd.c.md#dhx_release_key), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option), [uam_checkuser](../afpd/uam.c.md#uam_checkuser), [uam_getname](../afpd/uam.c.md#uam_getname)
 
@@ -82,7 +82,7 @@ Called by: [passwd_login](uams_dhx_passwd.c.md#passwd_login), [passwd_login_ext]
 static int passwd_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 279 to 314.
+Defined at lines 283 to 318.
 
 Read the user name of an FPLogin request and start a DHCAST128 login.
 
@@ -108,7 +108,7 @@ Called by: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 static int passwd_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 337 to 366.
+Defined at lines 341 to 370.
 
 Read the user name of an FPLoginExt request and start a DHCAST128 login.
 
@@ -141,7 +141,7 @@ Called by: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 static int passwd_logincont(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 387 to 532.
+Defined at lines 391 to 536.
 
 Check the challenge answer and the password of a DHCAST128 login against the password hash.
 
@@ -167,7 +167,7 @@ Called by: [uam_setup](uams_dhx_passwd.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 544 to 555.
+Defined at lines 548 to 559.
 
 Register the DHCAST128 login of the passwd module.
 
@@ -191,7 +191,7 @@ Dispatched via: [uams_dhx](uams_dhx_passwd.c.md#uams_dhx), [uams_dhx_passwd](uam
 static void uam_cleanup(void)
 ```
 
-Defined at lines 561 to 568.
+Defined at lines 565 to 572.
 
 Release the session key and unregister the DHCAST128 login of the passwd module.
 

@@ -5,7 +5,7 @@ description: "DHX2 UAM with PAM authentication."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_dhx2_pam.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,14 +28,14 @@ Initialized at line 335. Dispatches to: [PAM_conv](uams_dhx2_pam.c.md#pam_conv)
 
 ### uams_dhx2
 
-Initialized at line 1414 as `struct uam_export`. Assigns:
+Initialized at line 1420 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx2_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx2_pam.c.md#uam_setup)
 
 ### uams_dhx2_pam
 
-Initialized at line 1421 as `struct uam_export`. Assigns:
+Initialized at line 1427 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx2_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx2_pam.c.md#uam_setup)
@@ -181,7 +181,7 @@ Uses file-scope variables: `PAM_username`, `dhxpwd`
 static int pam_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 498 to 533.
+Defined at lines 498 to 538.
 
 Read the user name of an FPLogin request and start a DHX2 login.
 
@@ -195,7 +195,7 @@ Parameters:
 * `rbuf`: reply block
 * `rbuflen`: reply length on return
 
-Returns: AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer, AFPERR_NOTAUTH, or AFPERR_MISC
+Returns: AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer or the request, AFPERR_NOTAUTH, or AFPERR_MISC
 
 Calls: [login](uams_dhx2_pam.c.md#login), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option)
 
@@ -207,7 +207,7 @@ Called by: [uam_setup](uams_dhx2_pam.c.md#uam_setup)
 static int pam_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 551 to 586.
+Defined at lines 556 to 591.
 
 Read the user name of an FPLoginExt request and start a DHX2 login.
 
@@ -234,7 +234,7 @@ Called by: [uam_setup](uams_dhx2_pam.c.md#uam_setup)
 static int logincont1(void *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 606 to 766.
+Defined at lines 611 to 771.
 
 Derive the session key from the public key of the client and answer its nonce.
 
@@ -261,7 +261,7 @@ Uses file-scope variables: `ID`, `K_MD5hash`, `K_hash_len`, `Ra`, `dhx_c2siv`, `
 static void dhx2_log_pam_error(pam_handle_t *ph, const char *step, int pam_err)
 ```
 
-Defined at lines 778 to 783.
+Defined at lines 783 to 788.
 
 Log a failed PAM step through [uam_log_pam_failure()](../../libatalk/util/unix.c.md#uam_log_pam_failure).
 
@@ -284,7 +284,7 @@ Uses file-scope variables: `PAM_username`
 static int logincont2(void *obj_in, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 804 to 1023.
+Defined at lines 809 to 1028.
 
 Check the server nonce and the password of a DHX2 login with PAM.
 
@@ -312,7 +312,7 @@ Uses file-scope variables: `K_MD5hash`, `K_hash_len`, `PAM_conversation`, `PAM_p
 static int pam_logincont(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1040 to 1062.
+Defined at lines 1045 to 1068.
 
 Route an FPLoginCont request to the step that the session ID and the state expect.
 
@@ -340,7 +340,7 @@ Uses file-scope variables: `ID`
 static void pam_logout(void)
 ```
 
-Defined at lines 1068 to 1073.
+Defined at lines 1074 to 1079.
 
 Close the PAM session of the login and call pam_end.
 
@@ -354,7 +354,7 @@ Uses file-scope variables: `pamh`
 static int changepw_1(void *obj, char *uname, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1090 to 1097.
+Defined at lines 1096 to 1103.
 
 Start the Diffie-Hellman exchange of a DHX2 password change and remember the user.
 
@@ -380,7 +380,7 @@ Uses file-scope variables: `PAM_username`
 static int changepw_2(void *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1110 to 1114.
+Defined at lines 1116 to 1120.
 
 Derive the session key of a DHX2 password change, as logincont1 does for a login.
 
@@ -403,7 +403,7 @@ Called by: [dhx2_changepw](uams_dhx2_pam.c.md#dhx2_changepw)
 static int changepw_3(void *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1134 to 1312.
+Defined at lines 1140 to 1318.
 
 Check the server nonce and the old password, then set the new password with PAM.
 
@@ -430,7 +430,7 @@ Uses file-scope variables: `K_MD5hash`, `K_hash_len`, `PAM_conversation`, `PAM_p
 static int dhx2_changepw(void *obj, char *uname, struct passwd *pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1330 to 1367.
+Defined at lines 1336 to 1373.
 
 Run the three FPChangePassword requests of a DHX2 password change in order.
 
@@ -457,7 +457,7 @@ Called by: [uam_setup](uams_dhx2_pam.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 1379 to 1399.
+Defined at lines 1385 to 1405.
 
 Register the DHX2 login and password change, and generate the Diffie-Hellman group.
 
@@ -481,7 +481,7 @@ Dispatched via: [uams_dhx2](uams_dhx2_pam.c.md#uams_dhx2), [uams_dhx2_pam](uams_
 static void uam_cleanup(void)
 ```
 
-Defined at lines 1405 to 1412.
+Defined at lines 1411 to 1418.
 
 Unregister the DHX2 login and password change, and release the Diffie-Hellman group.
 

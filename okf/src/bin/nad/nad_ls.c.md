@@ -5,7 +5,7 @@ description: "The nad ls command: list entries with their Mac metadata."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/nad/nad_ls.c"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [bin/nad](../nad.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -152,7 +152,7 @@ Called by: [ad_print](nad_ls.c.md#ad_print)
 static void print_flags(char *path, afpvol_t *vol, const struct stat *st)
 ```
 
-Defined at lines 264 to 483.
+Defined at lines 264 to 489.
 
 Print the Mac metadata columns of an entry for nad ls -l.
 
@@ -175,7 +175,7 @@ Uses file-scope variables: `labels`
 static void print_mode(const struct stat *st)
 ```
 
-Defined at lines 494 to 558.
+Defined at lines 500 to 564.
 
 Print the type letter and the permission bits of an entry as ls shows them.
 
@@ -190,7 +190,7 @@ Called by: [ad_print](nad_ls.c.md#ad_print)
 static int get_terminal_width(void)
 ```
 
-Defined at lines 570 to 588.
+Defined at lines 576 to 594.
 
 Return the width of the terminal for column output.
 
@@ -206,7 +206,7 @@ Called by: [print_columns](nad_ls.c.md#print_columns)
 static unsigned int print_name_sanitized(const char *name)
 ```
 
-Defined at lines 597 to 612.
+Defined at lines 603 to 618.
 
 Print a file name with a question mark for each character that does not print.
 
@@ -223,7 +223,7 @@ Called by: [ad_print](nad_ls.c.md#ad_print), [print_columns](nad_ls.c.md#print_c
 static void print_columns(char **names, unsigned int count)
 ```
 
-Defined at lines 623 to 671.
+Defined at lines 629 to 677.
 
 Print names in columns that fit the terminal width, filling each column first.
 
@@ -243,7 +243,7 @@ Called by: [ad_ls_r](nad_ls.c.md#ad_ls_r)
 static int ad_print(char *path, const struct stat *st, afpvol_t *vol)
 ```
 
-Defined at lines 684 to 706.
+Defined at lines 690 to 712.
 
 Print one entry, as a plain name or as a long line under -l.
 
@@ -268,7 +268,7 @@ Uses file-scope variables: `ls_l`, `ls_u`
 static int ad_ls_r(char *path, afpvol_t *vol)
 ```
 
-Defined at lines 721 to 925.
+Defined at lines 727 to 931.
 
 List a file, or the entries of a directory, and descend under -R.
 
@@ -292,7 +292,7 @@ Uses file-scope variables: `alarmed` in [bin/dbd/cmd_dbd.c](../dbd/cmd_dbd.c.md)
 int nad_ls(int argc, char **argv, AFPObj *obj)
 ```
 
-Defined at lines 940 to 1052. Declared in [bin/nad/nad.h](nad.h.md).
+Defined at lines 946 to 1058. Declared in [bin/nad/nad.h](nad.h.md).
 
 Run the nad ls command.
 

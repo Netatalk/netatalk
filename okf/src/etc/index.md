@@ -1,6 +1,6 @@
 # src/etc
 
-* [afpd](afpd.md) - 68 files, 716 functions. Files in [afpd/](afpd/).
+* [afpd](afpd.md) - 68 files, 717 functions. Files in [afpd/](afpd/).
 * [atalkd](atalkd.md) - 20 files, 51 functions. Files in [atalkd/](atalkd/).
 * [netatalk](netatalk.md) - 7 files, 48 functions. Files in [netatalk/](netatalk/).
 * [papd](papd.md) - 22 files, 119 functions. Files in [papd/](papd/).

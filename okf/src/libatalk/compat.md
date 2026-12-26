@@ -5,7 +5,7 @@ description: "4 files, 6 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/compat"
 tags: ["libatalk/compat"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 # Files
@@ -25,7 +25,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
 * [libatalk/cnid](cnid.md): 40 calls
 * [bin/afppasswd](../bin/afppasswd.md): 30 calls
 * [bin/nad](../bin/nad.md): 30 calls
-* [etc/uams](../etc/uams.md): 30 calls
+* [etc/uams](../etc/uams.md): 28 calls
 * [libatalk/util](util.md): 19 calls
 * [etc/netatalk](../etc/netatalk.md): 8 calls
 * [libatalk/adouble](adouble.md): 8 calls
@@ -40,9 +40,9 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
 
 # Most called functions
 
-* [strlcpy](compat/strlcpy.c.md#strlcpy): 90 callers
+* [strlcpy](compat/strlcpy.c.md#strlcpy): 87 callers
 * [strnlen](compat/misc.c.md#strnlen): 59 callers
 * [asprintf](compat/misc.c.md#asprintf): 39 callers
-* [explicit_bzero](compat/explicit_bzero.c.md#explicit_bzero): 35 callers
+* [explicit_bzero](compat/explicit_bzero.c.md#explicit_bzero): 36 callers
 * [strlcat](compat/strlcpy.c.md#strlcat): 25 callers
 * [vasprintf](compat/misc.c.md#vasprintf): 4 callers

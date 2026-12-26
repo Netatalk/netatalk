@@ -5,7 +5,7 @@ description: "ACL support of afpd: FPAccess, FPGetACL, FPSetACL, and the Darwin 
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/acls.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -524,7 +524,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 2076 to 2266.
+Defined at lines 2076 to 2272.
 
 FPSetACL: remove or replace the ACL of an object.
 
@@ -533,7 +533,7 @@ Owner and group UUID changes succeed without effect. kFileSec_REMOVEACL reduces 
 Parameters:
 * `obj`: session object
 * `ibuf`: request block
-* `ibuflen`: request block length, unused
+* `ibuflen`: request block length
 * `rbuf`: reply block, unused
 * `rbuflen`: reply buffer capacity on entry, 0 on return
 
@@ -551,7 +551,7 @@ Uses file-scope variables: `afp_errno` in [etc/afpd/directory.c](directory.c.md)
 int acltoownermode(const AFPObj *obj, const struct vol *vol, char *path, struct stat *st, struct maccess *ma)
 ```
 
-Defined at lines 2286 to 2313.
+Defined at lines 2292 to 2319.
 
 Fold the ACL of path into the AFP access rights of the session user.
 

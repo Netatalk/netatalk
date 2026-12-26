@@ -5,7 +5,7 @@ description: "The getzones command: list AppleTalk zones through ZIP."
 resource: "https://github.com/Netatalk/netatalk/blob/main/bin/getzones/getzones.c"
 tags: ["bin/getzones"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [bin/getzones](../getzones.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -18,7 +18,7 @@ Part of the [bin/getzones](../getzones.md) subsystem. Built from the commit reco
 * [atalk/util.h](../../include/atalk/util.h.md)
 * [atalk/zip.h](../../include/atalk/zip.h.md)
 * [netatalk/at.h](../../sys/netatalk/at.h.md)
-* System headers: `atalk/ddp.h`, `netdb.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/param.h`, `sys/socket.h`, `sys/time.h`, `sys/types.h`, `sys/uio.h`, `unistd.h`
+* System headers: `atalk/ddp.h`, `netdb.h`, `stdbool.h`, `stdio.h`, `stdlib.h`, `string.h`, `sys/param.h`, `sys/socket.h`, `sys/time.h`, `sys/types.h`, `sys/uio.h`, `unistd.h`
 
 # Functions
 
@@ -28,7 +28,7 @@ Part of the [bin/getzones](../getzones.md) subsystem. Built from the commit reco
 static void usage(char *s)
 ```
 
-Defined at lines 51 to 57.
+Defined at lines 53 to 59.
 
 Print the usage of getzones to stderr and exit with 1.
 
@@ -43,7 +43,7 @@ Called by: [main](getzones.c.md#main)
 int main(int argc, char *argv[])
 ```
 
-Defined at lines 77 to 230.
+Defined at lines 79 to 234.
 
 Ask an AppleTalk router for zone information through ZIP and print it.
 
@@ -65,11 +65,11 @@ Calls: [add_charset](../../libatalk/unicode/charcnv.c.md#add_charset), [atalk_at
 void do_atp_lookup(struct sockaddr_at *saddr, uint8_t lookup_type, charset_t charset)
 ```
 
-Defined at lines 245 to 328.
+Defined at lines 249 to 347.
 
 Run a ZIP request over ATP, print the zones of each reply, and exit.
 
-GetZoneList and GetLocalZones ask page by page, from index 1 on, until a reply carries the last flag. GetMyZone asks once with index 0. Each request has a timeout of 2 seconds and 5 tries. The call exits with 0 after the last page, or with 1 for an ATP error.
+GetZoneList and GetLocalZones ask page by page, from index 1 on, until a reply carries the last flag. GetMyZone asks once with index 0. Each request has a timeout of 2 seconds and 5 tries. The call exits with 0 after the last page, or with 1 for an ATP error or a short reply.
 
 Parameters:
 * `saddr`: router to ask
@@ -83,17 +83,20 @@ Called by: [main](getzones.c.md#main)
 ### print_zones
 
 ```c
-static void print_zones(short n, const char *buf, charset_t charset)
+static bool print_zones(uint16_t n, const unsigned char *buf, size_t len, charset_t charset)
 ```
 
-Defined at lines 337 to 362.
+Defined at lines 359 to 388.
 
 Print zones from a getzone reply.
 
 Parameters:
 * `n`: number of zones in this packet
 * `buf`: zone length/name pairs
+* `len`: bytes of buf that the reply holds
 * `charset`: charset to convert zone names from
+
+Returns: whether the reply holds all n zones
 
 Calls: [convert_string_allocate](../../libatalk/unicode/charcnv.c.md#convert_string_allocate)
 
@@ -105,7 +108,7 @@ Called by: [do_atp_lookup](getzones.c.md#do_atp_lookup)
 void do_getnetinfo(struct sockaddr_at *dest, const char *zone_to_confirm, charset_t charset)
 ```
 
-Defined at lines 376 to 441.
+Defined at lines 402 to 467.
 
 Send a ZIP GetNetInfo request, wait for its reply, and print it.
 
@@ -126,7 +129,7 @@ Called by: [main](getzones.c.md#main)
 static void print_gnireply(ssize_t len, uint8_t *buf, charset_t charset)
 ```
 
-Defined at lines 455 to 568.
+Defined at lines 481 to 594.
 
 Print the fields of a ZIP GetNetInfo reply.
 
@@ -147,7 +150,7 @@ Called by: [do_getnetinfo](getzones.c.md#do_getnetinfo)
 void do_query(struct sockaddr_at *dest, uint16_t network, charset_t charset)
 ```
 
-Defined at lines 582 to 661.
+Defined at lines 608 to 687.
 
 Send a ZIP query for one network and print the zones of the replies.
 
@@ -168,7 +171,7 @@ Called by: [main](getzones.c.md#main)
 static int print_and_count_zones_in_reply(uint8_t *buf, size_t len, charset_t charset)
 ```
 
-Defined at lines 675 to 725.
+Defined at lines 701 to 751.
 
 Print the network number and the zone name of each tuple in a ZIP reply.
 

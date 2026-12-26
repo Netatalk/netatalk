@@ -5,7 +5,7 @@ description: "Guest UAM: No User Authent and the NoAuthUAM printer login."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_guest.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -23,7 +23,7 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_guest
 
-Initialized at line 203 as `struct uam_export`. Assigns:
+Initialized at line 204 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_guest.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_guest.c.md#uam_setup)
@@ -87,7 +87,7 @@ Called by: [uam_setup](uams_guest.c.md#uam_setup)
 static int noauth_printer(char *start, char *stop, char *username, struct papfile *out)
 ```
 
-Defined at lines 119 to 169.
+Defined at lines 119 to 170.
 
 Accept a NoAuthUAM printer login for any existing user name, without a password.
 
@@ -101,7 +101,7 @@ Parameters:
 
 Returns: 0, or -1 for a malformed string, an unknown user, or a failed malloc
 
-Calls: [append](../afpd/uam.c.md#append), [strlcpy](../../libatalk/compat/strlcpy.c.md#strlcpy)
+Calls: [append](../afpd/uam.c.md#append)
 
 Called by: [uam_setup](uams_guest.c.md#uam_setup)
 
@@ -111,7 +111,7 @@ Called by: [uam_setup](uams_guest.c.md#uam_setup)
 static int uam_setup(void *handle, const char *path)
 ```
 
-Defined at lines 179 to 192.
+Defined at lines 180 to 193.
 
 Register the No User Authent login and the NoAuthUAM printer login.
 
@@ -133,7 +133,7 @@ Dispatched via: [uams_guest](uams_guest.c.md#uams_guest)
 static void uam_cleanup(void)
 ```
 
-Defined at lines 197 to 201.
+Defined at lines 198 to 202.
 
 Unregister the No User Authent login and the NoAuthUAM printer login.
 

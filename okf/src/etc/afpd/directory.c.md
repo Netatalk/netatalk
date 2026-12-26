@@ -5,7 +5,7 @@ description: "Directory resolution by CNID and path, the AFP directory commands,
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/directory.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-20T20:33:34+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -1444,7 +1444,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_mapname(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4613 to 4720.
+Defined at lines 4613 to 4728.
 
 FPMapName: map a user or group name to a Unix ID or a UUID.
 
@@ -1452,7 +1452,7 @@ Subfunctions 1 and 2 take a UTF-8 user or group name and need AFP 3.0. Subfuncti
 
 Parameters:
 * `obj`: session object
-* `ibuf`: request block, receives a NUL after the name
+* `ibuf`: request block
 * `ibuflen`: request block length
 * `rbuf`: reply block, receives the ID or UUID
 * `rbuflen`: reply buffer capacity on entry, reply length on return
@@ -1469,7 +1469,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_closedir(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4735 to 4749.
+Defined at lines 4743 to 4757.
 
 FPCloseDir: accept the close of a variable DID directory.
 
@@ -1494,7 +1494,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_opendir(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 4768 to 4811.
+Defined at lines 4776 to 4819.
 
 FPOpenDir: return the DID of a directory.
 

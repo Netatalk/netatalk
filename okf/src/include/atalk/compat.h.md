@@ -5,7 +5,7 @@ description: "Portability declarations for missing system and C library function
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/compat.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-26T23:02:49+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -81,7 +81,7 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 static struct timespec atalk_stat_mtime_timespec(const struct stat *st)
 ```
 
-Defined at lines 57 to 69.
+Defined at lines 60 to 72.
 
 Return the stat mtime as a timespec, with tv_nsec 0 if unavailable.
 
@@ -93,7 +93,7 @@ Called by: [add_filemeta](../../etc/afpd/spotlight.c.md#add_filemeta), [afp_open
 static struct timespec atalk_stat_ctime_timespec(const struct stat *st)
 ```
 
-Defined at lines 72 to 84.
+Defined at lines 75 to 87.
 
 Return the stat ctime as a timespec, with tv_nsec 0 if unavailable.
 
@@ -105,7 +105,7 @@ Called by: [ea_cache_entry](../../etc/afpd/ad_cache.c.md#ea_cache_entry), [renam
 static bool atalk_timespec_eq(const struct timespec *a, const struct timespec *b)
 ```
 
-Defined at lines 87 to 91.
+Defined at lines 90 to 94.
 
 Tell whether two timespecs are the same instant.
 
@@ -117,7 +117,7 @@ Called by: [rename_staged_link](../../etc/afpd/file.c.md#rename_staged_link), [r
 static struct timespec atalk_stat_atime_timespec(const struct stat *st)
 ```
 
-Defined at lines 94 to 106.
+Defined at lines 97 to 109.
 
 Return the stat atime as a timespec, with tv_nsec 0 if unavailable.
 
@@ -129,7 +129,7 @@ Called by: [add_filemeta](../../etc/afpd/spotlight.c.md#add_filemeta), [setfile]
 static void atalk_timespec_to_timeval(struct timeval *tv, const struct timespec *ts)
 ```
 
-Defined at lines 109 to 114.
+Defined at lines 112 to 117.
 
 Store a timespec in a timeval, truncated to microseconds.
 

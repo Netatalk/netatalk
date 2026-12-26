@@ -1,5 +1,5 @@
 {
-"commit": "43f89658764f90e3c2e00b6c3eaa8cc6f3844e5e",
+"commit": "2ac88c1345b7e798a91280b655904bb68adafd34",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -12709,6 +12709,11 @@
 {
 "from": "etc/afpd/auth.c#afp_login",
 "kind": "call",
+"to": "etc/afpd/auth.c#second_login_refused"
+},
+{
+"from": "etc/afpd/auth.c#afp_login",
+"kind": "call",
 "to": "etc/afpd/auth.c#send_reply"
 },
 {
@@ -12744,6 +12749,11 @@
 {
 "from": "etc/afpd/auth.c#afp_login_ext",
 "kind": "call",
+"to": "etc/afpd/auth.c#second_login_refused"
+},
+{
+"from": "etc/afpd/auth.c#afp_login_ext",
+"kind": "call",
 "to": "etc/afpd/auth.c#send_reply"
 },
 {
@@ -12764,12 +12774,22 @@
 {
 "from": "etc/afpd/auth.c#afp_logincont",
 "kind": "call",
+"to": "etc/afpd/auth.c#second_login_refused"
+},
+{
+"from": "etc/afpd/auth.c#afp_logincont",
+"kind": "call",
 "to": "etc/afpd/auth.c#send_reply"
 },
 {
 "from": "etc/afpd/auth.c#afp_logincont",
 "kind": "use",
 "to": "etc/afpd/auth.c#afp_uam"
+},
+{
+"from": "etc/afpd/auth.c#afp_logout",
+"kind": "call",
+"to": "etc/afpd/auth.c#auth_logout"
 },
 {
 "from": "etc/afpd/auth.c#afp_logout",
@@ -12785,6 +12805,16 @@
 "from": "etc/afpd/auth.c#afp_logout",
 "kind": "call",
 "to": "etc/afpd/ofork.c#of_close_all_forks"
+},
+{
+"from": "etc/afpd/auth.c#afp_logout",
+"kind": "use",
+"to": "etc/afpd/switch.c#afp_switch"
+},
+{
+"from": "etc/afpd/auth.c#afp_logout",
+"kind": "use",
+"to": "etc/afpd/switch.c#preauth_switch"
 },
 {
 "from": "etc/afpd/directory.c#afp_mapid",
@@ -30016,6 +30046,11 @@
 {
 "from": "etc/uams/uams_pam.c#login",
 "kind": "call",
+"to": "libatalk/compat/explicit_bzero.c#explicit_bzero"
+},
+{
+"from": "etc/uams/uams_pam.c#login",
+"kind": "call",
 "to": "etc/afpd/uam.c#uam_afpserver_option"
 },
 {
@@ -34134,11 +34169,6 @@
 "to": "etc/afpd/uam.c#append"
 },
 {
-"from": "etc/uams/uams_guest.c#noauth_printer",
-"kind": "call",
-"to": "libatalk/compat/strlcpy.c#strlcpy"
-},
-{
 "from": "etc/afpd/directory.c#object_cnid",
 "kind": "call",
 "to": "libatalk/adouble/ad_flush.c#ad_close"
@@ -35415,11 +35445,6 @@
 {
 "from": "etc/uams/uams_pam.c#pam_printer",
 "kind": "call",
-"to": "libatalk/compat/strlcpy.c#strlcpy"
-},
-{
-"from": "etc/uams/uams_pam.c#pam_printer",
-"kind": "call",
 "to": "etc/afpd/uam.c#uam_checkuser"
 },
 {
@@ -35601,11 +35626,6 @@
 "from": "etc/uams/uams_passwd.c#passwd_printer",
 "kind": "call",
 "to": "libatalk/compat/explicit_bzero.c#explicit_bzero"
-},
-{
-"from": "etc/uams/uams_passwd.c#passwd_printer",
-"kind": "call",
-"to": "libatalk/compat/strlcpy.c#strlcpy"
 },
 {
 "from": "etc/uams/uams_passwd.c#passwd_printer",
@@ -38288,6 +38308,21 @@
 "to": "libatalk/acl/cache.c#uuidcache"
 },
 {
+"from": "etc/afpd/auth.c#second_login_refused",
+"kind": "call",
+"to": "etc/afpd/auth.c#send_reply"
+},
+{
+"from": "etc/afpd/auth.c#second_login_refused",
+"kind": "use",
+"to": "etc/afpd/switch.c#afp_switch"
+},
+{
+"from": "etc/afpd/auth.c#second_login_refused",
+"kind": "use",
+"to": "etc/afpd/switch.c#preauth_switch"
+},
+{
 "from": "etc/afpd/fce_api.c#send_fce_event",
 "kind": "call",
 "to": "etc/afpd/afprun.c#afprun_bg"
@@ -38668,6 +38703,21 @@
 "from": "etc/afpd/auth.c#set_auth_switch",
 "kind": "call",
 "to": "etc/afpd/extattrs.c#afp_listextattr"
+},
+{
+"from": "etc/afpd/auth.c#set_auth_switch",
+"kind": "call",
+"to": "etc/afpd/auth.c#afp_login"
+},
+{
+"from": "etc/afpd/auth.c#set_auth_switch",
+"kind": "call",
+"to": "etc/afpd/auth.c#afp_login_ext"
+},
+{
+"from": "etc/afpd/auth.c#set_auth_switch",
+"kind": "call",
+"to": "etc/afpd/auth.c#afp_logincont"
 },
 {
 "from": "etc/afpd/auth.c#set_auth_switch",
@@ -42899,11 +42949,6 @@
 "to": "etc/afpd/switch.c#postauth_switch"
 },
 {
-"from": "etc/afpd/switch.c#uam_afpserver_action",
-"kind": "use",
-"to": "etc/afpd/switch.c#preauth_switch"
-},
-{
 "from": "etc/afpd/uam.c#uam_afpserver_option",
 "kind": "call",
 "to": "libatalk/util/socket.c#getip_string"
@@ -45719,6 +45764,11 @@
 "from": "etc/afpd/switch.c#postauth_switch",
 "kind": "table",
 "to": "etc/afpd/auth.c#afp_login"
+},
+{
+"from": "etc/afpd/switch.c#postauth_switch",
+"kind": "table",
+"to": "etc/afpd/auth.c#afp_login_ext"
 },
 {
 "from": "etc/afpd/switch.c#postauth_switch",
@@ -48584,7 +48634,7 @@
 "file": "etc/afpd/acls.c",
 "id": "etc/afpd/acls.c#acltoownermode",
 "kind": "function",
-"line": 2286,
+"line": 2292,
 "static": false
 },
 {
@@ -48976,7 +49026,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#ad_ls_r",
 "kind": "function",
-"line": 721,
+"line": 727,
 "static": true
 },
 {
@@ -49168,7 +49218,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#ad_print",
 "kind": "function",
-"line": 684,
+"line": 690,
 "static": true
 },
 {
@@ -49872,7 +49922,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_changepw",
 "kind": "function",
-"line": 1498,
+"line": 1540,
 "static": false
 },
 {
@@ -49880,7 +49930,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_closedir",
 "kind": "function",
-"line": 4735,
+"line": 4743,
 "static": false
 },
 {
@@ -50240,7 +50290,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_getuserinfo",
 "kind": "function",
-"line": 1598,
+"line": 1640,
 "static": false
 },
 {
@@ -50272,7 +50322,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_login",
 "kind": "function",
-"line": 1160,
+"line": 1181,
 "static": false
 },
 {
@@ -50280,7 +50330,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_login_ext",
 "kind": "function",
-"line": 1247,
+"line": 1272,
 "static": false
 },
 {
@@ -50288,7 +50338,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_logincont",
 "kind": "function",
-"line": 1422,
+"line": 1452,
 "static": false
 },
 {
@@ -50296,7 +50346,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#afp_logout",
 "kind": "function",
-"line": 1460,
+"line": 1495,
 "static": false
 },
 {
@@ -50344,7 +50394,7 @@
 "file": "etc/afpd/directory.c",
 "id": "etc/afpd/directory.c#afp_opendir",
 "kind": "function",
-"line": 4768,
+"line": 4776,
 "static": false
 },
 {
@@ -50680,7 +50730,7 @@
 "file": "etc/papd/file.c",
 "id": "etc/papd/file.c#append",
 "kind": "function",
-"line": 135,
+"line": 136,
 "static": false
 },
 {
@@ -51296,7 +51346,7 @@
 "file": "include/atalk/compat.h",
 "id": "include/atalk/compat.h#atalk_stat_atime_timespec",
 "kind": "function",
-"line": 94,
+"line": 97,
 "static": true
 },
 {
@@ -51304,7 +51354,7 @@
 "file": "include/atalk/compat.h",
 "id": "include/atalk/compat.h#atalk_stat_ctime_timespec",
 "kind": "function",
-"line": 72,
+"line": 75,
 "static": true
 },
 {
@@ -51312,7 +51362,7 @@
 "file": "include/atalk/compat.h",
 "id": "include/atalk/compat.h#atalk_stat_mtime_timespec",
 "kind": "function",
-"line": 57,
+"line": 60,
 "static": true
 },
 {
@@ -51320,7 +51370,7 @@
 "file": "include/atalk/compat.h",
 "id": "include/atalk/compat.h#atalk_timespec_eq",
 "kind": "function",
-"line": 87,
+"line": 90,
 "static": true
 },
 {
@@ -51328,7 +51378,7 @@
 "file": "include/atalk/compat.h",
 "id": "include/atalk/compat.h#atalk_timespec_to_timeval",
 "kind": "function",
-"line": 109,
+"line": 112,
 "static": true
 },
 {
@@ -51520,7 +51570,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_load",
 "kind": "function",
-"line": 1748,
+"line": 1790,
 "static": false
 },
 {
@@ -51544,7 +51594,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_register",
 "kind": "function",
-"line": 1721,
+"line": 1763,
 "static": false
 },
 {
@@ -51568,7 +51618,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_uamfind",
 "kind": "function",
-"line": 1692,
+"line": 1734,
 "static": false
 },
 {
@@ -51584,7 +51634,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#auth_unload",
 "kind": "function",
-"line": 1795,
+"line": 1837,
 "static": false
 },
 {
@@ -52024,7 +52074,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#changepw_1",
 "kind": "function",
-"line": 1090,
+"line": 1096,
 "static": true
 },
 {
@@ -52032,7 +52082,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#changepw_2",
 "kind": "function",
-"line": 1110,
+"line": 1116,
 "static": true
 },
 {
@@ -52040,7 +52090,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#changepw_3",
 "kind": "function",
-"line": 1134,
+"line": 1140,
 "static": true
 },
 {
@@ -54888,7 +54938,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_changepw",
 "kind": "function",
-"line": 1330,
+"line": 1336,
 "static": true
 },
 {
@@ -54912,7 +54962,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#dhx2_log_pam_error",
 "kind": "function",
-"line": 778,
+"line": 783,
 "static": true
 },
 {
@@ -54952,7 +55002,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#dhx_log_pam_error",
 "kind": "function",
-"line": 533,
+"line": 544,
 "static": true
 },
 {
@@ -55464,7 +55514,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#do_atp_lookup",
 "kind": "function",
-"line": 245,
+"line": 249,
 "static": false
 },
 {
@@ -55496,7 +55546,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#do_getnetinfo",
 "kind": "function",
-"line": 376,
+"line": 402,
 "static": false
 },
 {
@@ -55544,7 +55594,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#do_query",
 "kind": "function",
-"line": 582,
+"line": 608,
 "static": false
 },
 {
@@ -56880,7 +56930,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#get_terminal_width",
 "kind": "function",
-"line": 570,
+"line": 576,
 "static": true
 },
 {
@@ -58704,7 +58754,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#login",
 "kind": "function",
-"line": 471,
+"line": 475,
 "static": true
 },
 {
@@ -58728,7 +58778,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#login",
 "kind": "function",
-"line": 400,
+"line": 404,
 "static": true
 },
 {
@@ -58744,7 +58794,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#logincont1",
 "kind": "function",
-"line": 606,
+"line": 611,
 "static": true
 },
 {
@@ -58752,7 +58802,7 @@
 "file": "etc/uams/uams_dhx2_passwd.c",
 "id": "etc/uams/uams_dhx2_passwd.c#logincont1",
 "kind": "function",
-"line": 513,
+"line": 518,
 "static": true
 },
 {
@@ -58760,7 +58810,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#logincont2",
 "kind": "function",
-"line": 804,
+"line": 809,
 "static": true
 },
 {
@@ -58768,7 +58818,7 @@
 "file": "etc/uams/uams_dhx2_passwd.c",
 "id": "etc/uams/uams_dhx2_passwd.c#logincont2",
 "kind": "function",
-"line": 696,
+"line": 701,
 "static": true
 },
 {
@@ -59304,7 +59354,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#main",
 "kind": "function",
-"line": 77,
+"line": 79,
 "static": false
 },
 {
@@ -59712,7 +59762,7 @@
 "file": "etc/papd/file.c",
 "id": "etc/papd/file.c#morespace",
 "kind": "function",
-"line": 96,
+"line": 97,
 "static": false
 },
 {
@@ -59880,7 +59930,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#nad_ls",
 "kind": "function",
-"line": 940,
+"line": 946,
 "static": false
 },
 {
@@ -60832,7 +60882,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#pam_changepw",
 "kind": "function",
-"line": 824,
+"line": 835,
 "static": true
 },
 {
@@ -60840,7 +60890,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#pam_changepw",
 "kind": "function",
-"line": 481,
+"line": 490,
 "static": true
 },
 {
@@ -60856,7 +60906,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#pam_login",
 "kind": "function",
-"line": 429,
+"line": 433,
 "static": true
 },
 {
@@ -60864,7 +60914,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#pam_login",
 "kind": "function",
-"line": 374,
+"line": 376,
 "static": true
 },
 {
@@ -60872,7 +60922,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_login_ext",
 "kind": "function",
-"line": 551,
+"line": 556,
 "static": true
 },
 {
@@ -60880,7 +60930,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#pam_login_ext",
 "kind": "function",
-"line": 484,
+"line": 495,
 "static": true
 },
 {
@@ -60888,7 +60938,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#pam_login_ext",
 "kind": "function",
-"line": 421,
+"line": 430,
 "static": true
 },
 {
@@ -60896,7 +60946,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_logincont",
 "kind": "function",
-"line": 1040,
+"line": 1045,
 "static": true
 },
 {
@@ -60904,7 +60954,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#pam_logincont",
 "kind": "function",
-"line": 560,
+"line": 571,
 "static": true
 },
 {
@@ -60912,7 +60962,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#pam_logout",
 "kind": "function",
-"line": 1068,
+"line": 1074,
 "static": true
 },
 {
@@ -60920,7 +60970,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#pam_logout",
 "kind": "function",
-"line": 796,
+"line": 807,
 "static": true
 },
 {
@@ -60928,7 +60978,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#pam_logout",
 "kind": "function",
-"line": 455,
+"line": 464,
 "static": true
 },
 {
@@ -60936,7 +60986,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#pam_printer",
 "kind": "function",
-"line": 621,
+"line": 630,
 "static": true
 },
 {
@@ -61048,7 +61098,7 @@
 "file": "etc/uams/uams_dhx_passwd.c",
 "id": "etc/uams/uams_dhx_passwd.c#passwd_login",
 "kind": "function",
-"line": 279,
+"line": 283,
 "static": true
 },
 {
@@ -61056,7 +61106,7 @@
 "file": "etc/uams/uams_passwd.c",
 "id": "etc/uams/uams_passwd.c#passwd_login",
 "kind": "function",
-"line": 159,
+"line": 162,
 "static": true
 },
 {
@@ -61064,7 +61114,7 @@
 "file": "etc/uams/uams_dhx2_passwd.c",
 "id": "etc/uams/uams_dhx2_passwd.c#passwd_login_ext",
 "kind": "function",
-"line": 457,
+"line": 462,
 "static": true
 },
 {
@@ -61072,7 +61122,7 @@
 "file": "etc/uams/uams_dhx_passwd.c",
 "id": "etc/uams/uams_dhx_passwd.c#passwd_login_ext",
 "kind": "function",
-"line": 337,
+"line": 341,
 "static": true
 },
 {
@@ -61080,7 +61130,7 @@
 "file": "etc/uams/uams_passwd.c",
 "id": "etc/uams/uams_passwd.c#passwd_login_ext",
 "kind": "function",
-"line": 217,
+"line": 220,
 "static": true
 },
 {
@@ -61088,7 +61138,7 @@
 "file": "etc/uams/uams_dhx2_passwd.c",
 "id": "etc/uams/uams_dhx2_passwd.c#passwd_logincont",
 "kind": "function",
-"line": 851,
+"line": 856,
 "static": true
 },
 {
@@ -61096,7 +61146,7 @@
 "file": "etc/uams/uams_dhx_passwd.c",
 "id": "etc/uams/uams_dhx_passwd.c#passwd_logincont",
 "kind": "function",
-"line": 387,
+"line": 391,
 "static": true
 },
 {
@@ -61104,7 +61154,7 @@
 "file": "etc/uams/uams_passwd.c",
 "id": "etc/uams/uams_passwd.c#passwd_printer",
 "kind": "function",
-"line": 262,
+"line": 265,
 "static": true
 },
 {
@@ -61488,7 +61538,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#print_and_count_zones_in_reply",
 "kind": "function",
-"line": 675,
+"line": 701,
 "static": true
 },
 {
@@ -61504,7 +61554,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#print_columns",
 "kind": "function",
-"line": 623,
+"line": 629,
 "static": true
 },
 {
@@ -61536,7 +61586,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#print_gnireply",
 "kind": "function",
-"line": 455,
+"line": 481,
 "static": true
 },
 {
@@ -61576,7 +61626,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#print_mode",
 "kind": "function",
-"line": 494,
+"line": 500,
 "static": true
 },
 {
@@ -61584,7 +61634,7 @@
 "file": "bin/nad/nad_ls.c",
 "id": "bin/nad/nad_ls.c#print_name_sanitized",
 "kind": "function",
-"line": 597,
+"line": 603,
 "static": true
 },
 {
@@ -61648,7 +61698,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#print_zones",
 "kind": "function",
-"line": 337,
+"line": 359,
 "static": true
 },
 {
@@ -62717,6 +62767,14 @@
 },
 {
 "documented": true,
+"file": "etc/afpd/auth.c",
+"id": "etc/afpd/auth.c#second_login_refused",
+"kind": "function",
+"line": 1149,
+"static": true
+},
+{
+"documented": true,
 "file": "etc/atalkd/config.c",
 "id": "etc/atalkd/config.c#seed",
 "kind": "function",
@@ -63536,7 +63594,7 @@
 "file": "etc/afpd/auth.c",
 "id": "etc/afpd/auth.c#singleuser_admits_uid",
 "kind": "function",
-"line": 446,
+"line": 450,
 "static": false
 },
 {
@@ -64944,7 +65002,7 @@
 "file": "etc/papd/file.c",
 "id": "etc/papd/file.c#spoolerror",
 "kind": "function",
-"line": 174,
+"line": 175,
 "static": false
 },
 {
@@ -64952,7 +65010,7 @@
 "file": "etc/papd/file.c",
 "id": "etc/papd/file.c#spoolreply",
 "kind": "function",
-"line": 154,
+"line": 155,
 "static": false
 },
 {
@@ -65968,7 +66026,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#uam_cleanup",
 "kind": "function",
-"line": 1405,
+"line": 1411,
 "static": true
 },
 {
@@ -65976,7 +66034,7 @@
 "file": "etc/uams/uams_dhx2_passwd.c",
 "id": "etc/uams/uams_dhx2_passwd.c#uam_cleanup",
 "kind": "function",
-"line": 897,
+"line": 902,
 "static": true
 },
 {
@@ -65984,7 +66042,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#uam_cleanup",
 "kind": "function",
-"line": 1069,
+"line": 1080,
 "static": true
 },
 {
@@ -65992,7 +66050,7 @@
 "file": "etc/uams/uams_dhx_passwd.c",
 "id": "etc/uams/uams_dhx_passwd.c#uam_cleanup",
 "kind": "function",
-"line": 561,
+"line": 565,
 "static": true
 },
 {
@@ -66008,7 +66066,7 @@
 "file": "etc/uams/uams_guest.c",
 "id": "etc/uams/uams_guest.c#uam_cleanup",
 "kind": "function",
-"line": 197,
+"line": 198,
 "static": true
 },
 {
@@ -66016,7 +66074,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#uam_cleanup",
 "kind": "function",
-"line": 814,
+"line": 824,
 "static": true
 },
 {
@@ -66024,7 +66082,7 @@
 "file": "etc/uams/uams_passwd.c",
 "id": "etc/uams/uams_passwd.c#uam_cleanup",
 "kind": "function",
-"line": 411,
+"line": 415,
 "static": true
 },
 {
@@ -66120,7 +66178,7 @@
 "file": "etc/uams/uams_dhx2_pam.c",
 "id": "etc/uams/uams_dhx2_pam.c#uam_setup",
 "kind": "function",
-"line": 1379,
+"line": 1385,
 "static": true
 },
 {
@@ -66128,7 +66186,7 @@
 "file": "etc/uams/uams_dhx2_passwd.c",
 "id": "etc/uams/uams_dhx2_passwd.c#uam_setup",
 "kind": "function",
-"line": 884,
+"line": 889,
 "static": true
 },
 {
@@ -66136,7 +66194,7 @@
 "file": "etc/uams/uams_dhx_pam.c",
 "id": "etc/uams/uams_dhx_pam.c#uam_setup",
 "kind": "function",
-"line": 1046,
+"line": 1057,
 "static": true
 },
 {
@@ -66144,7 +66202,7 @@
 "file": "etc/uams/uams_dhx_passwd.c",
 "id": "etc/uams/uams_dhx_passwd.c#uam_setup",
 "kind": "function",
-"line": 544,
+"line": 548,
 "static": true
 },
 {
@@ -66160,7 +66218,7 @@
 "file": "etc/uams/uams_guest.c",
 "id": "etc/uams/uams_guest.c#uam_setup",
 "kind": "function",
-"line": 179,
+"line": 180,
 "static": true
 },
 {
@@ -66168,7 +66226,7 @@
 "file": "etc/uams/uams_pam.c",
 "id": "etc/uams/uams_pam.c#uam_setup",
 "kind": "function",
-"line": 789,
+"line": 799,
 "static": true
 },
 {
@@ -66176,7 +66234,7 @@
 "file": "etc/uams/uams_passwd.c",
 "id": "etc/uams/uams_passwd.c#uam_setup",
 "kind": "function",
-"line": 392,
+"line": 396,
 "static": true
 },
 {
@@ -66456,7 +66514,7 @@
 "file": "bin/getzones/getzones.c",
 "id": "bin/getzones/getzones.c#usage",
 "kind": "function",
-"line": 51,
+"line": 53,
 "static": true
 },
 {

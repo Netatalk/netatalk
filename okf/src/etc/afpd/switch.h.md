@@ -5,7 +5,7 @@ description: "AFP command dispatch tables and UAM handler replacement interface.
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/switch.h"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -19,4 +19,4 @@ Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in 
 
 # Macros
 
-* Undocumented: `UAM_AFPSERVER_POSTAUTH`, `UAM_AFPSERVER_PREAUTH`
+* Undocumented: `UAM_AFPSERVER_POSTAUTH`

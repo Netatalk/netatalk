@@ -5,7 +5,7 @@ description: "AFP login, logout, password, and session token commands, and UAM l
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/afpd/auth.c"
 tags: ["etc/afpd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-03T08:50:15+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/afpd](../afpd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -130,7 +130,7 @@ Parameters:
 
 Returns: err for AFP_OK and AFPERR_AUTHCONT, or AFP_OK when obj->exit returns
 
-Called by: [afp_login](auth.c.md#afp_login), [afp_login_ext](auth.c.md#afp_login_ext), [afp_logincont](auth.c.md#afp_logincont)
+Called by: [afp_login](auth.c.md#afp_login), [afp_login_ext](auth.c.md#afp_login_ext), [afp_logincont](auth.c.md#afp_logincont), [second_login_refused](auth.c.md#second_login_refused)
 
 Mentioned in the documentation of: [afp_dsi_die](afp_dsi.c.md#afp_dsi_die)
 
@@ -184,7 +184,7 @@ Returns: AFPERR_NOOP
 static int set_auth_switch(const AFPObj *obj, int expired)
 ```
 
-Defined at lines 355 to 433.
+Defined at lines 355 to 437.
 
 Install the command table of a logged-in session.
 
@@ -195,7 +195,7 @@ A valid login switches to the postauth table and adds the commands of the negoti
 * 3.1 adds FPSyncDir, FPSyncFork, FPEnumerateExt2, and the Spotlight command.
 * 3.2 adds the extended attribute commands and, with ACL support, the ACL commands.
 
-An expired password keeps the preauth table. Every command then answers AFPERR_PWDEXPR, except FPLogout and FPChangePassword.
+An expired password selects a table where every command answers AFPERR_PWDEXPR, except the login commands, FPLogout, and FPChangePassword.
 
 Parameters:
 * `obj`: session object
@@ -203,7 +203,7 @@ Parameters:
 
 Returns: AFP_OK
 
-Calls: [afp_access](acls.c.md#afp_access), [afp_bytelock_ext](fork.c.md#afp_bytelock_ext), [afp_catsearch_ext](catsearch.c.md#afp_catsearch_ext), [afp_changepw](auth.c.md#afp_changepw), [afp_disconnect](auth.c.md#afp_disconnect), [afp_enumerate_ext](enumerate.c.md#afp_enumerate_ext), [afp_enumerate_ext2](enumerate.c.md#afp_enumerate_ext2), [afp_errpwdexpired](auth.c.md#afp_errpwdexpired), [afp_getacl](acls.c.md#afp_getacl), [afp_getextattr](extattrs.c.md#afp_getextattr), [afp_getsession](auth.c.md#afp_getsession), [afp_listextattr](extattrs.c.md#afp_listextattr), [afp_logout](auth.c.md#afp_logout), [afp_read_ext](fork.c.md#afp_read_ext), [afp_remextattr](extattrs.c.md#afp_remextattr), [afp_setacl](acls.c.md#afp_setacl), [afp_setextattr](extattrs.c.md#afp_setextattr), [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc), [afp_syncdir](directory.c.md#afp_syncdir), [afp_syncfork](fork.c.md#afp_syncfork), [afp_write_ext](fork.c.md#afp_write_ext), [afp_zzzzz](auth.c.md#afp_zzzzz), [uam_afpserver_action](switch.c.md#uam_afpserver_action)
+Calls: [afp_access](acls.c.md#afp_access), [afp_bytelock_ext](fork.c.md#afp_bytelock_ext), [afp_catsearch_ext](catsearch.c.md#afp_catsearch_ext), [afp_changepw](auth.c.md#afp_changepw), [afp_disconnect](auth.c.md#afp_disconnect), [afp_enumerate_ext](enumerate.c.md#afp_enumerate_ext), [afp_enumerate_ext2](enumerate.c.md#afp_enumerate_ext2), [afp_errpwdexpired](auth.c.md#afp_errpwdexpired), [afp_getacl](acls.c.md#afp_getacl), [afp_getextattr](extattrs.c.md#afp_getextattr), [afp_getsession](auth.c.md#afp_getsession), [afp_listextattr](extattrs.c.md#afp_listextattr), [afp_login](auth.c.md#afp_login), [afp_login_ext](auth.c.md#afp_login_ext), [afp_logincont](auth.c.md#afp_logincont), [afp_logout](auth.c.md#afp_logout), [afp_read_ext](fork.c.md#afp_read_ext), [afp_remextattr](extattrs.c.md#afp_remextattr), [afp_setacl](acls.c.md#afp_setacl), [afp_setextattr](extattrs.c.md#afp_setextattr), [afp_spotlight_rpc](spotlight.c.md#afp_spotlight_rpc), [afp_syncdir](directory.c.md#afp_syncdir), [afp_syncfork](fork.c.md#afp_syncfork), [afp_write_ext](fork.c.md#afp_write_ext), [afp_zzzzz](auth.c.md#afp_zzzzz), [uam_afpserver_action](switch.c.md#uam_afpserver_action)
 
 Called by: [afp_changepw](auth.c.md#afp_changepw), [login](auth.c.md#login)
 
@@ -215,7 +215,7 @@ Uses file-scope variables: `afp_switch` in [etc/afpd/switch.c](switch.c.md), `po
 bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
 ```
 
-Defined at lines 446 to 449.
+Defined at lines 450 to 453.
 
 Tell whether the server may serve a user.
 
@@ -235,11 +235,11 @@ Called by: [login](auth.c.md#login)
 static int login(AFPObj *obj, struct passwd *pwd, void(*logout)(void), int expired)
 ```
 
-Defined at lines 471 to 580.
+Defined at lines 475 to 580.
 
 Finish a login after the UAM accepted the user.
 
-The call records the UAM's logout first, unless an earlier login holds one, so a session it refuses still logs out at its end. It refuses root, a user that a single-user server may not serve, and a login past the connection limit. It sets the groups and switches the euid and egid to the user. A member of the admin group keeps the root euid instead. The force user and force group options then override the switch.
+The call records the UAM's logout first, so a session it refuses still logs out at its end. It refuses root, a user that a single-user server may not serve, and a login past the connection limit. It sets the groups and switches the euid and egid to the user. A member of the admin group keeps the root euid instead. The force user and force group options then override the switch.
 
 Next the call installs the command table and reports the login with the client address to the master afpd. It resets the umask, because PAM may change it. A [DSI](../../include/atalk/dsi.h.md#struct-dsi) session also installs its signal handlers again.
 
@@ -274,7 +274,7 @@ A PAM module's close can need the rights its open had: FreeBSD's pam_xdg removes
 Parameters:
 * `obj`: session object with a logout hook
 
-Called by: [afp_asp_close](afp_asp.c.md#afp_asp_close), [afp_dsi_end](afp_dsi.c.md#afp_dsi_end)
+Called by: [afp_asp_close](afp_asp.c.md#afp_asp_close), [afp_dsi_end](afp_dsi.c.md#afp_dsi_end), [afp_logout](auth.c.md#afp_logout)
 
 ### auth_switch_back
 
@@ -462,17 +462,39 @@ Called by: [afp_login](auth.c.md#afp_login), [afp_login_ext](auth.c.md#afp_login
 
 Uses file-scope variables: `afp_version_index`
 
+### second_login_refused
+
+```c
+static bool second_login_refused(const AFPObj *obj, size_t *rbuflen)
+```
+
+Defined at lines 1149 to 1160.
+
+Answer a logged-in session's login request with AFPERR_MISC and end it.
+
+Parameters:
+* `obj`: session object
+* `rbuflen`: 0 on return for a refused request
+
+Returns: true for a request it refused
+
+Calls: [send_reply](auth.c.md#send_reply)
+
+Called by: [afp_login](auth.c.md#afp_login), [afp_login_ext](auth.c.md#afp_login_ext), [afp_logincont](auth.c.md#afp_logincont)
+
+Uses file-scope variables: `afp_switch` in [etc/afpd/switch.c](switch.c.md), `preauth_switch` in [etc/afpd/switch.c](switch.c.md)
+
 ### afp_login
 
 ```c
 int afp_login(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1160 to 1229.
+Defined at lines 1181 to 1254.
 
 FPLogin: select the AFP version and the UAM, and run the first login step.
 
-The request holds the version string and the UAM name as Pascal strings, then the data of the UAM. A UAM that needs another round trip answers AFPERR_AUTHCONT, and FPLoginCont continues. An accepted user goes through login. Every other failure answers the client and ends the session. After the master announced a shutdown, the failure is AFPERR_SHUTDOWN.
+The request holds the version string and the UAM name as Pascal strings, then the data of the UAM. A UAM that needs another round trip answers AFPERR_AUTHCONT, and FPLoginCont continues. An accepted user goes through login. Every other failure answers the client and ends the session. A logged-in session gets AFPERR_MISC, and any other AFPERR_SHUTDOWN after the master announced a shutdown.
 
 Parameters:
 * `obj`: session object
@@ -483,7 +505,9 @@ Parameters:
 
 Returns: AFP_OK or AFPERR_AUTHCONT, and after a failure AFP_OK when the session exit returns
 
-Calls: [auth_uamfind](auth.c.md#auth_uamfind), [create_session_key](auth.c.md#create_session_key), [get_version](auth.c.md#get_version), [login](auth.c.md#login), [send_reply](auth.c.md#send_reply)
+Calls: [auth_uamfind](auth.c.md#auth_uamfind), [create_session_key](auth.c.md#create_session_key), [get_version](auth.c.md#get_version), [login](auth.c.md#login), [second_login_refused](auth.c.md#second_login_refused), [send_reply](auth.c.md#send_reply)
+
+Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 
 Uses file-scope variables: `afp_uam`, `nologin` in [etc/afpd/main.c](main.c.md)
 
@@ -495,7 +519,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch]
 int afp_login_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1247 to 1406.
+Defined at lines 1272 to 1435.
 
 FPLoginExt: select the AFP version and the UAM, and run the first login step with a UTF-8 user name.
 
@@ -510,11 +534,13 @@ Parameters:
 
 Returns: AFP_OK or AFPERR_AUTHCONT, and after a failure AFP_OK when the session exit returns
 
-Calls: [auth_uamfind](auth.c.md#auth_uamfind), [create_session_key](auth.c.md#create_session_key), [get_version](auth.c.md#get_version), [login](auth.c.md#login), [send_reply](auth.c.md#send_reply)
+Calls: [auth_uamfind](auth.c.md#auth_uamfind), [create_session_key](auth.c.md#create_session_key), [get_version](auth.c.md#get_version), [login](auth.c.md#login), [second_login_refused](auth.c.md#second_login_refused), [send_reply](auth.c.md#send_reply)
+
+Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 
 Uses file-scope variables: `afp_uam`, `nologin` in [etc/afpd/main.c](main.c.md)
 
-Dispatched via: [preauth_switch](switch.c.md#preauth_switch)
+Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch](switch.c.md#preauth_switch)
 
 ### afp_logincont
 
@@ -522,11 +548,11 @@ Dispatched via: [preauth_switch](switch.c.md#preauth_switch)
 int afp_logincont(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1422 to 1444.
+Defined at lines 1452 to 1478.
 
 FPLoginCont: pass the next login step to the UAM that FPLogin selected.
 
-Without a selected UAM or a logincont hook, the call answers AFPERR_NOTAUTH and ends the session. An accepted user goes through login.
+The call answers a logged-in session with AFPERR_MISC, and one without a selected UAM or a logincont hook with AFPERR_NOTAUTH, and ends it. An accepted user goes through login.
 
 Parameters:
 * `obj`: session object
@@ -537,7 +563,9 @@ Parameters:
 
 Returns: AFP_OK or AFPERR_AUTHCONT, and after a failure AFP_OK when the session exit returns
 
-Calls: [login](auth.c.md#login), [send_reply](auth.c.md#send_reply)
+Calls: [login](auth.c.md#login), [second_login_refused](auth.c.md#second_login_refused), [send_reply](auth.c.md#send_reply)
+
+Called by: [set_auth_switch](auth.c.md#set_auth_switch)
 
 Uses file-scope variables: `afp_uam`
 
@@ -549,11 +577,11 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch]
 int afp_logout(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1460 to 1478.
+Defined at lines 1495 to 1520.
 
-FPLogout: close every fork and volume of the session.
+FPLogout: close every fork and volume, log out of the UAM, and serve only the login commands and FPLogout from then on.
 
-A [DSI](../../include/atalk/dsi.h.md#struct-dsi) session sets DSI_AFP_LOGGED_OUT, so the session ends at the next failed receive, such as the client closing the connection. With FCE the call also sends a logout event.
+A [DSI](../../include/atalk/dsi.h.md#struct-dsi) session sets DSI_AFP_LOGGED_OUT, so until a new login the session ends at the next failed receive, such as the client closing the connection. With FCE the call also sends a logout event.
 
 Parameters:
 * `obj`: session object
@@ -564,9 +592,11 @@ Parameters:
 
 Returns: AFP_OK
 
-Calls: [close_all_vol](volume.c.md#close_all_vol), [fce_register](fce_api.c.md#fce_register), [of_close_all_forks](ofork.c.md#of_close_all_forks)
+Calls: [auth_logout](auth.c.md#auth_logout), [close_all_vol](volume.c.md#close_all_vol), [fce_register](fce_api.c.md#fce_register), [of_close_all_forks](ofork.c.md#of_close_all_forks)
 
 Called by: [set_auth_switch](auth.c.md#set_auth_switch)
+
+Uses file-scope variables: `afp_switch` in [etc/afpd/switch.c](switch.c.md), `preauth_switch` in [etc/afpd/switch.c](switch.c.md)
 
 Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch](switch.c.md#preauth_switch)
 
@@ -576,7 +606,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch), [preauth_switch]
 int afp_changepw(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1498 to 1578.
+Defined at lines 1540 to 1620.
 
 FPChangePassword: pass a password change to the UAM that the request names.
 
@@ -605,7 +635,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 int afp_getuserinfo(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 1598 to 1672.
+Defined at lines 1640 to 1714.
 
 FPGetUserInfo: return the user ID, the group ID, or the UUID of the session user.
 
@@ -632,7 +662,7 @@ Dispatched via: [postauth_switch](switch.c.md#postauth_switch)
 struct uam_obj * auth_uamfind(const int type, const char *name, const int len)
 ```
 
-Defined at lines 1692 to 1709.
+Defined at lines 1734 to 1751.
 
 Find a registered UAM by name.
 
@@ -655,7 +685,7 @@ Called by: [afp_changepw](auth.c.md#afp_changepw), [afp_login](auth.c.md#afp_log
 int auth_register(const int type, struct uam_obj *uam)
 ```
 
-Defined at lines 1721 to 1735.
+Defined at lines 1763 to 1777.
 
 Add a UAM to the list of its type.
 
@@ -673,7 +703,7 @@ Called by: [uam_register](uam.c.md#uam_register)
 int auth_load(AFPObj *obj, const char *path, const char *list)
 ```
 
-Defined at lines 1748 to 1792.
+Defined at lines 1790 to 1834.
 
 Load the UAM modules that the uam list option names.
 
@@ -698,7 +728,7 @@ Uses file-scope variables: `uam_modules`
 void auth_unload(void)
 ```
 
-Defined at lines 1795 to 1805.
+Defined at lines 1837 to 1847.
 
 get rid of all of the uams
 

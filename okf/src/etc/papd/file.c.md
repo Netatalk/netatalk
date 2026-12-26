@@ -5,7 +5,7 @@ description: "Print job buffers of papd: lines, appended data, and status replie
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/papd/file.c"
 tags: ["etc/papd"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/papd](../papd.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -24,7 +24,7 @@ Part of the [etc/papd](../papd.md) subsystem. Built from the commit recorded in 
 int markline(struct papfile *pf, char **start, int *linelength, int *crlflength)
 ```
 
-Defined at lines 37 to 83.
+Defined at lines 37 to 84.
 
 Find the next line in the input buffer of a print job.
 
@@ -48,7 +48,7 @@ Called by: [ch_creator](headers.c.md#ch_creator), [ch_endcomm](headers.c.md#ch_e
 void morespace(struct papfile *pf, const char *data, int len)
 ```
 
-Defined at lines 96 to 127.
+Defined at lines 97 to 128.
 
 Append data to a papfile buffer, after moving the data to the buffer start and growing the buffer as needed.
 
@@ -67,7 +67,7 @@ Called by: [append](file.c.md#append)
 void append(struct papfile *pf, const char *data, int len)
 ```
 
-Defined at lines 135 to 144.
+Defined at lines 136 to 145.
 
 Append data to a papfile buffer.
 
@@ -85,7 +85,7 @@ Called by: [cq_default](queries.c.md#cq_default), [cq_feature](queries.c.md#cq_f
 void spoolreply(struct papfile *out, char *str)
 ```
 
-Defined at lines 154 to 166.
+Defined at lines 155 to 167.
 
 Append a PostScript status message for the client, `%%[ status: str ]%%`.
 
@@ -103,7 +103,7 @@ Called by: [cm_psquery](magics.c.md#cm_psquery), [ps](magics.c.md#ps)
 void spoolerror(struct papfile *out, char *str)
 ```
 
-Defined at lines 174 to 186.
+Defined at lines 175 to 187.
 
 Append a PostScript error message for the client, `%%[ Error: str ]%%`.
 

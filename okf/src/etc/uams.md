@@ -5,7 +5,7 @@ description: "10 files, 116 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/etc/uams"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 # Files
@@ -28,7 +28,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-10-12T21:52:14+02:00 }
 # Calls into
 
 * [etc/afpd](afpd.md): 77 calls
-* [libatalk/compat](../libatalk/compat.md): 30 calls
+* [libatalk/compat](../libatalk/compat.md): 28 calls
 * [libatalk/util](../libatalk/util.md): 9 calls
 * [include/atalk](../include/atalk.md): 3 calls
 * [libatalk/unicode](../libatalk/unicode.md): 1 calls

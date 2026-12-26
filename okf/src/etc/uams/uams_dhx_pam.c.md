@@ -5,7 +5,7 @@ description: "DHCAST128 UAM with PAM authentication."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_dhx_pam.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -26,14 +26,14 @@ Initialized at line 213. Dispatches to: [PAM_conv](uams_dhx_pam.c.md#pam_conv)
 
 ### uams_dhx
 
-Initialized at line 1079 as `struct uam_export`. Assigns:
+Initialized at line 1090 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx_pam.c.md#uam_setup)
 
 ### uams_dhx_pam
 
-Initialized at line 1085 as `struct uam_export`. Assigns:
+Initialized at line 1096 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx_pam.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx_pam.c.md#uam_setup)
@@ -82,7 +82,7 @@ Dispatched via: [PAM_conversation](uams_dhx_pam.c.md#pam_conversation)
 static int dhx_setup(void *obj, const unsigned char *ibuf, size_t ibuflen, unsigned char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 237 to 382.
+Defined at lines 237 to 386.
 
 Answer the public key of the client in a DHCAST128 exchange with Mb and a challenge.
 
@@ -91,11 +91,11 @@ The group is the fixed 128-bit prime of the protocol with generator 7. The call 
 Parameters:
 * `obj`: session object, which also seeds the session ID
 * `ibuf`: Ma of the client, 16 bytes
-* `ibuflen`: length of ibuf, unused
+* `ibuflen`: length of ibuf, at least 16
 * `rbuf`: reply block
 * `rbuflen`: reply length on return
 
-Returns: AFPERR_AUTHCONT, AFPERR_MISC for a libgcrypt version mismatch, or AFPERR_PARAM when a step fails
+Returns: AFPERR_AUTHCONT, AFPERR_MISC for a libgcrypt version mismatch, or AFPERR_PARAM for a short Ma or when a step fails
 
 Calls: [dhx_release_key](uams_dhx_pam.c.md#dhx_release_key), [explicit_bzero](../../libatalk/compat/explicit_bzero.c.md#explicit_bzero), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option)
 
@@ -109,7 +109,7 @@ Uses file-scope variables: `K`, `g_binary`, `msg2_iv`, `p_binary`, `randbuf`
 static int login(void *obj, unsigned char *username, int ulen, struct passwd **uam_pwd, const unsigned char *ibuf, size_t ibuflen, unsigned char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 400 to 412.
+Defined at lines 404 to 416.
 
 Look up the user of a DHCAST128 login and start the Diffie-Hellman exchange.
 
@@ -135,7 +135,7 @@ Called by: [pam_login](uams_dhx_pam.c.md#pam_login), [pam_login_ext](uams_dhx_pa
 static int pam_login(void *obj, struct passwd **uam_pwd, unsigned char *ibuf, size_t ibuflen, unsigned char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 429 to 465.
+Defined at lines 433 to 476.
 
 Read the user name of an FPLogin request and start a DHCAST128 login.
 
@@ -149,7 +149,7 @@ Parameters:
 * `rbuf`: reply block
 * `rbuflen`: reply length on return
 
-Returns: AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer, AFPERR_NOTAUTH, or AFPERR_MISC
+Returns: AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer or the request, AFPERR_NOTAUTH, or AFPERR_MISC
 
 Calls: [login](uams_dhx_pam.c.md#login), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option)
 
@@ -161,7 +161,7 @@ Called by: [uam_setup](uams_dhx_pam.c.md#uam_setup)
 static int pam_login_ext(void *obj, char *uname, struct passwd **uam_pwd, const unsigned char *ibuf, size_t ibuflen, unsigned char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 484 to 521.
+Defined at lines 495 to 532.
 
 Read the user name of an FPLoginExt request and start a DHCAST128 login.
 
@@ -188,7 +188,7 @@ Called by: [uam_setup](uams_dhx_pam.c.md#uam_setup)
 static void dhx_log_pam_error(pam_handle_t *ph, const char *user, const char *step, int pam_err)
 ```
 
-Defined at lines 533 to 539.
+Defined at lines 544 to 550.
 
 Log a failed PAM step through [uam_log_pam_failure()](../../libatalk/util/unix.c.md#uam_log_pam_failure).
 
@@ -210,7 +210,7 @@ Called by: [pam_changepw](uams_dhx_pam.c.md#pam_changepw), [pam_logincont](uams_
 static int pam_logincont(void *obj, struct passwd **uam_pwd, const unsigned char *ibuf, size_t ibuflen, unsigned char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 560 to 791.
+Defined at lines 571 to 802.
 
 Check the challenge answer and the password of a DHCAST128 login with PAM.
 
@@ -238,7 +238,7 @@ Uses file-scope variables: `K`, `msg3_iv`, `randbuf`
 static void pam_logout(void)
 ```
 
-Defined at lines 796 to 801.
+Defined at lines 807 to 812.
 
 Close the PAM session of the login and call pam_end.
 
@@ -250,7 +250,7 @@ Called by: [uam_setup](uams_dhx_pam.c.md#uam_setup)
 static int pam_changepw(void *obj, unsigned char *username, const struct passwd *pwd, unsigned char *ibuf, size_t ibuflen, unsigned char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 824 to 1034.
+Defined at lines 835 to 1045.
 
 Change the password of a DHCAST128 user in two requests.
 
@@ -279,7 +279,7 @@ Uses file-scope variables: `K`, `msg3_iv`, `randbuf`
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 1046 to 1063.
+Defined at lines 1057 to 1074.
 
 Register the DHCAST128 login and password change of the PAM module.
 
@@ -303,7 +303,7 @@ Dispatched via: [uams_dhx](uams_dhx_pam.c.md#uams_dhx), [uams_dhx_pam](uams_dhx_
 static void uam_cleanup(void)
 ```
 
-Defined at lines 1069 to 1077.
+Defined at lines 1080 to 1088.
 
 Release the session key and unregister the DHCAST128 login and password change.
 

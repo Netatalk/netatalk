@@ -5,7 +5,7 @@ description: "DHX2 UAM with Unix password authentication."
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/uams/uams_dhx2_passwd.c"
 tags: ["etc/uams"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-02T00:25:04+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T17:30:37+11:00 }
 ---
 
 Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -22,14 +22,14 @@ Part of the [etc/uams](../uams.md) subsystem. Built from the commit recorded in 
 
 ### uams_dhx2
 
-Initialized at line 903 as `struct uam_export`. Assigns:
+Initialized at line 908 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx2_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx2_passwd.c.md#uam_setup)
 
 ### uams_dhx2_passwd
 
-Initialized at line 910 as `struct uam_export`. Assigns:
+Initialized at line 915 as `struct uam_export`. Assigns:
 
 * `uam_cleanup`: [uam_cleanup](uams_dhx2_passwd.c.md#uam_cleanup)
 * `uam_setup`: [uam_setup](uams_dhx2_passwd.c.md#uam_setup)
@@ -145,7 +145,7 @@ Called by: [passwd_login](uams_dhx2_passwd.c.md#passwd_login), [passwd_login_ext
 static int passwd_login(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 404 to 439.
+Defined at lines 404 to 444.
 
 Read the user name of an FPLogin request and start a DHX2 login.
 
@@ -159,7 +159,7 @@ Parameters:
 * `rbuf`: reply block
 * `rbuflen`: reply length on return
 
-Returns: AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer, AFPERR_NOTAUTH, or AFPERR_MISC
+Returns: AFPERR_AUTHCONT, AFPERR_PARAM for a name longer than the buffer or the request, AFPERR_NOTAUTH, or AFPERR_MISC
 
 Calls: [login](uams_dhx2_passwd.c.md#login), [uam_afpserver_option](../afpd/uam.c.md#uam_afpserver_option)
 
@@ -171,7 +171,7 @@ Called by: [uam_setup](uams_dhx2_passwd.c.md#uam_setup)
 static int passwd_login_ext(void *obj, char *uname, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 457 to 492.
+Defined at lines 462 to 497.
 
 Read the user name of an FPLoginExt request and start a DHX2 login.
 
@@ -198,7 +198,7 @@ Called by: [uam_setup](uams_dhx2_passwd.c.md#uam_setup)
 static int logincont1(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 513 to 676.
+Defined at lines 518 to 681.
 
 Derive the session key from the public key of the client and answer its nonce.
 
@@ -224,7 +224,7 @@ Called by: [passwd_logincont](uams_dhx2_passwd.c.md#passwd_logincont)
 static int logincont2(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 696 to 834.
+Defined at lines 701 to 839.
 
 Check the server nonce and the password of a DHX2 login against the password hash.
 
@@ -250,7 +250,7 @@ Called by: [passwd_logincont](uams_dhx2_passwd.c.md#passwd_logincont)
 static int passwd_logincont(void *obj, struct passwd **uam_pwd, char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
 ```
 
-Defined at lines 851 to 873.
+Defined at lines 856 to 878.
 
 Route an FPLoginCont request to the step that the session ID and the state expect.
 
@@ -276,7 +276,7 @@ Called by: [uam_setup](uams_dhx2_passwd.c.md#uam_setup)
 static int uam_setup(void *obj, const char *path)
 ```
 
-Defined at lines 884 to 892.
+Defined at lines 889 to 897.
 
 Register the DHX2 login of the passwd module.
 
@@ -300,7 +300,7 @@ Dispatched via: [uams_dhx2](uams_dhx2_passwd.c.md#uams_dhx2), [uams_dhx2_passwd]
 static void uam_cleanup(void)
 ```
 
-Defined at lines 897 to 900.
+Defined at lines 902 to 905.
 
 Unregister the DHX2 login of the passwd module.
 
