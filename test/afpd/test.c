@@ -5850,7 +5850,21 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_ro_retry_strips_destructive_flags(vol), 0,
                      "read-only downgrade retry strips O_TRUNC (no truncate)");
     TEST_int_or_skip(utest_ad2openflags_accmode(vol), 0,
-                     "ad2openflags: SETSHRMD|RDONLY promoted to O_RDWR, plain RDONLY stays RO");
+                     "ad2openflags: SETSHRMD needs O_RDWR, CHECK_OF stays O_RDONLY");
+    TEST_int_or_skip(utest_check_of_v2_meta_ro_retry(vol), 0,
+                     "CHECK_OF: v2 metadata on a read-only filesystem retries read-only");
+    TEST_int_or_skip(utest_v2_meta_ro_retry_no_probe(vol), 0,
+                     "v2 metadata without a fork probe retries read-only, FIFO or not");
+    TEST_int(utest_check_of_fifo_refused(vol), 0,
+             "CHECK_OF: a FIFO probe neither blocks nor opens; delete still allowed");
+    TEST_int_or_skip(utest_check_of_lease_retry(vol), 0,
+                     "CHECK_OF: a write lease on the data fork is waited for");
+    TEST_int_or_skip(utest_lease_retry_fifo_swap(vol), 0,
+                     "lease retry: a swapped FIFO cannot block either probe");
+    TEST_int_or_skip(utest_delete_inhibit_fifo_without_ea(vol), 0,
+                     "check_delete_inhibit: a FIFO that takes no EAs is not inhibited");
+    TEST_int(utest_delete_fifo_does_not_block(vol), 0,
+             "deletefile: the lock read does not wait on a FIFO");
     /* temporary-lock conflict scan */
     TEST_int(utest_tmplock_whole_file_meets_every_lock(vol), 0,
              "ad_tmplock: a whole-file range meets another fork's lock");
@@ -6299,6 +6313,9 @@ int main(int argc, char *argv[])
     TEST_int(utest_peer_data_fork_shows_in_attributes(&obj, vol), 0,
              "attributes: a peer's open data fork shows in the word read "
              "from disk");
+    TEST_int_or_skip(utest_cached_attributes_avoid_fork_probe(&obj, vol), 0,
+                     "attributes: a cached reply avoids data opens and fork "
+                     "lock probes");
     TEST_int_or_skip(utest_cached_rfork_open_opens_data_file_only(&obj, vol), 0,
                      "rfork cache: a cached fork's open opens the data file "
                      "alone and replies as the sidecar's open");

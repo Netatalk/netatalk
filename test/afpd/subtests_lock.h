@@ -31,6 +31,13 @@ extern int utest_shared_adouble_refcount_balance(const struct vol *vol);
 extern int utest_adclose_underflow_aborts(const struct vol *vol);
 extern int utest_ro_retry_strips_destructive_flags(const struct vol *vol);
 extern int utest_ad2openflags_accmode(const struct vol *vol);
+extern int utest_check_of_v2_meta_ro_retry(struct vol *vol);
+extern int utest_v2_meta_ro_retry_no_probe(struct vol *vol);
+extern int utest_check_of_fifo_refused(const struct vol *vol);
+extern int utest_check_of_lease_retry(const struct vol *vol);
+extern int utest_lease_retry_fifo_swap(const struct vol *vol);
+extern int utest_delete_inhibit_fifo_without_ea(const struct vol *vol);
+extern int utest_delete_fifo_does_not_block(const struct vol *vol);
 
 extern int utest_testlock_range_clamp(const struct vol *vol);
 extern int utest_testlock_whole(const struct vol *vol);

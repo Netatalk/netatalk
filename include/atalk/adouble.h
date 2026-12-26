@@ -249,7 +249,8 @@ struct adouble {
 #define ADFLAGS_CREATE    (1<<10) /*!< create file, open called with O_CREAT */
 #define ADFLAGS_EXCL      (1<<11) /*!< exclusive open, open called with O_EXCL */
 #define ADFLAGS_TRUNC     (1<<12) /*!< truncate, open called with O_TRUNC */
-#define ADFLAGS_NOHDR     (1<<13) /*!< read no ._ header: a lock probe */
+#define ADFLAGS_NOHDR     (1<<13) /*!< a lock probe: read no ._ header, and open
+                                     only a regular data fork, without waiting */
 #define ADFLAGS_RDONLY_STRICT (1<<14) /*!< metadata only, no promotion or repair;
                                         requires a freshly initialized adouble */
 #define ADFLAGS_NORLEN    (1<<15) /*!< keep ad_rlen, measured by the caller */
