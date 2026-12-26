@@ -5743,17 +5743,524 @@ out:
 }
 
 /*!
+ * @brief A size-limited volume's scan counts only entries whose names end in
+ *        the full sparsebundle suffix
+ *
+ * @returns 0, 1 when the scan fails or counts the wrong entries, -1 when the
+ *          fixture failed
+ */
+int utest_volume_scan_selects_by_suffix(AFPObj *obj, struct vol *vol)
+{
+    static const char plist[] =
+        "<key>band-size</key>\n\t<integer>8388608</integer>\n";
+    const VolSpace cached_used = 1234;
+    char notes[MAXPATHLEN + 1];
+    char bundle[MAXPATHLEN + 1];
+    char bands[MAXPATHLEN + 1];
+    char info[MAXPATHLEN + 1];
+    char band_a[MAXPATHLEN + 1];
+    char band_b[MAXPATHLEN + 1];
+    VolSpace saved_limit = vol->v_limitsize;
+    VolSpace saved_used = vol->v_tm_used;
+    VolSpace used;
+    time_t cachetime;
+    FILE *f;
+    int written;
+    int ret = -1;
+    int rc;
+    snprintf(notes, sizeof(notes), "%s/rq_tm_notes-about-sparsebundle",
+             vol->v_path);
+    snprintf(bundle, sizeof(bundle),
+             "%s/rq_tm_sparsebundle-copy.sparsebundle", vol->v_path);
+    snprintf(bands, sizeof(bands), "%s/bands", bundle);
+    snprintf(info, sizeof(info), "%s/Info.plist", bundle);
+    snprintf(band_a, sizeof(band_a), "%s/0", bands);
+    snprintf(band_b, sizeof(band_b), "%s/1", bands);
+
+    if (mkdir(notes, 0700) != 0 || mkdir(bundle, 0700) != 0
+            || mkdir(bands, 0700) != 0 || (f = fopen(info, "w")) == NULL) {
+        goto out;
+    }
+
+    written = fputs(plist, f) != EOF;
+
+    if (fclose(f) != 0 || !written || (f = fopen(band_a, "w")) == NULL) {
+        goto out;
+    }
+
+    if (fclose(f) != 0 || (f = fopen(band_b, "w")) == NULL) {
+        goto out;
+    }
+
+    if (fclose(f) != 0) {
+        goto out;
+    }
+
+    vol->v_limitsize = 64;
+    vol->v_tm_used = cached_used;
+    vol->v_tm_cachetime = 0;
+    rc = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    used = vol->v_tm_used;
+    cachetime = vol->v_tm_cachetime;
+
+    if (rc == AFP_OK && used == 8388608 && cachetime != 0) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "suffix scan: %d, used %ju, cached at %jd\n", rc,
+                (uintmax_t)used, (intmax_t)cachetime);
+        ret = 1;
+    }
+
+out:
+    vol->v_limitsize = saved_limit;
+    vol->v_tm_used = saved_used;
+    vol->v_tm_cachetime = 0;
+    unlink(band_b);
+    unlink(band_a);
+    unlink(info);
+    rmdir(bands);
+    rmdir(bundle);
+    rmdir(notes);
+    return ret;
+}
+
+/*!
+ * @brief Replace a bundle plist through a descriptor that cannot follow a link
+ *
+ * @param[in] path      existing regular plist path
+ * @param[in] contents  NUL-terminated replacement text
+ * @returns 0 on success, -1 on failure
+ */
+static int write_bundle_plist(const char *path, const char *contents)
+{
+    int fd = open(path, O_WRONLY | O_TRUNC | O_NOFOLLOW | O_NONBLOCK
+                  | O_CLOEXEC);
+    struct stat st;
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        return -1;
+    }
+
+    FILE *stream = fdopen(fd, "w");
+
+    if (stream == NULL) {
+        close(fd);
+        return -1;
+    }
+
+    int written = fputs(contents, stream) != EOF;
+    int close_rc = fclose(stream);
+    return written && close_rc == 0 ? 0 : -1;
+}
+
+/*!
+ * @brief A size-limited volume's scan that meets an incomplete, malformed or
+ *        inaccessible bundle, or a readdir error after the last bundle,
+ *        keeps the cached usage
+ *
+ * @returns 0, 1 when a scan replaced the cache or answered wrongly, -1 when
+ *          the fixture failed, or TEST_SKIP when the fault injector missed
+ *          the volume's readdir calls
+ */
+int utest_volume_scan_requires_every_bundle(AFPObj *obj, struct vol *vol)
+{
+    static const char plist[] =
+        "<key>band-size</key><integer>8388608</integer>\n";
+    static const char spaced_plist[] =
+        "<key>band-size</key>\n<integer> 8388608 </integer>\n";
+    static const char *invalid_plists[] = {
+        "<key>band-size</key><integer>12junk</integer>\n",
+        "<key>band-size</key><integer>9223372036854775808</integer>\n",
+        "<key>band-size</key><integer>0</integer>\n",
+    };
+    const VolSpace cached_used = 1234;
+    const VolSpace appended = 77;
+    char good[MAXPATHLEN + 1];
+    char bad[MAXPATHLEN + 1];
+    char good_bands[MAXPATHLEN + 1];
+    char bad_bands[MAXPATHLEN + 1];
+    char good_info[MAXPATHLEN + 1];
+    char bad_info[MAXPATHLEN + 1];
+    char bad_info_new[MAXPATHLEN + 1];
+    char band_a[MAXPATHLEN + 1];
+    char band_b[MAXPATHLEN + 1];
+    char regular[MAXPATHLEN + 1];
+    VolSpace saved_limit = vol->v_limitsize;
+    VolSpace saved_used = vol->v_tm_used;
+    VolSpace saved_appended = vol->v_appended;
+    FILE *f;
+    int rc_bad;
+    int rc_missing;
+    int rc_good;
+    int ret = -1;
+    snprintf(good, sizeof(good), "%s/rq_tm_good.sparsebundle", vol->v_path);
+    snprintf(bad, sizeof(bad), "%s/rq_tm_bad.sparsebundle", vol->v_path);
+    snprintf(good_bands, sizeof(good_bands), "%s/bands", good);
+    snprintf(bad_bands, sizeof(bad_bands), "%s/bands", bad);
+    snprintf(good_info, sizeof(good_info), "%s/Info.plist", good);
+    snprintf(bad_info, sizeof(bad_info), "%s/Info.plist", bad);
+    snprintf(bad_info_new, sizeof(bad_info_new), "%s/Info.plist.new", bad);
+    snprintf(band_a, sizeof(band_a), "%s/0", good_bands);
+    snprintf(band_b, sizeof(band_b), "%s/1", good_bands);
+    snprintf(regular, sizeof(regular), "%s/rq_tm_file.sparsebundle",
+             vol->v_path);
+
+    if (mkdir(good, 0700) != 0 || mkdir(bad, 0700) != 0
+            || mkdir(good_bands, 0700) != 0 || mkdir(bad_bands, 0700) != 0) {
+        goto out;
+    }
+
+    f = fopen(good_info, "w");
+
+    if (f == NULL) {
+        goto out;
+    }
+
+    int written = fputs(plist, f) != EOF;
+
+    if (fclose(f) != 0 || !written || (f = fopen(band_a, "w")) == NULL) {
+        goto out;
+    }
+
+    if (fclose(f) != 0 || (f = fopen(band_b, "w")) == NULL) {
+        goto out;
+    }
+
+    if (fclose(f) != 0 || symlink(good_info, bad_info) != 0) {
+        goto out;
+    }
+
+    vol->v_limitsize = 64;
+    vol->v_tm_used = cached_used;
+    vol->v_appended = appended;
+    vol->v_tm_cachetime = 0;
+    rc_bad = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    bool kept = vol->v_tm_used == cached_used && vol->v_appended == appended
+                && vol->v_tm_cachetime != 0;
+
+    if (unlink(bad_info) != 0) {
+        goto out;
+    }
+
+    vol->v_tm_cachetime = 0;
+    rc_missing = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    bool missing_kept = vol->v_tm_used == cached_used
+                        && vol->v_appended == appended
+                        && vol->v_tm_cachetime != 0;
+    char request[6] = { 0 };
+    char reply[32] = { 0 };
+    size_t reply_len = sizeof(reply);
+    uint16_t bitmap = htons(1 << VOLPBIT_XBFREE);
+    uint64_t free_be = UINT64_MAX;
+    memcpy(request + 2, &vol->v_vid, sizeof(vol->v_vid));
+    memcpy(request + 4, &bitmap, sizeof(bitmap));
+    int rc_space = afp_getvolparams(obj, request, sizeof(request), reply,
+                                    &reply_len);
+
+    if (reply_len >= sizeof(bitmap) + sizeof(free_be)) {
+        memcpy(&free_be, reply + sizeof(bitmap), sizeof(free_be));
+    }
+
+    int info_fd = open(bad_info_new,
+                       O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                       0600);
+
+    if (info_fd < 0) {
+        goto out;
+    }
+
+    f = fdopen(info_fd, "w");
+
+    if (f == NULL) {
+        close(info_fd);
+        goto out;
+    }
+
+    written = fputs(spaced_plist, f) != EOF;
+
+    if (fclose(f) != 0 || !written || rename(bad_info_new, bad_info) != 0) {
+        goto out;
+    }
+
+    int regular_fd = open(regular, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                          0600);
+
+    if (regular_fd < 0 || close(regular_fd) != 0) {
+        goto out;
+    }
+
+    /* the unknown usage expires like a known one */
+    vol->v_tm_cachetime -= 3600;
+    fault_inject_reset();
+    fi.readdir.armed = 1;
+    fi.readdir.fail_after = -1;
+    rc_good = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    int reads = fi.readdir.calls;
+    fault_inject_reset();
+
+    if (rc_bad != AFP_OK || rc_missing != AFP_OK || rc_space != AFP_OK
+            || free_be != 0 || !kept
+            || !missing_kept || rc_good != AFP_OK
+            || vol->v_tm_used != 8388608 || vol->v_appended != 0) {
+        fprintf(stderr, "bundle scan: bad %d, missing %d, free %ju, "
+                        "cache kept %d/%d, retry %d, used %ju\n", rc_bad,
+                rc_missing, (uintmax_t)hton64(free_be), kept, missing_kept,
+                rc_good,
+                (uintmax_t)vol->v_tm_used);
+        ret = 1;
+        goto out;
+    }
+
+    for (size_t i = 0; i < sizeof(invalid_plists) / sizeof(invalid_plists[0]);
+            i++) {
+        if (write_bundle_plist(bad_info, invalid_plists[i]) != 0) {
+            goto out;
+        }
+
+        vol->v_tm_used = cached_used;
+        vol->v_appended = appended;
+        vol->v_tm_cachetime = 0;
+        reply_len = sizeof(reply);
+        free_be = UINT64_MAX;
+        int rc_malformed = afp_getvolparams(obj, request, sizeof(request),
+                                            reply, &reply_len);
+
+        if (reply_len >= sizeof(bitmap) + sizeof(free_be)) {
+            memcpy(&free_be, reply + sizeof(bitmap), sizeof(free_be));
+        }
+
+        if (rc_malformed != AFP_OK || free_be != 0
+                || vol->v_tm_used != cached_used || vol->v_appended != appended
+                || vol->v_tm_cachetime == 0) {
+            fprintf(stderr, "invalid band size %zu: result %d, free %ju\n",
+                    i, rc_malformed, (uintmax_t)hton64(free_be));
+            ret = 1;
+            goto out;
+        }
+    }
+
+    if (write_bundle_plist(bad_info, plist) != 0) {
+        goto out;
+    }
+
+    if (geteuid() != 0) {
+#if defined(O_PATH) || (defined(O_SEARCH) && !defined(__NetBSD__))
+
+        if (chmod(bad, 0100) != 0) {
+            goto out;
+        }
+
+        vol->v_tm_used = cached_used;
+        vol->v_appended = appended;
+        vol->v_tm_cachetime = 0;
+        int rc_search_only = getvolparams(obj, vol->v_vid,
+                                          1 << VOLPBIT_XBFREE);
+        int restore_search_rc = chmod(bad, 0700);
+
+        if (restore_search_rc != 0 || rc_search_only != AFP_OK
+                || vol->v_tm_used != 8388608 || vol->v_appended != 0
+                || vol->v_tm_cachetime == 0) {
+            fprintf(stderr, "search-only bundle scan: result %d, used %ju\n",
+                    rc_search_only, (uintmax_t)vol->v_tm_used);
+            ret = 1;
+            goto out;
+        }
+
+#endif
+
+        if (chmod(bad, 0000) != 0) {
+            goto out;
+        }
+
+        vol->v_tm_used = cached_used;
+        vol->v_appended = appended;
+        vol->v_tm_cachetime = 0;
+        reply_len = sizeof(reply);
+        free_be = UINT64_MAX;
+        int rc_bundle_denied = afp_getvolparams(obj, request,
+                                                sizeof(request), reply,
+                                                &reply_len);
+        int restore_bundle_rc = chmod(bad, 0700);
+
+        if (reply_len >= sizeof(bitmap) + sizeof(free_be)) {
+            memcpy(&free_be, reply + sizeof(bitmap), sizeof(free_be));
+        }
+
+        if (restore_bundle_rc != 0 || rc_bundle_denied != AFP_OK
+                || free_be != 0 || vol->v_tm_used != cached_used
+                || vol->v_appended != appended || vol->v_tm_cachetime == 0) {
+            fprintf(stderr, "denied bundle directory: result %d, free %ju\n",
+                    rc_bundle_denied, (uintmax_t)hton64(free_be));
+            ret = 1;
+            goto out;
+        }
+
+        if (chmod(bad_info, 0000) != 0) {
+            goto out;
+        }
+
+        vol->v_tm_used = cached_used;
+        vol->v_appended = appended;
+        vol->v_tm_cachetime = 0;
+        reply_len = sizeof(reply);
+        free_be = UINT64_MAX;
+        int rc_denied = afp_getvolparams(obj, request, sizeof(request), reply,
+                                         &reply_len);
+        int restore_rc = chmod(bad_info, 0600);
+
+        if (reply_len >= sizeof(bitmap) + sizeof(free_be)) {
+            memcpy(&free_be, reply + sizeof(bitmap), sizeof(free_be));
+        }
+
+        if (restore_rc != 0 || rc_denied != AFP_OK || free_be != 0
+                || vol->v_tm_used != cached_used
+                || vol->v_appended != appended || vol->v_tm_cachetime == 0) {
+            fprintf(stderr, "denied bundle scan: result %d, free %ju\n",
+                    rc_denied, (uintmax_t)hton64(free_be));
+            ret = 1;
+            goto out;
+        }
+    }
+
+    /* positive control: the fault injector saw the volume's readdir calls */
+    if (reads == 0) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    /* Fail the volume's EOF read after every bundle has contributed. */
+    vol->v_tm_used = cached_used;
+    vol->v_appended = appended;
+    vol->v_tm_cachetime = 0;
+    fi.readdir.armed = 1;
+    fi.readdir.errnum = EIO;
+    fi.readdir.fail_after = reads - 1;
+    int rc_late = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    bool fired = fi.readdir.fail_after == -1 && fi.readdir.calls == reads;
+    fault_inject_reset();
+    kept = vol->v_tm_used == cached_used && vol->v_appended == appended
+           && vol->v_tm_cachetime == 0;
+
+    if (rc_late == AFPERR_MISC && fired && kept) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "late bundle scan failure: result %d, fault fired %d, "
+                        "cache kept %d\n", rc_late, fired, kept);
+        ret = 1;
+    }
+
+out:
+    vol->v_limitsize = saved_limit;
+    vol->v_tm_used = saved_used;
+    vol->v_appended = saved_appended;
+    vol->v_tm_cachetime = 0;
+    unlink(regular);
+    unlink(bad_info);
+    unlink(bad_info_new);
+    unlink(good_info);
+    unlink(band_a);
+    unlink(band_b);
+    rmdir(bad_bands);
+    rmdir(good_bands);
+    rmdir(bad);
+    rmdir(good);
+    return ret;
+}
+
+/*!
+ * @brief A size-limited volume's scan logs the volume and the failed path of
+ *        every bundle it cannot count, once while the answer is cached
+ *
+ * @returns 0, 1 when a bundle is not logged, -1 when the fixture failed, or
+ *          TEST_SKIP when no log file could be made
+ */
+int utest_volume_scan_logs_every_bundle(AFPObj *obj, struct vol *vol)
+{
+    static const char plist[] =
+        "<key>band-size</key><integer>8388608</integer>\n";
+    char no_info[MAXPATHLEN + 1];
+    char no_bands[MAXPATHLEN + 1];
+    char info[MAXPATHLEN + 1];
+    char logpath[64];
+    char needle[2 * MAXPATHLEN];
+    VolSpace saved_limit = vol->v_limitsize;
+    FILE *f;
+    int ret = -1;
+    snprintf(no_info, sizeof(no_info), "%s/rq_tm_noinfo.sparsebundle",
+             vol->v_path);
+    snprintf(no_bands, sizeof(no_bands), "%s/rq_tm_nobands.sparsebundle",
+             vol->v_path);
+    snprintf(info, sizeof(info), "%s/Info.plist", no_bands);
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        return TEST_SKIP;
+    }
+
+    if (mkdir(no_info, 0700) != 0 || mkdir(no_bands, 0700) != 0
+            || (f = fopen(info, "w")) == NULL) {
+        goto out;
+    }
+
+    int written = fputs(plist, f) != EOF;
+
+    if (fclose(f) != 0 || !written) {
+        goto out;
+    }
+
+    vol->v_limitsize = 64;
+    vol->v_tm_cachetime = 0;
+    setuplog("default:note", logpath, true);
+    int rc = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    snprintf(needle, sizeof(needle),
+             "Time Machine volume %s: rq_tm_noinfo.sparsebundle/Info.plist: "
+             "%s; reporting no free space", vol->v_path, strerror(ENOENT));
+    int info_logged = conf_log_contains(logpath, needle);
+    snprintf(needle, sizeof(needle),
+             "Time Machine volume %s: rq_tm_nobands.sparsebundle/bands: "
+             "%s; reporting no free space", vol->v_path, strerror(ENOENT));
+    int bands_logged = conf_log_contains(logpath, needle);
+    conf_log_truncate(logpath);
+    int rc_cached = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    int cached_logged = conf_log_contains(logpath, "Time Machine volume");
+    setuplog("default:note", "/dev/stderr", true);
+
+    if (rc == AFP_OK && info_logged == 1 && bands_logged == 1
+            && rc_cached == AFP_OK && cached_logged == 0) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "uncounted bundles: result %d, Info.plist logged %d, "
+                        "bands logged %d, cached result %d, logged %d\n",
+                rc, info_logged, bands_logged, rc_cached, cached_logged);
+        ret = 1;
+    }
+
+out:
+    vol->v_limitsize = saved_limit;
+    vol->v_tm_cachetime = 0;
+    unlink(logpath);
+    unlink(info);
+    rmdir(no_bands);
+    rmdir(no_info);
+    return ret;
+}
+
+/*!
  * @brief A size-limited volume's usage scan replaces the bytes counted as
  *        appended before it; the cached read after it adds only the bytes
- *        appended since
+ *        appended since, and saturates instead of wrapping
  *
  * @returns 0, or 1 when a read disagrees
  */
 int utest_volume_scan_resets_appended(AFPObj *obj, struct vol *vol)
 {
     VolSpace saved_limit = vol->v_limitsize;
-    VolSpace used[2];
-    int rc[2];
+    VolSpace used[3];
+    int rc[3];
     vol->v_limitsize = 1;
     vol->v_appended = 1000;
     /* the first call scans the volume, the second reads the cached result */
@@ -5764,16 +6271,24 @@ int utest_volume_scan_resets_appended(AFPObj *obj, struct vol *vol)
     vol->v_appended += 500;
     rc[1] = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
     used[1] = vol->v_tm_used;
+    /* more bytes appended than the cached total has room for */
+    vol->v_tm_used = UINT64_MAX - 100;
+    vol->v_appended = 500;
+    rc[2] = getvolparams(obj, vol->v_vid, 1 << VOLPBIT_XBFREE);
+    used[2] = vol->v_tm_used;
     vol->v_limitsize = saved_limit;
+    vol->v_tm_used = 0;
     vol->v_appended = 0;
     vol->v_tm_cachetime = 0;
 
-    if (rc[0] == AFP_OK && rc[1] == AFP_OK && used[0] == 0 && used[1] == 500) {
+    if (rc[0] == AFP_OK && rc[1] == AFP_OK && rc[2] == AFP_OK
+            && used[0] == 0 && used[1] == 500 && used[2] == UINT64_MAX) {
         return 0;
     }
 
-    fprintf(stderr, "volume scan: %d/%d, used %ju/%ju\n", rc[0], rc[1],
-            (uintmax_t)used[0], (uintmax_t)used[1]);
+    fprintf(stderr, "volume scan: %d/%d/%d, used %ju/%ju/%ju\n",
+            rc[0], rc[1], rc[2], (uintmax_t)used[0], (uintmax_t)used[1],
+            (uintmax_t)used[2]);
     return 1;
 }
 

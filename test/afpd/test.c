@@ -6447,11 +6447,18 @@ int main(int argc, char *argv[])
                      "stretches taken before it");
     TEST_int(utest_volume_scan_counts_no_band(&obj, vol), 0,
              "vol size limit: a bundle without bands adds no usage");
+    TEST_int(utest_volume_scan_selects_by_suffix(&obj, vol), 0,
+             "vol size limit: only names ending in .sparsebundle are scanned");
+    TEST_int_or_skip(utest_volume_scan_requires_every_bundle(&obj, vol), 0,
+                     "vol size limit: invalid or denied bundles keep cached usage");
     TEST_int(utest_rfork_no_access_opens_share_their_slot(&obj, vol), 0,
              "FPOpenFork: two no-access opens of a resource fork share the "
              "band's last slot, which the last close frees");
     TEST_int(utest_volume_scan_resets_appended(&obj, vol), 0,
              "vol size limit: a usage scan replaces the appended count");
+    TEST_int_or_skip(utest_volume_scan_logs_every_bundle(&obj, vol), 0,
+                     "vol size limit: the log names the path that failed in "
+                     "every uncounted bundle, once per scan");
     TEST_int(utest_rfork_cache_hit_sends_cached_bytes(&obj, vol), 0,
              "rfork cache: hits are sent without a copy");
     TEST_int(utest_rfork_cache_stale_length_reads_fork(&obj, vol), 0,
@@ -7087,6 +7094,8 @@ int main(int argc, char *argv[])
     /* closes vol, fails an open of it, then hands it back open */
     TEST_int(utest_volpoll_openvol_failed_keeps_curdir(&obj, vol), 0,
              "FPOpenVol: a failed open leaves the current directory");
+    TEST_int(utest_volpoll_openvol_incomplete_bundle(&obj, vol), 0,
+             "FPOpenVol: an incomplete bundle preserves the volume ID");
     TEST_int_or_skip(utest_volpoll_quota_unfetched(&obj, vol), 0,
                      "getvolspace: a volume with no quota answer fetches one");
     TEST_int(utest_volpoll_write_attention_quiet(&obj, vol), 0,

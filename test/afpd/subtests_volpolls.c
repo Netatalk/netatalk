@@ -1886,6 +1886,63 @@ int utest_volpoll_openvol_failed_keeps_curdir(AFPObj *obj, struct vol *vol)
     return ret;
 }
 
+/* A first open with space fields succeeds while a bundle is incomplete. */
+int utest_volpoll_openvol_incomplete_bundle(AFPObj *obj, struct vol *vol)
+{
+    char bundle[MAXPATHLEN + 1];
+    char req[16] = { 0 };
+    char response[32] = { 0 };
+    size_t response_len = sizeof(response);
+    uint16_t bitmap = htons((1 << VOLPBIT_VID) | (1 << VOLPBIT_XBFREE));
+    uint16_t reply_bitmap = 0;
+    uint16_t reply_vid = 0;
+    uint64_t free_be = UINT64_MAX;
+    VolSpace saved_limit = vol->v_limitsize;
+    int ret = -1;
+    snprintf(bundle, sizeof(bundle), "%s/rq_tm_incomplete.sparsebundle",
+             vol->v_path);
+
+    if (mkdir(bundle, 0700) != 0) {
+        return -1;
+    }
+
+    vol->v_limitsize = 64;
+    vol->v_tm_cachetime = 0;
+    curdir = NULL;
+    closevol(obj, vol);
+    memcpy(req + 2, &bitmap, sizeof(bitmap));
+    req[4] = 9;
+    memcpy(req + 5, "afpd_test", 9);
+    int rc = afp_openvol(obj, req, sizeof(req), response, &response_len);
+
+    if (response_len >= sizeof(reply_bitmap) + sizeof(reply_vid)
+            + sizeof(free_be)) {
+        memcpy(&reply_bitmap, response, sizeof(reply_bitmap));
+        memcpy(&reply_vid, response + sizeof(reply_bitmap), sizeof(reply_vid));
+        memcpy(&free_be, response + sizeof(reply_bitmap) + sizeof(reply_vid),
+               sizeof(free_be));
+    }
+
+    if (rc == AFP_OK && response_len == 12
+            && ntohs(reply_bitmap) == ((1 << VOLPBIT_VID)
+                                       | (1 << VOLPBIT_XBFREE))
+            && reply_vid == vol->v_vid && free_be == 0
+            && (vol->v_flags & AFPVOL_OPEN)) {
+        ret = 0;
+    }
+
+    rmdir(bundle);
+    vol->v_limitsize = saved_limit;
+    vol->v_tm_cachetime = 0;
+
+    if (!(vol->v_flags & AFPVOL_OPEN)
+            && openvol_raw(obj, 1 << VOLPBIT_VID, "afpd_test", 9) != AFP_OK) {
+        ret = -1;
+    }
+
+    return ret;
+}
+
 /*!
  * @brief A volume that holds no quota answer fetches one, whatever the
  *        clock reads
