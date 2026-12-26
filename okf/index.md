@@ -12,7 +12,7 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 
 # Build
 
-* [Build record](build.md) - Netatalk commit 2ac88c1345b7 rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
+* [Build record](build.md) - Netatalk commit 228d0d04e107 rendered by process:okf-from-doxygen/1 from Doxygen 1.15.0.
 
 # Subsystems
 
@@ -22,7 +22,7 @@ Generated from Doxygen XML; see [Build record](build.md) for the commit and coun
 * [bin/dbd](src/bin/dbd.md) - 3 files, 19 functions.
 * [bin/fce](src/bin/fce.md) - 1 file, 3 functions.
 * [bin/getzones](src/bin/getzones.md) - 1 file, 8 functions.
-* [bin/nad](src/bin/nad.md) - 24 files, 181 functions.
+* [bin/nad](src/bin/nad.md) - 24 files, 182 functions.
 * [bin/nbp](src/bin/nbp.md) - 5 files, 7 functions.
 * [bin/netacnv](src/bin/netacnv.md) - 1 file, 6 functions.
 * [bin/pap](src/bin/pap.md) - 2 files, 12 functions.

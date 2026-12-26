@@ -1,11 +1,11 @@
 ---
 type: Subsystem
 title: "bin/nad"
-description: "24 files, 181 functions."
+description: "24 files, 182 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/bin/nad"
 tags: ["bin/nad"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T09:27:24+01:00 }
 ---
 
 # Files
@@ -44,8 +44,8 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-11-22T14:39:48+01:00 }
 
 * [libatalk/adouble](../libatalk/adouble.md): 71 calls
 * [libatalk/compat](../libatalk/compat.md): 30 calls
-* [libatalk/cnid](../libatalk/cnid.md): 24 calls
-* [libatalk/util](../libatalk/util.md): 22 calls
+* [libatalk/cnid](../libatalk/cnid.md): 25 calls
+* [libatalk/util](../libatalk/util.md): 25 calls
 * [include/atalk](../include/atalk.md): 3 calls
 * [libatalk/unicode](../libatalk/unicode.md): 2 calls
 * [etc/afpd](../etc/afpd.md): 1 calls

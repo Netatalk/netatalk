@@ -5,7 +5,7 @@ description: "The netatalk service controller that starts and supervises afpd an
 resource: "https://github.com/Netatalk/netatalk/blob/main/etc/netatalk/netatalk.c"
 tags: ["etc/netatalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-11-29T15:02:18+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T09:27:24+01:00 }
 ---
 
 Part of the [etc/netatalk](../netatalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -217,8 +217,6 @@ Calls: [dbpath_is_creatable](netatalk.c.md#dbpath_is_creatable), [dir_is_private
 
 Called by: [main](netatalk.c.md#main)
 
-Uses file-scope variables: `obj`
-
 ### makedirs
 
 ```c
@@ -341,7 +339,7 @@ Calls: [kill_childs](netatalk.c.md#kill_childs), [load_afp_conf_vols](../../liba
 
 Called by: [sighup_cb](netatalk.c.md#sighup_cb)
 
-Uses file-scope variables: `afpd_pid`, `obj`
+Uses file-scope variables: `afpd_pid`
 
 ### sigchld_impl
 
@@ -576,8 +574,6 @@ Calls: [run_process](netatalk.c.md#run_process)
 
 Called by: [main](netatalk.c.md#main), [timer_impl](netatalk.c.md#timer_impl)
 
-Uses file-scope variables: `obj`
-
 ### show_netatalk_version
 
 ```c
@@ -654,7 +650,7 @@ Returns: no value, since netatalk_exit ends the process with the status of the e
 
 Calls: [afp_config_parse](../../libatalk/util/netatalk_conf.c.md#afp_config_parse), [any_volume_uses_localsearch](netatalk.c.md#any_volume_uses_localsearch), [check_lockfile](../../libatalk/util/server_lock.c.md#check_lockfile), [create_lockfile](../../libatalk/util/server_lock.c.md#create_lockfile), [daemonize](../../libatalk/util/unix.c.md#daemonize), [dir_is_private](netatalk.c.md#dir_is_private), [fault_setup](../../libatalk/util/fault.c.md#fault_setup), [kill_childs](netatalk.c.md#kill_childs), [libev_syserr_cb](netatalk.c.md#libev_syserr_cb), [load_afp_conf_vols](../../libatalk/util/netatalk_conf.c.md#load_afp_conf_vols), [netatalk_exit](netatalk.c.md#netatalk_exit), [realpath_safe](../../libatalk/util/unix.c.md#realpath_safe), [run_afpd](netatalk.c.md#run_afpd), [run_process](netatalk.c.md#run_process), [service_running](netatalk.c.md#service_running), [set_sl_volumes](netatalk.c.md#set_sl_volumes), [show_netatalk_paths](netatalk.c.md#show_netatalk_paths), [show_netatalk_version](netatalk.c.md#show_netatalk_version), [sigchld_cb](netatalk.c.md#sigchld_cb), [sighup_cb](netatalk.c.md#sighup_cb), [sigquit_cb](netatalk.c.md#sigquit_cb), [sigterm_cb](netatalk.c.md#sigterm_cb), [timer_cb](netatalk.c.md#timer_cb), [usage](netatalk.c.md#usage), [validate_singleuser_config](netatalk.c.md#validate_singleuser_config), [zeroconf_register](afp_zeroconf.c.md#zeroconf_register)
 
-Uses file-scope variables: `afpd_pid`, `dbus_path`, `dbus_pid`, `lockfile_path`, `loop`, `obj`, `sigchld_ev`, `sighup_ev`, `sigquit_ev`, `sigterm_ev`, `timer_ev`
+Uses file-scope variables: `afpd_pid`, `dbus_path`, `dbus_pid`, `lockfile_path`, `loop`, `sigchld_ev`, `sighup_ev`, `sigquit_ev`, `sigterm_ev`, `timer_ev`
 
 # Macros
 

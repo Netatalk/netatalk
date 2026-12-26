@@ -5,7 +5,7 @@ description: "21 files, 266 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/util"
 tags: ["libatalk/util"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-21T14:23:12+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T09:27:24+01:00 }
 ---
 
 # Files
@@ -49,9 +49,9 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-21T14:23:12+11:00 }
 
 * [etc/afpd](../etc/afpd.md): 288 calls
 * [libatalk/adouble](adouble.md): 29 calls
+* [bin/nad](../bin/nad.md): 25 calls
 * [libatalk/cnid](cnid.md): 24 calls
 * [libatalk/dsi](dsi.md): 23 calls
-* [bin/nad](../bin/nad.md): 22 calls
 * [etc/netatalk](../etc/netatalk.md): 17 calls
 * [libatalk/vfs](vfs.md): 14 calls
 * [etc/atalkd](../etc/atalkd.md): 12 calls
@@ -79,8 +79,8 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-21T14:23:12+11:00 }
 * [become_root](util/unix.c.md#become_root): 21 callers
 * [unbecome_root](util/unix.c.md#unbecome_root): 21 callers
 * [ipc_send_cache_hint](util/server_ipc.c.md#ipc_send_cache_hint): 18 callers
+* [getvolumes](util/netatalk_conf.c.md#getvolumes): 16 callers
 * [getcwdpath](util/unix.c.md#getcwdpath): 15 callers
-* [getvolumes](util/netatalk_conf.c.md#getvolumes): 15 callers
 * [atalk_aton](util/atalk_addr.c.md#atalk_aton): 12 callers
 * [atalk_sigpipe_notify](util/sigpipe.c.md#atalk_sigpipe_notify): 11 callers
 

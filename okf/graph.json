@@ -1,5 +1,5 @@
 {
-"commit": "2ac88c1345b7e798a91280b655904bb68adafd34",
+"commit": "228d0d04e10729e1f5f60ffda056c11d47e8edf1",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -31061,6 +31061,11 @@
 {
 "from": "bin/nad/nad.c#main",
 "kind": "call",
+"to": "bin/nad/nad.c#nad_cleanup"
+},
+{
+"from": "bin/nad/nad.c#main",
+"kind": "call",
 "to": "bin/nad/nad_cp.c#nad_cp"
 },
 {
@@ -31122,6 +31127,11 @@
 "from": "bin/nad/nad.c#main",
 "kind": "use",
 "to": "bin/nad/nad_util.c#forceflag"
+},
+{
+"from": "bin/nad/nad.c#main",
+"kind": "use",
+"to": "bin/nad/nad.c#obj"
 },
 {
 "from": "bin/nbp/nbplkup.c#main",
@@ -31957,11 +31967,6 @@
 "from": "etc/netatalk/netatalk.c#main",
 "kind": "use",
 "to": "etc/netatalk/netatalk.c#loop"
-},
-{
-"from": "etc/netatalk/netatalk.c#main",
-"kind": "use",
-"to": "etc/netatalk/netatalk.c#obj"
 },
 {
 "from": "etc/netatalk/netatalk.c#main",
@@ -33062,6 +33067,31 @@
 "from": "bin/nad/megatron.c#nad_archive_convert",
 "kind": "use",
 "to": "bin/nad/megatron.c#forkbuf"
+},
+{
+"from": "bin/nad/nad.c#nad_cleanup",
+"kind": "call",
+"to": "libatalk/util/netatalk_conf.c#afp_config_free"
+},
+{
+"from": "bin/nad/nad.c#nad_cleanup",
+"kind": "call",
+"to": "libatalk/cnid/cnid.c#cnid_close"
+},
+{
+"from": "bin/nad/nad.c#nad_cleanup",
+"kind": "call",
+"to": "libatalk/util/netatalk_conf.c#getvolumes"
+},
+{
+"from": "bin/nad/nad.c#nad_cleanup",
+"kind": "call",
+"to": "libatalk/util/netatalk_conf.c#unload_volumes"
+},
+{
+"from": "bin/nad/nad.c#nad_cleanup",
+"kind": "use",
+"to": "bin/nad/nad.c#obj"
 },
 {
 "from": "bin/nad/nad_adouble.c#nad_close",
@@ -38093,11 +38123,6 @@
 "to": "etc/netatalk/netatalk.c#run_process"
 },
 {
-"from": "etc/netatalk/netatalk.c#run_afpd",
-"kind": "use",
-"to": "etc/netatalk/netatalk.c#obj"
-},
-{
 "from": "libatalk/util/netatalk_conf.c#conf_key_present",
 "kind": "doc",
 "to": "libatalk/util/netatalk_conf.c#safe_atoi"
@@ -39639,11 +39664,6 @@
 "from": "etc/netatalk/netatalk.c#sighup_impl",
 "kind": "use",
 "to": "etc/netatalk/netatalk.c#afpd_pid"
-},
-{
-"from": "etc/netatalk/netatalk.c#sighup_impl",
-"kind": "use",
-"to": "etc/netatalk/netatalk.c#obj"
 },
 {
 "from": "etc/netatalk/netatalk.c#sigquit_cb",
@@ -44127,11 +44147,6 @@
 "from": "etc/netatalk/netatalk.c#validate_singleuser_config",
 "kind": "call",
 "to": "etc/netatalk/netatalk.c#srp_verifier_store_is_private"
-},
-{
-"from": "etc/netatalk/netatalk.c#validate_singleuser_config",
-"kind": "use",
-"to": "etc/netatalk/netatalk.c#obj"
 },
 {
 "from": "bin/afppasswd/afppasswd_migrate.c#validate_source",
@@ -56850,7 +56865,7 @@
 "file": "bin/nad/nad.c",
 "id": "bin/nad/nad.c#get_command",
 "kind": "function",
-"line": 82,
+"line": 84,
 "static": true
 },
 {
@@ -59362,7 +59377,7 @@
 "file": "bin/nad/nad.c",
 "id": "bin/nad/nad.c#main",
 "kind": "function",
-"line": 185,
+"line": 203,
 "static": false
 },
 {
@@ -59883,6 +59898,14 @@
 "id": "bin/nad/megatron.c#nad_archive_convert",
 "kind": "function",
 "line": 522,
+"static": true
+},
+{
+"documented": true,
+"file": "bin/nad/nad.c",
+"id": "bin/nad/nad.c#nad_cleanup",
+"kind": "function",
+"line": 177,
 "static": true
 },
 {
@@ -63434,7 +63457,7 @@
 "file": "bin/nad/nad.c",
 "id": "bin/nad/nad.c#show_version",
 "kind": "function",
-"line": 167,
+"line": 169,
 "static": true
 },
 {
@@ -66610,7 +66633,7 @@
 "file": "bin/nad/nad.c",
 "id": "bin/nad/nad.c#usage_main",
 "kind": "function",
-"line": 154,
+"line": 156,
 "static": true
 },
 {

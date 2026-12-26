@@ -5,7 +5,7 @@ description: "4 files, 162 functions."
 resource: "https://github.com/Netatalk/netatalk/tree/main/libatalk/cnid"
 tags: ["libatalk/cnid"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-26T09:27:24+01:00 }
 ---
 
 # Files
@@ -27,7 +27,7 @@ generated: { by: process:okf-from-doxygen/1, at: 2026-12-14T00:56:39+01:00 }
 # Called from
 
 * [etc/afpd](../etc/afpd.md): 58 calls
-* [bin/nad](../bin/nad.md): 24 calls
+* [bin/nad](../bin/nad.md): 25 calls
 * [bin/dbd](../bin/dbd.md): 10 calls
 * [etc/spotlight](../etc/spotlight.md): 3 calls
 * [libatalk/util](util.md): 1 calls
