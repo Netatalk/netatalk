@@ -103,7 +103,8 @@ jobs:
 
       - name: Start Netatalk and wait for readiness
         run: |
-          sudo netatalkd start
+          # the installation has started a server with no configuration
+          sudo netatalkd restart
           for attempt in {1..30}; do
             if asip-status 127.0.0.1:5548; then
               exit 0
@@ -166,6 +167,23 @@ jobs:
           sudo grep -F "Login by $AFP_USER2" /private/tmp/afp-native.log
           # a session serves one login
           ! sudo grep -F 'login refused' /private/tmp/afp-native.log
+
+      - name: Verify a reload applies to new mounts only
+        timeout-minutes: 2
+        run: |
+          # [native-smoke] is the file's last section
+          echo 'read only = yes' | sudo tee -a "$(brew --prefix)/etc/afp.conf"
+          sudo killall -HUP netatalk
+          until sudo grep -F 're-reading configuration file' /private/tmp/afp-native.log &&
+            asip-status 127.0.0.1:5548; do
+            sleep 1
+          done
+          echo reload > "$AFP_MOUNT/reload.txt"
+          rm "$AFP_MOUNT/reload.txt"
+          /sbin/umount "$AFP_MOUNT"
+          /sbin/mount_afp -s -o nobrowse \
+            "afp://$AFP_USER:$AFP_PASS@127.0.0.1:5548/native-smoke" "$AFP_MOUNT"
+          touch "$AFP_MOUNT/reload.txt" 2>&1 | tee /dev/stderr | grep -qF 'Read-only file system'
 
       - name: Unmount AFP volume
         if: always()

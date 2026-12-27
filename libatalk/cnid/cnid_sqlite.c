@@ -3899,12 +3899,8 @@ struct _cnid_db *cnid_sqlite_open(struct cnid_open_args *args)
         EC_FAIL;
     }
 
-    /*
-     * Clean up stale volume entries for the same path but with a different UUID.
-     * This can happen when the UUID config file is rewritten without the entry
-     * for this volume (e.g. [Homes] volumes not loaded during load_afp_conf_vols),
-     * causing a new UUID to be generated on the next open.
-     */
+    /* a volume renamed in afp.conf, or without its line in afp_voluuid.conf,
+     * gets a new UUID and leaves the old one's table behind */
     if (sqlite3_prepare_v2(db->cnid_sqlite_con,
                            "SELECT VolUUID FROM volumes WHERE VolPath = ? AND VolUUID != ?",
                            -1, &transient_stmt, NULL) == SQLITE_OK) {

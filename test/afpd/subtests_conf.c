@@ -2685,15 +2685,14 @@ cleanup:
 }
 
 /*!
- * @brief A session loads volumes only once login() has named its user
+ * @brief A session builds its volumes once, after login() has named its user,
+ *        from the parse it inherits
  *
- * A reload request can reach a session before login, and a list built then
- * would be root's. The fixture is a session, a DSI with no listening socket:
- * the first load is a reload request's, LV_FORCE with uid 0, and the second
- * an AFP request's, LV_DEFAULT with a user's uid.
+ * A list built before login would be root's. The fixture is a session, a DSI
+ * with no listening socket.
  *
- * @returns 0 when the first load builds no list and the second builds the
- *          volume
+ * @returns 0 when the load before login builds nothing, the next one builds the
+ *          volume without the file, and the later ones build nothing
  */
 int utest_conf_session_loads_after_login(void)
 {
@@ -2717,7 +2716,9 @@ int utest_conf_session_loads_after_login(void)
         return TEST_SKIP;
     }
 
-    snprintf(body, sizeof(body), "[utestsession]\npath = %s\n", voldir);
+    /* vols_skipped counts the section without a path at every build */
+    snprintf(body, sizeof(body), "[utestsession]\npath = %s\n[utestnopath]\n",
+             voldir);
 
     if (conf_parse_fixture(&obj, body, logpath) != 0) {
         goto cleanup;
@@ -2736,11 +2737,24 @@ int utest_conf_session_loads_after_login(void)
 
     obj.uid = user_uid;
 
+    if (unlink(obj.options.configfile) != 0) {
+        goto teardown;
+    }
+
     if (load_afp_conf_vols(&obj, LV_DEFAULT) != 0
             || conf_vol_by_name("utestsession") == NULL) {
         fprintf(test_stream(),
                 "# utest_conf_session_loads_after_login: the logged-in "
-                "session built no volume list\n");
+                "session built no volume list without its afp.conf\n");
+        goto teardown;
+    }
+
+    if (load_afp_conf_vols(&obj, LV_DEFAULT) != 0
+            || load_afp_conf_vols(&obj, LV_FORCE) != 0
+            || obj.vols_skipped != 1) {
+        fprintf(test_stream(),
+                "# utest_conf_session_loads_after_login: the session built "
+                "its volumes again\n");
         goto teardown;
     }
 

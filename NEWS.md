@@ -53,7 +53,7 @@ Changes in 4.7.0
 * BREAKING: libatalk: Soversion bumped to 23; struct vol and struct
   afp_options lose their CNID server fields, the cnid_db struct loses
   cnid_nextid and cnid_rebuild_add and the cnid_module struct its flags,
-  cnid_rebuild_add(), run_cmd(), conf_cnid_scheme_in_use(),
+  cnid_rebuild_add(), run_cmd(), conf_cnid_scheme_in_use(), asp_kill(),
   RLIM_MAX_CNID_METAD, the ntoh64 macro and the unused CNID_FLAG_MANGLING,
   CNID_FLAG_SETUID, CNID_FLAG_BLOCK, CNID_FLAG_LAZY_INIT and CNID_FLAG_INODE
   flags are gone, cnid_scheme_registered() is added and cnid_find() accepts
@@ -62,7 +62,7 @@ Changes in 4.7.0
   AFPVOL_FORCE_STICKY_XATTR and ADVOL_FORCE_STICKY_XATTR are gone;
   send_fd() and recv_fd() take the data sent with the descriptor,
   recv_fd() takes a timeout, and ea_chmod_dir() is gone,
-  GitHub #3351, #3577, #3578, #3580
+  GitHub #3351, #3577, #3578, #3580, #3581
 * BREAKING: meson: SQLite 3.31 or later is a required dependency; the sqlite
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'
@@ -136,6 +136,11 @@ Changes in 4.7.0
   `kFPObjectNotFound` on every EA request, GitHub #3422
 * UPD: afpd: each connection allows one login. A login after FPLogout fails
   and ends the session, GitHub #3578
+* UPD: afpd: a change to afp.conf applies to clients that log in after a
+  reload (SIGHUP) or a restart. A connected client keeps its settings and its
+  list of volumes until it connects again, GitHub #3581
+* FIX: afpd: a reload of an idle server no longer cuts off the next client
+  that connects, GitHub #3581
 * DEPRECATED: afpd: the `password` volume option is deprecated and logs a
   warning for each volume that sets it. The volume password crosses the
   network in clear text, holds at most 8 characters, and modern AFP clients

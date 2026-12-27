@@ -64,8 +64,8 @@ have independent poll loops described in [AFP Daemon](afpd.md).
 
 In normal mode, SIGHUP reloads the controller's volume list and refreshes
 Zeroconf registration before signaling `afpd`. The listener separately
-reparses its configuration and signals workers. Options of an already-open
-volume have their own reload rules; see [Configuration Internals](configuration.md).
+reparses its configuration, which applies to new sessions; see
+[Configuration Internals](configuration.md).
 
 SIGTERM sets `in_shutdown` and forwards SIGTERM to tracked services. The
 event adapter arranges loop exit after `KILL_GRACETIME` (five seconds).

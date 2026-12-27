@@ -42,7 +42,6 @@
 #include <atalk/logger.h>
 #include <atalk/util.h>
 #include <atalk/globals.h>
-#include <atalk/netatalk_conf.h>
 
 #include "switch.h"
 #include "auth.h"
@@ -178,20 +177,14 @@ static void afp_asp_timedown_now(void)
     }
 }
 
-/* ---------------------------------
- * SIGHUP reload configuration file
-*/
-extern volatile sig_atomic_t reload_request;
-
 /*!
- * @brief SIGHUP handler that requests a reload of the volume configuration
+ * @brief SIGHUP handler that does nothing, as a session keeps its settings
  *
  * @param[in] sig  unused
  */
 static void afp_asp_reload(int sig _U_)
 {
-    reload_request = 1;
-    atalk_sigpipe_notify();
+    /* hook scripts would inherit SIG_IGN */
 }
 
 /* ---------------------- */
@@ -209,12 +202,8 @@ static void afp_asp_getmesg_now(void)
 
 /* --- handlers: record and wake, nothing more ---
  *
- * All of these keep SA_RESTART, as the DSI handlers do. Clearing it would make
- * every interruptible syscall in the child fail with EINTR: a SIGHUP config
- * reload delivered while atp_sresp() blocks in netddp_sendto() would surface as
- * asp_cmdreply() < 0, which the loop treats as a dead client, so a reload would
- * terminate healthy sessions. The self-pipe is what makes the wake-up reliable,
- * and it is sufficient because the loop only ever blocks in poll(). */
+ * All of these keep SA_RESTART, as the DSI handlers do: the loop takes a reply
+ * that fails with EINTR for a dead client. */
 
 /*!
  * @brief SIGTERM and SIGALRM handler that records the request to end the
@@ -258,12 +247,10 @@ static void afp_asp_getmesg(int sig _U_)
  * @brief Act on the signals that the handlers recorded while the loop was busy
  * or waiting
  *
- * A pending exit runs first and does not return. A shutdown notice, a
- * configuration reload, and a server message follow.
- *
- * @param[in,out] obj  session object
+ * A pending exit runs first and does not return. A shutdown notice and a
+ * server message follow.
  */
-static void asp_process_deferred_signals(AFPObj *obj)
+static void asp_process_deferred_signals(void)
 {
     if (asp_die_pending) {
         int sig = asp_die_pending;
@@ -274,11 +261,6 @@ static void asp_process_deferred_signals(AFPObj *obj)
     if (asp_timedown_pending) {
         asp_timedown_pending = 0;
         afp_asp_timedown_now();
-    }
-
-    if (reload_request) {
-        reload_request = 0;
-        load_afp_conf_vols(obj, LV_FORCE);
     }
 
 #ifdef SERVERTEXT
@@ -440,7 +422,7 @@ void afp_over_asp(AFPObj *obj)
          */
         while (1) {
             /* [A0] Process deferred signals before any blocking I/O */
-            asp_process_deferred_signals(obj);
+            asp_process_deferred_signals();
             /* [A1] Release what the hints pruned. DSI does this after each
              * command; ASP does it here so an idle session still sheds other
              * clients' churn while it is receiving nothing but hints. */
@@ -499,7 +481,7 @@ void afp_over_asp(AFPObj *obj)
             }
 
             if (pfds[sigpipe_idx].revents & POLLIN) {
-                asp_process_deferred_signals(obj);
+                asp_process_deferred_signals();
             }
 
             /* [F] Hint pipe handling — ahead of [H], so a sibling's

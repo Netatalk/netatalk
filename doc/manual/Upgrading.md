@@ -121,6 +121,13 @@ A session is stricter than a shell where the user has no read permission:
   starts with *._* the permissions of the file it belongs to. To allow the
   renames anyway, set **ignored attributes = norename**.
 
+### A reload applies to new logins only
+
+A change to *afp.conf* applies to clients that log in after a reload or a
+restart. A connected client keeps its settings and its list of volumes until it
+connects again. To apply a change at once, restart the server, see
+[afpd](afpd.8.html).
+
 ### Insecure UAMs are a build option
 
 Netatalk builds ClearTxt, Randnum, and DHX only with

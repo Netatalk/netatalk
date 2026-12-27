@@ -79,10 +79,8 @@ Use SIGTERM to stop the controller and its service deliberately.
 
 SIGHUP
 
-> Reload volume definitions and Zeroconf advertisements, then signal the
-AFP parent to reparse its configuration and notify workers. Matching volumes
-already loaded in sessions retain their options; use a fresh connection or
-restart where new configuration state is required. See **afp.conf**(5).
+> Reload volume definitions and Zeroconf advertisements, then signal
+**afpd** to read *afp.conf* again for new logins, see **afpd**(8).
 Configuration reloads are disabled in single-user mode; restart **netatalk**
 after changing *afp.conf*.
 

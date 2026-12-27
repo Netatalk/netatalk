@@ -5644,8 +5644,8 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_conf_singleuser_dbpath_volume_root(), 0,
                      "single-user: a [Global] vol dbpath at a volume's path is refused");
     TEST_int_or_skip(utest_conf_session_loads_after_login(), 0,
-                     "session: a load before login builds no volume list, a "
-                     "load after it does");
+                     "session: the volumes are built once, after the login, "
+                     "from the parse it inherits");
     TEST_int_or_skip(utest_conf_private_volume_state(), 0,
                      "private volume: the owner, sqlite and cnid search "
                      "inside it, a section option warned, a volume-section "
