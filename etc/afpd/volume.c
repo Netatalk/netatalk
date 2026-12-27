@@ -85,6 +85,7 @@
 
 #ifdef WITH_SPOTLIGHT
 #include "etc/spotlight/sl_backends.h"
+#include "etc/spotlight/spotlight_private.h"
 #endif
 
 #include "acls.h"
@@ -1223,6 +1224,8 @@ int afp_openvol(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
     if (!(volume->v_flags & AFPVOL_SPOTLIGHT)
             || volume->v_sl_backend != &sl_xapian_ops) {
         sl_xapian_cleanup_stale_index(volume);
+    } else {
+        sl_xapian_on_volume_open(volume);
     }
 
 #endif
@@ -1400,6 +1403,9 @@ void closevol(const AFPObj *obj, struct vol *vol)
     }
 
     vol->v_flags &= ~AFPVOL_OPEN;
+#ifdef WITH_SPOTLIGHT
+    slq_close_for_vol(vol);
+#endif
     of_closevol(obj, vol);
 
     /* the other sessions' polls see a change still due, the forks' sweep

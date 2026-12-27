@@ -153,13 +153,17 @@ slq_t *slq_for_ctx(uint64_t ctx1, uint64_t ctx2)
  */
 void slq_destroy(slq_t *slq)
 {
+    const sl_backend_ops *ops;
+
     if (slq == NULL) {
         return;
     }
 
-    if (slq->slq_vol && slq->slq_vol->v_sl_backend
-            && slq->slq_vol->v_sl_backend->sbo_close_query) {
-        slq->slq_vol->v_sl_backend->sbo_close_query(slq);
+    ops = slq->slq_backend != NULL ? slq->slq_backend
+          : (slq->slq_vol != NULL ? slq->slq_vol->v_sl_backend : NULL);
+
+    if (ops != NULL && ops->sbo_close_query != NULL) {
+        ops->sbo_close_query(slq);
     }
 
     slq_remove(slq);
@@ -224,6 +228,51 @@ int slq_close(slq_t *slq)
     default:
         LOG(log_error, logtype_sl, "Unexpected state %d", slq->slq_state);
         return -1;
+    }
+}
+
+/*!
+ * @brief Close or cancel every query bound to a closing or reloading volume
+ *
+ * Ensures neither backend-private state nor a dangling slq_vol pointer
+ * outlives vol. Synchronous queries (cnid, xapian) are destroyed immediately;
+ * deferred async queries snapshot their backend ops and clear slq_vol so
+ * cleanup after callback acknowledgement never dereferences vol.
+ *
+ * @param[in] vol  volume being closed or unloaded, or NULL
+ */
+void slq_close_for_vol(const struct vol *vol)
+{
+    slq_t *next;
+
+    if (vol == NULL) {
+        return;
+    }
+
+    for (slq_t *q = sl_queries; q; q = next) {
+        next = q->slq_next;
+
+        if (q->slq_vol != vol) {
+            continue;
+        }
+
+        if (q->slq_backend == NULL) {
+            q->slq_backend = vol->v_sl_backend;
+        }
+
+        if (slq_close(q) != 0) {
+            slq_destroy(q);
+        }
+    }
+
+    for (slq_t *q = sl_cancelled_queries; q; q = q->slq_next) {
+        if (q->slq_vol == vol) {
+            if (q->slq_backend == NULL) {
+                q->slq_backend = vol->v_sl_backend;
+            }
+
+            q->slq_vol = NULL;
+        }
     }
 }
 

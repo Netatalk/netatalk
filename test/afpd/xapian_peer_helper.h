@@ -37,6 +37,9 @@ struct xapian_peer {
 };
 
 int xapian_peer_hold_writer(struct xapian_peer *p, const char *db_path);
+int xapian_peer_hold_maint_lock(struct xapian_peer *p,
+                                const char *vol_state_dir);
+int xapian_peer_try_maint_lock(const char *vol_state_dir);
 void xapian_peer_release(struct xapian_peer *p);
 
 #ifdef __cplusplus

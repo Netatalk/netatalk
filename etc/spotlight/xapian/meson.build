@@ -2,6 +2,8 @@ libspotlight_xapian = static_library(
     'spotlight_xapian',
     [
         'sl_xapian.c',
+        'sl_xapian_lock.c',
+        'sl_xapian_queue.c',
         'xapian_wrapper.cc',
     ],
     dependencies: [
