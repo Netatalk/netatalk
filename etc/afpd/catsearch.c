@@ -71,6 +71,7 @@
 #include "file.h"
 #include "filedir.h"
 #include "fork.h"
+#include "unix.h"
 #include "volume.h"
 
 
@@ -573,11 +574,12 @@ static int crit_mac_name(struct vol *vol, struct path *path,
 /*!
  * @brief Test a search candidate against the FPCatSearch criteria
  *
- * A directory needs a directory bitmap and a file a file bitmap. Cheap tests
- * run first, the modification date and then the names; the creation and
- * backup dates, the attributes and the Finder info, which need the
- * AppleDouble metadata, follow. A file's Mac name, which may cost a CNID
- * lookup, is made only for a name test and for a match.
+ * A directory needs a directory bitmap and a file a file bitmap. A file the
+ * user cannot read matches nothing. Cheap tests run first, the modification
+ * date and then the names; the creation and backup dates, the attributes and
+ * the Finder info, which need the AppleDouble metadata, follow. A file's Mac
+ * name, which may cost a CNID lookup, is made only for a name test and for a
+ * match.
  *
  * Each range test uses c1 as the lower bound and c2 as the upper one. Each
  * mask test applies the bits of c2 and expects the value in c1.
@@ -756,6 +758,11 @@ static int crit_check(struct vol *vol, struct path *path)
     }
 
     /* FIXME: Attributes check ! */
+
+    if (!file_readable(vol->v_obj, path->u_name, &path->st)) {
+        goto crit_check_ret;
+    }
+
     /* the match needs its Mac name for the reply */
     result = crit_mac_name(vol, path, &adp);
 crit_check_ret:

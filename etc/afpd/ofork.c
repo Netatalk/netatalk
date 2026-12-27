@@ -31,6 +31,7 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1012,6 +1013,34 @@ void of_close_inode_forks(const AFPObj *obj, const struct vol *vol,
 }
 
 /*!
+ * @brief Whether a ._ entry that did not open is passed over
+ *
+ * The file's owner can make neither another user's file readable nor an entry
+ * that is no regular file, so these refuse no delete. After any other failed
+ * open the locks are unknown. The deny modes of both forks are locks on the
+ * data file, which is read all the same.
+ *
+ * @param[in] vol    volume
+ * @param[in] dirfd  the file's folder, or -1 for the working directory
+ * @param[in] path   the file, with its stat
+ * @param[in] err    errno of the open
+ * @returns true to pass over the entry
+ */
+static bool rfork_unowned(const struct vol *vol, int dirfd,
+                          const struct path *path, int err)
+{
+    struct stat st;
+    return vol->v_adouble == AD_VERSION_EA && path->st_valid
+           && path->st_errno == 0
+           && fstatat(dirfd >= 0 ? dirfd : AT_FDCWD,
+                      vol->ad_path(path->u_name, 0), &st,
+                      AT_SYMLINK_NOFOLLOW) == 0
+           && (!S_ISREG(st.st_mode)
+               || ((err == EACCES || err == EPERM)
+                   && st.st_uid != path->st.st_uid));
+}
+
+/*!
  * @brief Conflict GET (F_GETLK only): read another holder's locks on a file.
  *
  * Reuses a held fork's fd when one exists, else opens+closes a transient one.
@@ -1032,8 +1061,6 @@ void of_close_inode_forks(const AFPObj *obj, const struct vol *vol,
  * @param[in]  band_request share-mode band bitmap; OR together the per-offset
  *                          *_BIT aliases from adouble.h (or ALL_BAND_BITS for all
  *                          ten).  Bit n maps to offset AD_FILELOCK_BASE + n.
- * @param[in]  try_root     retry the open as root on EACCES (the band is the
- *                          server's own bookkeeping, not a user permission)
  * @param[out] df_locked    set if the data-fork content range is locked
  * @param[out] rf_locked    set if the resource-fork content range is locked
  * @param[out] band_held    positional bitmap of held band bits (same positions
@@ -1045,15 +1072,11 @@ void of_close_inode_forks(const AFPObj *obj, const struct vol *vol,
  *          Outputs are zeroed on entry and only populated on OF_LOCKS_OK, so a
  *          caller that ignores the return still reads zeros, never stale data -
  *          but the return MUST be checked (zeros do not mean "no locks").
- *
- * Data/band fd is fail-closed (any non-ENOENT failure -> ERROR).  The
- * rfork-content leg is best-effort (rf_locked stays 0 on open failure / the
- * HAVE_EAFD && SOLARIS skip; the rfork band is still read via the data fd).
  */
 int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
                  int df_get, off_t df_off, off_t df_len,
                  int rf_get, off_t rf_off, off_t rf_len,
-                 uint16_t band_request, int try_root,
+                 uint16_t band_request,
                  int *df_locked, int *rf_locked, uint16_t *band_held)
 {
     struct ofork   *of;
@@ -1105,13 +1128,6 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
             derr = ad_openat(&addata, dirfd, path->u_name, dflags);
             oerr = errno;
 
-            if (derr < 0 && oerr == EACCES && try_root) {
-                become_root();
-                derr = ad_openat(&addata, dirfd, path->u_name, dflags);
-                oerr = errno;            /* before unbecome_root: seteuid sets errno */
-                unbecome_root();
-            }
-
             if (derr == 0) {
                 dadp = &addata;
                 d_opened = 1;
@@ -1139,19 +1155,9 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
              * that lock -> skip.  Other backends open the rfork as a separate
              * object and are safe. */
 #if !(defined(HAVE_EAFD) && defined(SOLARIS))
-            int rerr, roerr;
             ad_init(&adrf, vol);
-            rerr = ad_openat(&adrf, dirfd, path->u_name, rflags);
-            roerr = errno;
 
-            if (rerr < 0 && roerr == EACCES && try_root) {
-                become_root();
-                rerr = ad_openat(&adrf, dirfd, path->u_name, rflags);
-                /* roerr is not re-read: any failure here is unconditional ERROR */
-                unbecome_root();
-            }
-
-            if (rerr == 0) {
+            if (ad_openat(&adrf, dirfd, path->u_name, rflags) == 0) {
                 /* ADFLAGS_NORF returns 0 with no rfork opened when none is present;
                  * probe only when the rfork actually opened, but close whatever did
                  * open (the base fd may have, e.g. on Solaris). */
@@ -1160,7 +1166,7 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
                 if (ad_rsrc_open(&adrf)) {
                     radp = &adrf;
                 }
-            } else {
+            } else if (!rfork_unowned(vol, dirfd, path, errno)) {
                 /* ADFLAGS_NORF masks only a missing rfork, not a hard error, so a
                  * failure here means the rfork lock state is indeterminate: fail
                  * closed rather than let the caller read it as "unlocked". */
@@ -1180,13 +1186,6 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
             rerr = ad_openat(&adrf, dirfd, path->u_name, rflags);
             roerr = errno;
 
-            if (rerr < 0 && roerr == EACCES && try_root) {
-                become_root();
-                rerr = ad_openat(&adrf, dirfd, path->u_name, rflags);
-                roerr = errno;
-                unbecome_root();
-            }
-
             if (rerr == 0) {
                 /* close whatever opened (on Solaris ADFLAGS_DF opens the O_XATTR
                  * base fd even when the rfork itself does not open); probe only when
@@ -1200,7 +1199,7 @@ int of_get_locks(const struct vol *vol, int dirfd, struct path *path,
                 /* target vanished after the lookup (race): definitely absent */
                 rc = OF_LOCKS_NOENT;
                 goto done;
-            } else {
+            } else if (!rfork_unowned(vol, dirfd, path, roerr)) {
                 /* hard error (not masked by NORF): indeterminate -> fail closed */
                 rc = OF_LOCKS_ERROR;
                 goto done;

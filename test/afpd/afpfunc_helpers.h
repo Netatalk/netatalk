@@ -96,6 +96,9 @@ extern int create_disk_file_stat(const char *path, struct stat *st);
 extern int write_disk_file(const char *path, const void *data, size_t len);
 extern int disk_file_is(const char *path, const void *want, size_t len);
 extern int delete (AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int getcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int rmvcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
 extern int renameobj(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
                      const char *newname);
 extern int copyfileobj(AFPObj *obj, uint16_t vid, cnid_t sdid,
@@ -178,6 +181,10 @@ extern int exchangefiles(AFPObj *obj, uint16_t vid, cnid_t sid, cnid_t did,
                          const char *name1, const char *name2);
 extern int setacl(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
                   uint16_t bitmap, const void *body, size_t len);
+extern int getacl(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                  uint16_t bitmap);
+extern int applcall(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                    bool remove);
 extern int flushvol(AFPObj *obj, uint16_t vid);
 extern int setforkparams(AFPObj *obj, uint16_t refnum, uint32_t len);
 extern int getforkparams(AFPObj *obj, uint16_t refnum, uint16_t bitmap);
@@ -185,6 +192,10 @@ extern int getvolparams(AFPObj *obj, uint16_t vid, uint16_t bitmap);
 extern int listextattr(AFPObj *obj, uint16_t vid, cnid_t did,
                        const char *name, uint32_t maxreply, char *reply,
                        size_t *replylen);
+extern int listextattr_bitmap(AFPObj *obj, uint16_t vid, cnid_t did,
+                              const char *name, uint16_t bitmap,
+                              uint32_t maxreply, char *reply,
+                              size_t *replylen);
 extern void pack_appledouble(uint8_t *buf, const uint32_t *entry, uint16_t n);
 extern void drop_entry(const struct vol *vol, cnid_t did, char *name);
 extern void alarm_wakes(int sig);

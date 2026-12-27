@@ -716,7 +716,8 @@ veto message = *BOOLEAN* (default: *no*) **(G)**
 
 > Whether the server sends a client an AFP message when it tries to open
 a vetoed name (see **veto files**). The message names the file and the
-directory.
+directory. A server message file replaces this notice while it exists; see
+**afpd**(8).
 
 volnamelen = *number* (default: *80*) **(G)**
 

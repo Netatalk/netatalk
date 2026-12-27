@@ -64,6 +64,7 @@
 #include "acls.h"
 #include "afp_config.h"
 #include "afpfunc_helpers.h"
+#include "desktop.h"
 #include "dircache.h"
 #include "directory.h"
 #include "extattrs.h"
@@ -273,6 +274,49 @@ int delete (AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
     PUSHVAL(p, cnid_t, did, len);
     len += push_path(&p, name);
     return afp_delete(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*! @brief FPGetComment of name in did */
+int getcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    len += push_path(&p, name);
+    return afp_getcomment(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*! @brief FPAddComment of a one-byte comment to name in did */
+int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    len += push_path(&p, name);
+    pad_even(&p, &len);
+    *p++ = 1;
+    *p = 'c';
+    len += 2;
+    return afp_addcomment(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*! @brief FPRemoveComment of name in did */
+int rmvcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    len += push_path(&p, name);
+    return afp_rmvcomment(obj, buf, len, rbuf, &rbuflen);
 }
 
 /*! @brief FPRename of name in did to newname */
@@ -1322,6 +1366,57 @@ int setacl(AFPObj *obj _U_, uint16_t vid _U_, cnid_t did _U_,
 }
 
 /*!
+ * @brief FPAddAPPL, or FPRmvAPPL with remove, of name in did, creator "test"
+ *
+ * @returns the AFP result
+ */
+int applcall(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+             bool remove)
+{
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int len = 0;
+    ADD(p, len, 2);
+    PUSHVAL(p, uint16_t, vid, len);
+    PUSHVAL(p, cnid_t, did, len);
+    PUSHBUF(p, "test", 4, len);
+
+    if (!remove) {
+        /* the application tag */
+        PUSHVAL(p, uint32_t, 0, len);
+    }
+
+    len += push_path(&p, name);
+    return remove ? afp_rmvappl(obj, buf, len, rbuf, &rbuflen)
+           : afp_addappl(obj, buf, len, rbuf, &rbuflen);
+}
+
+/*!
+ * @brief FPGetACL on name under did, for the parts bitmap selects
+ *
+ * @returns the AFP result, or -1 in a build without ACLs
+ */
+int getacl(AFPObj *obj _U_, uint16_t vid _U_, cnid_t did _U_,
+           const char *name _U_, uint16_t bitmap _U_)
+{
+#ifdef HAVE_ACLS
+    static char buf[256] = { 0 };
+    char *p = buf;
+    int reqlen = 0;
+    ADD(p, reqlen, 2);
+    PUSHVAL(p, uint16_t, vid, reqlen);
+    PUSHVAL(p, cnid_t, did, reqlen);
+    PUSHVAL(p, uint16_t, htons(bitmap), reqlen);
+    /* MaxReplySize */
+    ADD(p, reqlen, 4);
+    reqlen += push_path(&p, name);
+    return afp_getacl(obj, buf, reqlen, rbuf, &rbuflen);
+#else
+    return -1;
+#endif
+}
+
+/*!
  * @brief FPFlush of the forks open on volume vid
  */
 int flushvol(AFPObj *obj, uint16_t vid)
@@ -1376,6 +1471,18 @@ int getvolparams(AFPObj *obj, uint16_t vid, uint16_t bitmap)
 int listextattr(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
                 uint32_t maxreply, char *reply, size_t *replylen)
 {
+    return listextattr_bitmap(obj, vid, did, name, 0, maxreply, reply,
+                              replylen);
+}
+
+/*!
+ * @brief listextattr() with a request bitmap, kXAttrNoFollow for a symbolic
+ *        link's own EAs
+ */
+int listextattr_bitmap(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                       uint16_t bitmap, uint32_t maxreply, char *reply,
+                       size_t *replylen)
+{
     static char buf[1024] = { 0 };
     char *p = buf;
     int len = 0;
@@ -1383,7 +1490,7 @@ int listextattr(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
     PUSHVAL(p, uint16_t, vid, len);
     PUSHVAL(p, cnid_t, did, len);
     /* bitmap, reqcount, startindex, maxreply */
-    PUSHVAL(p, uint16_t, 0, len);
+    PUSHVAL(p, uint16_t, htons(bitmap), len);
     PUSHVAL(p, uint16_t, 0, len);
     PUSHVAL(p, uint32_t, 0, len);
     PUSHVAL(p, uint32_t, htonl(maxreply), len);

@@ -67,7 +67,6 @@
 #define T_AFP31      26
 #define T_AFP32      27
 #define T_NONDETERM  28
-#define T_NOROOT     29
 #if 0
 #define T_BIGENDIAN  29
 #endif
@@ -142,7 +141,6 @@ extern int Version;
 extern int Verbose;
 extern int Quiet;
 extern int Locking;
-extern int NoRoot;
 extern int Loglevel;
 extern int Color;
 extern int Interactive;

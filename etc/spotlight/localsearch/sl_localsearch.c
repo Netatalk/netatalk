@@ -31,6 +31,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -227,7 +228,7 @@ static void tracker_cursor_cb(GObject      *object,
         goto exit;
     }
 
-    if (access(path, R_OK) != 0) {
+    if (faccessat(AT_FDCWD, path, R_OK, AT_EACCESS) != 0) {
         LOG(log_debug, logtype_sl, "skipping result, access denied: %s", path);
         goto exit;
     }

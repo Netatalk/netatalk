@@ -37,20 +37,30 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef SPOTLIGHT_BACKEND_CNID
+#include <talloc.h>
+#endif /* SPOTLIGHT_BACKEND_CNID */
+
 #include <atalk/adouble.h>
 #include <atalk/afp.h>
 #include <atalk/cnid.h>
 #include <atalk/compat.h>
 #include <atalk/directory.h>
+#include <atalk/ea.h>
 #include <atalk/globals.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
+#include "acls.h"
 #include "afpfunc_helpers.h"
 #include "dircache.h"
 #include "directory.h"
+#ifdef SPOTLIGHT_BACKEND_CNID
+#include "etc/spotlight/sl_backends.h"
+#endif /* SPOTLIGHT_BACKEND_CNID */
 #include "faultinject.h"
 #include "file.h"
+#include "fork.h"
 #include "subtests_enumerate.h"
 #include "test.h"
 #include "test_capabilities.h"
@@ -1907,6 +1917,1008 @@ int utest_movecwd_rechecks_root(AFPObj *obj, struct vol *vol)
 
 out:
     remove_dir(obj, vol->v_vid, dir_names[0], 0, did);
+    return ret;
+}
+
+/*!
+ * @brief Act as uid in the process and the session, as a login sets both
+ *
+ * @param[in,out] obj  the test session
+ * @param[in]     uid  the effective uid, 0 to act as root again
+ * @returns 0, or -1 when seteuid() fails
+ */
+static int act_as(AFPObj *obj, uid_t uid)
+{
+    if (seteuid(uid) != 0) {
+        return -1;
+    }
+
+    obj->euid = uid;
+    return 0;
+}
+
+/*!
+ * @brief The files a catalog search by long name finds
+ *
+ * @param[in] obj   session
+ * @param[in] vid   volume
+ * @param[in] name  name to search for
+ * @returns the count, or -1 when the search failed
+ */
+static int search_name(AFPObj *obj, uint16_t vid, const char *name)
+{
+    unsigned char spec[3 + MACFILELEN];
+    char lname[MACFILELEN + 1];
+    const size_t len = strnlen(name, MACFILELEN);
+    uint32_t nrecs = 0;
+    int rc;
+    /* the name's offset past the fixed part, then its length and bytes */
+    spec[0] = 0;
+    spec[1] = 2;
+    spec[2] = (unsigned char)len;
+    memcpy(spec + 3, name, len);
+    rc = catsearch_ext(obj, vid, 0, 1U << FILPBIT_LNAME, spec, spec,
+                       (uint16_t)(3 + len), &nrecs, lname);
+    return rc == AFP_OK || rc == AFPERR_EOF ? (int)nrecs : -1;
+}
+
+/*!
+ * @brief The files a Spotlight query of the CNID database finds by name
+ *
+ * @param[in] obj   session
+ * @param[in] vol   volume
+ * @param[in] name  name to search for
+ * @returns the count, or -1 when the query failed or the build has no CNID
+ *          search backend
+ */
+static int spotlight_name(AFPObj *obj _U_, const struct vol *vol _U_,
+                          const char *name _U_)
+{
+    int found = -1;
+#ifdef SPOTLIGHT_BACKEND_CNID
+    slq_t *slq = talloc_zero(NULL, slq_t);
+    struct sl_rslts *results = talloc_zero(slq, struct sl_rslts);
+
+    if (slq == NULL || results == NULL) {
+        talloc_free(slq);
+        return -1;
+    }
+
+    slq->slq_obj = obj;
+    slq->slq_vol = vol;
+    slq->slq_scope = vol->v_path;
+    slq->slq_qstring = talloc_asprintf(slq, "kMDItemFSName==\"%s\"c", name);
+    slq->slq_reqinfo = talloc_zero(slq, sl_array_t);
+    results->fm_array = talloc_zero(results, sl_array_t);
+    results->cnids = talloc_zero(results, sl_cnids_t);
+    results->cnids->ca_cnids = talloc_zero(results, DALLOC_CTX);
+    slq->query_results = results;
+
+    if (sl_cnid_ops.sbo_open_query(slq) == 0) {
+        found = results->num_results;
+    }
+
+    sl_cnid_ops.sbo_close_query(slq);
+    talloc_free(slq);
+#endif /* SPOTLIGHT_BACKEND_CNID */
+    return found;
+}
+
+/*!
+ * @brief A listing without metadata leaves out a file its user cannot read
+ *
+ * On any EA backend each call on it answers AFPERR_ACCESS, as a write-only
+ * open of a write-only file does; a search misses it, a readable file stays.
+ *
+ * @returns 0, 1 when the unreadable file showed, moved or went, -1 when the
+ *          setup failed, TEST_SKIP for a user other than root or no volume
+ */
+int utest_enumerate_hides_unreadable(AFPObj *obj, struct vol *vol)
+{
+    char lnames[3][MACFILELEN + 1];
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 1];
+    struct stat root;
+    cnid_t did;
+    cnid_t fid = 0;
+    cnid_t other = 0;
+    int listed = -1;
+    int params = AFP_OK;
+    int idmade = AFP_OK;
+    int idresolved = AFP_OK;
+    int iddeleted = AFP_OK;
+    int renamed = AFP_OK;
+    int deleted = AFP_OK;
+    int found = -1;
+    int control = -1;
+    int spotted = -1;
+    int spotcontrol = -1;
+    int copied = AFP_OK;
+    int written = AFP_OK;
+    int commented = AFP_OK;
+#ifdef HAVE_ACLS
+    const int calls = 7;
+#else
+    const int calls = 4;
+#endif
+#ifdef SPOTLIGHT_BACKEND_CNID
+    const int spotlight = 1;
+#else
+    const int spotlight = 0;
+#endif
+    int eas[7] = { AFP_OK, AFP_OK, AFP_OK, AFP_OK, AFP_OK, AFP_OK, AFP_OK };
+    int appls[2] = { AFP_OK, AFP_OK };
+    int easrefused = 0;
+    char eareply[256];
+    size_t ealen = 0;
+    uint16_t refnum = 0;
+    int ret = -1;
+
+    /* root reads every file, so the listing's user is uid 1 */
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "unreadable") != AFP_OK) {
+        return -1;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/unreadable", vol->v_path);
+    snprintf(path, sizeof(path), "%s/hidden", dir);
+
+    /* uid 1 reaches and may write the folder; files made behind the server's
+     * back have no dircache entry, so the listing stats them */
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0600) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/shown", dir);
+
+    if (create_disk_file(path) != 0 || chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/writeonly", dir);
+
+    /* a file uid 1 may write and not read */
+    if (create_disk_file(path) != 0 || chmod(path, 0602) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    /* root, who reads the file, gives it its ID */
+    idmade = createid(obj, vol->v_vid, did, "hidden", &fid);
+
+    if ((idmade != AFP_OK && idmade != AFPERR_EXISTID) || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    listed = enumerate_lnames(obj, vol->v_vid, did, lnames, 3);
+    params = getfiledirparms_bitmap(obj, vol->v_vid, did, "hidden",
+                                    1 << FILPBIT_DFLEN, 0);
+    idmade = createid(obj, vol->v_vid, did, "hidden", &other);
+    idresolved = resolveid(obj, vol->v_vid, fid);
+    iddeleted = deleteid(obj, vol->v_vid, fid);
+    renamed = renameobj(obj, vol->v_vid, did, "hidden", "moved");
+    deleted = delete (obj, vol->v_vid, did, "hidden");
+    /* the listing gave the readable file its ID, which the searches find */
+    found = search_name(obj, vol->v_vid, "hidden");
+    control = search_name(obj, vol->v_vid, "shown");
+    spotted = spotlight_name(obj, vol, "hidden");
+    spotcontrol = spotlight_name(obj, vol, "shown");
+    copied = copyfileobj(obj, vol->v_vid, did, "hidden", did, "copy");
+    written = openfork(obj, vol->v_vid, did, "writeonly", OPENFORK_DATA,
+                       OPENACC_WR, &refnum);
+
+    if (written == AFP_OK) {
+        closefork(obj, refnum);
+    }
+
+    commented = getcomment(obj, vol->v_vid, did, "hidden");
+    eas[0] = listextattr(obj, vol->v_vid, did, "hidden", sizeof(eareply),
+                         eareply, &ealen);
+    eas[1] = getextattr(obj, vol->v_vid, did, "hidden", "rq_ea",
+                        sizeof(eareply), eareply, &ealen);
+    eas[2] = setextattr(obj, vol->v_vid, did, "hidden", "rq_ea", "x", 1);
+    eas[3] = remextattr(obj, vol->v_vid, did, "hidden", "rq_ea");
+#ifdef HAVE_ACLS
+    /* the folder's mode lets the user delete the file */
+    eas[4] = checkaccess(obj, vol->v_vid, did, "hidden", DARWIN_ACE_DELETE);
+    eas[5] = getacl(obj, vol->v_vid, did, "hidden", kFileSec_ACL);
+    eas[6] = setacl(obj, vol->v_vid, did, "hidden", 0, NULL, 0);
+#endif
+    appls[0] = applcall(obj, vol->v_vid, did, "hidden", false);
+    appls[1] = applcall(obj, vol->v_vid, did, "hidden", true);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    for (int i = 0; i < calls; i++) {
+        easrefused += eas[i] == AFPERR_ACCESS;
+    }
+
+    ret = listed == 1 && strcmp(lnames[0], "shown") == 0
+          && params == AFPERR_ACCESS && idmade == AFPERR_ACCESS
+          && idresolved == AFPERR_ACCESS && iddeleted == AFPERR_ACCESS
+          && renamed == AFPERR_ACCESS && deleted == AFPERR_ACCESS
+          && found == 0 && control == 1
+          && (!spotlight || (spotted == 0 && spotcontrol == 1))
+          && copied == AFPERR_ACCESS && written == AFPERR_ACCESS
+          && commented == AFPERR_ACCESS && easrefused == calls
+          && appls[0] == AFPERR_ACCESS && appls[1] == AFPERR_ACCESS ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "unreadable file: %d listed, first %s, "
+                        "parameters %d, IDs %d %d %d, rename %d, delete %d, "
+                        "search %d (readable %d), Spotlight %d (readable %d), "
+                        "copy %d, write-only open %d, "
+                        "comment %d, EA and ACL calls %d %d %d %d %d %d %d, "
+                        "application added %d, removed %d\n",
+                listed, listed > 0 ? lnames[0] : "-", params, idmade,
+                idresolved, iddeleted, renamed, deleted, found, control,
+                spotted, spotcontrol, copied, written, commented, eas[0],
+                eas[1], eas[2], eas[3], eas[4], eas[5], eas[6], appls[0],
+                appls[1]);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    delete (obj, vol->v_vid, did, "moved");
+    delete (obj, vol->v_vid, did, "copy");
+    delete (obj, vol->v_vid, did, "hidden");
+    delete (obj, vol->v_vid, did, "shown");
+    delete (obj, vol->v_vid, did, "writeonly");
+    delete (obj, vol->v_vid, DIRDID_ROOT, "unreadable");
+    return ret;
+}
+
+/*!
+ * @brief On version 2 a rename or EA listing needs a readable file and metadata
+ *
+ * A writable folder is not enough; read-only metadata still moves, as does
+ * unreadable metadata where the volume ignores the rename inhibit. A symbolic
+ * link has metadata of its own. A write-only file takes no comment and loses
+ * none.
+ *
+ * @returns 0, 1 when a rename, the listing or a comment call answered wrongly,
+ *          -1 when the setup failed, TEST_SKIP without root or a volume
+ */
+int utest_enumerate_v2_rename_refused(AFPObj *obj, struct vol *vol)
+{
+    const char *names[] = {
+        "dark", "dark2", "seen", "seen2", "wonly", "lit", "lit2", "link", "link2"
+    };
+    const uint32_t saved_ignattr = vol != NULL ? vol->v_ignattr : 0;
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 1];
+    char eareply[256];
+    struct adouble ad;
+    struct stat root;
+    cnid_t did = 0;
+    size_t ealen = 0;
+    int saved_adouble;
+    int dark = AFP_OK;
+    int listed = AFP_OK;
+    int seen = AFPERR_MISC;
+    int lit = AFP_OK;
+    int linked = AFP_OK;
+    int ignored = AFPERR_MISC;
+    int added = AFP_OK;
+    int removed = AFP_OK;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    saved_adouble = vol->v_adouble;
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+
+    if (createdir(obj, vol->v_vid, DIRDID_ROOT, "v2rename") != AFP_OK) {
+        goto out;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/v2rename", vol->v_path);
+    snprintf(path, sizeof(path), "%s/dark", dir);
+
+    /* both made behind the server's back, so no cache answers for them */
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0600) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/seen", dir);
+    ad_init(&ad, vol);
+
+    /* metadata the user may read and not write */
+    if (create_disk_file(path) != 0 || chmod(path, 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+            || ad_open(&ad, path, ADFLAGS_HF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                       0644) != 0) {
+        goto out;
+    }
+
+    ad_flush(&ad);
+    ad_close(&ad, ADFLAGS_HF);
+    snprintf(path, sizeof(path), "%s/.AppleDouble", dir);
+
+    if (chmod(path, 0777) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/.AppleDouble/seen", dir);
+
+    if (chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    /* a readable file and a link, each with metadata only root reads */
+    snprintf(path, sizeof(path), "%s/lit", dir);
+
+    if (create_disk_file(path) != 0 || chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/link", dir);
+
+    if (symlink("lit", path) != 0) { //NOSONAR c:S5847: the test's own fixture
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/.AppleDouble/lit", dir);
+
+    if (create_disk_file(path) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/.AppleDouble/link", dir);
+
+    if (create_disk_file(path) != 0) {
+        goto out;
+    }
+
+    snprintf(path, sizeof(path), "%s/wonly", dir);
+
+    /* a file the user may write, not read, with metadata the user may make */
+    if (create_disk_file(path) != 0 || chmod(path, 0602) != 0 //NOSONAR c:S2612: the test needs this mode
+            || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    dark = renameobj(obj, vol->v_vid, did, "dark", "dark2");
+    listed = listextattr(obj, vol->v_vid, did, "dark", sizeof(eareply),
+                         eareply, &ealen);
+    seen = renameobj(obj, vol->v_vid, did, "seen", "seen2");
+    linked = renameobj(obj, vol->v_vid, did, "link", "link2");
+    lit = renameobj(obj, vol->v_vid, did, "lit", "lit2");
+    vol->v_ignattr |= ATTRBIT_NORENAME;
+    ignored = renameobj(obj, vol->v_vid, did, "lit", "lit2");
+    vol->v_ignattr = saved_ignattr;
+    added = addcomment(obj, vol->v_vid, did, "wonly");
+    removed = rmvcomment(obj, vol->v_vid, did, "wonly");
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = dark == AFPERR_ACCESS && listed == AFPERR_ACCESS && seen == AFP_OK
+          && lit == AFPERR_ACCESS && linked == AFPERR_ACCESS
+          && ignored == AFP_OK && added == AFPERR_ACCESS
+          && removed == AFPERR_ACCESS ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "version 2 rename: unreadable file %d, its EA list "
+                        "%d, metadata read only %d, unreadable metadata %d, a "
+                        "link's %d, inhibit ignored %d; write-only file's "
+                        "comment set %d, removed %d\n", dark, listed, seen,
+                lit, linked, ignored, added, removed);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    if (did != 0) {
+        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+            delete (obj, vol->v_vid, did, names[i]);
+        }
+
+        delete (obj, vol->v_vid, DIRDID_ROOT, "v2rename");
+    }
+
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief In a sticky folder an owner deletes a file beside another user's entry
+ *        at its ._ name, and not beside a ._ file of the owner's that only
+ *        root can read
+ *
+ * @returns 0, 1 when a delete answered otherwise, -1 when the setup failed,
+ *          TEST_SKIP off the EA layout or without root
+ */
+int utest_enumerate_sticky_fork_deletes(AFPObj *obj, struct vol *vol)
+{
+    /* what is at the ._ name; with native resource forks nothing reads it */
+    enum { FOREIGN_FILE, FOREIGN_LINK, OWN_FILE };
+#ifdef HAVE_EAFD
+    const int kinds = OWN_FILE;
+#else
+    const int kinds = OWN_FILE + 1;
+#endif
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 16];
+    char sidecar[MAXPATHLEN + 16];
+    struct stat root;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "seededfork")
+            != AFP_OK) {
+        return -1;
+    }
+
+    const cnid_t did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/seededfork", vol->v_path);
+    snprintf(path, sizeof(path), "%s/plan.txt", dir);
+    snprintf(sidecar, sizeof(sidecar), "%s/._plan.txt", dir);
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 01777) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    for (int kind = 0; kind < kinds; kind++) {
+        const uid_t owner = kind == OWN_FILE ? 1 : 2;
+        const int want = kind == OWN_FILE ? AFPERR_ACCESS : AFP_OK;
+        const int seeded = kind == FOREIGN_LINK ? symlink("missing", sidecar) //NOSONAR c:S5847: the test's own fixture
+                           : create_disk_file(sidecar);
+        int deleted;
+        ret = -1;
+
+        if (create_disk_file(path) != 0 || chown(path, 1, 1) != 0
+                || seeded != 0 || lchown(sidecar, owner, owner) != 0
+                || (kind != FOREIGN_LINK && chmod(sidecar, 0) != 0)
+                || act_as(obj, 1) != 0) {
+            goto out;
+        }
+
+        deleted = delete (obj, vol->v_vid, did, "plan.txt");
+
+        if (act_as(obj, 0) != 0) {
+            goto out;
+        }
+
+        ret = deleted == want
+              && (access(path, F_OK) == 0) == (want != AFP_OK) ? 0 : 1;
+
+        if (ret == 1) {
+            fprintf(stderr, "delete beside %s: %d\n",
+                    kind == FOREIGN_FILE ? "another user's file"
+                    : kind == FOREIGN_LINK ? "another user's link"
+                    : "an unreadable fork file", deleted);
+            goto out;
+        }
+
+        unlink(sidecar);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(sidecar);
+    unlink(path);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "seededfork");
+    return ret;
+}
+
+/*!
+ * @brief On version 2, a FIFO at a file's metadata name hangs no listing
+ *
+ * @returns 0, 1 when the listing failed, -1 when the setup failed,
+ *          TEST_SKIP for a user other than root or no volume
+ */
+int utest_enumerate_v2_fifo_metadata_lists(AFPObj *obj, struct vol *vol)
+{
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 16];
+    char adir[MAXPATHLEN + 16];
+    char fifo[MAXPATHLEN + 32];
+    struct stat root;
+    int listed = AFPERR_MISC;
+    int saved_adouble;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || stat(vol->v_path, &root) != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/v2fifo", vol->v_path);
+    snprintf(path, sizeof(path), "%s/piped", dir);
+    snprintf(adir, sizeof(adir), "%s/.AppleDouble", dir);
+    snprintf(fifo, sizeof(fifo), "%s/piped", adir);
+    saved_adouble = vol->v_adouble;
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+
+    if (createdir(obj, vol->v_vid, DIRDID_ROOT, "v2fifo") != AFP_OK) {
+        goto out;
+    }
+
+    const cnid_t did = curdir->d_did;
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(path) != 0 || chmod(path, 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+            || (mkdir(adir, 0777) != 0 && errno != EEXIST) //NOSONAR c:S2612: the test needs this mode
+            || chmod(adir, 0777) != 0 || mkfifo(fifo, 0444) != 0 //NOSONAR c:S2612 c:S5847: the test's own fixture, in the mode it needs
+            || lchown(fifo, 2, 2) != 0 || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    listed = enumerate(obj, vol->v_vid, did);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = listed == AFP_OK ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "a listing beside a FIFO at a metadata name: %d\n",
+                listed);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(fifo);
+    unlink(path);
+    rmdir(adir);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "v2fifo");
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief A symbolic link to a file its user cannot read is renamed and lists
+ *        its own EAs
+ *
+ * @returns 0, 1 when a call was refused, -1 when the setup failed, TEST_SKIP
+ *          without root or a volume that takes links as they are
+ */
+int utest_enumerate_link_to_unreadable_moves(AFPObj *obj, struct vol *vol)
+{
+    char dir[MAXPATHLEN + 1];
+    char target[MAXPATHLEN + 16];
+    char tight[MAXPATHLEN + 16];
+    char loose[MAXPATHLEN + 16];
+    char moved[MAXPATHLEN + 16];
+    char eareply[256];
+    struct stat root;
+    size_t ealen = 0;
+    mode_t mask;
+    int made;
+    int renamed = AFPERR_MISC;
+    int listed = AFPERR_MISC;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || (vol->v_flags & AFPVOL_FOLLOWSYM)) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "linked") != AFP_OK) {
+        return -1;
+    }
+
+    const cnid_t did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/linked", vol->v_path);
+    snprintf(target, sizeof(target), "%s/target", dir);
+    snprintf(tight, sizeof(tight), "%s/tight", dir);
+    snprintf(loose, sizeof(loose), "%s/loose", dir);
+    snprintf(moved, sizeof(moved), "%s/moved", dir);
+    /* on the BSDs and macOS a link has a mode of its own, from the umask */
+    mask = umask(077); //NOSONAR c:S5849: the test sets a link's mode, then restores the mask
+    made = symlink("target", tight) == 0;
+    umask(022); //NOSONAR c:S2612 c:S5849: the test sets a link's mode, then restores the mask
+    made = symlink("target", loose) == 0 && made;
+    umask(mask);
+
+    if (!made || chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || create_disk_file(target) != 0 || chmod(target, 0600) != 0
+            || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    renamed = renameobj(obj, vol->v_vid, did, "tight", "moved");
+    listed = listextattr_bitmap(obj, vol->v_vid, did, "loose", kXAttrNoFollow,
+                                sizeof(eareply), eareply, &ealen);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = renamed == AFP_OK && listed == AFP_OK ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "links to an unreadable file: rename %d, EA list %d\n",
+                renamed, listed);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(tight);
+    unlink(moved);
+    unlink(loose);
+    unlink(target);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "linked");
+    return ret;
+}
+
+/*!
+ * @brief A user adds a file to another user's folder of mode 0733 and works
+ *        with it, and the folder answers without the metadata the user cannot
+ *        read
+ *
+ * @returns 0, 1 when a call was refused, -1 when the setup failed, TEST_SKIP
+ *          without root or a volume
+ */
+int utest_enumerate_drop_folder_works(AFPObj *obj, struct vol *vol)
+{
+    static char name[] = "dropbox";
+    char dir[MAXPATHLEN + 1];
+    char eareply[256];
+    struct stat root;
+    size_t ealen = 0;
+    uint16_t refnum = 0;
+    int created = AFPERR_MISC;
+    int opened = AFPERR_MISC;
+    int written = AFPERR_MISC;
+    int params = AFPERR_MISC;
+    int listed = AFP_OK;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK) {
+        return -1;
+    }
+
+    const cnid_t did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/%s", vol->v_path, name);
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0733) != 0 //NOSONAR c:S2612: the test needs this mode
+            || movecwd(vol, vol->v_root) != 0) {
+        goto out;
+    }
+
+    /* its metadata is read from the disk */
+    drop_entry(vol, DIRDID_ROOT, name);
+
+    if (act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    created = createfile(obj, vol->v_vid, did, "gift");
+    opened = openfork(obj, vol->v_vid, did, "gift", OPENFORK_DATA,
+                      OPENACC_RD | OPENACC_WR, &refnum);
+
+    if (opened == AFP_OK) {
+        written = setforkparams(obj, refnum, 4);
+        closefork(obj, refnum);
+    }
+
+    params = getfiledirparms_bitmap(obj, vol->v_vid, DIRDID_ROOT, name, 0,
+                                    1 << DIRPBIT_FINFO);
+#ifdef __linux__
+    /* elsewhere the kernel asks for read access to list a folder's EAs */
+    listed = listextattr(obj, vol->v_vid, DIRDID_ROOT, name, sizeof(eareply),
+                         eareply, &ealen);
+#else
+    (void)eareply;
+    (void)ealen;
+#endif
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = created == AFP_OK && opened == AFP_OK && written == AFP_OK
+          && params == AFP_OK && listed == AFP_OK ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "drop folder: file created %d, opened %d, extended %d; "
+                        "folder's parameters %d, EA list %d\n", created,
+                opened, written, params, listed);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    delete (obj, vol->v_vid, did, "gift");
+    delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    return ret;
+}
+
+/*!
+ * @brief A user can neither rename nor delete an empty folder whose metadata,
+ *        which holds a delete inhibit, the user cannot read
+ *
+ * @returns 0, 1 when a call answered otherwise or the folder went, -1 when
+ *          the setup failed, TEST_SKIP without root or a volume
+ */
+int utest_enumerate_locked_folder_kept(AFPObj *obj, struct vol *vol)
+{
+    static char name[] = "kept";
+    static char other[] = "moved";
+    const uint16_t inhibit = htons(ATTRBIT_SETCLR | ATTRBIT_NODELETE);
+    char dir[MAXPATHLEN + 1];
+    char kept[MAXPATHLEN + 16];
+    char moved[MAXPATHLEN + 16];
+    struct stat root;
+    int renamed = AFP_OK;
+    int deleted = AFP_OK;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "locker") != AFP_OK) {
+        return -1;
+    }
+
+    const cnid_t did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/locker", vol->v_path);
+    snprintf(kept, sizeof(kept), "%s/%s", dir, name);
+    snprintf(moved, sizeof(moved), "%s/%s", dir, other);
+
+    if (createdir(obj, vol->v_vid, did, name) != AFP_OK
+            || setdirparms(obj, vol->v_vid, did, name, 1 << DIRPBIT_ATTR,
+                           &inhibit, sizeof(inhibit)) != AFP_OK
+            || chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(kept, 0711) != 0 //NOSONAR c:S2612: the test needs this mode
+            || movecwd(vol, vol->v_root) != 0) {
+        goto out;
+    }
+
+    /* both calls read the disk, not the inhibit the entry holds */
+    drop_entry(vol, did, name);
+
+    if (act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    renamed = renameobj(obj, vol->v_vid, did, name, other);
+    deleted = delete (obj, vol->v_vid, did, name);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = renamed == AFPERR_ACCESS && deleted == AFPERR_ACCESS
+          && access(kept, F_OK) == 0 ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "folder with unreadable metadata: rename %d, delete "
+                        "%d\n", renamed, deleted);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+    (void)movecwd(vol, vol->v_root);
+    /* the inhibit refuses root's FPDelete too */
+    rmdir(kept);
+    rmdir(moved);
+    drop_entry(vol, did, name);
+    drop_entry(vol, did, other);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "locker");
+    return ret;
+}
+
+/*!
+ * @brief Listing the volume root one entry a batch gives each name once
+ *
+ * The unreadable file is left out; the root takes a fresh read at each
+ * request, and the walk to a batch's index counts what the batches list.
+ *
+ * @returns 0, 1 when a name repeated or went or the hidden one showed, -1 on a
+ *          failed setup, TEST_SKIP without root or a volume
+ */
+int utest_enumerate_root_batches_skip_unreadable(AFPObj *obj,
+                                                 struct vol *vol)
+{
+    static const char *const files[] = {
+        "batch-hidden", "batch-shown1", "batch-shown2", "batch-shown3"
+    };
+    const int nfiles = (int)(sizeof(files) / sizeof(files[0]));
+    char names[512][MACFILELEN + 1];
+    char unames[1][UTF8FILELEN_EARLY + 1];
+    char path[MAXPATHLEN + 1];
+    struct stat root;
+    int n = 0;
+    int ret = -1;
+
+    /* root reads every file, so the listing's user is uid 1 */
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    for (int i = 0; i < nfiles; i++) {
+        snprintf(path, sizeof(path), "%s/%s", vol->v_path, files[i]);
+
+        if (create_disk_file(path) != 0
+                || chmod(path, i == 0 ? 0600 : 0644) != 0) {
+            goto out;
+        }
+    }
+
+    if (chmod(vol->v_path, 0755) != 0 || act_as(obj, 1) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    while (n < 512
+            && enumerate_names_from(obj, vol->v_vid, DIRDID_ROOT,
+                                    (uint32_t)n + 1, &names[n], unames,
+                                    1) == 1) {
+        n++;
+    }
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = 0;
+
+    for (int i = 0; ret == 0 && i < n; i++) {
+        ret = strcmp(names[i], files[0]) == 0;
+
+        for (int j = i + 1; ret == 0 && j < n; j++) {
+            ret = strcmp(names[i], names[j]) == 0;
+        }
+    }
+
+    for (int i = 1; ret == 0 && i < nfiles; i++) {
+        int found = 0;
+
+        for (int j = 0; j < n; j++) {
+            found += strcmp(names[j], files[i]) == 0;
+        }
+
+        ret = found != 1;
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "volume root in batches of one: %d names\n", n);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < nfiles; i++) {
+        delete (obj, vol->v_vid, DIRDID_ROOT, files[i]);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A saved listing's next pass hides a file that its user may no longer
+ *        read, and the one after shows it again
+ *
+ * The folder is not read again, as a mode change leaves its stamp. Until the
+ * next pass the names after the file keep their index.
+ *
+ * @returns 0, 1 when a pass or an index answered otherwise or the folder was
+ *          read again, -1 when the setup failed, TEST_SKIP without root or a
+ *          volume
+ */
+int utest_enumerate_readable_file_shows(AFPObj *obj, struct vol *vol)
+{
+    static const char *const files[] = { "one", "two", "three" };
+    char lnames[4][MACFILELEN + 1] = { "" };
+    char again[4][MACFILELEN + 1];
+    char unames[1][UTF8FILELEN_EARLY + 1];
+    char dir[MAXPATHLEN + 1];
+    char path[MAXPATHLEN + 1];
+    struct enumerate_stats before;
+    struct enumerate_stats after;
+    struct stat root;
+    cnid_t did;
+    int listed[3] = { -1, -1, -1 };
+    int moved = 0;
+    int ret = -1;
+
+    /* root reads every file, so the listing's user is uid 1 */
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, "readable") != AFP_OK) {
+        return -1;
+    }
+
+    did = curdir->d_did;
+    snprintf(dir, sizeof(dir), "%s/readable", vol->v_path);
+
+    if (chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof(path), "%s/%s", dir, files[i]);
+
+        if (create_disk_file(path) != 0 || chmod(path, 0644) != 0) { //NOSONAR c:S2612: the test needs this mode
+            goto out;
+        }
+    }
+
+    if (settle(dir) != 0 || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    listed[0] = enumerate_lnames(obj, vol->v_vid, did, lnames, 4);
+    enumerate_stats_get(&before);
+    /* the first name of the listing, unreadable and then readable */
+    snprintf(path, sizeof(path), "%s/%s", dir, lnames[0]);
+
+    for (int i = 1; listed[0] == 3 && i < 3; i++) {
+        if (act_as(obj, 0) != 0 || chmod(path, i == 1 ? 0600 : 0644) != 0
+                || act_as(obj, 1) != 0) {
+            goto out;
+        }
+
+        /* the listing cached the file with the mode it had */
+        drop_entry(vol, did, lnames[0]);
+        /* the pass before gave this name index 2 */
+        moved += enumerate_names_from(obj, vol->v_vid, did, 2, again, unames,
+                                      1) != 1
+                 || strcmp(again[0], lnames[i]) != 0;
+        listed[i] = enumerate_lnames(obj, vol->v_vid, did, again, 4);
+    }
+
+    enumerate_stats_get(&after);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    ret = listed[0] == 3 && listed[1] == 2 && listed[2] == 3 && moved == 0
+          && after.reads == before.reads ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "file readable, unreadable and readable: %d, %d and "
+                        "%d listed, %d names moved, %llu reads\n", listed[0],
+                listed[1], listed[2], moved, after.reads - before.reads);
+    }
+
+out:
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < 3; i++) {
+        delete (obj, vol->v_vid, did, files[i]);
+    }
+
+    delete (obj, vol->v_vid, DIRDID_ROOT, "readable");
     return ret;
 }
 

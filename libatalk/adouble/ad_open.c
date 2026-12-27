@@ -82,7 +82,6 @@
 #include <atalk/ea.h>
 #include <atalk/errchk.h>
 #include <atalk/logger.h>
-#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -1296,8 +1295,8 @@ EC_CLEANUP:
  * ADEDOFF_RFORK_OSX. A failed read leaves ad as it was. A malformed EA fails
  * with EINVAL, and the log names the file by its Mac name when there is no
  * path. When ad carries ADFLAGS_CREATE and path is set, the function deletes
- * the malformed EA as root and fails with ENOENT instead, so the caller
- * creates a fresh one.
+ * the malformed EA and fails with ENOENT instead, so the caller creates a
+ * fresh one.
  *
  * @param[in]     path  file whose metadata EA to read, or NULL
  * @param[in,out] ad    AppleDouble receiving the parsed header
@@ -1402,12 +1401,11 @@ EC_CLEANUP:
      * Retain the repair path for callers that explicitly allow creation. */
     if (ret != 0 && errno == EINVAL && path != NULL
             && (ad->ad_adflags & ADFLAGS_CREATE)) {
-        become_root();
-        (void)sys_removexattr(path, AD_EA_META);
-        unbecome_root();
+        const int removed = sys_removexattr(path, AD_EA_META);
         LOG(log_error, logtype_ad,
-            "ad_header_read_ea(%s, %d): deleted invalid metadata EA",
-            fullpathname(path), nentries);
+            "ad_header_read_ea(%s, %d): invalid metadata EA %s",
+            fullpathname(path), nentries, removed == 0 ? "deleted"
+            : strerror(errno));
         errno = ENOENT;
     }
 
@@ -1588,13 +1586,22 @@ static int ad_error(struct adouble *ad, int adflags)
 /*!
  * @brief Map ADFLAGS to open() flags
  *
+ * Where the volume follows links, the user's own file does: the data file, and
+ * on macOS its native resource fork. Files netatalk made never follow one.
+ *
  * @param[in] ad       the adouble structure
- * @param[in] adfile   the file you really want to open: ADFLAGS_DF or ADFLAGS_HF
+ * @param[in] adfile   the file you really want to open: ADFLAGS_DF,
+ *                     ADFLAGS_HF or ADFLAGS_RF
  * @param[in] adflags  flags from ad_open(..., adflags, ...)
  * @returns            mapped flags suitable for calling open()
  */
 static int ad2openflags(const struct adouble *ad, int adfile, int adflags)
 {
+#ifdef __APPLE__
+    const bool follows = adfile != ADFLAGS_HF;
+#else
+    const bool follows = adfile == ADFLAGS_DF;
+#endif
     int oflags = 0;
 
     if (adflags & ADFLAGS_RDWR) {
@@ -1627,7 +1634,7 @@ static int ad2openflags(const struct adouble *ad, int adfile, int adflags)
         oflags |= O_TRUNC;
     }
 
-    if (!(ad->ad_options & ADVOL_FOLLO_SYML)) {
+    if (!follows || !(ad->ad_options & ADVOL_FOLLO_SYML)) {
         oflags |= O_NOFOLLOW;
     }
 
@@ -1812,13 +1819,28 @@ EC_CLEANUP:
 }
 
 /*!
+ * @brief Open an existing metadata file, without a wait on a FIFO at its name
+ *
+ * A lease break, EWOULDBLOCK under O_NONBLOCK, is waited for.
+ *
+ * @param[in] name    metadata file
+ * @param[in] oflags  open() flags without O_CREAT
+ * @returns the descriptor, or -1 with errno set
+ */
+static int open_meta(const char *name, int oflags)
+{
+    const int fd = open(name, oflags | O_NONBLOCK);
+    return fd == -1 && errno == EWOULDBLOCK ? open(name, oflags) : fd;
+}
+
+/*!
  * @brief Open or create the version 2 metadata file of an AppleDouble
  *
  * A symlink data fork short-circuits with nothing opened. An already open
  * metadata file gains a reference after ad_refresh, which runs before the
  * refusal of a read-write request on a read-only one. Otherwise the call opens
- * the ad_path file without O_CREAT or O_EXCL. EACCES, EPERM, or EROFS on a
- * read-only ADFLAGS_SETSHRMD open retries read-only without O_TRUNC.
+ * the ad_path file without O_CREAT or O_EXCL. EACCES, EPERM, or EROFS on an
+ * ADFLAGS_RDONLY open retries read-only without O_TRUNC.
  *
  * ENOENT under ADFLAGS_CREATE creates the .AppleDouble directory when needed,
  * retries with O_CREAT and a mode from ad_hf_mode, and lets ad_chown set the
@@ -1882,7 +1904,7 @@ static int ad_open_hf_v2(const char *path, int adflags, mode_t mode,
     LOG(log_debug, logtype_ad, "ad_open_hf_v2(\"%s\"): open flags: %s",
         fullpathname(path), openflags2logstr(oflags));
     nocreatflags = oflags & ~(O_CREAT | O_EXCL);
-    ad_meta_fileno(ad) = open(ad_p, nocreatflags);
+    ad_meta_fileno(ad) = open_meta(ad_p, nocreatflags);
 
     if (ad_meta_fileno(ad) != -1) {
         ad->ad_mdp->adf_flags = nocreatflags;
@@ -1891,14 +1913,17 @@ static int ad_open_hf_v2(const char *path, int adflags, mode_t mode,
         case EACCES:
         case EPERM:
         case EROFS:
-            if ((adflags & ADFLAGS_RDONLY) && (adflags & ADFLAGS_SETSHRMD)) {
+
+            /* a read-only request is served by a file the user may only
+             * read; a later write through the shared descriptor is refused */
+            if (adflags & ADFLAGS_RDONLY) {
                 /* Strict read-only re-open: also drop O_TRUNC so a downgrade
                  * retry can never truncate the metadata file.  O_CREAT/O_EXCL
                  * are already absent from nocreatflags (stripped at its
                  * construction).  Mirrors ad_open_df()'s retry mask. */
                 nocreatflags &= ~(O_RDWR | O_TRUNC);
                 nocreatflags |= O_RDONLY;
-                EC_NEG1(ad_meta_fileno(ad) = open(ad_p, nocreatflags));
+                EC_NEG1(ad_meta_fileno(ad) = open_meta(ad_p, nocreatflags));
                 ad->ad_mdp->adf_flags = nocreatflags;
                 break;
             }
@@ -3331,11 +3356,10 @@ EC_CLEANUP:
 }
 
 /*!
- * @brief Open only the metadata of a file or directory read-only, as root when
- * needed
+ * @brief Open only the metadata of a file or directory read-only
  *
- * The call keeps ADFLAGS_DIR and ADFLAGS_CHECK_OF from flags, adds ADFLAGS_HF
- * and ADFLAGS_RDONLY, and retries as root after EACCES.
+ * The call keeps ADFLAGS_DIR and ADFLAGS_CHECK_OF from flags and adds
+ * ADFLAGS_HF and ADFLAGS_RDONLY.
  *
  * @param[in]     name   file or directory
  * @param[in]     flags  ADFLAGS_DIR when name is a directory, ADFLAGS_CHECK_OF
@@ -3345,20 +3369,8 @@ EC_CLEANUP:
  */
 int ad_metadata(const char *name, int flags, struct adouble *adp)
 {
-    int   ret, err, oflags;
-    /* Sanitize flags */
-    oflags = (flags & (ADFLAGS_CHECK_OF | ADFLAGS_DIR)) | ADFLAGS_HF |
-             ADFLAGS_RDONLY;
-
-    if ((ret = ad_open(adp, name, oflags)) < 0 && errno == EACCES) {
-        become_root();
-        ret = ad_open(adp, name, oflags);
-        unbecome_root();
-        err = errno;
-        errno = err;
-    }
-
-    return ret;
+    return ad_open(adp, name, (flags & (ADFLAGS_CHECK_OF | ADFLAGS_DIR))
+                   | ADFLAGS_HF | ADFLAGS_RDONLY);
 }
 
 /*!

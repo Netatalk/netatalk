@@ -206,6 +206,8 @@ extern int setfilowner(const struct vol *, const uid_t, const gid_t,
                        struct path *, bool strict);
 extern void accessmode(const AFPObj *obj, const struct vol *, char *,
                        struct maccess *, struct dir *, struct stat *);
+extern bool file_readable(const AFPObj *obj, const char *name,
+                          const struct stat *st);
 extern bool accessmode_has(const AFPObj *obj, const struct vol *, char *,
                            struct stat *, uint8_t);
 extern bool accessmode_rx(const AFPObj *obj, const struct vol *, char *,

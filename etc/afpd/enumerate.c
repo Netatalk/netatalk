@@ -57,6 +57,7 @@
 #include "filedir.h"
 #include "fork.h"
 #include "tickle_worker.h"
+#include "unix.h"
 #include "virtual_icon.h"
 #include "volume.h"
 
@@ -93,6 +94,9 @@ struct savedir {
 #define SD_SKIP 3
 /* the volume's virtual icon, after the root's names */
 #define SD_ICON 4
+/* a file the user cannot read, stat'ed again by each batch that comes to it:
+ * its mode can change without the folder's ctime */
+#define SD_HIDDEN 5
 #define SDBUFBRK	2048
 #define SD_SLOTS	8
 
@@ -330,18 +334,20 @@ static void sd_leave(struct savedir *sd, char *name, int len)
  * entry of the other kind than readdir() gave is stale, so the name is
  * stat'ed instead. A name whose stat fails is marked SD_SKIP, so that no
  * later batch of the read stats it again, and has the folder's offspring
- * counted again.
+ * counted again. A file the user cannot read is marked SD_HIDDEN.
  *
+ * @param[in]     obj     session object
  * @param[in]     vol     the listing's volume
  * @param[in,out] sd      the listing
  * @param[in,out] name    the saved name, its kind byte at name + len + 1
  * @param[in]     len     the record's length byte, the name's length
  * @param[out]    s_path  the name, its stat and its dircache entry
  * @returns 0 with s_path filled and its d_cached the name's entry or NULL,
- *          -1 for a name whose stat failed
+ *          -1 for a name whose stat failed or that the listing hides
  */
-static int sd_stat(const struct vol *vol, struct savedir *sd, char *name,
-                   int len, struct path *s_path)
+static int sd_stat(const AFPObj *obj, const struct vol *vol,
+                   struct savedir *sd, char *name, int len,
+                   struct path *s_path)
 {
     char *kind = name + len + 1;
     struct dir *cached;
@@ -386,6 +392,11 @@ static int sd_stat(const struct vol *vol, struct savedir *sd, char *name,
             "enumerate: cache miss for '%s' (performed stat)", name);
     } else {
         sd_leave(sd, name, len);
+        return -1;
+    }
+
+    if (!file_readable(obj, name, &s_path->st)) {
+        *kind = SD_HIDDEN;
         return -1;
     }
 
@@ -656,7 +667,7 @@ for_each_dirent(const struct vol *vol, char *name, dir_loop fn, void *data)
  *          for a directory that is gone or replaced under its name,
  *          AFPERR_BITMAP, AFPERR_PARAM, or another AFPERR_* code
  */
-static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+static int enumerate_in(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                         char *rbuf, size_t *rbuflen, int ext,
                         struct savedir *own)
 {
@@ -817,17 +828,20 @@ static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         const char *kind = name + len + 1;
         sd->sd_last += len + 2;
 
-        /* the index counts the names a batch lists: those whose stat
-         * succeeds, of a kind the request asks for. A read this request
+        /* the index counts the names a batch lists: those sd_stat() keeps,
+         * of a kind the request asks for. A read this request
          * made holds no mark of a name whose stat failed in a batch before
          * it, so each name of a listed kind takes its stat */
         if ((*kind == SD_UNKNOWN
                 || (fresh && (*kind == SD_DIR ? dbitmap : fbitmap) != 0))
-                && sd_stat(vol, sd, name, len, &s_path) != 0) {
+                && sd_stat(obj, vol, sd, name, len, &s_path) != 0) {
             continue;
         }
 
-        if (*kind == SD_SKIP || (*kind == SD_DIR ? dbitmap : fbitmap) == 0) {
+        /* a file listed or hidden before counts as it did then, whatever its
+         * mode is now: the names after it keep the index a pass gave them */
+        if (*kind == SD_SKIP || *kind == SD_HIDDEN
+                || (*kind == SD_DIR ? dbitmap : fbitmap) == 0) {
             continue;
         }
 
@@ -860,7 +874,7 @@ static int enumerate_in(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         start = sd->sd_last;
         sd->sd_last++;
 
-        if (sd_stat(vol, sd, sd->sd_last, len, &s_path) != 0) {
+        if (sd_stat(obj, vol, sd, sd->sd_last, len, &s_path) != 0) {
             sd->sd_last += len + 2;
             continue;
         }

@@ -31,6 +31,7 @@
 #endif
 
 #include <ctype.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -457,7 +458,7 @@ static int sl_cnid_fill_results(slq_t *slq)
             continue;
         }
 
-        if (access(path, R_OK) != 0) {
+        if (faccessat(AT_FDCWD, path, R_OK, AT_EACCESS) != 0) {
             LOG(log_debug, logtype_sl,
                 "cnid backend: access denied, skipping: %s", path);
             continue;

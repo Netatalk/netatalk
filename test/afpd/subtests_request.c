@@ -3888,6 +3888,72 @@ out:
 }
 
 /*!
+ * @brief A file's mode and group changes leave alone a link at its ._ name
+ *
+ * @returns 0, 1 when the other file took the mode or group, -1 when the
+ *          fixture failed, TEST_SKIP where no ._ file holds the resource fork
+ */
+int utest_sidecar_links_kept(AFPObj *obj, struct vol *vol)
+{
+#ifdef HAVE_EAFD
+    (void)obj;
+    (void)vol;
+    return TEST_SKIP;
+#else
+    static char name[] = "rq_side";
+    char path[MAXPATHLEN + 1];
+    char side[MAXPATHLEN + 1];
+    char other[MAXPATHLEN + 1];
+    struct stat st;
+    struct stat ost = { 0 };
+    int ret = -1;
+
+    if (vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    snprintf(path, sizeof(path), "%s/%s", vol->v_path, name);
+    snprintf(side, sizeof(side), "%s", vol->ad_path(path, ADFLAGS_HF));
+    snprintf(other, sizeof(other), "%s/rq_side_other", vol->v_path);
+
+    for (int hard = 0; hard < 2; hard++) {
+        if (create_disk_file(other) != 0 || chmod(other, 0600) != 0
+                || createfile(obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK
+                || (unlink(side) != 0 && errno != ENOENT)
+                || (hard ? link(other, side) : symlink(other, side)) != 0 //NOSONAR c:S5847: the test's own fixture
+                || lstat(path, &st) != 0) {
+            goto out;
+        }
+
+        /* only root may give a file a group it is not in */
+        if (vol->vfs->vfs_setfilmode(vol, path, 0666, &st) != 0
+                || (getuid() == 0
+                    && vol->vfs->vfs_chown(vol, path, (uid_t) -1, 54321) != 0)
+                || stat(other, &ost) != 0 || (ost.st_mode & 0777) != 0600
+                || ost.st_gid == 54321) {
+            fprintf(stderr, "a %s link at a ._ name: its file has mode %04o "
+                            "and group %u\n", hard ? "hard" : "symbolic",
+                    (unsigned int)(ost.st_mode & 0777),
+                    (unsigned int)ost.st_gid);
+            ret = 1;
+            goto out;
+        }
+
+        unlink(side);
+        unlink(other);
+        delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    }
+
+    ret = 0;
+out:
+    unlink(side);
+    unlink(other);
+    delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    return ret;
+#endif /* HAVE_EAFD */
+}
+
+/*!
  * @brief FPExchangeFiles of a file with FinderInfo and a held file whose fork
  *        was opened before it had metadata, the held file the destination,
  *        keeps the session's deny-write lock and the fork's metadata
@@ -11642,10 +11708,9 @@ int utest_virtual_icon_open_checks_root_access(AFPObj *obj, struct vol *vol)
         return -1;
     }
 
-    /* the AFP rights of the root's owner, a user other than root, follow
-     * its owner bits */
+    /* the AFP rights of the root's owner follow its owner bits */
     fio.obj.uid = st.st_uid;
-    fio.obj.euid = st.st_uid ? st.st_uid : 1;
+    fio.obj.euid = st.st_uid;
 
     if (chmod(vol->v_path, st.st_mode & 0555) != 0) {
         fio_done(vol, 0, name);

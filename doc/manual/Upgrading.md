@@ -9,6 +9,9 @@ Before you start Netatalk 4.7 for the first time:
   warning, see [Sessions follow Unix permissions](#sessions-follow-unix-permissions).
 - If **force user** or **force group** was set, set **valid users** on each
   volume that not every account may see, as more accounts can log in now.
+- Check that the files in shared folders let their users read them. A file that
+  does not is now hidden from the user, see
+  [Sessions follow Unix permissions](#sessions-follow-unix-permissions).
 - If Classic Mac OS, Mac OS X before 10.2 or Apple II clients log in with a
   password, or users print with one, check that the UAM folder holds
   *uams_clrtxt.so*. **papd** uses the "UAM search path" that `afpd -V` prints,
@@ -109,6 +112,53 @@ This needs **unix priv** left on, and no group bits in the volume's **umask**.
 What is in the folder already keeps its group and permissions. Change them
 where the group is to have access, and keep the folders closed that were
 closed on purpose.
+
+**afpd** also no longer reads as root for a user. Where a user lacks read
+permission, a session is stricter than a shell:
+
+- **Files**: a file whose permissions refuse the user read stays out of
+  folder listings, catalog search and Spotlight, and the user cannot open,
+  copy, rename, delete or replace it, see
+  [File permissions](Configuration.html#file-permissions). A folder that
+  holds only such files looks empty but cannot be deleted, a copy of a
+  folder leaves them out, and a new file cannot take the name of one. A file
+  set to No Access in the Finder disappears for its owner too. To get it
+  back, give its owner read permission in a shell.
+
+  To keep a shared folder's files visible to all who use it, give them read
+  permission for the group, as shown above. With **unix priv = no**, new
+  files take the folder's own permissions.
+
+  With **ea = ad**, a file whose *.AppleDouble* file the user cannot read
+  shows without its type, creator, comment and resource fork. A copy of it
+  lacks them or fails, and the file cannot be renamed, moved or deleted. Give
+  each *.AppleDouble* file the read permission of the file it belongs to.
+
+  Without **ea = ad**, on Linux and the BSDs, a file cannot be deleted while
+  the user cannot read its resource fork file, whose name starts with *._* and
+  which has the same owner. Give that file the same read permission too.
+
+  A file whose mode lets the user read and whose ACL does not stays in the
+  listing. It cannot be opened or deleted, nor, unless **ea = ad**, renamed or
+  moved.
+- **Folders**: a folder the user cannot read stays in the listing, but may
+  lose its label and custom icon, and Spotlight leaves it out. A folder whose
+  metadata the user cannot read cannot be renamed or moved, and the server may
+  refuse to delete it even when it is empty. This can apply to a folder
+  without read permission for its own owner, to another user's private or drop
+  folder and, with **ea = ad**, to a folder whose *.AppleDouble/.Parent* file
+  the user cannot read. Give the folder's owner read permission, and *.Parent*
+  the permissions the folder has.
+
+  With **unix priv = no**, a file put into a drop folder takes the folder's
+  permissions, so with mode 0733 the folder's owner no longer sees it. Give
+  the folder mode 2773 and a group for the users who collect the files.
+
+These refusals are there because metadata the user cannot read may hold a lock
+that forbids a rename or a delete. To allow the renames, set **ignored
+attributes = norename**; the server then ignores every such lock on renames.
+On macOS, illumos and Solaris, *nodelete* does the same for the delete of a
+folder.
 
 ### Insecure UAMs are a build option
 

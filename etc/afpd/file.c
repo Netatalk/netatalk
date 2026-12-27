@@ -243,9 +243,8 @@ int check_delete_inhibit(const struct vol *vol, int dirfd, struct path *path)
     } else {
         struct adouble admeta;
         struct adouble *adp = &admeta;
-        /* ADFLAGS_CHECK_OF opens the data fork, allowing ad_metadata() to retry
-         * an EACCES read as root.  Without it, an EA path read can mask EACCES
-         * as ENOENT and miss NODELETE. */
+        /* ADFLAGS_CHECK_OF opens the data fork too, so an unreadable file is
+         * refused where a version 2 metadata file is missing */
         int flags = ADFLAGS_CHECK_OF;
 
         if (ofm != NULL && ad_data_fileno(ofm->of_ad) >= 0) {
@@ -305,7 +304,7 @@ static int replace_blocked(const struct vol *vol, struct path *path)
         return AFPERR_BUSY;
     }
 
-    switch (of_get_locks(vol, -1, path, 1, 0, 0, 1, 0, 0, ALL_BAND_BITS, 1,
+    switch (of_get_locks(vol, -1, path, 1, 0, 0, 1, 0, 0, ALL_BAND_BITS,
                          &df_locked, &rf_locked, &band_held)) {
     case OF_LOCKS_OK:
         return df_locked || rf_locked
@@ -1455,8 +1454,8 @@ int getmetadata(const AFPObj *obj,
  * is one, and the dircache-backed ad_metadata_cached otherwise. Attribute
  * requests also look for open forks of other processes, unless
  * skip_fork_check spares those syscalls during an enumeration. A metadata
- * EACCES fails the call, and any other metadata error leaves the file without
- * AppleDouble data. The getmetadata call then packs the parameters.
+ * error leaves the file without AppleDouble data. The getmetadata call then
+ * packs the parameters.
  *
  * @param[in]     obj              session object
  * @param[in]     vol              volume of the file
@@ -1467,8 +1466,7 @@ int getmetadata(const AFPObj *obj,
  * @param[out]    buflen           receives the bytes written
  * @param[in]     skip_fork_check  nonzero to skip the open fork test, as
  *                                 enumerate does
- * @returns AFP_OK, AFPERR_ACCESS when the metadata is unreadable, or the result
- *          of getmetadata
+ * @returns the result of getmetadata
  */
 int getfilparams(const AFPObj *obj, struct vol *vol, uint16_t bitmap,
                  struct path *path,
@@ -1511,23 +1509,11 @@ int getfilparams(const AFPObj *obj, struct vol *vol, uint16_t bitmap,
 
             if (ad_metadata_cached(upath, flags, &ad, vol, cachedfile, false,
                                    (path->st_errno == 0) ? &path->st : NULL) < 0) {
-                switch (errno) {
-                case EACCES:
-                    LOG(log_error, logtype_afpd,
-                        "getfilparams(%s): %s: check resource fork permission?",
-                        upath, strerror(errno));
-                    return AFPERR_ACCESS;
-
-                case EIO:
+                if (errno == EIO) {
                     LOG(log_error, logtype_afpd, "getfilparams(%s): bad resource fork", upath);
-
-                /* fall through */
-
-                case ENOENT:
-                default:
-                    adp = NULL;
-                    break;
                 }
+
+                adp = NULL;
             }
 
             /* The ad_metadata_cached function handles ad_close() internally */
@@ -2892,6 +2878,13 @@ int afp_copyfile(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
      * follows the same rule.  A not-held adp is a private throwaway. */
     const struct ofork *of = of_findname(s_vol, s_path);
     int held = (of != NULL);
+
+    /* before the share-mode open, whose EACCES means a conflict */
+    if (s_path->st_errno == 0
+            && !file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
+    }
+
     adp = of_ad(s_vol, s_path, &ad);
 
     if (!held) {
@@ -3326,13 +3319,11 @@ int deletefile(const struct vol *vol, int dirfd, char *file, int checkAttrib,
     }
 
     /* --- one conflict GET: data + rfork content + full band ---
-     * try_root = 1 always: the band is the server's own bookkeeping, so even the
-     * checkAttrib==0 overwrite callers read it as root (the unlink still runs as
-     * the user).  Fail closed on an indeterminate read. */
+     * Fail closed on an indeterminate read. */
     switch (of_get_locks(vol, dirfd, &dpath,
                          1, 0, 0,        /* data content: whole data zone */
                          1, 0, 0,        /* rfork content: whole rfork zone */
-                         ALL_BAND_BITS, 1,
+                         ALL_BAND_BITS,
                          &df_locked, &rf_locked, &band_held)) {
     case OF_LOCKS_NOENT:
         return AFPERR_NOOBJ;
@@ -3411,7 +3402,7 @@ int deletefile(const struct vol *vol, int dirfd, char *file, int checkAttrib,
 /*!
  * @brief FPCreateID: return a file's CNID as its file ID
  *
- * @param[in]     obj      session object, unused
+ * @param[in]     obj      session object
  * @param[in]     ibuf     request block
  * @param[in]     ibuflen  request block length, unused
  * @param[out]    rbuf     reply block, receives the file ID
@@ -3420,7 +3411,7 @@ int deletefile(const struct vol *vol, int dirfd, char *file, int checkAttrib,
  * @returns AFP_OK with the new file ID in rbuf, AFPERR_EXISTID with the
  *          existing ID in rbuf, or another AFPERR_* code
  */
-int afp_createid(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
+int afp_createid(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
                  size_t *rbuflen)
 {
     struct stat         *st;
@@ -3488,6 +3479,11 @@ int afp_createid(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
     }
 
     st = &s_path->st;
+
+    if (!file_readable(obj, upath, st)) {
+        return AFPERR_ACCESS;
+    }
+
     len = upath ? (int)strnlen(upath, CNID_MAX_PATH_LEN) : 0;
     AFP_CNID_START("cnid_lookup");
     id = cnid_lookup(vol->v_cdb, st, curdir->d_did, upath, len);
@@ -3764,6 +3760,10 @@ retry:
         return (obj->afp_version >= 30) ? AFPERR_NOID : AFPERR_BADTYPE;
     }
 
+    if (!file_readable(obj, upath, &path.st)) {
+        return AFPERR_ACCESS;
+    }
+
     memcpy(&bitmap, ibuf, sizeof(bitmap));
     bitmap = ntohs(bitmap);
 
@@ -3789,9 +3789,9 @@ retry:
  * The volume needs a persistent CNID database, and a read-only volume fails
  * with AFPERR_VLOCK. The call also deletes the record of a file ID whose
  * object no longer exists, and then replies AFPERR_NOOBJ. A directory fails
- * with AFPERR_BADTYPE.
+ * with AFPERR_BADTYPE, and a file the user cannot read with AFPERR_ACCESS.
  *
- * @param[in]     obj      session object, unused
+ * @param[in]     obj      session object
  * @param[in]     ibuf     request block
  * @param[in]     ibuflen  request block length, unused
  * @param[out]    rbuf     reply block, unused
@@ -3800,7 +3800,7 @@ retry:
  *          AFPERR_NOOP, AFPERR_VLOCK, AFPERR_BADTYPE, AFPERR_MISC when the CNID
  *          backend, a stat or a chdir failed, or AFPERR_PARAM
  */
-int afp_deleteid(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+int afp_deleteid(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                  char *rbuf _U_, size_t *rbuflen)
 {
     struct stat         st;
@@ -3888,6 +3888,8 @@ int afp_deleteid(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         }
     } else if (S_ISDIR(st.st_mode)) { /* directories are bad */
         return AFPERR_BADTYPE;
+    } else if (!file_readable(obj, upath, &st)) {
+        return AFPERR_ACCESS;
     }
 
 delete:

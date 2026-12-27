@@ -46,6 +46,18 @@ extern int utest_movecwd_skips_getcwd(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_at_descriptor_limit(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_volume_walks(const struct vol *vol);
 extern int utest_movecwd_rechecks_root(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_hides_unreadable(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_v2_rename_refused(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_sticky_fork_deletes(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_v2_fifo_metadata_lists(AFPObj *obj,
+                                                  struct vol *vol);
+extern int utest_enumerate_link_to_unreadable_moves(AFPObj *obj,
+                                                    struct vol *vol);
+extern int utest_enumerate_drop_folder_works(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_locked_folder_kept(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_root_batches_skip_unreadable(AFPObj *obj,
+                                                        struct vol *vol);
+extern int utest_enumerate_readable_file_shows(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_walk_ignores_case(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_stale_root(AFPObj *obj, struct vol *vol);
 extern int utest_cname_steps_down_a_path(AFPObj *obj, struct vol *vol);

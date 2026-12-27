@@ -13,12 +13,14 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
+#include <unistd.h>
 
 #include <atalk/acl.h>
 #include <atalk/adouble.h>
@@ -99,14 +101,58 @@ static int utombits(mode_t bits)
     return mbits;
 }
 
+/*! A file's mode class for the session's user, and the shift of its bits */
+enum user_class {
+    USER_OTHER = 0,
+    USER_GROUP = 3,
+    USER_OWNER = 6
+};
+
+/*!
+ * @brief Which of a file's mode classes applies to the session's user
+ *
+ * @param[in] obj  session object with the effective uid and the groups
+ * @param[in] st   stat of the file
+ * @returns USER_OWNER, USER_GROUP or USER_OTHER
+ */
+static enum user_class user_class(const AFPObj *obj, const struct stat *st)
+{
+    if (st->st_uid == obj->euid) {
+        return USER_OWNER;
+    }
+
+    return gmem(st->st_gid, obj->ngroups, obj->groups) ? USER_GROUP
+           : USER_OTHER;
+}
+
+/*!
+ * @brief Whether the session user may read a file, by its mode
+ *
+ * A mode that grants is trusted: where an ACL refuses more, the kernel refuses
+ * the open. A mode that refuses goes to faccessat(), as an ACL may grant what
+ * it does not. A folder counts as readable, since it stays listed, and so does
+ * a symbolic link, whose own mode does not say who may read its target.
+ *
+ * @param[in] obj   session object with the user's ids
+ * @param[in] name  file in the current directory, or its absolute path
+ * @param[in] st    stat of the file
+ * @returns false for a file the user may not read
+ */
+bool file_readable(const AFPObj *obj, const char *name, const struct stat *st)
+{
+    return S_ISDIR(st->st_mode) || S_ISLNK(st->st_mode)
+           || (st->st_mode & (S_IROTH << user_class(obj, st)))
+           || faccessat(AT_FDCWD, name, R_OK, AT_EACCESS) == 0;
+}
+
 /*!
  * @brief Derive the AFP access rights of owner, group, world, and user from a
  * stat
  *
- * Root gets every right. The owner gets the owner bits and AR_UOWN, a group
- * member gets the group bits, and anyone else gets the world bits. A file
- * that root owns also grants AR_UOWN to the user. The mapping follows page 63
- * of the AFP 3.0 specification.
+ * The owner gets the owner bits and AR_UOWN, a group member gets the group
+ * bits, and anyone else gets the world bits. A file that root owns also grants
+ * AR_UOWN to the user. The mapping follows page 63 of the AFP 3.0
+ * specification.
  *
  * @param[in]  obj   session object with the user and group IDs
  * @param[in]  stat  stat of the file or directory
@@ -115,6 +161,7 @@ static int utombits(mode_t bits)
 static void utommode(const AFPObj *obj, const struct stat *stat,
                      struct maccess *ma)
 {
+    const enum user_class uclass = user_class(obj, stat);
     mode_t mode;
     mode = stat->st_mode;
     ma->ma_world = utombits(mode);
@@ -122,19 +169,11 @@ static void utommode(const AFPObj *obj, const struct stat *stat,
     ma->ma_group = utombits(mode);
     mode = mode >> 3;
     ma->ma_owner = utombits(mode);
-
     /* ma_user is a union of all permissions but we must follow
      * unix perm
     */
-    if (obj->euid == 0) {
-        ma->ma_user = AR_UREAD | AR_UWRITE | AR_USEARCH | AR_UOWN;
-    } else if (obj->uid == stat->st_uid) {
-        ma->ma_user = ma->ma_owner | AR_UOWN;
-    } else if (gmem(stat->st_gid, obj->ngroups, obj->groups)) {
-        ma->ma_user = ma->ma_group;
-    } else {
-        ma->ma_user = ma->ma_world;
-    }
+    ma->ma_user = (uint8_t)(utombits(stat->st_mode >> uclass)
+                            | (uclass == USER_OWNER ? AR_UOWN : 0));
 
     /*
      * There are certain things the mac won't try if you don't have
@@ -320,7 +359,8 @@ int setfilunixmode(const struct vol *vol, struct path *path, mode_t mode,
  * @param[in] vol   volume of the directory
  * @param[in] name  directory
  * @param[in] mode  new mode
- * @returns 0, or -1 when a mode change failed
+ * @returns 0, also when only metadata the user may not change kept its mode,
+ *          or -1 when a mode change failed
  */
 int setdirunixmode(const struct vol *vol, char *name, mode_t mode)
 {
@@ -339,6 +379,15 @@ int setdirunixmode(const struct vol *vol, char *name, mode_t mode)
     }
 
     if (vol->vfs->vfs_setdirunixmode(vol, name, mode, NULL) < 0) {
+        /* the folder has its new mode; metadata the user may not change
+         * keeps its own */
+        if (dir_rx_set(mode) && (errno == EPERM || errno == EACCES)) {
+            LOG(log_info, logtype_afpd,
+                "setdirunixmode(%s): its metadata keeps its mode",
+                fullpathname(name));
+            return 0;
+        }
+
         return  -1;
     }
 

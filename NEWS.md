@@ -35,6 +35,13 @@ Changes in 4.7.0
 * REM: afpd: 'admin group', 'force user', 'force group', 'close vol' and
   'force xattr with sticky bit' are removed and ignored with a warning; a
   session has its login user's rights, see the Upgrading chapter, GitHub #3577
+* BREAKING: afpd: a file whose permissions refuse the user read stays out of
+  listings and searches, and every call that names it but a parameter change
+  is refused, the user's own files included, see the Upgrading chapter,
+  GitHub #3580
+* UPD: afpd: server message files, in /var/netatalk/msg/ on most systems, are
+  no longer deleted once sent; the administrator must delete the file after
+  the message is sent, see afpd(8), GitHub #3580
 * NEW: netatalk-diag: a script that collects diagnostics of a slow AFP
   server into one archive to send to the developers: the AFP traffic, the
   server's counters, and optionally a trace of one afpd session, with
@@ -60,7 +67,8 @@ Changes in 4.7.0
   AFPVOL_FORCE_STICKY_XATTR and ADVOL_FORCE_STICKY_XATTR are gone;
   send_fd() and recv_fd() take the data sent with the descriptor, and
   recv_fd() a timeout, cnid_was_reset() is added, and the cnid_db struct,
-  AFPObj and struct ASP gain fields, GitHub #3351, #3577, #3578
+  AFPObj and struct ASP gain fields; ea_chmod_dir() is gone, GitHub #3351,
+  #3577, #3578, #3580
 * BREAKING: meson: SQLite 3.31 or later is a required dependency; the sqlite
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'

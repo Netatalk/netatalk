@@ -596,12 +596,6 @@ STATIC void test402()
         goto test_exit;
     }
 
-    /* a mode-0222 file's metadata is read by root bypassing the mode */
-    if (NoRoot) {
-        test_skipped(T_NOROOT);
-        goto test_exit;
-    }
-
     if (!(dir = FPCreateDir(Conn, vol, DIRDID_ROOT, ndir))) {
         test_nottested();
         goto test_exit;
@@ -659,14 +653,14 @@ STATIC void test402()
     FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
     bitmap = (1 <<  FILPBIT_PDINFO) | (1 << FILPBIT_PDID) | (1 << FILPBIT_FNUM) |
              (1 << DIRPBIT_UNIXPR) | (1 << FILPBIT_ATTR);
-
-    if (FPGetFileDirParams(Conn, vol, dir, name, bitmap, 0)) {
-        test_failed();
-        goto fin1;
-    }
-
-    FAIL(ntohl(AFPERR_DENYCONF) != FPCopyFile(Conn, vol, dir, vol, dir, name, "",
-                                              name1))
+    FAIL(ntohl(AFPERR_ACCESS) != FPGetFileDirParams(Conn, vol, dir, name, bitmap,
+                                                    0))
+    FAIL(ntohl(AFPERR_ACCESS) != FPCopyFile(Conn, vol, dir, vol, dir, name, "",
+                                            name1))
+    /* a session deletes no file it cannot read */
+    filedir.unix_priv = S_IRUSR | S_IWUSR;
+    bitmap = (1 << DIRPBIT_UNIXPR);
+    FAIL(FPSetFilDirParam(Conn, vol, dir, name, bitmap, &filedir))
 fin1:
     FAIL(FPDelete(Conn, vol, dir, name))
 fin:

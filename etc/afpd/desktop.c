@@ -70,6 +70,7 @@
 #include "directory.h"
 #include "fork.h"
 #include "mangle.h"
+#include "unix.h"
 #include "volume.h"
 
 #define EXEC_MODE (S_IXGRP | S_IXUSR | S_IXOTH)
@@ -1186,6 +1187,28 @@ utompath_error:
 }
 
 /*!
+ * @brief Whether a comment request names a file the user cannot read
+ *
+ * @param[in]     obj   session object
+ * @param[in]     vol   volume of the path
+ * @param[in,out] path  the request's path, its stat filled when missing
+ * @returns true for such a file
+ */
+static bool comment_hidden(const AFPObj *obj, const struct vol *vol,
+                           struct path *path)
+{
+    if (path_isadir(path)) {
+        return false;
+    }
+
+    if (!path->st_valid) {
+        of_stat(vol, path);
+    }
+
+    return path->st_errno == 0 && !file_readable(obj, path->u_name, &path->st);
+}
+
+/*!
  * @brief Store a Finder comment in the AppleDouble metadata of a file or
  * directory
  *
@@ -1292,8 +1315,8 @@ static int ad_addcomment(const AFPObj *obj, struct vol *vol, struct path *path,
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
- * @returns the result of ad_addcomment, AFPERR_PARAM for an unknown volume, or
- *          the error of the directory or path lookup
+ * @returns the result of ad_addcomment, AFPERR_ACCESS for an unreadable file,
+ *          AFPERR_PARAM for an unknown volume, or the error of the lookup
  */
 int afp_addcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
                    size_t *rbuflen)
@@ -1321,6 +1344,10 @@ int afp_addcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 
     if (NULL == (path = cname(vol, dir, &ibuf))) {
         return get_afp_errno(AFPERR_NOOBJ);
+    }
+
+    if (comment_hidden(obj, vol, path)) {
+        return AFPERR_ACCESS;
     }
 
     if ((intptr_t)ibuf & 1) {
@@ -1415,15 +1442,15 @@ static int ad_getcomment(struct vol *vol, struct path *path, char *rbuf,
 /*!
  * @brief FPGetComment: return the Finder comment of a file or directory
  *
- * @param[in]  obj      session object, unused
+ * @param[in]  obj      session object
  * @param[in]  ibuf     request block
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
- * @returns the result of ad_getcomment, AFPERR_PARAM for an unknown volume, or
- *          the error of the directory or path lookup
+ * @returns the result of ad_getcomment, AFPERR_ACCESS for an unreadable file,
+ *          AFPERR_PARAM for an unknown volume, or the error of the lookup
  */
-int afp_getcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
+int afp_getcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
                    size_t *rbuflen)
 {
     struct vol		*vol;
@@ -1449,6 +1476,10 @@ int afp_getcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
 
     if (NULL == (s_path = cname(vol, dir, &ibuf))) {
         return get_afp_errno(AFPERR_NOOBJ);
+    }
+
+    if (comment_hidden(obj, vol, s_path)) {
+        return AFPERR_ACCESS;
     }
 
     return ad_getcomment(vol, s_path, rbuf, rbuflen);
@@ -1549,10 +1580,10 @@ static int ad_rmvcomment(const AFPObj *obj, struct vol *vol, struct path *path)
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
- * @returns the result of ad_rmvcomment, AFPERR_PARAM for an unknown volume, or
- *          the error of the directory or path lookup
+ * @returns the result of ad_rmvcomment, AFPERR_ACCESS for an unreadable file,
+ *          AFPERR_PARAM for an unknown volume, or the error of the lookup
  */
-int afp_rmvcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+int afp_rmvcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                    char *rbuf _U_, size_t *rbuflen)
 {
     struct vol		*vol;
@@ -1578,6 +1609,10 @@ int afp_rmvcomment(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
 
     if (NULL == (s_path = cname(vol, dir, &ibuf))) {
         return get_afp_errno(AFPERR_NOOBJ);
+    }
+
+    if (comment_hidden(obj, vol, s_path)) {
+        return AFPERR_ACCESS;
     }
 
     return ad_rmvcomment(obj, vol, s_path);

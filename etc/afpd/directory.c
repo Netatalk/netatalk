@@ -4379,6 +4379,10 @@ int deletecurdir(struct vol *vol)
                 && (ashort & htons(ATTRBIT_NODELETE))) {
             return  AFPERR_OLOCK;
         }
+    } else if (!(vol->v_ignattr & ATTRBIT_NODELETE)
+               && (errno == EACCES || errno == EPERM)) {
+        /* metadata the user cannot read may hold the attribute */
+        return AFPERR_ACCESS;
     }
 
     err = vol->vfs->vfs_deletecurdir(vol);

@@ -2567,6 +2567,7 @@ static int icons_lock_joins_readonly(struct icons_dsi *s, AFPObj *obj,
 {
     const uid_t euid = geteuid();
     const uid_t owner = euid == 0 ? 65534 : euid;
+    const uid_t session_euid = obj->euid;
     char path[MAXPATHLEN + 1];
     struct stat root;
     uint16_t r = 0;
@@ -2580,6 +2581,9 @@ static int icons_lock_joins_readonly(struct icons_dsi *s, AFPObj *obj,
     if (stat(vol->v_path, &root) != 0) {
         return -1;
     }
+
+    obj->euid = owner;
+    s->obj.euid = owner;
 
     /* the user's files, then the buffer filled under their stat */
     if ((euid == 0 && icons_give(vol, path, sidecar, owner, getegid()) != 0)
@@ -2634,6 +2638,8 @@ out:
     }
 
     (void)chmod(sidecar, 0600);
+    obj->euid = session_euid;
+    s->obj.euid = session_euid;
     return ret;
 }
 
@@ -3234,6 +3240,7 @@ int utest_cached_rfork_unreadable_sidecar_read_refused(AFPObj *obj,
     static char name[] = "icons_cmode";
     const uid_t euid = geteuid();
     const uid_t owner = euid == 0 ? 65534 : euid;
+    const uid_t session_euid = obj->euid;
     char path[MAXPATHLEN + 1];
     char sidecar[MAXPATHLEN + 1];
     char out[ICONS_MAXLEN];
@@ -3259,6 +3266,8 @@ int utest_cached_rfork_unreadable_sidecar_read_refused(AFPObj *obj,
     snprintf(path, sizeof(path), "%s/%s", vol->v_path, name);
     snprintf(sidecar, sizeof(sidecar), "%s/%s", vol->v_path,
              vol->ad_path(name, 0));
+    obj->euid = owner;
+    s.obj.euid = owner;
 
     /* the user's files, then the buffer filled under their stat; the mode
      * changes a second after the fill, so the stamp differs */
@@ -3311,6 +3320,8 @@ out:
         ret = -1;
     }
 
+    obj->euid = session_euid;
+    s.obj.euid = session_euid;
     icons_done(&s, vol, r, name);
     return ret;
 #endif /* HAVE_EAFD */
