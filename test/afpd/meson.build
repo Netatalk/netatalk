@@ -38,6 +38,43 @@ if build_tests
         test('Spotlight query lifecycle', spotlight_queries_test, suite: 'unit')
     endif
 
+    if use_spotlight_xapian
+        spotlight_xapian_test = executable(
+            'spotlight_xapian_test',
+            'test_spotlight_xapian.c',
+            'xapian_peer_helper.cc',
+            include_directories: root_includes,
+            dependencies: [
+                bstring,
+                iniparser,
+                libmagic,
+                talloc,
+                xapian,
+            ],
+            link_with: [
+                libspotlight_xapian,
+                libatalk,
+            ],
+            c_args: [
+                '-DSPOTLIGHT_BACKEND_XAPIAN=1',
+                statedir,
+            ],
+            cpp_args: [
+                '-DSPOTLIGHT_BACKEND_XAPIAN=1',
+                statedir,
+            ],
+            override_options: ['cpp_std=c++17'],
+            link_language: 'cpp',
+            install: false,
+        )
+        test(
+            'Spotlight Xapian backend',
+            spotlight_xapian_test,
+            timeout: 60,
+            suite: 'unit',
+        )
+    endif
+
     # For dtrace probes we need to invoke dtrace on all input files, before
     # linking the final executable.
     #
