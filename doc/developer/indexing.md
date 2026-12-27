@@ -118,7 +118,8 @@ backend to the CNIDs its search returns before it stops.
 3. The selected backend handles `sbo_open_query`.
 4. The backend finds candidate paths or CNIDs.
 5. Before returning results, backends validate paths with `stat()` and
-   access checks, resolve or filter CNIDs, and call add_filemeta().
+   effective-ID readability checks (`unix_path_readable()`), resolve or
+   filter CNIDs, and call add_filemeta().
 6. Results are returned in pages as CNID arrays plus metadata arrays.
 
 All current backends ultimately return filesystem results through the same
@@ -183,29 +184,37 @@ attributes are accepted by the SPARQL mapper.
 
 ## Xapian backend
 
-The Xapian backend is split into a C backend adapter and a C++ wrapper:
+The Xapian backend is split into a C backend/coordination layer and a C++
+wrapper:
 
 | File | Responsibility |
 |------|----------------|
-| `sl_xapian.c` | Implements `sl_backend_ops`, result paging, CNID filtering, owner-only storage setup, the switch to the index owner, and incremental event routing. |
-| `sl_xapian.h` | C ABI between C backend code and the C++ libxapian implementation. |
-| `xapian_wrapper.cc` | Owns libxapian, libmagic, full reconciliation, document indexing, query building, and exception handling. |
+| `sl_xapian.c` | Implements `sl_backend_ops`, coordinated maintenance engine, result paging, CNID filtering, owner-only storage setup, stale index removal, and incremental event routing. |
+| `sl_xapian_lock.c` / `.h` | Portable per-volume interprocess maintenance lock (`F_OFD_SETLK` with `flock()` and POSIX fallbacks, `O_CLOEXEC`, `pthread_atfork()` child cleanup). |
+| `sl_xapian_queue.c` / `.h` | Durable per-volume `pending/` and `claimed/` full-rescan recovery request queue and retry-backoff state (`maint.state`). |
+| `sl_xapian.h` | C ABI and status codes between C backend code and the C++ libxapian implementation. |
+| `xapian_wrapper.cc` | Owns libxapian, libmagic (`magic_descriptor()`), writer-scoped transactional mutations, fd-relative walks, ACL/ancestor checks, query paging, `DatabaseModifiedError` reopen retries, and exception classification. |
 
-Each volume uses a database under:
+Each volume stores its Xapian state under:
 
 ```shell
-_PATH_STATEDIR/spotlight/xapian/<volume uuid>
+_PATH_STATEDIR/spotlight/xapian/<volume uuid>/
+  db/           # Xapian database directory (0700)
+  maint.lock    # Interprocess maintenance lock file (0600, never unlinked)
+  pending/      # Per-producer durable full-rescan request slots (0700)
+  claimed/      # Active/abandoned claimed request batches (0700)
+  maint.state   # Persisted failure timestamp for retry backoff (0600)
 ```
 
 ### Index storage and the index owner
 
 Only the index owner can enter the index directory, so a local account can't
-read an index's terms, write to an index, or plant a file or link where an
-index will be created. The owner is root. A server that doesn't run as root,
-such as a test run, owns its indexes itself. Single-user mode serves only
-private volumes, which never use this backend. Before each reconciliation or
-index event, `sl_xapian_prepare_storage()` runs as the owner and checks the
-layout. No directory is opened through a symbolic link.
+read an index's terms, write to an index, forge recovery requests, or plant a
+file or link where an index will be created. The owner is root. A server that
+doesn't run as root, such as a test run, owns its indexes itself. Single-user
+mode serves only private volumes, which never use this backend. Before each
+reconciliation or index event, `sl_xapian_prepare_storage()` runs as the owner
+and checks the layout. No directory is opened through a symbolic link.
 
 | Path | Owner and mode |
 |------|----------------|
@@ -221,27 +230,83 @@ index directory and the `WritableDatabase` destructor commits.
 `IndexOwnerScope` wraps a block of libxapian calls. `IndexWriter` keeps a
 writer open while the walk reads files as the session, and switches to the
 owner for each call made through `with()`. Reading a file's text, running
-libmagic on it, and splitting the client's query string all happen as the
-session. The Xapian query parser runs as the owner, because it reads the
-database to expand wildcards.
+`magic_descriptor()` on the verified descriptor, splitting the client's query
+string, and filtering query candidates with `unix_path_readable()` all happen
+as the session. The Xapian query parser runs as the owner, because it reads
+the database to expand wildcards.
 
-On first query for a volume, the backend reconciles the Xapian database by
-walking the volume, indexing visible regular files and directories, and
-deleting stale documents. Each Xapian document stores the path, type,
-mtime, size, MIME type, and terms for filename, body text, MIME, and
-category search.
+### Writer coordination, recovery, and readiness
 
-The Xapian index is shared per volume, not per AFP user. For that reason,
-body text is indexed only from regular files that are world-readable,
-readable by the indexing process, plain-text-like, and below the text size
-limit. Files readable to a specific AFP user but not world-readable may be
-found by filename or type, but not by `kMDItemTextContent`.
+All index mutations serialize on the per-volume `maint.lock` file using a
+nonblocking lock (`F_OFD_SETLK` where available, falling back to `flock()`
+and finally POSIX `fcntl()`). Lock descriptors use `O_NOFOLLOW | O_CLOEXEC`,
+and a `pthread_atfork()` child handler closes inherited lock descriptors in
+forked children (`afprun`, `preexec`, `postexec`) without releasing the
+parent's lock. `WritableDatabase` is always opened without `DB_RETRY_LOCK`,
+and all mutations use a single writer-scoped transaction (including file
+moves and directory moves).
 
-AFP file and directory operations call sl_index_event(). The Xapian
-backend uses those events to upsert changed paths, delete removed paths,
-delete directory prefixes, or reindex only the affected subtree after
-directory moves. If subtree reindexing fails, the backend marks the index
-dirty so a later query can repair it with reconciliation.
+- **Contention and crash recovery**: When an incremental AFP event encounters
+  a busy maintenance lock, external Xapian lock, or non-missing `lstat()`
+  error (`EACCES`/`EIO`), it publishes a durable recovery request to
+  `pending/req-<128-bit-id>` (atomic temp write + `fsync()` + `renameat()` +
+  directory `fsync()`) without needing a Xapian writer. Requests contain no
+  filenames or file text. Before scanning, a lock owner claims pending slots
+  into `claimed/batch-<time>-<rand>/` and adopts any abandoned batches left by
+  crashed owners. Only a full scan that commits with complete coverage
+  acknowledges the batches claimed before traversal; requests published during
+  the scan survive in `pending/`, and incremental successes never acknowledge
+  pending full-rescan requests.
+- **Readiness vs freshness**: The database metadata records schema version
+  (`2`), volume path, volume UUID, volume root `st_dev`/`st_ino`, last
+  completed generation, last scan timestamp, and coverage (`complete` or
+  `partial`). Queries answer immediately from an existing usable baseline even
+  while maintenance is busy or recovery is pending. Without a usable baseline,
+  racing first queries coordinate so one builds the baseline while peers wait
+  boundedly and return an explicit error (never an empty result) if no
+  baseline is ready. Replaced volume roots (changed `st_dev`/`st_ino`) and
+  identity mismatches fail rather than overwriting or wiping an index.
+- **Partial coverage and scheduling**: Unreadable subtrees or `EIO` during
+  reconciliation preserve existing indexed documents under the affected path,
+  commit a `partial` baseline, keep recovery pending, and record a retry
+  backoff timestamp in `maint.state` (default 60 seconds). Volume open and
+  query open check pending work, retry deadlines, and (for `multi protocol`
+  volumes) a periodic reconciliation age (default 300 seconds); idle volumes
+  are not refreshed automatically.
+- **Query concurrency and lifecycle**: `sl_xapian_query()` pages matches in
+  bounded batches (never requesting `db.get_doccount()` in one shot for
+  unlimited queries), filters candidates as the session user before applying
+  `spotlight results limit`, and retries `Xapian::DatabaseModifiedError` via
+  `reopen()` up to five times. `closevol()` calls `slq_close_for_vol()` so no
+  query or `slq_vol` pointer outlives a closed or reloaded volume.
+
+### Privacy model
+
+The Xapian index is shared per volume, not per AFP user.
+
+- **Per-result filtering**: All Spotlight backends verify candidate
+  readability using `unix_path_readable()` (opening the file or directory
+  under the session's effective credentials, enforcing effective UID/GID,
+  supplementary groups, and POSIX/NFSv4 ACLs) before counting results toward
+  `spotlight results limit`.
+- **Body text gating**: Body text is indexed only for regular files that are
+  world-readable (`S_IROTH`), plain-text-like, below the 16 MiB limit, free of
+  extended ACLs, and whose every ancestor directory up to and including the
+  volume root is world-searchable (`S_IXOTH`) and free of extended ACLs. Walks
+  and upserts navigate relative to open directory descriptors (`openat()` /
+  `fdopendir()` / `O_NOFOLLOW`), and MIME detection uses `magic_descriptor()`
+  on the verified descriptor.
+- **Admin-group sessions (`euid == 0`)**: Admin sessions never extract or
+  write to the Xapian index (publishing a recovery request on writes instead)
+  and search existing baselines with `euid == 0`, matching AFP filesystem
+  access.
+- **Private volumes and stale indexes**: Setting `spotlight backend = xapian`
+  in a private volume's own section is a configuration error that skips the
+  volume; a global setting falls back to `cnid` on private volumes and Homes.
+  Opening a volume that no longer uses Xapian removes its stale Xapian index
+  directory after verifying volume identity. Nested volume paths are rejected
+  using `realpath()`-normalized paths; bind mounts of private trees inside a
+  shared volume are not detected.
 
 ## Supported metadata attributes
 

@@ -61,21 +61,46 @@ Available Spotlight backends:
   Uses a per-volume Xapian index maintained by Netatalk for filename, plain-text content, and MIME type search.
   This backend requires xapian-core and libmagic.
 
-  ***NOTE:*** The **xapian** backend is considered *EXPERIMENTAL* and is not recommended for general use.
+The **xapian** backend stores a shared per-volume index coordinated across
+concurrent AFP sessions through a per-volume interprocess lock and a durable
+recovery request queue (`pending/` and `claimed/`). If an AFP write arrives
+while another session is reconciling the index, the AFP operation succeeds
+immediately and records a persistent recovery request so a later query or
+volume open reconciles the change. Queries answer from any existing baseline
+even while maintenance runs, and concurrent first queries coordinate so one
+session builds the index rather than failing with lock errors.
 
-The **xapian** backend stores a shared per-volume index. To avoid indexing
-private file contents into that shared index, it indexes body text only for
-regular files that are world-readable, readable by the indexing process,
-plain-text-like, and below the backend's text size limit. Files readable to
-a specific AFP user but not world-readable can still match filename and type
-queries, but may not match content queries such as `kMDItemTextContent`.
+To protect private file contents in a shared index:
 
-The indexes are kept in *spotlight/xapian* under the state directory, which
-only root can enter, so local accounts can neither read nor modify them.
-Earlier releases kept them world-writable. On first use, such an index is
-moved aside as `<volume uuid>~untrusted-<time>-<pid>` and rebuilt, and the
-server logs a warning naming it. Remove the old copy once
-you no longer need it.
+- Every search result is verified under the connected user's effective
+  credentials (UID, GID, supplementary groups, and POSIX or NFSv4 ACLs) before
+  applying **spotlight results limit**.
+- Body text is indexed only for regular files that are world-readable,
+  plain-text-like, below the backend's 16 MiB text size limit, free of
+  extended ACLs, and whose every ancestor directory up to the volume root is
+  world-searchable and free of extended ACLs. Files readable to a specific AFP
+  user but not publicly readable still match filename and type queries for
+  authorized users, but not `kMDItemTextContent`.
+- Admin-group sessions (`euid == 0`) do not extract or write to the Xapian
+  index; their queries search existing baselines with `euid == 0`, matching
+  AFP filesystem access.
+- Setting `spotlight backend = xapian` explicitly on a **private** volume is a
+  configuration error and skips that volume (a global setting falls back to
+  **cnid** on private volumes and Homes). Switching a volume off **xapian**
+  removes its stale Xapian index directory when the volume is next opened.
+  Note that bind-mounting a private directory tree inside a shared volume is
+  not detected by the nested-volume check.
+- Changes made outside AFP (for example via Samba, NFS, or a local shell)
+  reach the index through periodic reconciliation on **multi protocol**
+  volumes (default age 5 minutes, checked on volume open and query open); idle
+  volumes are not refreshed automatically.
+
+The indexes and coordination state are kept in *spotlight/xapian* under the
+state directory, which only root can enter, so local accounts can neither read
+nor modify them. Earlier releases kept them world-writable. On first use, such
+an index is moved aside as `<volume uuid>~untrusted-<time>-<pid>` and rebuilt,
+and the server logs a warning naming it. Remove the old copy once you no
+longer need it.
 
 ### The cnid backend
 

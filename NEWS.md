@@ -4,12 +4,19 @@ Netatalk Changelog
 Changes in 4.7.0
 ----------------
 
-* UPD: Spotlight: the xapian backend keeps its indexes in a directory only
-  root can enter and reaches them as root, while reading the files it
-  indexes as the connected user, so local accounts can neither read nor
-  plant entries in an index. An index left world-writable by an earlier
-  release is moved aside as `<volume uuid>~untrusted-<time>-<pid>` and
-  rebuilt, GitHub #3263
+* UPD: Spotlight: overhauled the xapian backend for concurrency safety and
+  privacy. Indexes and coordination state live in a root-only mode-0700 tree
+  with an interprocess maintenance lock, durable `pending/`/`claimed/`
+  crash-safe recovery requests, writer-scoped single-transaction updates,
+  `DatabaseModifiedError` reopen retries, and volume-close query teardown.
+  All Spotlight backends now filter results under effective credentials
+  (enforcing UID/GID and ACLs) before applying `spotlight results limit`, body
+  text extraction requires world-searchable ancestors and no extended ACLs,
+  walks operate relative to open directory descriptors, admin sessions skip
+  index extraction, explicit `spotlight backend = xapian` on private volumes
+  is rejected, and stale Xapian indexes are removed when a volume switches
+  away from xapian. World-writable indexes from earlier releases are moved
+  aside as `<volume uuid>~untrusted-<time>-<pid>` and rebuilt, GitHub #3263
 * UPD: Spotlight: name searches of the cnid backend follow Apple's query
   syntax, and new sqlite CNID databases index the names (SQLite 3.34 or
   later with FTS5), GitHub #3476
