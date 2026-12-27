@@ -27,41 +27,82 @@ library(
     install_dir: libdir / 'netatalk',
 )
 
-library(
-    'uams_passwd',
-    ['uams_passwd.c'],
-    include_directories: root_includes,
-    dependencies: passwd_deps,
-    name_prefix: '',
-    name_suffix: lib_suffix,
-    override_options: 'b_lundef=false',
-    install: true,
-    install_dir: libdir / 'netatalk',
-)
+if enable_insecure_uams
+    library(
+        'uams_passwd',
+        ['uams_passwd.c'],
+        include_directories: root_includes,
+        dependencies: passwd_deps,
+        name_prefix: '',
+        name_suffix: lib_suffix,
+        override_options: 'b_lundef=false',
+        install: true,
+        install_dir: libdir / 'netatalk',
+    )
 
-library(
-    'uams_randnum',
-    ['uams_randnum.c'],
-    include_directories: root_includes,
-    dependencies: [crack, libgcrypt],
-    name_prefix: '',
-    name_suffix: lib_suffix,
-    override_options: 'b_lundef=false',
-    install: true,
-    install_dir: libdir / 'netatalk',
-)
+    library(
+        'uams_randnum',
+        ['uams_randnum.c'],
+        include_directories: root_includes,
+        dependencies: [crack, libgcrypt],
+        name_prefix: '',
+        name_suffix: lib_suffix,
+        override_options: 'b_lundef=false',
+        install: true,
+        install_dir: libdir / 'netatalk',
+    )
 
-library(
-    'uams_dhx_passwd',
-    ['uams_dhx_passwd.c'],
-    include_directories: root_includes,
-    dependencies: [passwd_deps, libgcrypt],
-    name_prefix: '',
-    name_suffix: lib_suffix,
-    override_options: 'b_lundef=false',
-    install: true,
-    install_dir: libdir / 'netatalk',
-)
+    library(
+        'uams_dhx_passwd',
+        ['uams_dhx_passwd.c'],
+        include_directories: root_includes,
+        dependencies: [passwd_deps, libgcrypt],
+        name_prefix: '',
+        name_suffix: lib_suffix,
+        override_options: 'b_lundef=false',
+        install: true,
+        install_dir: libdir / 'netatalk',
+    )
+
+    if have_pam
+        library(
+            'uams_dhx_pam',
+            ['uams_dhx_pam.c'],
+            include_directories: [pam_includes, root_includes],
+            dependencies: [pam, libgcrypt],
+            name_prefix: '',
+            name_suffix: lib_suffix,
+            override_options: 'b_lundef=false',
+            install: true,
+            install_dir: libdir / 'netatalk',
+        )
+
+        library(
+            'uams_pam',
+            ['uams_pam.c'],
+            include_directories: [pam_includes, root_includes],
+            dependencies: [bstring, pam],
+            name_prefix: '',
+            name_suffix: lib_suffix,
+            override_options: 'b_lundef=false',
+            install: true,
+            install_dir: libdir / 'netatalk',
+        )
+    endif
+
+    if build_shared_lib
+        install_symlink(
+            'uams_clrtxt.so',
+            install_dir: libdir / 'netatalk',
+            pointing_to: have_pam ? 'uams_pam.so' : 'uams_passwd.so',
+        )
+        install_symlink(
+            'uams_dhx.so',
+            install_dir: libdir / 'netatalk',
+            pointing_to: have_pam ? 'uams_dhx_pam.so' : 'uams_dhx_passwd.so',
+        )
+    endif
+endif
 
 library(
     'uams_dhx2_passwd',
@@ -89,18 +130,6 @@ library(
 
 if have_pam
     library(
-        'uams_dhx_pam',
-        ['uams_dhx_pam.c'],
-        include_directories: [pam_includes, root_includes],
-        dependencies: [pam, libgcrypt],
-        name_prefix: '',
-        name_suffix: lib_suffix,
-        override_options: 'b_lundef=false',
-        install: true,
-        install_dir: libdir / 'netatalk',
-    )
-
-    library(
         'uams_dhx2_pam',
         ['uams_dhx2_pam.c'],
         include_directories: [pam_includes, root_includes],
@@ -111,51 +140,13 @@ if have_pam
         install: true,
         install_dir: libdir / 'netatalk',
     )
+endif
 
-    library(
-        'uams_pam',
-        ['uams_pam.c'],
-        include_directories: [pam_includes, root_includes],
-        dependencies: [bstring, pam],
-        name_prefix: '',
-        name_suffix: lib_suffix,
-        override_options: 'b_lundef=false',
-        install: true,
-        install_dir: libdir / 'netatalk',
-    )
-
-    if build_shared_lib
-        install_symlink(
-            'uams_clrtxt.so',
-            install_dir: libdir / 'netatalk',
-            pointing_to: 'uams_pam.so',
-        )
-        install_symlink(
-            'uams_dhx.so',
-            install_dir: libdir / 'netatalk',
-            pointing_to: 'uams_dhx_pam.so',
-        )
-        install_symlink(
-            'uams_dhx2.so',
-            install_dir: libdir / 'netatalk',
-            pointing_to: 'uams_dhx2_pam.so',
-        )
-    endif
-elif build_shared_lib
-    install_symlink(
-        'uams_clrtxt.so',
-        install_dir: libdir / 'netatalk',
-        pointing_to: 'uams_passwd.so',
-    )
-    install_symlink(
-        'uams_dhx.so',
-        install_dir: libdir / 'netatalk',
-        pointing_to: 'uams_dhx_passwd.so',
-    )
+if build_shared_lib
     install_symlink(
         'uams_dhx2.so',
         install_dir: libdir / 'netatalk',
-        pointing_to: 'uams_dhx2_passwd.so',
+        pointing_to: have_pam ? 'uams_dhx2_pam.so' : 'uams_dhx2_passwd.so',
     )
 endif
 

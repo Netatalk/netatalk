@@ -293,24 +293,6 @@ print &ui_table_row(
                     &ui_textbox('p_ad domain', $values[0], 40)
 );
 
-@values = get_parameter_of_section($afpconfRef, $sectionRef, 'admin group', \%in);
-print &ui_table_row(
-                    $text{'edit_global_section_admin_group'},
-                    &ui_textbox('p_admin group', $values[0], 40) . &group_chooser_button("admin group")
-);
-
-@values = get_parameter_of_section($afpconfRef, $sectionRef, 'force user', \%in);
-print &ui_table_row(
-                    $text{'edit_global_section_force_user'},
-                    &ui_textbox('p_force user', $values[0], 40) . &user_chooser_button("force user")
-);
-
-@values = get_parameter_of_section($afpconfRef, $sectionRef, 'force group', \%in);
-print &ui_table_row(
-                    $text{'edit_global_section_force_group'},
-                    &ui_textbox('p_force group', $values[0], 40) . &group_chooser_button("force group")
-);
-
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'k5 keytab', \%in);
 print &ui_table_row(
                     $text{'edit_global_section_kerberos_keytab'},
@@ -528,12 +510,6 @@ print &ui_table_row(
                     &build_parameter_select($afpconfRef, $sectionRef, \%in, 'strict locking')
 );
 
-@values = get_parameter_of_section($afpconfRef, $sectionRef, 'close vol', \%in);
-print &ui_table_row(
-                    $text{'edit_global_section_close_vol'},
-                    &build_parameter_select($afpconfRef, $sectionRef, \%in, 'close vol')
-);
-
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'dbus daemon', \%in);
 print &ui_table_row(
                     $text{'edit_global_section_dbus_daemon'},
@@ -582,12 +558,6 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_extmap_file'},
                     &ui_filebox('p_extmap file', $values[0])
-);
-
-@values = get_parameter_of_section($afpconfRef, $sectionRef, 'force xattr with sticky bit', \%in);
-print &ui_table_row(
-                    $text{'edit_global_section_force_xattr_with_sticky_bit'},
-                    &build_parameter_select($afpconfRef, $sectionRef, \%in, 'force xattr with sticky bit')
 );
 
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'guest account', \%in);

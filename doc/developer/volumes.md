@@ -46,9 +46,7 @@ persistent records without sharing these objects in memory.
 User/group and host restrictions filter availability. Read-only policy,
 per-user write lists, Unix permissions, and ACLs govern operations after
 authentication. Share policy does not grant filesystem access that the
-effective serving identity lacks. Forced user/group and admin identity
-controls have process-level implications; they are not arbitrary local
-overrides on an individual request.
+session's login user lacks.
 
 Unix mode/ACL translation is handled in the AFP and shared ACL code. Keep
 advertised protocol capabilities distinct from the permissions of an actual
@@ -88,7 +86,7 @@ precedence. Details belong in [Indexed Spotlight Search](indexing.md) and
 ## Reload and close
 
 On reload, matching loaded volumes retain their options. Removed volumes
-are marked or removed according to open state and `close vol` policy. A
+are marked or removed according to open state. A
 reloaded dictionary does not imply that an existing session uses new volume
 settings; fresh construction can require reconnect or restart.
 

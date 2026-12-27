@@ -165,6 +165,12 @@ build flags already set it. A build that sets hardening flags itself, for
 example a distribution package, can turn them off with
 `meson setup build -Dwith-hardening=false`.
 
+The ClearTxt, Randnum and DHX authentication modules protect a password poorly
+or not at all, so the build leaves them out. Mac OS X before 10.2, Classic Mac
+OS and Apple II clients have no other login with a password: to serve them, or
+to print with a password through `papd`, use
+`meson setup build -Dwith-insecure-uams=true`.
+
 Please see [meson_options.txt](https://github.com/Netatalk/netatalk/blob/main/meson_options.txt)
 for full details of all Netatalk-specific options,
 and the [Meson documentation](https://mesonbuild.com/Builtin-options.html)

@@ -31,9 +31,9 @@ the database files are located by default in a *netatalk/CNID* subdirectory
 of your system's state directory path, e.g. */var/lib*.
 You can change the state directory path with *-Dwith-statedir-path=PATH*
 at compile time.
-A **private** volume, as every home is by default, uses *sqlite* whatever
-**cnid scheme** says, with its database in a *.AppleDB* directory inside the
-volume.
+A **private** volume, as every home is, uses *sqlite* whatever
+**cnid scheme** says, with its database by default in a *.AppleDB* directory
+inside the volume.
 
 The **dbd** command-line utility can verify, repair, and rebuild the CNID database
 of either backend.

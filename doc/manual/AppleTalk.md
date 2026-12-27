@@ -28,6 +28,8 @@ and a network boot server **a2boot** for Apple II clients.
 
 In addition, if you are serving Classic Mac OS or Apple II clients,
 you should consider using AppleTalk for native service propagation/location.
+These clients can log in with a password only to a Netatalk built with
+**-Dwith-insecure-uams=true**. See [Authentication](Authentication.html).
 
 To use the different base AppleTalk protocols with Netatalk, one has to
 use **atalkd**. It can also be used as an AppleTalk router to connect

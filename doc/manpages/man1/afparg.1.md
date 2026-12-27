@@ -71,7 +71,8 @@ Run *afparg -l* to list available commands and their arguments.
 
 By default, afparg uses ClearTxt; **-A clrtxt** selects that same legacy login
 path explicitly. Pass **-A dhx** or **-A dhx2** to use the corresponding native
-encrypted UAM. Configure the selected UAM in netatalk's
+encrypted UAM. ClearTxt and DHX need a netatalk built with the option
+**with-insecure-uams**. Configure the selected UAM in netatalk's
 afp.conf:
 
     [Global]

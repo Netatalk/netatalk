@@ -37,6 +37,10 @@ repository](https://github.com/Netatalk/netatalk).
 See the [Installation Quick Start](https://netatalk.io/install) guide
 for instructions on how to build Netatalk from source.
 
+To serve Mac OS X before 10.2, Classic Mac OS or Apple II clients that log in
+with a password, configure the build with **-Dwith-insecure-uams=true**, or
+install a package built that way. See [Authentication](Authentication.html).
+
 ## Prerequisites
 
 Netatalk depends on a number of third-party libraries and utilities.

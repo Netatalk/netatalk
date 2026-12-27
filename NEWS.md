@@ -28,8 +28,13 @@ Changes in 4.7.0
 * NEW: afpd: private volumes. `private = <user>` gives a volume to one
   account. Its CNID database lives inside the volume by default, owned by
   that account, not in the server's central CNID store. Every [Homes] volume
-  is now private to its owner. To keep homes shared, set `private =`
-  with no value in [Homes], see the Upgrading chapter, GitHub #3419
+  is now private to its owner, see the Upgrading chapter, GitHub #3419
+* BREAKING: uams: the insecure ClearTxt, Randnum and DHX UAMs are built only
+  with -Dwith-insecure-uams=true, which is off by default; classic Macs need
+  it, see the Upgrading chapter, GitHub #3577
+* REM: afpd: 'admin group', 'force user', 'force group', 'close vol' and
+  'force xattr with sticky bit' are removed and ignored with a warning; a
+  session has its login user's rights, see the Upgrading chapter, GitHub #3577
 * NEW: netatalk-diag: a script that collects diagnostics of a slow AFP
   server into one archive to send to the developers: the AFP traffic, the
   server's counters, and optionally a trace of one afpd session, with
@@ -50,7 +55,10 @@ Changes in 4.7.0
   RLIM_MAX_CNID_METAD, the ntoh64 macro and the unused CNID_FLAG_MANGLING,
   CNID_FLAG_SETUID, CNID_FLAG_BLOCK, CNID_FLAG_LAZY_INIT and CNID_FLAG_INODE
   flags are gone, cnid_scheme_registered() is added and cnid_find() accepts
-  names up to MAXPATHLEN bytes, GitHub #3351
+  names up to MAXPATHLEN bytes; struct afp_options also loses admingid,
+  force_user, force_uid, force_group and force_gid, and OPTION_CLOSEVOL,
+  AFPVOL_FORCE_STICKY_XATTR and ADVOL_FORCE_STICKY_XATTR are gone,
+  GitHub #3351, #3577
 * BREAKING: meson: SQLite 3.31 or later is a required dependency; the sqlite
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'

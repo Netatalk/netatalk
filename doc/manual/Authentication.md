@@ -16,10 +16,13 @@ Netatalk provides the following UAMs in its default configuration:
 
 - *SRP* ("Secure Remote Password", RFC 2945: strongest password encryption, resistant to man-in-the-middle attacks)
 - *DHX2* (Diffie-Hellman key exchange with 128-bit CAST in CBC mode: strong password encryption)
+- *No User Authent* (guest access without authentication)
+
+A Netatalk built with **-Dwith-insecure-uams=true** also provides these, for clients that support nothing better:
+
 - *DHCAST128* (a.k.a. DHX; Diffie-Hellman key exchange with 128-bit CAST: weak password encryption)
 - *Randnum exchange*/"*2-Way Randnum exchange*" (56-bit DES password encryption: weak password encryption)
 - *Cleartxt Passwrd* (no password encryption)
-- *No User Authent* (guest access without authentication)
 
 With Kerberos support enabled at compile time, Netatalk also supports:
 
@@ -140,13 +143,17 @@ or PAM if the system supports it.
 **uams_dhx.so** to **uams_dhx_passwd.so** or **uams_dhx_pam.so**,
 and **uams_dhx2.so** to **uams_dhx2_passwd.so** or **uams_dhx2_pam.so**.
 
-If Netatalk's UAM folder (by default */etc/netatalk/uams/*) looks like this,
+If Netatalk's UAM folder (the one that **uam path** names, or else the "UAM search path" that **afpd -V** prints)
+looks like this,
 then you are using PAM;
 otherwise you are using classic UNIX passwords:
 
+    uams_dhx2.so -> uams_dhx2_pam.so
+
+A build with insecure UAMs also has:
+
     uams_clrtxt.so -> uams_pam.so
     uams_dhx.so -> uams_dhx_pam.so
-    uams_dhx2.so -> uams_dhx2_pam.so
 
 The main advantage of PAM is that it integrates Netatalk into centralized authentication scenarios,
 such as LDAP, NIS, and similar systems.

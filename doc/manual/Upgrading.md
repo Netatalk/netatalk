@@ -2,6 +2,19 @@
 
 ## Upgrading to Netatalk 4.7
 
+Before you start Netatalk 4.7 for the first time:
+
+- Remove **admin group**, **force user**, **force group**, **close vol** and
+  **force xattr with sticky bit** from *afp.conf*. **afpd** ignores them with a
+  warning, see [Sessions follow Unix permissions](#sessions-follow-unix-permissions).
+- If **force user** or **force group** was set, set **valid users** on each
+  volume that not every account may see, as more accounts can log in now.
+- If Classic Mac OS, Mac OS X before 10.2 or Apple II clients log in with a
+  password, or users print with one, check that the UAM folder holds
+  *uams_clrtxt.so*. **papd** uses the "UAM search path" that `afpd -V` prints,
+  and **afpd** uses it too unless **uam path** is set. If the file is missing,
+  see [Insecure UAMs are a build option](#insecure-uams-are-a-build-option).
+
 ### Berkeley DB (dbd) CNID backend removal
 
 Netatalk 4.7 ships two CNID backends, *sqlite* (always built, the default)
@@ -30,18 +43,102 @@ before, and its searches read more of the database.
 
 ### Home volumes are now private
 
-Every **[Homes]** volume is now private to its owner. Nothing needs doing
-on upgrade. The server rebuilds each home's CNID database outside its
-central CNID store, by default in a *.AppleDB* directory inside the home.
-The home's owner owns that directory. A home's former CNID directory, or
-its MySQL table, is no longer read and can be deleted.
+Every **[Homes]** volume is now private to its owner. Most servers need no
+change; the exceptions are below. The server rebuilds each home's CNID
+database outside its central CNID store, by default in a *.AppleDB* directory
+inside the home. The home's owner owns that directory. A home's former CNID
+directory, or its MySQL table, is no longer read and can be deleted.
 
-To keep the homes shared, as before, set **private =** with no value in
-**[Homes]**. Private homes on NFS, or on a filesystem or quota unsuited to
-SQLite, need a **[Homes]** **vol dbpath** with **$u**. The Private volumes
-section of the [Configuration](Configuration.html) chapter has the
-details. If a home does not open, its log line names the command that
-fixes it.
+Homes on NFS, or on a filesystem or quota unsuited to SQLite, need a
+**[Homes]** **vol dbpath** with **$u**. The Private volumes section of the
+[Configuration](Configuration.html) chapter has the details. If a home does
+not open, its log line names the command that fixes it.
+
+To share a folder that is in a home, move it out of the homes and make it a
+volume of its own: **afpd** skips a volume inside a home volume. Then give
+its users access, as
+[Sessions follow Unix permissions](#sessions-follow-unix-permissions) shows.
+
+Where two accounts have one home in common, only the first to open it can use
+it, and the **chown** that the log names only hands it to the other. Give each
+account a home of its own, then move the old one out of the homes and share it
+in the same way.
+
+### Sessions follow Unix permissions
+
+A session has the rights of the user who logged in, as in a shell:
+
+- **admin group**: its members work with their own rights. Folders they made
+  on the server, and the files in those folders, belong to root and may be
+  closed to them.
+- **force xattr with sticky bit**: on Linux, only the owner of a folder with
+  the sticky bit, such as a public drop folder, can change its label, comment
+  or icon.
+- **force user** and **force group**: each user acts as themselves, and logins
+  that these options made fail now succeed. Where **force user** named root,
+  every user had root's rights and now needs rights of their own. Files and
+  folders made under **force user** belong to the account it named.
+
+In a home, `find /home/alice -user root` lists what these options left there;
+under **force user**, search for the account it named. Look at each entry
+before you give it back with `chown -h alice` and the entry's full path, and
+leave alone a file that has more than one link.
+
+To share a folder, put its users in one group made for it, here *projects*,
+and give the folder that group and the set-group-ID bit, so that new files
+take the group:
+
+    chgrp projects /srv/projects
+    chmod 2770 /srv/projects
+
+Then keep the group's access when a Mac sets the permissions of a new file or
+folder:
+
+    [Projects]
+    path = /srv/projects
+    file perm = 0660
+    directory perm = 0770
+
+These options add the group's permission bits to a file or folder that a Mac
+writes with only its owner's bits set. The owner's bits should always be set;
+**0660** and **0770** include them for clients that do not set them correctly.
+The options apply each time a Mac changes permissions, also to what is in the
+folder already, so keep private files and folders out of this volume.
+
+This needs **unix priv** left on, and no group bits in the volume's **umask**.
+What is in the folder already keeps its group and permissions. Change them
+where the group is to have access, and keep the folders closed that were
+closed on purpose.
+
+### Insecure UAMs are a build option
+
+The ClearTxt, Randnum and DHX UAMs are built only with
+**-Dwith-insecure-uams=true**. The option is off by default. These need it:
+
+- password logins from Classic Mac OS, including its network boot, from Mac OS
+  X before 10.2, and from Apple II clients
+- printing with a password through **papd**
+
+With a build that lacks them, a **uam list** that names only these UAMs
+accepts no login, and the log names each one that is missing. Add
+**uams_dhx2.so** for Mac OS X 10.2 and later, or **uams_srp.so** for 10.7 and
+later once **afppasswd** has set up its verifiers.
+
+If your distribution's package lacks these modules, ask its packager for the
+option, build Netatalk from source, or use the Netatalk container image. Its
+**AFP_UAMS** variable replaces the default list, so name every module that your
+clients need, including *uams_dhx2.so* and *uams_srp.so* for newer Macs.
+
+In *papd.conf*, the last **am** applies to all printers. If it names only
+*uams_clrtxt.so* and the module is missing, every printer with **sp** and
+without **ca** refuses all jobs.
+
+A `meson install` over an older version leaves the old modules in place, and
+**afpd** and **papd** still load them. Build with the option, or delete them
+from the "UAM search path" that `afpd -V` prints, and from the folder that
+**uam path** names where it is set: *uams_clrtxt.so*, *uams_passwd.so*,
+*uams_pam.so*, *uams_randnum.so*, *uams_dhx.so*, *uams_dhx_passwd.so* and
+*uams_dhx_pam.so*.
 
 ### Mac Roman currency and euro signs
 
@@ -164,21 +261,26 @@ A handful of options in *afp.conf* have been changed or removed incrementally
 throughout the Netatalk v4 release history.
 See the table of old and new option names below for details.
 
-| v3 afp.conf        | v4 afp.conf      | Change in | Remarks                                                  |
-| ------------------ | ---------------- | --------- | -------------------------------------------------------- |
-| afp read locks     | strict locking   | 4.6.0     | old name is a deprecated synonym that logs a warning     |
-| appledouble        | -                | 4.2.0     | controlled solely by 'ea' now                            |
-| cnid listen        | -                | 4.7.0     | dbd CNID backend removed                                 |
-| cnid server        | -                | 4.7.0     | dbd CNID backend removed                                 |
-| dircachesize       | dircache size    | 4.5.0     | -                                                        |
-| fce ignore names   | fce ignore names | 4.2.0     | comma delineation rather than forward slash delineation  |
-| root postexec      | -                | 4.1.0     | use 'postexec' instead                                   |
-| root preexec       | -                | 4.1.0     | use 'preexec' instead                                    |
-| root preexec close | -                | 4.1.0     | use 'preexec close' instead                              |
-| start dbus         | -                | 4.1.0     | D-Bus is controlled with 'spotlight'                     |
-| start tracker      | -                | 4.1.0     | Tracker/Localsearch is controlled with 'spotlight'       |
-| vol dbnest         | -                | 4.7.0     | dbd CNID backend removed                                 |
-| zeroconf name      | server name      | 4.2.0     | now applies to Classic Mac OS clients too                |
+| v3 afp.conf                 | v4 afp.conf      | Change in | Remarks                                                  |
+| --------------------------- | ---------------- | --------- | -------------------------------------------------------- |
+| admin group                 | -                | 4.7.0     | a session has its login user's rights                    |
+| afp read locks              | strict locking   | 4.6.0     | old name is a deprecated synonym that logs a warning     |
+| appledouble                 | -                | 4.2.0     | controlled solely by 'ea' now                            |
+| close vol                   | -                | 4.7.0     | the option had no effect                                 |
+| cnid listen                 | -                | 4.7.0     | dbd CNID backend removed                                 |
+| cnid server                 | -                | 4.7.0     | dbd CNID backend removed                                 |
+| dircachesize                | dircache size    | 4.5.0     | -                                                        |
+| fce ignore names            | fce ignore names | 4.2.0     | comma delineation rather than forward slash delineation  |
+| force group                 | -                | 4.7.0     | a session has its login user's rights                    |
+| force user                  | -                | 4.7.0     | a session has its login user's rights                    |
+| force xattr with sticky bit | -                | 4.7.0     | a session has its login user's rights                    |
+| root postexec               | -                | 4.1.0     | use 'postexec' instead                                   |
+| root preexec                | -                | 4.1.0     | use 'preexec' instead                                    |
+| root preexec close          | -                | 4.1.0     | use 'preexec close' instead                              |
+| start dbus                  | -                | 4.1.0     | D-Bus is controlled with 'spotlight'                     |
+| start tracker               | -                | 4.1.0     | Tracker/Localsearch is controlled with 'spotlight'       |
+| vol dbnest                  | -                | 4.7.0     | dbd CNID backend removed                                 |
+| zeroconf name               | server name      | 4.2.0     | now applies to Classic Mac OS clients too                |
 
 ### afpstats breaking changes
 
@@ -367,7 +469,7 @@ Mappings from afpd.conf to afp.conf
 | -volnamelen        | volnamelen      | 80                       | 80                       | (G)     | -                                    |
 | -setuplog          | log level       | default log_note         | default:note             | (G)     | -                                    |
 | -setuplog          | log file        | -                        | -                        | (G)     | -                                    |
-| -admingroup        | admingroup      | -                        | -                        | (G)     | -                                    |
+| -admingroup        | -               | -                        | -                        | (G)     | removed in 4.7.0                     |
 | -k5service         | k5 service      | -                        | -                        | (G)     | -                                    |
 | -k5realm           | k5 realm        | -                        | -                        | (G)     | -                                    |
 | -k5keytab          | k5 keytab       | -                        | -                        | (G)     | -                                    |
@@ -379,7 +481,7 @@ Mappings from afpd.conf to afp.conf
 | -fqdn              | fqdn            | -                        | -                        | (G)     | -                                    |
 | -unixcodepage      | unix charset    | LOCALE                   | UTF8                     | (G)     | -                                    |
 | -maccodepage       | mac charset     | MAC_ROMAN                | MAC_ROMAN                | (G)/(V) | -                                    |
-| -closevol          | close vol       | -                        | no                       | (G)     | -                                    |
+| -closevol          | -               | -                        | -                        | (G)     | removed in 4.7.0                     |
 | -ntdomain          | nt domain       | -                        | -                        | (G)     | -                                    |
 | -ntseparator       | nt separator    | -                        | -                        | (G)     | -                                    |
 | -dircachesize      | dircache size   | 8192                     | 65536                    | (G)     | -                                    |

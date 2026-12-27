@@ -184,12 +184,11 @@ uams_srp.so**, an SRP verifier directory owned by the serving user with mode
 0700 holding that user's verifier file with no group or other permissions, and
 a configuration file that is owned by the serving user, not writable by group
 or others, and kept in a mode-0700 directory owned by that user. It does not
-support AppleTalk, **[Homes]** volumes, AFP statistics, or administrator and
-forced-user configuration. A **vol dbpath**, for a volume or in **[Global]**,
-cannot name a volume's own directory: the mode would keep the share
-owner-only. A
-volume the serving user cannot read and search, or cannot write when it is
-not read-only, is rejected at startup, as is one whose CNID directory is owned
+support AppleTalk, **[Homes]** volumes, or AFP statistics. A **vol dbpath**,
+for a volume or in **[Global]**, cannot name a volume's own directory: the
+mode would keep the share owner-only. A volume the serving user cannot read
+and search, or cannot write when it is not read-only, is rejected at startup,
+as is one whose CNID directory is owned
 by another user, is not readable and writable by the serving user, is a
 symbolic link or a path ending in `.` or `..`, or does not exist and cannot be
 created: a read-only volume whose root the serving user cannot write needs a
@@ -203,8 +202,7 @@ changing *afp.conf*.
 ### Private volumes
 
 **private** gives a volume to one account. Only that account sees the
-volume and opens it. Every **[Homes]** volume is private to its owner by
-default.
+volume and opens it. Every **[Homes]** volume is private to its owner.
 
     [Alice]
     path = /srv/alice
@@ -229,12 +227,10 @@ Set one when the account cannot write the volume root. Use a path the
 account can create or already owns, for this volume alone.
 
 The account cannot be root, and a volume section names an account, never
-`$u`. An empty value leaves the volume shared. A server with **force user**
-skips private volume sections and shares the homes.
+`$u`. An empty value leaves the volume shared. In **[Homes]**, **private** has
+no effect.
 
-To share the homes, set **private =** with no value in **[Homes]**.
-
-For private homes, a **[Homes]** **vol dbpath** applies only when it
+For the homes, a **[Homes]** **vol dbpath** applies only when it
 contains `$u`. As root, create each owner's directory beforehand, mode 0700
 and owned by that owner. Put the directories in a parent that the owners
 can search and only root can write.

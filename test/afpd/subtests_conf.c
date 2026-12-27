@@ -891,6 +891,81 @@ cleanup:
     return failed;
 }
 
+/* utest_conf_removed_options_ignored: a configuration that still sets the
+ * options that gave a session other rights than its user's, or 'close vol',
+ * loads its volume, and a warning names each option with its section. */
+int utest_conf_removed_options_ignored(void)
+{
+    AFPObj obj;
+    char logpath[64];
+    int failed = -1;
+    bool named = true;
+    char body[1024];
+    char warning[128];
+    static const char *const options[][2] = {
+        {"admin group", "global"},
+        {"close vol", "global"},
+        {"force group", "global"},
+        {"force user", "global"},
+        {"force xattr with sticky bit", "global"},
+        {"force xattr with sticky bit", "utestvol"},
+    };
+    char *voldir = conf_mkvoldir();
+
+    if (voldir == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (conf_mklog(logpath, sizeof(logpath)) != 0) {
+        rmdir(voldir);
+        free(voldir);
+        return TEST_SKIP;
+    }
+
+    snprintf(body, sizeof(body),
+             "admin group = daemon\n"
+             "close vol = yes\n"
+             "force group = daemon\n"
+             "force user = daemon\n"
+             "force xattr with sticky bit = yes\n"
+             "[utestvol]\n"
+             "path = %s\n"
+             "force xattr with sticky bit = yes\n",
+             voldir);
+
+    if (conf_parse_fixture_vols(&obj, body, logpath) != 0) {
+        goto cleanup;
+    }
+
+    for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); i++) {
+        snprintf(warning, sizeof(warning),
+                 "Ignoring removed option '%s' in section [%s]\n",
+                 options[i][0], options[i][1]);
+
+        if (conf_log_contains(logpath, warning) != 1) {
+            fprintf(test_stream(),
+                    "# utest_conf_removed_options_ignored: not logged: %s",
+                    warning);
+            named = false;
+        }
+    }
+
+    if (conf_vol_by_name("utestvol") == NULL) {
+        fprintf(test_stream(),
+                "# utest_conf_removed_options_ignored: the volume did not "
+                "load\n");
+    } else if (named) {
+        failed = 0;
+    }
+
+    conf_teardown(&obj, NULL);
+cleanup:
+    unlink(logpath);
+    rmdir(voldir);
+    free(voldir);
+    return failed;
+}
+
 /* utest_conf_removed_options_appletalk_parse: afpd's parse for its AppleTalk
  * listener names no removed option. */
 int utest_conf_removed_options_appletalk_parse(void)

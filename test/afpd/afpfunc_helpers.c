@@ -690,8 +690,7 @@ pid_t dsi_test_serve_as(const AFPObj *obj, uid_t uid, int ipc_fd,
         session.ipc_fd = ipc_fd;
         session.hint_fd = -1;
         session.uid = uid;
-        /* the harness's euid: under root, as login() leaves a member of
-         * the admin group */
+        /* the process keeps the harness's euid, root's under root */
         session.euid = geteuid();
         /* programs the session starts run without the preloaded interposer,
          * which not every build's shell can load */

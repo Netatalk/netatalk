@@ -29,7 +29,6 @@ HOME_DIR=/home/alice
 HOME_VOL="alice's home"
 HOME_DB=$HOME_DIR/.AppleDB
 NAD_OUT=/tmp/pv_nad
-REFUSED="a private volume can't be used with"
 # the controller's list of volumes for the localsearch indexer
 INDEXER_LIST=/etc/dconf/db/netatalk.d/10-spotlight
 
@@ -93,9 +92,17 @@ EOF
     return 0
 }
 
+# Serve the configuration as it stands. Volume options are read when a volume
+# is loaded, so the server restarts, with a fresh log.
+restart_server() {
+    stop_netatalk ""
+    : > $LOG
+    start_root_netatalk
+    return 0
+}
+
 # Write the configuration and serve it: each pair of arguments is a section
-# name and a line added under it. Volume options are read when a volume is
-# loaded, so the server restarts, with a fresh log.
+# name and a line added under it.
 serve_conf() {
     write_conf
 
@@ -106,9 +113,7 @@ serve_conf() {
         shift 2
     done
 
-    stop_netatalk ""
-    : > $LOG
-    start_root_netatalk
+    restart_server
     return 0
 }
 
@@ -332,30 +337,18 @@ alice_state $HOME_DB
 grep -q "needs \$u" $LOG && fail "an empty [Homes] vol dbpath was logged"
 pass "a [Homes] vol dbpath names each owner with \$u, or is passed over"
 
-# --- force user makes every session act as one account: a private volume is
-# skipped at the load, and the homes are shared. A session of a non-admin
-# account does not log in under force user at all, so nad is the load that
-# builds a home here
-rm -rf $HOME_DB
-serve_conf Global 'force user = bob'
-grep -q "\"$PRIV\": $REFUSED force user" $LOG \
-    || fail "a private volume under force user was not refused"
-nad -F "$CONF" ls $HOME_DIR > /dev/null \
-    || fail "root's nad was not given a home under force user"
-[ ! -e $HOME_DB ] || fail "a home under force user kept its state inside it"
-pass "force user skips private volumes and shares the homes"
-
-# --- '[Homes] private =' shares the homes; a name there is logged and the
-# homes stay private
-serve_conf Homes 'private ='
-afp_can_open alice $PASS1 "$HOME_VOL" || fail "alice could not open her shared home"
-[ ! -e $HOME_DB ] || fail "a shared home kept its state inside it"
-serve_conf Homes 'private = bob'
-afp_can_open alice $PASS1 "$HOME_VOL" || fail "alice could not open her home"
-grep -q "\[Homes\] 'private' takes no name" $LOG \
-    || fail "a name in [Homes] 'private' was not logged"
-alice_state $HOME_DB
-pass "'[Homes] private =' shares the homes, and a name there is passed over"
+# --- 'private' in [Homes], empty or a name, is logged and changes nothing: a
+# home is its user's
+for value in '' ' bob'; do
+    rm -rf $HOME_DB
+    serve_conf Homes "private =$value"
+    afp_can_open alice $PASS1 "$HOME_VOL" \
+        || fail "alice could not open her home with 'private =$value' in [Homes]"
+    grep -q "\[Homes\] 'private' has no effect" $LOG \
+        || fail "'private =$value' in [Homes] was not logged"
+    alice_state $HOME_DB
+done
+pass "'private' in [Homes] is logged, and a home stays its user's"
 
 # --- the next open makes widened state owner-only
 serve_conf
@@ -424,20 +417,30 @@ grep -q "moving .AppleDesktop from \"$PRIV_DIR/.AppleDesktop\" failed: Permissio
 rm -rf $PRIV_DIR/.AppleDesktop
 pass "a .AppleDesktop in the volume root moves into the private state when the owner can move it"
 
-# --- an admin-group session runs as root and creates the private state and
-# the desktop database as the owner
+# --- admin group is ignored: a folder that only root may enter stays closed to
+# a session of its member
 addgroup afpadmins 2> /dev/null || true
 addgroup alice afpadmins 2> /dev/null || true
 id -nG alice | grep -qw afpadmins || fail "alice is not in afpadmins"
+chmod 700 /srv/shared
+serve_conf Global 'admin group = afpadmins'
+grep -q "removed option 'admin group' in section \[global\]" $LOG \
+    || fail "admin group was not logged"
+opened=0
+afp_can_open alice $PASS1 shared || opened=$?
+chmod 777 /srv/shared
+[ $opened -ne 0 ] || fail "a member of the admin group opened root's own folder"
+afp_can_open alice $PASS1 shared || fail "alice could not open the shared volume"
+pass "admin group is ignored, and its member has her own rights"
+
+# --- force user is ignored: a session is its login user's
 rm -rf $PRIV_DB
-serve_conf Global 'admin group = afpadmins' Global 'log level = default:info'
-afp_can_open alice $PASS1 $PRIV 548 FPOpenDT \
-    || fail "FPOpenDT failed in alice's admin session"
-grep -q "admin login -- alice" $LOG || fail "alice's session was not an admin login"
+serve_conf Global 'force user = bob'
+grep -q "removed option 'force user' in section \[global\]" $LOG \
+    || fail "force user was not logged"
+afp_can_open alice $PASS1 $PRIV || fail "alice's volume did not open with force user set"
 alice_state $PRIV_DB
-[ "$(stat -c %U $PRIV_DB/.AppleDesktop 2> /dev/null)" = alice ] \
-    || fail "the desktop database an admin session created is not alice's"
-pass "an admin-group session creates the private state and the .AppleDesktop folder as the owner"
+pass "force user is ignored, and a session is its login user's"
 
 # --- root's nad takes the owner's groups too: alice's state is created in her
 # group, under a directory that only her supplementary group afpadmins can write
@@ -504,5 +507,15 @@ pkill -HUP -x netatalk
 wait_for 10 grep -q '^"sharedrenamed"' "$VOLUUID_CONF" \
     || fail "the reload request did not build the volume renamed on its path"
 pass "a reload request builds a volume renamed on its path"
+
+# --- a module of uam list that is not installed is named in the log, and the
+# others serve
+write_conf
+sed -i 's/^uam list = .*/& uams_absent.so/' "$CONF"
+restart_server
+grep -q "uam: can't load .*/uams_absent.so: " $LOG \
+    || fail "a UAM that is not installed was not logged"
+afp_can_open alice $PASS1 $PRIV || fail "alice could not log in beside a missing UAM"
+pass "a UAM that is not installed is logged, and the others serve"
 
 echo "ALL private volume tests passed"

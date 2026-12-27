@@ -106,6 +106,12 @@ option(
     description: 'Enable install hooks for the configured init system',
 )
 option(
+    'with-insecure-uams',
+    type: 'boolean',
+    value: false,
+    description: 'Build the insecure ClearTxt, Randnum and DHX UAMs for legacy clients',
+)
+option(
     'with-install-hooks',
     type: 'boolean',
     value: true,

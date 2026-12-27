@@ -61,6 +61,7 @@ enable_dtrace = get_option('with-dtrace')
 enable_fce = get_option('with-fce')
 enable_gssapi = get_option('with-gssapi')
 enable_hardening = get_option('with-hardening')
+enable_insecure_uams = get_option('with-insecure-uams')
 enable_libunwind = get_option('with-libunwind')
 enable_iconv = get_option('with-libiconv')
 enable_kerberos = get_option('with-kerberos')
@@ -2573,12 +2574,12 @@ summary_info = {
 summary(summary_info, bool_yn: true, section: '  Options:')
 
 summary_info = {
-    '  ClearTxt': true,
-    '  DHX': have_libgcrypt,
+    '  ClearTxt': enable_insecure_uams,
+    '  DHX': enable_insecure_uams,
     '  DHX2': have_libgcrypt,
     '  Guest': true,
     '  Kerberos V': have_krb5_uam,
-    '  RandNum': have_libgcrypt,
+    '  RandNum': enable_insecure_uams,
     '  SRP': have_libgcrypt,
 }
 summary(summary_info, bool_yn: true, section: '  User Authentication Methods:')

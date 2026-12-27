@@ -1472,9 +1472,8 @@ static int ad_mkrf_osx(const char *path _U_)
  * @brief Give a freshly created AppleDouble file the owner that the parent
  * directory implies
  *
- * Only a root afpd changes ownership, and it signals that through ad_setfuid.
- * The new owner is the configured default user, or the parent directory owner
- * when the default is zero. The group always follows the parent directory.
+ * Only a root tool such as dbd calls ad_setfuid, whose user, or the parent's
+ * owner for user 0, owns the file; the group is always the parent's.
  *
  * @param[in] path   file to chown
  * @param[in] stbuf  stat of the parent directory
@@ -1487,7 +1486,6 @@ static int ad_chown(const char *path, struct stat *stbuf)
     uid_t id;
 
     if (default_uid != (uid_t) -1) {
-        /* we are root (admin) */
         id = default_uid ? default_uid : stbuf->st_uid;
         ret = lchown(path, id, stbuf->st_gid);
     }
@@ -1797,7 +1795,6 @@ static int ad_open_df(const char *path, int adflags, mode_t mode,
 symlink_emulated:
 
     if (!st_invalid) {
-        /* just created, set owner if admin (root) */
         ad_chown(path, &st_dir);
     }
 
@@ -1944,7 +1941,6 @@ static int ad_open_hf_v2(const char *path, int adflags, mode_t mode,
             EC_NEG1(ad_meta_fileno(ad) = open(ad_p, oflags, admode));
             ad->ad_mdp->adf_flags = oflags;
 
-            /* just created, set owner if admin owner (root) */
             if (!st_invalid) {
                 ad_chown(ad_p, &st_dir);
             }
