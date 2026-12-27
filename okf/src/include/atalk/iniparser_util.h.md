@@ -5,7 +5,7 @@ description: "INI configuration access helpers and compatibility macros."
 resource: "https://github.com/Netatalk/netatalk/blob/main/include/atalk/iniparser_util.h"
 tags: ["include/atalk"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-10-16T07:37:38+02:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2026-12-27T23:21:38+11:00 }
 ---
 
 Part of the [include/atalk](../atalk.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -25,4 +25,4 @@ Part of the [include/atalk](../atalk.md) subsystem. Built from the commit record
 
 # Macros
 
-* Undocumented: `CONFIG_ARG_FREE`, `INIPARSER_DICTIONARY`, `INIPARSER_GETSTR`, `INIPARSER_GETSTRDUP`, `INISEC_GLOBAL`, `INISEC_HOMES`
+* Undocumented: `CONFIG_ARG_FREE`, `INIPARSER_GETSTR`, `INIPARSER_GETSTRDUP`, `INISEC_GLOBAL`, `INISEC_HOMES`
