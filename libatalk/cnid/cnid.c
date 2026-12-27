@@ -687,6 +687,18 @@ int cnid_getstamp(struct _cnid_db *cdb,  void *buffer, const size_t len)
 }
 
 /*!
+ * @brief Whether the CNID table was emptied after this connection opened
+ *
+ * @param[in] cdb  CNID database
+ * @returns 1, 0 also from a backend that cannot tell, or -1 when the backend
+ *          cannot read its state
+ */
+int cnid_was_reset(struct _cnid_db *cdb)
+{
+    return cdb && cdb->cnid_was_reset ? cdb->cnid_was_reset(cdb) : 0;
+}
+
+/*!
  * @brief Look up the CNID of an object by name and parent or by device and
  * inode
  *

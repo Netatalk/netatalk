@@ -73,6 +73,7 @@ EXT_FN(test_dsi_command_roundtrip);
 EXT_FN(test_connection_limit);
 EXT_FN(test_guest_login);
 EXT_FN(test_cleartext_login);
+EXT_FN(test_login_after_logout);
 EXT_FN(test_loginext_guest_direct);
 EXT_FN(test_logincont_roundtrip);
 
@@ -91,6 +92,7 @@ static struct test_fn Test_list[] = {
     FN_N(test_connection_limit)
     FN_N(test_guest_login)
     FN_N(test_cleartext_login)
+    FN_N(test_login_after_logout)
     FN_N(test_loginext_guest_direct)
     FN_N(test_logincont_roundtrip)
     { NULL, NULL },

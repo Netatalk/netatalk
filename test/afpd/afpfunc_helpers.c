@@ -652,8 +652,8 @@ static struct _cnid_db dsi_test_cnid = {
  * meets the SQLite state fork() copied from the harness, which fails on
  * macOS. With uid 0 it ends as afp_over_dsi() ends a session that never
  * logged in, at the end of its stream; with another uid it is logged in, and
- * enters the disconnected state there until a termination. ipc_fd stands for
- * its connection to the master afpd, -1 for none.
+ * enters the disconnected state there until a termination. ipc_fd, a socket,
+ * serves as its IPC and descriptor channels to the main process, -1 for none.
  *
  * @returns the session process's pid, or -1 with errno and nothing started
  */
@@ -688,6 +688,7 @@ pid_t dsi_test_serve_as(const AFPObj *obj, uid_t uid, int ipc_fd,
         session.dsi = dsi;
         session.proto = AFPPROTO_DSI;
         session.ipc_fd = ipc_fd;
+        session.pass_fd = ipc_fd >= 0 ? dup(ipc_fd) : -1;
         session.hint_fd = -1;
         session.uid = uid;
         /* the process keeps the harness's euid, root's under root */

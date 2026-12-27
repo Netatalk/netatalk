@@ -394,6 +394,88 @@ test_exit:
     exit_test("Logintest:cleartext_login: Clear text login");
 }
 
+/* Log in, send an FPLogout, and log in as user with the UAM again on the same
+ * connection. Returns 0 when that login gets kFPMiscErr and the server closes
+ * the connection, the first login's error code when it fails, else -1. */
+static unsigned int relogin_refused(char *uam, const char *again,
+                                    const char *user, const char *password)
+{
+    unsigned int ret;
+    char byte;
+    ssize_t len;
+    connect_server(Conn);
+    Dsi = &Conn->dsi;
+    ret = FPopenLogin(Conn, vers, uam, User, Password);
+
+    if (ret) {
+        CloseClientSocket(Dsi->socket);
+        return ret;
+    }
+
+    /* FPLogOut() would close the DSI session too */
+    SendInit(Dsi);
+    Dsi->commands[0] = AFP_LOGOUT;
+    SetLen(Dsi, 1);
+    dsi_stream_send(Dsi, Dsi->commands, Dsi->datalen);
+    dsi_cmd_receive(Dsi);
+    ret = (unsigned int) -1;
+
+    if (Dsi->header.dsi_code == 0
+            && ntohl(AFPLogin(Conn, vers, again, user, password))
+            == (uint32_t) AFPERR_MISC) {
+        do {
+            len = read(Dsi->socket, &byte, 1);
+        } while (len > 0);
+
+        ret = len == 0 ? 0 : (unsigned int) -1;
+    }
+
+    CloseClientSocket(Dsi->socket);
+    return ret;
+}
+
+/* A connection serves one login: after FPLogout the same account and a guest
+ * are refused on it, and a new connection logs in. */
+void test_login_after_logout(void)
+{
+    static char *uam = "Cleartxt Passwrd";
+    unsigned int ret;
+    ENTER_TEST
+
+    if (Mac) {
+        test_skipped(T_MAC);
+        goto test_exit;
+    }
+
+    if (!User || Password[0] == '\0') {
+        test_skipped(T_CRED);
+        goto test_exit;
+    }
+
+    ret = relogin_refused(uam, uam, User, Password);
+
+    if (is_bad_uam(ret)) {
+        test_skipped(T_UAM);
+        goto test_exit;
+    }
+
+    if (ret || relogin_refused(uam, "No User Authent", "", "")) {
+        test_failed();
+        goto test_exit;
+    }
+
+    connect_server(Conn);
+    Dsi = &Conn->dsi;
+
+    if (FPopenLogin(Conn, vers, uam, User, Password) || FPLogOut(Conn)) {
+        test_failed();
+    }
+
+    CloseClientSocket(Dsi->socket);
+test_exit:
+    exit_test("Logintest:login_after_logout: a login after FPLogout needs a new connection");
+}
+
 /* FPLoginExt + No User Authent via AFPopenLoginExt_pwd directly, bypassing
  * the FPopenLoginExt wrapper. Validates the post-B1 wire format
  * independently of the wrapper's version-branching. AFP >= 3.0 only. */

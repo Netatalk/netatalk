@@ -26,6 +26,26 @@
 #define IPC_CACHE_HINT       5  /*!< Cross-process dircache invalidation hint */
 #define IPC_SESSIONTOKEN     6  /*!< pass opaque reconnect token */
 
+/* What the main process passes a session over its descriptor socket: a struct
+ * ipc_pass with the descriptor it names, or with none for a refusal */
+#define IPC_PASS_HANDOFF     1  /*!< a reconnect's new session: its end of a
+                                     pair to the old session */
+#define IPC_PASS_TAKEOVER    2  /*!< the old session's end of that pair */
+
+struct ipc_pass {
+    uint16_t kind;       /*!< one of the IPC_PASS_* values */
+    uint16_t requestID;  /*!< for IPC_PASS_TAKEOVER, the reconnect request's
+                              ID as the request carried it */
+};
+
+/* A session's channels with the main process: a message pipe, a socket pair
+ * for the descriptors the main process passes, and the hint pipe */
+struct ipc_channels {
+    int ipc[2];   /*!< [0] the main process reads, [1] the session writes */
+    int pass[2];  /*!< [0] the main process's end, [1] the session's */
+    int hint[2];  /*!< [0] the session reads, [1] the main process writes */
+};
+
 /* Cache hint types — carried in struct ipc_cache_hint_payload.event */
 #define CACHE_HINT_REFRESH          0  /*!< ostat + dir_modify(DCMOD_STAT) */
 #define CACHE_HINT_DELETE           1  /*!< direct dir_remove() by CNID */
@@ -58,7 +78,12 @@ _Static_assert(CACHE_HINT_REFRESH < CACHE_HINT_COUNT
 /* Longest a buffered hint waits for its batch to go out */
 #define HINT_FLUSH_INTERVAL_MS  50
 
-extern int ipc_server_read(server_child_t *children, int fd);
+extern int  ipc_channels_open(struct ipc_channels *ch);
+extern void ipc_channels_close(struct ipc_channels *ch);
+extern int  ipc_pass(int sock, uint16_t kind, uint16_t requestID, int fd);
+extern int  ipc_passed(const AFPObj *obj, uint16_t kind, uint16_t *requestID,
+                       bool wait);
+extern int ipc_server_read(server_child_t *children, afp_child_t *child);
 extern int ipc_child_write(AFPObj *obj, uint16_t command, size_t len,
                            const void *token);
 extern int ipc_child_state(AFPObj *obj, uint16_t state);

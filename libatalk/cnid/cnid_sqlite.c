@@ -2879,6 +2879,53 @@ EC_CLEANUP:
 }
 
 /*!
+ * @brief Whether the volume's table was emptied after this connection opened
+ *
+ * A connection that saw the volume depleted at its open, or depleted it
+ * itself, cannot tell a later reset and answers 0.
+ *
+ * @param[in] cdb  CNID database
+ * @returns 1, 0, or -1 when the volumes row cannot be read
+ */
+static int cnid_sqlite_was_reset(struct _cnid_db *cdb)
+{
+    CNID_sqlite_private *db = cdb->cnid_db_private;
+    sqlite3_stmt *stmt = NULL;
+    int ret = -1;
+
+    if (db->cnid_sqlite_flags & CNID_SQLITE_FLAG_DEPLETED) {
+        return 0;
+    }
+
+    if (sqlite3_prepare_v2(db->cnid_sqlite_con,
+                           "SELECT Depleted FROM volumes WHERE VolUUID = ?", -1,
+                           &stmt, NULL) == SQLITE_OK
+            && sqlite3_bind_text(stmt, 1, db->cnid_sqlite_voluuid_str, -1,
+                                 SQLITE_STATIC) == SQLITE_OK) {
+        switch (sqlite3_step(stmt)) {
+        case SQLITE_ROW:
+            ret = sqlite3_column_int(stmt, 0) != 0;
+            break;
+
+        case SQLITE_DONE:
+            ret = 0;
+            break;
+
+        default:
+            break;
+        }
+    }
+
+    if (ret < 0) {
+        LOG(log_error, logtype_cnid, "cnid_sqlite_was_reset: %s",
+            sqlite3_errmsg(db->cnid_sqlite_con));
+    }
+
+    sqlite3_finalize(stmt);
+    return ret;
+}
+
+/*!
  * @brief Read the stamp of a volume from the volumes table
  *
  * A missing row or a NULL stamp means unusable data, not a failing backend,
@@ -3458,6 +3505,7 @@ static struct _cnid_db *cnid_sqlite_new(struct vol *vol)
     cdb->cnid_find_narrows = cnid_sqlite_find_narrows;
     cdb->cnid_resolve = cnid_sqlite_resolve;
     cdb->cnid_getstamp = cnid_sqlite_getstamp;
+    cdb->cnid_was_reset = cnid_sqlite_was_reset;
     cdb->cnid_update = cnid_sqlite_update;
     cdb->cnid_close = cnid_sqlite_close;
     cdb->cnid_wipe = cnid_sqlite_wipe;

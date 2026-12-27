@@ -2528,6 +2528,48 @@ EC_CLEANUP:
 }
 
 /*!
+ * @brief Whether the volume's table was emptied after this connection opened
+ *
+ * A connection that saw the volume depleted at its open, or depleted it
+ * itself, cannot tell a later reset and answers 0.
+ *
+ * @param[in] cdb  CNID database
+ * @returns 1, 0, or -1 when the volumes row cannot be read
+ */
+static int cnid_mysql_was_reset(struct _cnid_db *cdb)
+{
+    CNID_mysql_private *db = cdb->cnid_db_private;
+    MYSQL_RES *result = NULL;
+    MYSQL_ROW row;
+    char *sql = NULL;
+    int ret = -1;
+
+    if (db->cnid_mysql_flags & CNID_MYSQL_FLAG_DEPLETED) {
+        return 0;
+    }
+
+    if (asprintf(&sql, "SELECT Depleted FROM volumes WHERE VolUUID='%s'",
+                 db->cnid_mysql_voluuid_str) >= 0
+            && cnid_mysql_execute(db->cnid_mysql_con, sql) == 0
+            && (result = mysql_store_result(db->cnid_mysql_con)) != NULL) {
+        row = mysql_fetch_row(result);
+        ret = row && row[0] && atoi(row[0]) != 0;
+    }
+
+    if (ret < 0) {
+        LOG(log_error, logtype_cnid, "cnid_mysql_was_reset: %s",
+            mysql_error(db->cnid_mysql_con));
+    }
+
+    if (result) {
+        mysql_free_result(result);
+    }
+
+    free(sql);
+    return ret;
+}
+
+/*!
  * @brief Read the stamp of a volume from the volumes table
  *
  * The stamp is the time the volume first entered the table.
@@ -3305,6 +3347,7 @@ static struct _cnid_db *cnid_mysql_new(struct vol *vol)
     cdb->cnid_find_narrows = cnid_mysql_find_narrows;
     cdb->cnid_resolve = cnid_mysql_resolve;
     cdb->cnid_getstamp = cnid_mysql_getstamp;
+    cdb->cnid_was_reset = cnid_mysql_was_reset;
     cdb->cnid_update = cnid_mysql_update;
     cdb->cnid_close = cnid_mysql_close;
     cdb->cnid_wipe = cnid_mysql_wipe;

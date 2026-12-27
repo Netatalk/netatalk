@@ -119,6 +119,7 @@ void setuplog(const char *loglevel, const char *logfile,
               const bool log_us_timestamp);
 void log_close_all(void);
 void log_reopen(void);
+void log_hold_file(void);
 void set_processname(const char *processname);
 
 /* Send a log type to syslog at a level */

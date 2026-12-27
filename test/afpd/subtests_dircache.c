@@ -36,6 +36,7 @@
 #include <string.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <atalk/adouble.h>
@@ -58,6 +59,7 @@
 #include "subtests_dircache.h"
 #include "test.h"
 #include "test_capabilities.h"
+#include "volume.h"
 
 #define DC_FOLDER "dc-folder"
 #define DC_CHILD  "dc-child"
@@ -1197,6 +1199,97 @@ int utest_dircache_hint_gone_folder_children(AFPObj *obj, struct vol *vol,
 out:
     dc_teardown(obj, vid, &fx);
     return ret;
+}
+
+static int fake_reset_answer;
+static volatile sig_atomic_t reset_terminated;
+
+/*! @brief cnid_was_reset() of the stand-in database */
+static int fake_was_reset(struct _cnid_db *cdb _U_)
+{
+    return fake_reset_answer;
+}
+
+/*! @brief SIGTERM handler that records the session's end */
+static void note_reset_term(int sig _U_)
+{
+    reset_terminated = 1;
+}
+
+/*!
+ * @brief In a child session, relay a reset hint for a volume whose database
+ *        gives an answer
+ *
+ * @returns 1 when the session got SIGTERM, 0 when not, -1 on an error
+ */
+static int reset_hint_ends(AFPObj *obj, struct vol *vol, int answer)
+{
+    static char uuid[] = "0F0F0F0F-1111-2222-3333-787878787878";
+    struct _cnid_db fake = { .cnid_was_reset = fake_was_reset };
+    int verdict[2];
+    int fds[2];
+    signed char ended = -1;
+    pid_t pid;
+
+    if (pipe(verdict) != 0) {
+        return -1;
+    }
+
+    /* the child must not inherit buffered TAP output */
+    fflush(stdout);
+
+    if ((pid = fork()) == 0) {
+        fake_reset_answer = answer;
+        reset_terminated = 0;
+        vol->v_cdb = &fake;
+        vol->v_uuid = uuid;
+        vol->v_flags |= AFPVOL_OPEN;
+
+        if (signal(SIGTERM, note_reset_term) != SIG_ERR
+                && hints_begin(obj, fds) == 0
+                && ipc_send_cache_hint(obj, vol->v_vid,
+                                       htonl(cnid_volume_tag(vol)),
+                                       CACHE_HINT_VOLUME_RESET) == 0) {
+            obj->hint_fd = fds[0];
+            process_cache_hints(obj);
+            ended = reset_terminated != 0;
+        }
+
+        _exit(write(verdict[1], &ended, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+
+    if (pid == -1 || read(verdict[0], &ended, 1) != 1) {
+        ended = -1;
+    }
+
+    close(verdict[0]);
+
+    if (pid > 0) {
+        waitpid(pid, NULL, 0);
+    }
+
+    return ended;
+}
+
+/*!
+ * @brief A sibling's reset hint ends the session when the volume's database
+ *        shows the reset or cannot be read, and not when it shows none
+ *
+ * @returns 0, or the number of the first failed check
+ */
+int utest_dircache_hint_reset_confirmed(AFPObj *obj, struct vol *vol)
+{
+    if (reset_hint_ends(obj, vol, 1) != 1) {
+        return 1;
+    }
+
+    if (reset_hint_ends(obj, vol, 0) != 0) {
+        return 2;
+    }
+
+    return reset_hint_ends(obj, vol, -1) == 1 ? 0 : 3;
 }
 
 /*!

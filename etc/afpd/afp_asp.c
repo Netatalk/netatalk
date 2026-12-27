@@ -294,8 +294,8 @@ static void asp_process_deferred_signals(AFPObj *obj)
 /*!
  * @brief Run an AFP session over ASP until the client closes it
  *
- * The session adopts the connection counters, the IPC socket, and the hint
- * pipe that asp_getsess prepared before the fork. Signal handlers only record
+ * The session adopts the connection counters and the IPC channels that
+ * asp_getsess prepared before the fork. Signal handlers only record
  * their event and wake poll through the self-pipe. The resource fork cache
  * stays off for ASP sessions.
  *
@@ -321,13 +321,11 @@ void afp_over_asp(AFPObj *obj)
     obj->attention = (int (*)(void *, AFPUserBytes)) asp_attention;
     child = obj;
     asp = (ASP) obj->handle;
-    /* Adopt the connection snapshot, IPC socketpair and dircache hint pipe
-     * that asp_getsess created before fork(). This mirrors what dsi_getsess
-     * does for DSI children and keeps login limits plus IPC reporting valid
-     * for ASP sessions. */
+    /* what asp_getsess made before fork(), as dsi_getsess does for DSI */
     obj->cnx_cnt = asp->asp_cnx_cnt;
     obj->cnx_max = asp->asp_cnx_max;
     obj->ipc_fd  = asp->asp_ipc_fd;
+    obj->pass_fd = asp->asp_pass_fd;
     obj->hint_fd = asp->asp_hint_fd;
 
     if (atalk_sigpipe_init() != 0) {

@@ -25,7 +25,6 @@
 #include "config.h"
 #endif /* HAVE_CONFIG_H */
 
-#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -183,15 +182,6 @@ static int iw_work_pending(void)
 static void *iw_main(void *arg)
 {
     (void)arg;
-    /* Block the asynchronous signals: those are the main thread's to handle.
-     * The handled fault signals stay deliverable because the kernel cannot
-     * queue one to a thread that blocks it -- it forces the default action
-     * instead, turning a reportable crash into a silent kill. */
-    sigset_t sigs;
-    sigfillset(&sigs);
-    sigdelset(&sigs, SIGSEGV);
-    sigdelset(&sigs, SIGBUS);
-    pthread_sigmask(SIG_BLOCK, &sigs, NULL);
     fault_setup_thread();
     const struct timespec sleep_ts = {
         .tv_sec = 0,
@@ -305,13 +295,26 @@ static void iw_wait_release(void)
  * A failed start leaves the synchronous fallback paths in use. A build
  * without lock-free int atomics has no worker and always returns -1.
  *
+ * The thread inherits a mask of every signal but the faults: NetBSD hands a
+ * signal to the newest thread open to it, and a blocked fault kills unreported.
+ *
  * @returns 0, or -1 when pthread_create fails
  */
 int iw_init(void)
 {
-    if (pthread_create(&iw_tid, NULL, iw_main, NULL) != 0) {
+    sigset_t sigs;
+    sigset_t saved;
+    int err;
+    sigfillset(&sigs);
+    sigdelset(&sigs, SIGSEGV);
+    sigdelset(&sigs, SIGBUS);
+    pthread_sigmask(SIG_BLOCK, &sigs, &saved);
+    err = pthread_create(&iw_tid, NULL, iw_main, NULL);
+    pthread_sigmask(SIG_SETMASK, &saved, NULL);
+
+    if (err != 0) {
         LOG(log_error, logtype_afpd,
-            "iw_init: pthread_create failed: %s", strerror(errno));
+            "iw_init: pthread_create failed: %s", strerror(err));
         return -1;
     }
 

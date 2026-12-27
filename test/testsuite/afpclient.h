@@ -261,6 +261,8 @@ unsigned int DSICloseSession(CONN *conn);
 
 unsigned int AFPopenLogin(CONN *conn, const char *vers, const char *uam,
                           const char *usr, const char *pwd);
+unsigned int AFPLogin(CONN *conn, const char *vers, const char *uam,
+                      const char *usr, const char *pwd);
 
 /* Build an FPLogin with an arbitrary UserAuthInfo payload. Encrypted UAMs
  * provide their username and key-exchange material in this payload. */

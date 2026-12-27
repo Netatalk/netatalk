@@ -2021,6 +2021,53 @@ int utest_cnid_wipe_recreates_table(void)
 }
 
 /*!
+ * @brief A reset is seen by a connection opened before it and by no other
+ *
+ * @returns 0, or the number of the first failed check, TEST_SKIP without a
+ *          scratch directory
+ */
+int utest_cnid_was_reset(void)
+{
+    static char scheme[] = "sqlite";
+    struct cnid_scratch s;
+    struct _cnid_db *before;
+    struct _cnid_db *after = NULL;
+    int result = 1;
+
+    if (cnid_scratch_setup(&s, "reset", "resetvol",
+                           "0F0F0F0F-1111-2222-3333-565656565656") != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((before = cnid_open(&s.vol, scheme, 0)) != NULL
+            && cnid_was_reset(before) == 0) {
+        result = 2;
+
+        if (cnid_scratch_sql(&s, "UPDATE volumes SET Depleted = 1 "
+                                 "WHERE VolUUID = '%1$s'") == 0
+                && cnid_was_reset(before) == 1) {
+            result = 3;
+            after = cnid_open(&s.vol, scheme, 0);
+
+            if (after != NULL && cnid_was_reset(after) == 0) {
+                result = 0;
+            }
+        }
+    }
+
+    if (after != NULL) {
+        cnid_close(after);
+    }
+
+    if (before != NULL) {
+        cnid_close(before);
+    }
+
+    cnid_scratch_cleanup(&s);
+    return result;
+}
+
+/*!
  * @brief A sqlite open logs the rebuild command for a damaged name index or
  *        table, and none after a wipe
  *

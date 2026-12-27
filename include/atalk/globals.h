@@ -18,6 +18,7 @@
 #include <iniparser.h>
 #endif
 #include <netdb.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <sys/param.h>
 #include <sys/types.h>
@@ -210,8 +211,10 @@ typedef struct AFPObj {
     uid_t uid;  /*!< client login user id */
     uid_t euid; /*!< client effective process user id */
     pid_t pid;  /*!< client process id */
-    int ipc_fd; /*!< anonymous PF_UNIX socket for IPC with afpd parent */
+    int ipc_fd; /*!< pipe write/child end for IPC messages to the afpd parent */
+    int pass_fd; /*!< child end of the descriptor socket, shut for sending */
     int hint_fd; /*!< pipe read/child end for receiving cache hints from parent */
+    volatile sig_atomic_t *ending; /*!< set by the termination handler */
     gid_t *groups;
     int ngroups;
     int afp_version;

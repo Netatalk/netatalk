@@ -57,6 +57,11 @@ affect its sessions, as described below.
 The **netatalk** controller can restart an AFP parent that exits; stop the
 controller through its service manager or SIGTERM when shutting down the
 whole service.
+Each session leads a process group of its own, so launchd on macOS, which
+ends a stopped service's process group, does not end a session the shutdown
+missed. Such a session runs on with parent PID 1, outside the next AFP
+parent's **afpstats** list: `pgrep -P 1 -x afpd` lists it, and `kill PID`
+ends it. Use `kill -KILL -- -PID` only for one that does not end.
 
 SIGTERM
 

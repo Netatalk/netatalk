@@ -415,6 +415,33 @@ ssize_t write(int fd, const void *buf, size_t count)
     return real_write(fd, buf, fi_cap(count, fi.write_max));
 }
 
+typedef ssize_t (*sendmsg_fn)(int, const struct msghdr *, int);
+static sendmsg_fn real_sendmsg;
+
+/*!
+ * @brief sendmsg() interposer that hands write_hook a call's first buffer
+ */
+ssize_t sendmsg(int fd, const struct msghdr *msg, int flags)
+{
+    if (!real_sendmsg) {
+#if defined(__sun) && defined(_XPG4_2)
+        /* X/Open sockets rename sendmsg(), this definition included */
+        real_sendmsg = (sendmsg_fn)dlsym(RTLD_NEXT, "__xnet_sendmsg");
+#else
+        real_sendmsg = (sendmsg_fn)dlsym(RTLD_NEXT, "sendmsg");
+#endif
+    }
+
+    if (fi.write_hook != NULL && msg->msg_iovlen > 0
+            && fi.write_hook(fd, msg->msg_iov[0].iov_base,
+                             msg->msg_iov[0].iov_len) == 1) {
+        errno = EPIPE;
+        return -1;
+    }
+
+    return real_sendmsg(fd, msg, flags);
+}
+
 typedef ssize_t (*pread_fn)(int, void *, size_t, off_t);
 static pread_fn real_pread;
 

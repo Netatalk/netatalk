@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <syslog.h>
 #include <unistd.h>
 
@@ -338,6 +339,143 @@ static void test_files(const char *path, const char *dsi_path)
 }
 
 /*!
+ * @brief In a child, set a log up, switch to another file, and set it up again
+ *        as a user who cannot open it
+ *
+ * @param[in] path   absolute name of a log in a folder of root's alone
+ * @param[in] other  file the default type switches to in between
+ * @param[in] level  log level setting of the first log
+ * @param[in] hold   call log_hold_file() before the switch
+ * @returns 1 when the log took a line after that, 0 when its type stayed
+ *          unset, else -1
+ */
+static int log_set_again_as_user(const char *path, const char *other,
+                                 const char *level, bool hold)
+{
+    signed char result = -1;
+    int verdict[2];
+    int lines;
+    pid_t pid;
+
+    if (pipe(verdict) != 0) {
+        return -1;
+    }
+
+    /* the child must not inherit buffered TAP output */
+    fflush(stdout);
+
+    if ((pid = fork()) == 0) {
+        for (int i = 0; i < logtype_end_of_list_marker; i++) {
+            log_setup(NULL, log_none, i, false);
+        }
+
+        setuplog(level, path, false);
+        LOG(log_info, logtype_dsi, "held before");
+
+        if (hold) {
+            log_hold_file();
+        }
+
+        setuplog("default:info", other, false);
+
+        if (file_message_count(path, "held before") == 1 && seteuid(1) == 0) {
+            setuplog(level, path, false);
+            LOG(log_info, logtype_dsi, "held after");
+
+            if (seteuid(0) == 0) {
+                lines = file_message_count(path, "held after");
+
+                if (lines == 1) {
+                    result = 1;
+                } else if (lines == 0 && !type_configs[logtype_default].set
+                           && !type_configs[logtype_dsi].set) {
+                    result = 0;
+                }
+            }
+        }
+
+        _exit(write(verdict[1], &result, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+
+    if (pid == -1 || read(verdict[0], &result, 1) != 1) {
+        result = -1;
+    }
+
+    close(verdict[0]);
+
+    if (pid > 0) {
+        waitpid(pid, NULL, 0);
+    }
+
+    unlink(path);
+    unlink(other);
+    return result;
+}
+
+/*!
+ * @brief Check that log_hold_file() lets a session with its user's ids set a
+ *        root-only log up again
+ *
+ * The logs go to /tmp: a build tree on NFS can give every user its owner's
+ * access.
+ *
+ * @returns 0, or -1 when no scratch directory can be made
+ */
+static int test_held_file(void)
+{
+    static const struct {
+        const char *level;
+        const char *name;
+        bool hold;
+        int want;
+    } cases[] = {
+        {
+            "default:info", "a user cannot set a root-only log up again",
+            false, 0
+        },
+        {
+            "default:info", "a held log takes lines again after a user's setup",
+            true, 1
+        },
+        {
+            "dsi:info", "the log of a single type is held too", true, 1
+        },
+    };
+    char dir[] = "/tmp/logger_XXXXXX"; //NOSONAR: mkdtemp() makes the folder with mode 0700 and a name of its own
+    char path[64];
+    char other[64];
+
+    if (mkdtemp(dir) == NULL) {
+        return -1;
+    }
+
+    snprintf(path, sizeof(path), "%s/held.log", dir);
+    snprintf(other, sizeof(other), "%s/other.log", dir);
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        int got;
+
+        if (geteuid() != 0) {
+            tests_run++;
+            printf("ok %d - %s # SKIP needs root\n", tests_run, cases[i].name);
+            continue;
+        }
+
+        got = log_set_again_as_user(path, other, cases[i].level, cases[i].hold);
+        report(got == cases[i].want, cases[i].name);
+
+        if (got != cases[i].want) {
+            printf("# got %d, want %d\n", got, cases[i].want);
+        }
+    }
+
+    rmdir(dir);
+    return 0;
+}
+
+/*!
  * @brief Run the logger tests, clean up their resources and emit the TAP plan
  *
  * @returns 0 when every assertion passes, or 1 on failure or scratch setup error
@@ -362,6 +500,12 @@ int main(void)
     snprintf(dsi_path, sizeof(dsi_path), "%s/dsi.log", dir);
     test_syslog();
     test_files(path, dsi_path);
+
+    if (test_held_file() != 0) {
+        printf("Bail out! cannot create a scratch directory\n");
+        return 1;
+    }
+
     log_close_all();
     report(close_calls == 1 && !log_config.syslog_opened
            && type_configs[logtype_default].fd == -1

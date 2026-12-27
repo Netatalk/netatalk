@@ -69,6 +69,7 @@ extern int utest_dircache_gone_folder_children(AFPObj *obj, struct vol *vol,
 extern int utest_dircache_hint_gone_folder_children(AFPObj *obj,
                                                     struct vol *vol,
                                                     uint16_t vid);
+extern int utest_dircache_hint_reset_confirmed(AFPObj *obj, struct vol *vol);
 extern int utest_dircache_replaced_folder_listing(AFPObj *obj,
                                                   struct vol *vol,
                                                   uint16_t vid);

@@ -47,8 +47,8 @@
  * openat_watch = 1 with openat_fd = D: openat() calls from D are counted.
  * cork_watch = 1 with cork_fd = D: D's cork (TCP_CORK, or TCP_NOPUSH on
  * FreeBSD) and its send() (Linux) and sendfile() calls are recorded.
- * write_hook = fn: fn sees every write() first, and one it answers 1 writes
- * nothing.
+ * write_hook = fn: fn sees every write(), and the first buffer of every
+ * sendmsg(), first; one it answers 1 sends nothing.
  * rename_hook.fn = fn with rename_hook.to = P: fn runs once, right after the
  * next rename() to P succeeds, as another session's step landing just after
  * it.

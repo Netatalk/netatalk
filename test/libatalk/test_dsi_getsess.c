@@ -124,7 +124,7 @@ static int test_no_leak(pid_t (*proto_open)(DSI *))
  * listen backlog, then asks for a session: the spare descriptor lets the
  * master accept and refuse the client, which drains the backlog.  Only that
  * path fails with EMFILE.  Valgrind applies RLIMIT_NOFILE to open() but not
- * to socketpair(), so under it the start reaches the accept() stub instead.
+ * to pipe(), so under it the start reaches the accept() stub instead.
  *
  * @returns 1 when the client got the busy reply and the backlog is empty,
  *          0 when it did not, -1 when the session start did not starve

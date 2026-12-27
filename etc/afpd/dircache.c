@@ -3057,8 +3057,8 @@ void dircache_reset_validation_counter(void)
  * dir_modify defers it for one that takes another. A miss still purges a pfd
  * slot for the directory events.
  *
- * CACHE_HINT_VOLUME_RESET matches an open volume by its CNID tag and ends the
- * session with SIGTERM, so the client reconnects to the rebuilt CNID table.
+ * CACHE_HINT_VOLUME_RESET ends the session with SIGTERM unless the open volume's
+ * database shows no reset; the client reconnects to the rebuilt CNID table.
  *
  * @param[in,out] obj  session object holding the hint pipe
  */
@@ -3130,7 +3130,7 @@ void process_cache_hints(AFPObj *obj)
                 }
             }
 
-            if (!reset_vol) {
+            if (!reset_vol || cnid_was_reset(reset_vol->v_cdb) == 0) {
                 cache_hint_stat.hints_no_match++;
                 continue;
             }

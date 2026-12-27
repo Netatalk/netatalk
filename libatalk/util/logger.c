@@ -68,7 +68,6 @@
 
 #include <atalk/compat.h>
 #include <atalk/logger.h>
-#include <atalk/unix.h>
 #include <atalk/util.h>
 
 #define COUNT_ARRAY(array) (sizeof((array))/sizeof((array)[0]))
@@ -309,7 +308,7 @@ static void log_init(void)
 }
 
 /*!
- * @brief Open a log file for appending, as root and close-on-exec
+ * @brief Open a log file for appending, close-on-exec
  *
  * A new file gets mode 0640, because logs can hold user names and paths.
  *
@@ -318,13 +317,38 @@ static void log_init(void)
  */
 static int log_open_file(const char *filename)
 {
-    int fd;
-    become_root();
     /* Logs can contain user names and paths; keep them private to owner/group. */
-    fd = open(filename, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC,
-              S_IRUSR | S_IWUSR | S_IRGRP);
-    unbecome_root();
-    return fd;
+    return open(filename, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC,
+                S_IRUSR | S_IWUSR | S_IRGRP);
+}
+
+/* the log file log_hold_file() keeps open, by name */
+static int log_held_fd = -1;
+static char *log_held_name;
+
+/*!
+ * @brief Keep the configured log file open across a switch to another file
+ *
+ * A session with its user's ids cannot open a root-only log again. Every type
+ * logs to the same file, so the first with a file is the one kept.
+ */
+void log_hold_file(void)
+{
+    for (int i = 0; log_held_fd == -1 && i < logtype_end_of_list_marker; i++) {
+        const logtype_conf_t *conf = &type_configs[i];
+
+        if (!conf->set || conf->fd <= 1 || conf->filename == NULL) {
+            continue;
+        }
+
+        if ((log_held_fd = fcntl(conf->fd, F_DUPFD_CLOEXEC, 3)) != -1
+                && (log_held_name = strdup(conf->filename)) == NULL) {
+            close(log_held_fd);
+            log_held_fd = -1;
+        }
+
+        return;
+    }
 }
 
 /* the file each type's descriptor was opened on, to tell it from a stranger */
@@ -394,9 +418,9 @@ static char *log_absolute_name(const char *filename)
  * A level of 0 closes the file of a set type. For the default type it also
  * turns off every type that has no setup. Any other level drops the old
  * setup of the type and opens the new file. "/dev/tty" means stdout, and a
- * name that ends in XXXXXX goes through mkstemp. Any other name opens as
- * root. A file without an absolute name to reopen it by stays closed, and
- * the type stays unset.
+ * name that ends in XXXXXX goes through mkstemp. Any other name opens, or
+ * takes a copy of the descriptor log_hold_file() kept. A file without an
+ * absolute name to reopen it by stays closed, and the type stays unset.
  *
  * The default type passes its level and timestamp setting to every type
  * that has no setup, so the LOG macro reads one level per type.
@@ -492,10 +516,18 @@ static void log_setup(const char *filename, enum loglevels loglevel,
 
         free(tmp);
     } else {
+        char *name = log_absolute_name(filename);
         type_configs[logtype].fd = log_open_file(filename);
 
+        if (type_configs[logtype].fd == -1 && log_held_fd != -1
+                && name != NULL && strcmp(name, log_held_name) == 0) {
+            type_configs[logtype].fd = fcntl(log_held_fd, F_DUPFD_CLOEXEC, 3);
+        }
+
         if (type_configs[logtype].fd != -1) {
-            type_configs[logtype].filename = log_absolute_name(filename);
+            type_configs[logtype].filename = name;
+        } else {
+            free(name);
         }
     }
 

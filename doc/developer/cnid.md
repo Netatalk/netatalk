@@ -179,7 +179,8 @@ new callers.
 
 A table reset invalidates every old ID in that table. cnid_volume_reset()
 in `etc/afpd/volume.c` emits a UUID-tagged reset hint and ends the originating
-session. Sibling sessions with matching open volumes are also asked to end.
+session. A sibling session with a matching open volume ends too, unless
+cnid_was_reset() finds no reset in the volume's database.
 The client must obtain new IDs; clearing a worker cache alone cannot repair
 client-held references. See [Caching and Consistency](caching.md).
 

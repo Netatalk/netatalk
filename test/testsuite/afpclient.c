@@ -566,15 +566,27 @@ unsigned int DSICloseSession(CONN *conn)
 unsigned int AFPopenLogin(CONN *conn, const char *vers, const char *uam,
                           const char *usr, const char *pwd)
 {
+    assert(conn && vers && uam && usr && pwd);
+
+    if (DSIOpenSession(conn)) {
+        return conn->dsi.header.dsi_code;
+    }
+
+    return AFPLogin(conn, vers, uam, usr, pwd);
+}
+
+/*!
+ * @brief Send FPLogin on a DSI session that is open already
+ *
+ * @returns the reply's error code
+ */
+unsigned int AFPLogin(CONN *conn, const char *vers, const char *uam,
+                      const char *usr, const char *pwd)
+{
     uint8_t len;
     int ofs;
     DSI *dsi = &conn->dsi;
     assert(conn && vers && uam && usr && pwd);
-
-    if (DSIOpenSession(conn)) {
-        return dsi->header.dsi_code;
-    }
-
     /* -------------- */
     SendInit(dsi);
     ofs = 0;

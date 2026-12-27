@@ -45,8 +45,8 @@
 #include <sys/socket.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
-#include <time.h>
 #include <unistd.h>
 
 #include <atalk/afp.h>
@@ -910,16 +910,13 @@ void auth_due_tick(struct itimerval *kept, bool notice)
  * session that owns a token
  *
  * A client sends it on a new connection to resume a disconnected session.
- * The call stops the session's timer and sends the token, the DSI request ID,
- * and the client socket to the master afpd. The master passes them to the old
- * session, which answers the request, and sends SIGTERM to this one. A
- * termination pending by the end of the 5-second wait marks success: the
- * process closes its session and exits.
+ * The main process answers the token with one end of a pair to that session,
+ * or a refusal. Once the old session confirms that it has the client socket,
+ * this one ends.
  *
- * A handoff that fails with a termination pending ends the same way. Any
- * other failed handoff leaves DSI_RECONINPROG set, so the next connection
- * error ends this session, and the timer the call stopped runs on with the
- * time it had left.
+ * A termination during the handoff ends this session too. Any other failed
+ * handoff leaves DSI_RECONINPROG set, so the next connection error ends the
+ * session, and the timer the call stopped runs on with the time it had left.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -937,7 +934,9 @@ int afp_disconnect(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
     uint16_t           type;
     uint32_t           tklen;
     const char         *token;
-    struct timespec    left = { .tv_sec = 5 };
+    char               handoff[SESSIONTOKEN_LEN + sizeof(uint16_t)];
+    int                pair = -1;
+    char               taken;
     struct itimerval   kept = {{0, 0}, {0, 0}};
     *rbuflen = 0;
 
@@ -983,50 +982,47 @@ int afp_disconnect(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
     /* the tickle's timer or a shutdown notice's */
     const struct itimerval none = {{0, 0}, {0, 0}};
     setitimer(ITIMER_REAL, &none, &kept);
+    memcpy(handoff, token, SESSIONTOKEN_LEN);
+    memcpy(handoff + SESSIONTOKEN_LEN, &dsi->header.dsi_requestID,
+           sizeof(dsi->header.dsi_requestID));
 
-    /* check for old session, possibly transferring session from here to there */
-    if (ipc_child_write(obj, IPC_DISCOLDSESSION, tklen, token) != 0) {
+    if (ipc_child_write(obj, IPC_DISCOLDSESSION, sizeof(handoff), handoff) != 0
+            || (pair = ipc_passed(obj, IPC_PASS_HANDOFF, NULL, true)) == -1) {
+        LOG(log_debug, logtype_afpd,
+            "afp_disconnect: no session takes the connection");
         goto exit;
     }
 
-    /* write uint16_t DSI request ID */
-    if (writet(obj->ipc_fd, &dsi->header.dsi_requestID, 2, 0, 2) != 2) {
-        LOG(log_error, logtype_afpd, "afp_disconnect: couldn't send DSI request ID");
+    if (send_fd(pair, "", 1, dsi->socket) != 0) {
+        LOG(log_error, logtype_afpd,
+            "afp_disconnect: no hand-off to the old session: %s",
+            strerror(errno));
+        /* the main process holds a copy: the shutdown tells the old session */
+        shutdown(pair, SHUT_RDWR);
+        close(pair);
         goto exit;
     }
 
-    /* now send our connected AFP client socket */
-    if (send_fd(obj->ipc_fd, dsi->socket) != 0) {
+    /* held until the old session has it: XNU's collector shuts a socket
+     * that only a message in flight holds */
+    if (atalk_sigpipe_wait(pair, obj->ending) != 0
+            || read(pair, &taken, 1) != 1) {
+        LOG(log_note, logtype_afpd,
+            "afp_disconnect: the old session did not confirm the connection");
+        close(pair);
         goto exit;
     }
 
-    /* Wait out the window in which master may SIGTERM us if the session
-     * transferred to Child A. */
-    while (!die_pending && nanosleep(&left, &left) != 0 && errno == EINTR) {
-        /* another signal, such as a reload's SIGHUP: wait the time left */
-    }
-
-    /* any termination counts, not only the master's */
-    if (die_pending) {
-        die_pending = 0;
-        dsi->flags &= ~DSI_RECONINPROG;
-    }
-
-    if (!(dsi->flags & DSI_RECONINPROG)) {
-        sleep(2); /* let the reconnecting session settle */
-        LOG(log_note, logtype_afpd, "afp_disconnect: primary reconnect succeeded");
-        /* this copy alone: a session handed the socket holds its own */
-        dsi->proto_close(dsi);
-        afp_dsi_end(obj);
-        exit(0);
-    }
-
+    close(pair);
+    LOG(log_note, logtype_afpd, "afp_disconnect: primary reconnect succeeded");
+    /* this copy alone: the old session holds its own */
+    dsi->proto_close(dsi);
+    afp_dsi_end(obj);
+    exit(0);
 exit:
 
-    /* The handoff failures jump here too, and the master may still pass the
-     * socket to Child A, so nothing may go out on it: no afp_dsi_die().  Keep
-     * its exit mapping so a non-SIGTERM signal (e.g. SIGQUIT) keeps its
-     * diagnostic exit status. */
+    /* a termination during the hand-off sends the client nothing more, and
+     * keeps its signal's exit status */
     if (die_pending) {
         int sig = die_pending;
         die_pending = 0;
@@ -1098,7 +1094,10 @@ static int get_version(AFPObj *obj, char *ibuf, size_t ibuflen, size_t len)
 }
 
 /*!
- * @brief Answer a logged-in session's login request with AFPERR_MISC and end it
+ * @brief Answer a session's login request after its first login with AFPERR_MISC
+ * and end it
+ *
+ * obj->uid outlasts an FPLogout.
  *
  * @param[in]  obj      session object
  * @param[out] rbuflen  0 on return for a refused request
@@ -1106,11 +1105,11 @@ static int get_version(AFPObj *obj, char *ibuf, size_t ibuflen, size_t len)
  */
 static bool second_login_refused(const AFPObj *obj, size_t *rbuflen)
 {
-    if (obj->uid == 0 || afp_switch == preauth_switch) {
+    if (obj->uid == 0) {
         return false;
     }
 
-    LOG(log_info, logtype_afpd, "login refused: %s is logged in",
+    LOG(log_info, logtype_afpd, "login refused: this session logged in as %s",
         obj->username);
     *rbuflen = 0;
     send_reply(obj, AFPERR_MISC);
@@ -1125,8 +1124,8 @@ static bool second_login_refused(const AFPObj *obj, size_t *rbuflen)
  * then the data of the UAM. A UAM that needs another round trip answers
  * AFPERR_AUTHCONT, and FPLoginCont continues. An accepted user goes through
  * login. Every other failure answers the client and ends the session. A
- * logged-in session gets AFPERR_MISC, and any other AFPERR_SHUTDOWN after the
- * master announced a shutdown.
+ * session that logged in before gets AFPERR_MISC, and any other
+ * AFPERR_SHUTDOWN after the main process announced a shutdown.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1395,9 +1394,9 @@ int afp_login_ext(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
 /*!
  * @brief FPLoginCont: pass the next login step to the UAM that FPLogin selected
  *
- * The call answers a logged-in session with AFPERR_MISC, and one without a
- * selected UAM or a logincont hook with AFPERR_NOTAUTH, and ends it. An
- * accepted user goes through login.
+ * The call answers a session that logged in before with AFPERR_MISC, and one
+ * without a selected UAM or a logincont hook with AFPERR_NOTAUTH, and ends it.
+ * An accepted user goes through login.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1437,11 +1436,11 @@ int afp_logincont(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
 
 /*!
  * @brief FPLogout: close every fork and volume, log out of the UAM, and serve
- *        only the login commands and FPLogout from then on
+ *        only the commands before a login from then on
  *
- * A DSI session sets DSI_AFP_LOGGED_OUT, so until a new login the session ends
- * at the next failed receive, such as the client closing the connection. With
- * FCE the call also sends a logout event.
+ * A DSI session sets DSI_AFP_LOGGED_OUT, so the session ends at the next failed
+ * receive, such as the client closing the connection. A login command ends a
+ * session that had logged in. With FCE the call also sends a logout event.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block, unused

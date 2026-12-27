@@ -124,6 +124,8 @@ typedef struct _cnid_db {
                            cnid_replace_fn replace, void *arg);
     void (*cnid_close)(struct _cnid_db *cdb);
     int (*cnid_getstamp)(struct _cnid_db *cdb, void *buffer, const size_t len);
+    /*! 1 when the table was emptied after this connection opened */
+    int (*cnid_was_reset)(struct _cnid_db *cdb);
     int (*cnid_find)(struct _cnid_db *cdb, const struct sl_name_query *query,
                      const struct sl_name_pattern *const *seeds, int nseeds,
                      cnid_t scope_did, struct cnid_find_cursor *cursor,
@@ -176,6 +178,7 @@ int    cnid_delete_row(struct _cnid_db *cdb, cnid_t id, cnid_t did,
 cnid_t cnid_get(struct _cnid_db *cdb, const cnid_t did, char *name,
                 const size_t len);
 int    cnid_getstamp(struct _cnid_db *cdb, void *buffer, const size_t len);
+int    cnid_was_reset(struct _cnid_db *cdb);
 cnid_t cnid_lookup(struct _cnid_db *cdb, const struct stat *st,
                    const cnid_t did, char *name, const size_t len);
 char  *cnid_resolve(struct _cnid_db *cdb, cnid_t *id, void *buffer,

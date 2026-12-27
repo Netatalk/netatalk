@@ -36,9 +36,10 @@ Password-expired accounts can enter a restricted command state while a
 supported password-change exchange runs. UAM error mapping and cleanup
 are module-specific; do not assume that every implementation supplies
 the same password-change, PAM session, or credential behavior. Logout
-closes forks and volumes, runs the UAM's logout, and leaves only the
-login commands and FPLogout available. A login request on a logged-in
-session gets `kFPMiscErr` and the session ends.
+closes forks and volumes and runs the UAM's logout. A session serves one
+login: a login request on a logged-in session, or after its FPLogout, gets
+`kFPMiscErr` and the session ends. The client logs in again on a new
+connection.
 
 ## Credential backends
 

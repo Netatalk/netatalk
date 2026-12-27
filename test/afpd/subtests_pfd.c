@@ -332,10 +332,10 @@ out:
 
 /* Volume close must retire every slot keyed on the volume: the O_PATH fds
  * otherwise outlive the close (pinning directories against unmount) and,
- * because struct vol and v_vid persist across logout/re-login, a stale
+ * because struct vol and v_vid persist across a close and a re-open, a stale
  * slot would satisfy (vid, did) matches for a directory replaced while
- * the volume was closed. The test drives the documented logout/re-login
- * cycle (closevol, assert, reopen) and leaves the volume as it found it —
+ * the volume was closed. The test drives that cycle (closevol, assert,
+ * reopen) and leaves the volume as it found it —
  * the harness keeps ownership of the final close. */
 int test_pfd_vol_close_purges_slots(AFPObj *obj, struct vol *vol)
 {
@@ -386,7 +386,7 @@ out:
     dir_free_invalid_q();
     unmake_tree(vol, "pfd_cv_dir", "pfd_cv_file");
 
-    /* Re-login: same struct vol and v_vid, fresh v_root/CNID handle */
+    /* Re-open: same struct vol and v_vid, fresh v_root/CNID handle */
     if (closed && afpd_test_openvol(obj, "afpd_test") == 0) {
         fprintf(test_stream(), "# pfd-volclose: reopen after close failed\n");
         ret = -1;

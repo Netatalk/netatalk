@@ -6046,6 +6046,491 @@ out:
 }
 
 /*!
+ * @brief The parent knows a session by its pipe and its uid by its first report
+ *
+ * The entry ignores a header's pid and any report's uid after the first.
+ *
+ * @returns 0, 1 when the entry took a claimed pid or uid or a short header
+ *          passed, -1 when the setup failed
+ */
+int utest_ipc_sender_from_pipe(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    AFPObj sender = { 0 };
+    int fds[2] = { -1, -1 };
+    int ret = -1;
+
+    if (children == NULL || pipe(fds) != 0 || setnonblock(fds[0], 1) != 0
+            || (self = server_child_add(children, getpid(), fds[0], -1, -1))
+            == NULL) {
+        goto out;
+    }
+
+    sender.ipc_fd = fds[1];
+    sender.pid = getpid() + 1;
+    sender.euid = 777;
+
+    if (ipc_child_write(&sender, IPC_LOGINDONE, 4, "addr") != 0
+            || ipc_server_read(children, self) != 0) {
+        goto out;
+    }
+
+    ret = self->afpch_uid == 777 && self->afpch_valid ? 0 : 1;
+    sender.euid = 0;
+
+    if (ret == 0 && (ipc_child_write(&sender, IPC_LOGINDONE, 4, "addr") != 0
+                     || ipc_server_read(children, self) != 0
+                     || self->afpch_uid != 777)) {
+        ret = 1;
+    }
+
+    /* a short header closes the channel, whatever errno an earlier call left */
+    if (ret == 0 && write(fds[1], "short", 5) == 5) {
+        errno = EAGAIN;
+        ret = ipc_server_read(children, self) == -1 ? 0 : 1;
+    }
+
+out:
+
+    if (ret == 1) {
+        fprintf(stderr, "IPC sender: uid %u\n",
+                self ? (unsigned int)self->afpch_uid : 0U);
+    }
+
+    /* the table closes the parent's end with the entry */
+    if (self == NULL && fds[0] >= 0) {
+        close(fds[0]);
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    if (fds[1] >= 0) {
+        close(fds[1]);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief Whether a message reaches sock, the session's descriptor end, in 10 s
+ *
+ * illumos and Solaris may deliver it after the parent's send() returns.
+ *
+ * @param[in] sock  the session's end
+ * @returns true once a message waits there
+ */
+static bool pass_arrives(int sock)
+{
+    struct pollfd pfd = { .fd = sock, .events = POLLIN };
+    int n;
+
+    do {
+        n = poll(&pfd, 1, 10000);
+    } while (n == -1 && errno == EINTR);
+
+    return n == 1;
+}
+
+/*!
+ * @brief A session's channels carry no descriptor to the parent
+ *
+ * The IPC channel is a pipe; the descriptor socket passes one only downward.
+ *
+ * @returns 0, 1 when a descriptor could go up or none came down, -1 when
+ *          the setup failed, TEST_SKIP where pipe() makes a socket pair, as
+ *          NetBSD's PIPE_SOCKETPAIR kernels do; the parent reads it with
+ *          read(), which takes no descriptor
+ */
+int utest_ipc_channels_pass_down_only(void)
+{
+    struct ipc_channels ch;
+    struct stat st;
+    AFPObj session = { 0 };
+    const char *wrong = NULL;
+    int fd = -1;
+
+    if (ipc_channels_open(&ch) != 0) {
+        return -1;
+    }
+
+    session.pass_fd = ch.pass[1];
+
+    if (fstat(ch.ipc[0], &st) != 0) {
+        wrong = "the IPC channel has no status";
+    } else if (S_ISSOCK(st.st_mode)) {
+        ipc_channels_close(&ch);
+        return TEST_SKIP;
+    } else if (!S_ISFIFO(st.st_mode)) {
+        wrong = "the IPC channel is no pipe";
+    } else if (send_fd(ch.ipc[1], "x", 1, ch.hint[0]) != -1) {
+        wrong = "the IPC channel carried a descriptor";
+    } else if (send_fd(ch.pass[1], "x", 1, ch.hint[0]) != -1) {
+        wrong = "the session's end of the descriptor socket sent one";
+    } else if (ipc_pass(ch.pass[0], IPC_PASS_HANDOFF, 0, ch.hint[0]) != 0) {
+        wrong = "the parent's end passed none";
+    } else if (!pass_arrives(ch.pass[1])
+               || (fd = ipc_passed(&session, IPC_PASS_HANDOFF, NULL, false))
+               < 0) {
+        wrong = "the session took none";
+    }
+
+    if (wrong != NULL) {
+        fprintf(stderr, "IPC channels: %s: %s\n", wrong, strerror(errno));
+    }
+
+    if (fd >= 0) {
+        close(fd);
+    }
+
+    ipc_channels_close(&ch);
+    return wrong != NULL;
+}
+
+/*!
+ * @brief Whether a refusal of kind reaches sock, the session's descriptor end
+ *
+ * @param[in] sock  the session's end
+ * @param[in] kind  the IPC_PASS_* value of the refused request
+ * @returns true for a refusal there
+ */
+static bool pass_refused(int sock, uint16_t kind)
+{
+    struct ipc_pass msg;
+    int fd = -1;
+    const bool refused = pass_arrives(sock)
+                         && recv_with_fd(sock, &msg, sizeof(msg), &fd)
+                         == (ssize_t)sizeof(msg)
+                         && msg.kind == kind && fd == -1;
+
+    if (fd != -1) {
+        close(fd);
+    }
+
+    return refused;
+}
+
+/*!
+ * @brief The parent hands a reconnect over only between one user's sessions
+ *
+ * Each gets its end of a joining pair, the old one with the request ID; with
+ * uids that differ, the old gets nothing and the new one a refusal at once.
+ * The parent keeps a copy of each end it passed, the old session's until its
+ * report that it runs.
+ *
+ * @returns 0, 1 when a session got the wrong answer or the parent's copies
+ *          were wrong, -1 when the setup failed
+ */
+int utest_ipc_handoff_same_user_only(void)
+{
+    static const char token[SESSIONTOKEN_LEN] = "token01";
+    server_child_t *children = server_child_alloc(3);
+    struct ipc_channels oldch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    struct ipc_channels newch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    afp_child_t *old = NULL;
+    afp_child_t *fresh = NULL;
+    AFPObj oldobj = { 0 };
+    AFPObj newobj = { 0 };
+    const uint16_t id = htons(7);
+    char msg[SESSIONTOKEN_LEN + sizeof(id)];
+    uint16_t got = 0;
+    char byte = 'x';
+    int ends[2] = { -1, -1 };
+    pid_t waiter = -1;
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&oldch) != 0
+            || ipc_channels_open(&newch) != 0 || fflush(stdout) == EOF
+            || (waiter = fork()) == -1) {
+        goto out;
+    }
+
+    if (waiter == 0) {
+        pause();
+        _exit(0);
+    }
+
+    if ((old = server_child_add(children, waiter, oldch.ipc[0], oldch.pass[0],
+                                -1)) == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's ends with each entry */
+    oldch.ipc[0] = oldch.pass[0] = -1;
+
+    if ((fresh = server_child_add(children, getpid(), newch.ipc[0],
+                                  newch.pass[0], -1)) == NULL) {
+        goto out;
+    }
+
+    newch.ipc[0] = newch.pass[0] = -1;
+
+    if (server_child_set_session_token(children, waiter, token,
+                                       sizeof(token)) != 0) {
+        goto out;
+    }
+
+    old->afpch_valid = fresh->afpch_valid = 1;
+    old->afpch_uid = 777;
+    fresh->afpch_uid = 778;
+    oldobj.ipc_fd = oldch.ipc[1];
+    oldobj.pass_fd = oldch.pass[1];
+    oldobj.pid = waiter;
+    newobj.ipc_fd = newch.ipc[1];
+    newobj.pass_fd = newch.pass[1];
+    newobj.pid = getpid();
+    memcpy(msg, token, sizeof(token));
+    memcpy(msg + sizeof(token), &id, sizeof(id));
+    /* a marker the parent sends after the refusal comes first to the old
+     * session, as a takeover it had sent before would not */
+    ret = ipc_child_write(&newobj, IPC_DISCOLDSESSION, sizeof(msg), msg) == 0
+          && ipc_server_read(children, fresh) == 0
+          && pass_refused(newch.pass[1], IPC_PASS_HANDOFF)
+          && ipc_pass(old->afpch_pass_fd, IPC_PASS_HANDOFF, 0, -1) == 0
+          && pass_refused(oldch.pass[1], IPC_PASS_HANDOFF)
+          && old->afpch_handfd == -1 && fresh->afpch_handfd == -1 ? 0 : 1;
+    fresh->afpch_uid = 777;
+
+    if (ret == 0 && (ipc_child_write(&newobj, IPC_DISCOLDSESSION, sizeof(msg),
+                                     msg) != 0
+                     || ipc_server_read(children, fresh) != 0
+                     || !pass_arrives(oldch.pass[1])
+                     || (ends[0] = ipc_passed(&oldobj, IPC_PASS_TAKEOVER, &got,
+                                              false)) == -1
+                     || got != id
+                     || !pass_arrives(newch.pass[1])
+                     || (ends[1] = ipc_passed(&newobj, IPC_PASS_HANDOFF, NULL,
+                                              false)) == -1
+                     || write(ends[1], &byte, 1) != 1
+                     || read(ends[0], &byte, 1) != 1)) {
+        ret = 1;
+    }
+
+    if (ret == 0 && (old->afpch_handfd < 0 || fresh->afpch_handfd < 0
+                     || ipc_child_state(&oldobj, DSI_RUNNING) != 0
+                     || ipc_server_read(children, old) != 0)) {
+        ret = 1;
+    }
+
+    /* the old session's report frees its copy; the new one's stays */
+    if (ret == 0 && (old->afpch_handfd != -1 || fresh->afpch_handfd < 0)) {
+        ret = 1;
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (ends[i] >= 0) {
+            close(ends[i]);
+        }
+    }
+
+    if (waiter > 0) {
+        kill(waiter, SIGKILL);
+        waitpid(waiter, NULL, 0);
+    }
+
+    ipc_channels_close(&oldch);
+    ipc_channels_close(&newch);
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief The parent's removal of an ended session ends the other session's
+ *        wait on their pair, though a session forked since holds a copy of
+ *        the end
+ *
+ * The main loop makes the same call once the session's IPC pipe ends, where
+ * no unit test reaches it.
+ *
+ * @returns 0, 1 when the wait goes on, -1 when the setup failed
+ */
+int utest_ipc_ended_session_ends_wait(void)
+{
+    server_child_t *children = server_child_alloc(1);
+    afp_child_t *child;
+    int pair[2] = { -1, -1 };
+    int inherited = -1;
+    int ret = -1;
+    char byte;
+
+    if (children != NULL && socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0
+            && (inherited = dup(pair[0])) != -1
+            && (child = server_child_add(children, getpid(), -1, -1, -1))
+            != NULL) {
+        /* the entry closes it */
+        child->afpch_handfd = pair[0];
+        pair[0] = -1;
+        server_child_remove(children, getpid());
+        ret = readt(pair[1], &byte, 1, 1, 1) == 0 ? 0 : 1;
+    }
+
+    if (inherited != -1) {
+        close(inherited);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (pair[i] != -1) {
+            close(pair[i]);
+        }
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief Whether a reconnect reaches its user's own session though a session
+ *        of another user holds the same token
+ *
+ * @param[in] own     pid of the reconnecting user's old session
+ * @param[in] shadow  pid of the other user's session
+ * @returns 0, 1 when the reconnect went elsewhere or was refused, -1 when the
+ *          setup failed
+ */
+static int handoff_past_shadow(pid_t own, pid_t shadow)
+{
+    static const char token[SESSIONTOKEN_LEN] = "token02";
+    server_child_t *children = server_child_alloc(3);
+    struct ipc_channels oldch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    struct ipc_channels newch = { { -1, -1 }, { -1, -1 }, { -1, -1 } };
+    afp_child_t *old = NULL;
+    afp_child_t *other = NULL;
+    afp_child_t *fresh = NULL;
+    AFPObj oldobj = { 0 };
+    AFPObj newobj = { 0 };
+    const uint16_t id = htons(9);
+    char msg[SESSIONTOKEN_LEN + sizeof(id)];
+    uint16_t got = 0;
+    int ends[2] = { -1, -1 };
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&oldch) != 0
+            || ipc_channels_open(&newch) != 0
+            || (old = server_child_add(children, own, oldch.ipc[0],
+                                       oldch.pass[0], -1)) == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's ends with each entry */
+    oldch.ipc[0] = oldch.pass[0] = -1;
+
+    /* added later, the other user's entry comes first where the two share a
+     * bucket of the table's search */
+    if ((other = server_child_add(children, shadow, -1, -1, -1)) == NULL
+            || (fresh = server_child_add(children, getpid(), newch.ipc[0],
+                                         newch.pass[0], -1)) == NULL) {
+        goto out;
+    }
+
+    newch.ipc[0] = newch.pass[0] = -1;
+
+    if (server_child_set_session_token(children, own, token,
+                                       sizeof(token)) != 0
+            || server_child_set_session_token(children, shadow, token,
+                                              sizeof(token)) != 0) {
+        goto out;
+    }
+
+    old->afpch_valid = other->afpch_valid = fresh->afpch_valid = 1;
+    old->afpch_uid = fresh->afpch_uid = 777;
+    other->afpch_uid = 999;
+    oldobj.pass_fd = oldch.pass[1];
+    newobj.ipc_fd = newch.ipc[1];
+    newobj.pass_fd = newch.pass[1];
+    newobj.pid = getpid();
+    memcpy(msg, token, sizeof(token));
+    memcpy(msg + sizeof(token), &id, sizeof(id));
+    ret = ipc_child_write(&newobj, IPC_DISCOLDSESSION, sizeof(msg), msg) == 0
+          && ipc_server_read(children, fresh) == 0
+          && pass_arrives(oldch.pass[1])
+          && (ends[0] = ipc_passed(&oldobj, IPC_PASS_TAKEOVER, &got,
+                                   false)) != -1
+          && got == id && pass_arrives(newch.pass[1])
+          && (ends[1] = ipc_passed(&newobj, IPC_PASS_HANDOFF, NULL,
+                                   false)) != -1 ? 0 : 1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (ends[i] >= 0) {
+            close(ends[i]);
+        }
+    }
+
+    ipc_channels_close(&oldch);
+    ipc_channels_close(&newch);
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A reconnect reaches its user's own session though another user's
+ *        session holds the same token
+ *
+ * Both orders of the two sessions run, so that the other user's entry comes
+ * first in the table's search in one of them.
+ *
+ * @returns 0, 1 when a reconnect went elsewhere or was refused, -1 when the
+ *          setup failed
+ */
+int utest_ipc_handoff_past_shadowed_token(void)
+{
+    pid_t waiter[2] = { -1, -1 };
+    int ret = -1;
+
+    if (fflush(stdout) == EOF) {
+        return -1;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if ((waiter[i] = fork()) == -1) {
+            goto out;
+        }
+
+        if (waiter[i] == 0) {
+            pause();
+            _exit(0);
+        }
+    }
+
+    ret = handoff_past_shadow(waiter[0], waiter[1]);
+
+    if (ret == 0) {
+        ret = handoff_past_shadow(waiter[1], waiter[0]);
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "reconnect: a token another user's session holds "
+                        "kept it from its user's own session\n");
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (waiter[i] > 0) {
+            kill(waiter[i], SIGKILL);
+            waitpid(waiter[i], NULL, 0);
+        }
+    }
+
+    return ret;
+}
+
+/*!
  * @brief The parent buffers one refresh hint per sender and file in a
  *        batch: a sender's repeat drops, while another session's refresh
  *        of the file, the sender's refresh of another file or of the same
@@ -6061,20 +6546,27 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
     server_child_t *children = server_child_alloc(3);
     AFPObj sender = *obj;
     AFPObj other = *obj;
-    int fds[2] = { -1, -1 };
+    /* the parent knows each sender by the socket its hints come on */
+    afp_child_t from[2] = { { .afpch_pid = obj->pid },
+        { .afpch_pid = obj->pid + 1 }
+    };
+    int fds[2][2] = { { -1, -1 }, { -1, -1 } };
     int queued = -1;
     int again = -1;
     int ret = -1;
 
     /* a hint that never comes ends the count short rather than hangs the
      * suite */
-    if (children != NULL && socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0
-            && setnonblock(fds[0], 1) == 0) {
+    if (children != NULL && socketpair(AF_UNIX, SOCK_STREAM, 0, fds[0]) == 0
+            && socketpair(AF_UNIX, SOCK_STREAM, 0, fds[1]) == 0
+            && setnonblock(fds[0][0], 1) == 0
+            && setnonblock(fds[1][0], 1) == 0) {
         /* the relay skips a parent with no session but the sender */
         children->servch_count = 2;
-        sender.ipc_fd = fds[1];
-        other.ipc_fd = fds[1];
-        other.pid = obj->pid + 1;
+        sender.ipc_fd = fds[0][1];
+        other.ipc_fd = fds[1][1];
+        from[0].afpch_ipc_fd = fds[0][0];
+        from[1].afpch_ipc_fd = fds[1][0];
         ipc_send_cache_hint(&sender, vol->v_vid, htonl(100),
                             CACHE_HINT_REFRESH);
         ipc_send_cache_hint(&sender, vol->v_vid, htonl(100),
@@ -6086,14 +6578,17 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
                             CACHE_HINT_REFRESH);
         ipc_send_cache_hint(&other, vol->v_vid, htonl(100),
                             CACHE_HINT_REFRESH);
-        struct pollfd pfd = { .fd = fds[0], .events = POLLIN };
         int reads = 0;
         int flushed;
 
         /* ipc_server_read() also returns 0 for a socket with nothing to read */
-        while (reads < 5 && poll(&pfd, 1, 0) == 1
-                && ipc_server_read(children, fds[0]) == 0) {
-            reads++;
+        for (int i = 0; i < 2; i++) {
+            struct pollfd pfd = { .fd = fds[i][0], .events = POLLIN };
+
+            while (reads < 5 && poll(&pfd, 1, 0) == 1
+                    && ipc_server_read(children, &from[i]) == 0) {
+                reads++;
+            }
         }
 
         /* no child is registered, so the flush only empties the buffer and
@@ -6106,8 +6601,9 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
 
         ipc_send_cache_hint(&sender, vol->v_vid, htonl(100),
                             CACHE_HINT_REFRESH);
+        struct pollfd pfd = { .fd = fds[0][0], .events = POLLIN };
 
-        if (poll(&pfd, 1, 0) == 1 && ipc_server_read(children, fds[0]) == 0) {
+        if (poll(&pfd, 1, 0) == 1 && ipc_server_read(children, &from[0]) == 0) {
             again = hint_flush_pending(children);
         }
 
@@ -6121,9 +6617,111 @@ int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol)
                 queued, again);
     }
 
-    if (fds[0] >= 0) {
-        close(fds[0]);
-        close(fds[1]);
+    for (int i = 0; i < 2; i++) {
+        if (fds[i][0] >= 0) {
+            close(fds[i][0]);
+            close(fds[i][1]);
+        }
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A volume reset reaches a sibling despite another's in the same second
+ *
+ * @param[in] obj  session object, copied as the two senders
+ * @param[in] vol  volume the hints name
+ * @returns 0, 1 when the sibling got another count of resets, -1 when the
+ *          setup failed
+ */
+int utest_hint_relay_resets_per_sender(AFPObj *obj, struct vol *vol)
+{
+    server_child_t *children = server_child_alloc(3);
+    AFPObj sender[2] = { *obj, *obj };
+    afp_child_t from[2] = { { .afpch_pid = obj->pid + 2 },
+        { .afpch_pid = obj->pid + 3 }
+    };
+    struct ipc_cache_hint_payload hint;
+    char msg[IPC_HEADERLEN + sizeof(hint)];
+    int fds[2][2] = { { -1, -1 }, { -1, -1 } };
+    int sibling[2] = { -1, -1 };
+    int resets = -1;
+    int ret = -1;
+
+    /* the table takes only a live pid: the sibling is the harness's own */
+    if (children == NULL || pipe(sibling) != 0
+            || setnonblock(sibling[0], 1) != 0
+            || server_child_add(children, getpid(), -1, -1, sibling[1])
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the sibling's end */
+    sibling[1] = -1;
+    children->servch_count = 3;
+
+    for (int i = 0; i < 2; i++) {
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds[i]) != 0
+                || setnonblock(fds[i][0], 1) != 0) {
+            goto out;
+        }
+
+        sender[i].ipc_fd = fds[i][1];
+        from[i].afpch_ipc_fd = fds[i][0];
+    }
+
+    /* both resets in one second, which a turn of the clock would hide; a tag
+     * of its own keeps a try's resets from being the last one's repeats */
+    for (uint32_t tries = 0; tries < 3 && resets < 0; tries++) {
+        const time_t start = time(NULL);
+        int n = 0;
+
+        for (int i = 0; i < 2; i++) {
+            struct pollfd pfd = { .fd = fds[i][0], .events = POLLIN };
+            ipc_send_cache_hint(&sender[i], vol->v_vid, htonl(0x5e7 + tries),
+                                CACHE_HINT_VOLUME_RESET);
+
+            if (poll(&pfd, 1, 1000) != 1
+                    || ipc_server_read(children, &from[i]) != 0) {
+                goto out;
+            }
+        }
+
+        while (read(sibling[0], msg, sizeof(msg)) == (ssize_t)sizeof(msg)) {
+            memcpy(&hint, msg + IPC_HEADERLEN, sizeof(hint));
+            n += hint.event == CACHE_HINT_VOLUME_RESET;
+        }
+
+        if (time(NULL) == start) {
+            resets = n;
+        }
+    }
+
+    if (resets >= 0) {
+        ret = resets == 2 ? 0 : 1;
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "reset relay: %d of 2 resets reached the sibling\n",
+                resets);
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (fds[i][0] >= 0) {
+            close(fds[i][0]);
+            close(fds[i][1]);
+        }
+
+        if (sibling[i] >= 0) {
+            close(sibling[i]);
+        }
     }
 
     if (children != NULL) {

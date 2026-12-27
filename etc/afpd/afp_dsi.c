@@ -148,9 +148,9 @@ static pid_t session_master = 0;
  * @brief Close a DSI session's volumes, log out, and log its statistics,
  * leaving its connection alone
  *
- * The IPC descriptor closes first, so the master hands the ending session no
- * reconnect. A DSICloseSession closes its volumes before this call: a
- * reconnect the master hands it meanwhile is lost.
+ * The IPC pipe and the descriptor socket close first, so the main process
+ * hands the ending session no reconnect. A DSICloseSession closes its volumes
+ * before this call: a reconnect handed to it meanwhile is lost.
  *
  * A session with a logout blocks its signals from the logout on, so a signal
  * from PAM cannot interrupt it. The signals a fault or a trap raises stay
@@ -168,6 +168,8 @@ void afp_dsi_end(AFPObj *obj)
     iw_log_stats();
     close(obj->ipc_fd);
     obj->ipc_fd = -1;
+    close(obj->pass_fd);
+    obj->pass_fd = -1;
 
     if (obj->hint_fd >= 0) {
         close(obj->hint_fd);
@@ -305,37 +307,74 @@ static void afp_dsi_transfer_handler(int sig _U_)
     atalk_sigpipe_notify();
 }
 
+/*! @brief Close a reconnect pair's end and end the new session's wait on it */
+static void end_takeover(int pair)
+{
+    /* the main process holds a copy, which a close alone would leave open */
+    shutdown(pair, SHUT_RDWR);
+    close(pair);
+}
+
 /*!
  * @brief Take over the connection of a reconnecting client after SIGURG
  *
- * The master afpd sends the DSI request ID and the new socket over the IPC
- * socket. The session swaps its socket, resets the read-ahead buffer, and
- * answers the FPDisconnectOldSession that the transfer interrupted. Any
- * failure ends the session. The SIGURG handler only records the event, and
- * the main loop runs this function.
+ * The main process passes this session the DSI request ID and one end of a
+ * pair; the new session, which holds the other end, sends the client's socket
+ * over it. The session confirms the socket with a byte, on which the new one
+ * ends, and answers the FPDisconnectOldSession on that socket.
  *
  * @param[in,out] obj  session object
  */
 static void handle_transfer_session(AFPObj *obj)
 {
+    struct pollfd more = { .fd = obj->pass_fd, .events = POLLIN };
     uint16_t dsiID;
-    int socket;
+    char byte;
+    int next;
+    int pair = -1;
+    int socket = -1;
     DSI *dsi = obj->dsi;
     LOG(log_debug, logtype_afpd,
         "handle_transfer_session: got SIGURG, trying to receive session");
 
-    if (readt(obj->ipc_fd, &dsiID, 2, 0, 2) != 2) {
-        LOG(log_error, logtype_afpd,
-            "handle_transfer_session: couldn't receive DSI id, goodbye");
-        afp_dsi_close(obj);
-        exit(EXITERR_SYS);
+    /* a client that reconnects again while the session is busy leaves several
+     * takeovers: only the newest is still its connection */
+    while ((next = ipc_passed(obj, IPC_PASS_TAKEOVER, &dsiID, false)) != -1) {
+        if (pair != -1) {
+            end_takeover(pair);
+        }
+
+        pair = next;
+
+        if (poll(&more, 1, 0) != 1) {
+            break;
+        }
     }
 
-    if ((socket = recv_fd(obj->ipc_fd, 1)) == -1) {
-        LOG(log_error, logtype_afpd,
-            "handle_transfer_session: couldn't receive session fd, goodbye");
-        afp_dsi_close(obj);
-        exit(EXITERR_SYS);
+    if (pair != -1) {
+        /* the wait ends with the new session's send, shutdown or end, or with
+         * a termination of this one */
+        if (atalk_sigpipe_wait(pair, obj->ending) == 0
+                && (socket = recv_fd(pair, &byte, 1, 0)) != -1) {
+            /* before the client's answer: without the byte, the new session
+             * answers the client itself */
+            (void)send(pair, &byte, 1, MSG_DONTWAIT);
+        }
+
+        end_takeover(pair);
+    }
+
+    if (socket == -1) {
+        LOG(log_note, logtype_afpd,
+            "handle_transfer_session: no client socket received, session kept");
+        /* the main process then closes its copy of an end not received here */
+        ipc_child_state(obj, DSI_RUNNING);
+
+        if (dsi->flags & DSI_SLEEPING) {
+            ipc_child_state(obj, DSI_SLEEPING);
+        }
+
+        return;
     }
 
     LOG(log_debug, logtype_afpd, "handle_transfer_session: received socket fd: %i",
@@ -673,8 +712,8 @@ static void child_handler(int sig _U_)
  * server message, and the timer tick follow in that order.
  *
  * @param[in,out] obj  session object
- * @returns 1 after a primary reconnect, so the caller restarts its outer loop,
- *          0 otherwise
+ * @returns 1 after a primary reconnect or a failed one, so the caller restarts
+ *          its outer loop, 0 otherwise
  */
 static int process_deferred_signals(AFPObj *obj)
 {
@@ -946,6 +985,7 @@ void afp_over_dsi(AFPObj *obj)
     dsi->stop_wait = &transfer_pending;
     /* a termination cuts a reply's wait to a short grace for its client */
     dsi->ending = &die_pending;
+    obj->ending = &die_pending;
     afp_over_dsi_sighandlers(obj);
 
     if (dircache_init(obj->options.dircachesize) != 0) {
@@ -1243,6 +1283,7 @@ void afp_over_dsi(AFPObj *obj)
                 char logstr[MAXPATHLEN + 1];
                 debugging = 1;
                 snprintf(logstr, sizeof(logstr) - 1, "%s/afpd.%u.XXXXXX", tmpdir(), obj->pid);
+                log_hold_file();
                 setuplog("default:maxdebug", logstr, true);
             }
         }
