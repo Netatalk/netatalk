@@ -63,6 +63,7 @@ extern int copy_ea(const char *ea, int sfd, const char *src, const char *dst,
 
 extern void become_root(void);
 extern void unbecome_root(void);
+extern bool unix_path_readable(const char *path, const struct stat *sb);
 extern int gmem(gid_t gid, int ngroups, gid_t *groups);
 extern int set_groups(AFPObj *obj, struct passwd *pwd);
 extern const char *print_groups(int ngroups, gid_t *groups);

@@ -2266,6 +2266,16 @@ static struct vol *creatvol(AFPObj *obj,
                         "cnid");
 
     if (vol_private) {
+        const char *own = getoption_str(obj->iniconfig, section,
+                                        "spotlight backend", NULL, NULL);
+
+        if (own != NULL && strcasecmp(own, "xapian") == 0) {
+            LOG(log_error, logtype_afpd,
+                "creatvol: volume \"%s\": 'spotlight backend = xapian' is not "
+                "supported on a private volume, skipping", name);
+            EC_EXIT_STATUS(0);
+        }
+
         private_option_warning(obj, section, name, "spotlight backend", "cnid");
         val = "cnid";
     }

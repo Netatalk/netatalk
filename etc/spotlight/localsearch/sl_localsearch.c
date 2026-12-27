@@ -53,6 +53,7 @@
 #include <atalk/logger.h>
 #include <atalk/netatalk_conf.h>
 #include <atalk/spotlight.h>
+#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -227,7 +228,7 @@ static void tracker_cursor_cb(GObject      *object,
         goto exit;
     }
 
-    if (access(path, R_OK) != 0) {
+    if (!unix_path_readable(path, &sb)) {
         LOG(log_debug, logtype_sl, "skipping result, access denied: %s", path);
         goto exit;
     }

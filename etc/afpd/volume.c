@@ -1218,6 +1218,14 @@ int afp_openvol(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
         }
     }
 
+#ifdef SPOTLIGHT_BACKEND_XAPIAN
+
+    if (!(volume->v_flags & AFPVOL_SPOTLIGHT)
+            || volume->v_sl_backend != &sl_xapian_ops) {
+        sl_xapian_cleanup_stale_index(volume);
+    }
+
+#endif
 #endif /* WITH_SPOTLIGHT */
     virtual_icon_init(volume);
     ret  = stat_vol(obj, bitmap, volume, rbuf, rbuflen);

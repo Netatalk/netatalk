@@ -2413,7 +2413,9 @@ int utest_conf_private_volume_state(void)
     char owner_name[MAXUSERLEN];
     /* read as a string only: no section opens a CNID database */
     const char dbdir[] = "/nonexistent/utestcnid";
-    char *voldir[7] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+    char *voldir[8] = {
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+    };
     const struct vol *vol;
     /* root can't own a private volume, so a root run names another account */
     const struct passwd *owner = conf_nonroot_user();
@@ -2428,7 +2430,7 @@ int utest_conf_private_volume_state(void)
     strlcpy(owner_name, owner->pw_name, sizeof(owner_name));
     owner_uid = owner->pw_uid;
 
-    for (size_t i = 0; i < 7; i++) {
+    for (size_t i = 0; i < 8; i++) {
         if ((voldir[i] = conf_mkvoldir()) == NULL) {
             failed = TEST_SKIP;
             goto cleanup;
@@ -2443,6 +2445,10 @@ int utest_conf_private_volume_state(void)
              "private = %s\n"
              "spotlight backend = localsearch\n"
              "cnid scheme = last\n"
+             "[utestprivxap]\n"
+             "path = %s\n"
+             "private = %s\n"
+             "spotlight backend = xapian\n"
              "[utestmoved]\n"
              "path = %s\n"
              "private = %s\n"
@@ -2470,7 +2476,8 @@ int utest_conf_private_volume_state(void)
              "path = %s\n"
              "private = %s\n"
              "vol dbpath =\n",
-             dbdir, voldir[0], owner_name, voldir[1], owner_name, dbdir,
+             dbdir, voldir[0], owner_name, voldir[7], owner_name,
+             voldir[1], owner_name, dbdir,
              voldir[2], voldir[3], owner_name, dbdir, dbdir, owner_name,
              voldir[4], voldir[5], voldir[6], owner_name);
     snprintf(expected, sizeof(expected), "%s/.AppleDB", voldir[0]);
@@ -2573,6 +2580,16 @@ int utest_conf_private_volume_state(void)
         goto teardown;
     }
 
+    if (conf_vol_by_name("utestprivxap") != NULL
+            || conf_log_contains(logpath,
+                                 "'spotlight backend = xapian' is not supported "
+                                 "on a private volume") != 1) {
+        fprintf(test_stream(),
+                "# utest_conf_private_volume_state: 'spotlight backend = xapian' "
+                "on a private volume was not rejected\n");
+        goto teardown;
+    }
+
     if (conf_vol_by_name("utestdollar") != NULL
             || conf_log_contains(logpath,
                                  "'private' user \"$u\" is unknown") != 1) {
@@ -2599,7 +2616,7 @@ teardown:
     conf_teardown(&obj, NULL);
 cleanup:
 
-    for (size_t i = 0; i < 7; i++) {
+    for (size_t i = 0; i < 8; i++) {
         if (voldir[i]) {
             rmdir(voldir[i]);
             free(voldir[i]);

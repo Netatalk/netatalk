@@ -177,4 +177,29 @@ owned "$INDEX_DIR/$ID" "root 700" || fail "the index $ID is not root's after a l
 no_backend_errors
 pass "a link in place of the index is moved aside, not followed"
 
+# --- multi-user privacy: bob cannot see alice's mode 0600 file in a 0711
+# directory, and alice's unreadable files do not consume bob's result limit
+stop_netatalk ""
+rm -rf "$INDEX_DIR/$ID"
+mkdir -p "$VOL_DIR/traversable" "$VOL_DIR/aliceonly"
+chown alice:alice "$VOL_DIR/traversable" "$VOL_DIR/aliceonly"
+chmod 711 "$VOL_DIR/traversable"
+chmod 700 "$VOL_DIR/aliceonly"
+printf 'alice secret\n' > "$VOL_DIR/traversable/privonly-alice.txt"
+chown alice:alice "$VOL_DIR/traversable/privonly-alice.txt"
+chmod 600 "$VOL_DIR/traversable/privonly-alice.txt"
+printf 'ancestorgatedtoken\n' > "$VOL_DIR/aliceonly/world-in-privdir.txt"
+chown alice:alice "$VOL_DIR/aliceonly/world-in-privdir.txt"
+chmod 644 "$VOL_DIR/aliceonly/world-in-privdir.txt"
+restart
+expect_results 1 'kMDItemFSName=="privonly-alice*"cd'
+bob_priv=$(spotlight_count bob $PASS2 'kMDItemFSName=="privonly-alice*"cd')
+[ "$bob_priv" = "0" ] \
+    || fail "bob saw alice's 0600 file in a 0711 directory (got '$bob_priv')"
+alice_anc=$(spotlight_count alice $PASS1 'kMDItemTextContent=="ancestorgatedtoken"cd')
+[ "$alice_anc" = "0" ] \
+    || fail "body text inside a 0700 directory was indexed (got '$alice_anc')"
+no_backend_errors
+pass "effective-ID result filtering and ancestor-dir body gating hold across users"
+
 echo "xapian storage: all tests passed"

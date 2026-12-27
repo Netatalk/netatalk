@@ -27,9 +27,11 @@
 #endif
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -619,6 +621,13 @@ static int sl_xapian_ensure_seeded(slq_t *slq, const char *db_id,
             slq->slq_vol->v_path, errbuf);
     }
 
+    if (geteuid() == 0) {
+        LOG(log_info, logtype_sl,
+            "xapian backend: skipping index build for root/admin session on %s",
+            slq->slq_vol->v_path);
+        return -1;
+    }
+
     LOG(log_info, logtype_sl,
         "xapian backend: reconciling index for volume %s",
         slq->slq_vol->v_path);
@@ -685,7 +694,7 @@ static int sl_xapian_fill_results(slq_t *slq)
             continue;
         }
 
-        if (access(path, R_OK) != 0) {
+        if (!unix_path_readable(path, &sb)) {
             LOG(log_debug, logtype_sl,
                 "xapian backend: access denied: %s", path);
             continue;
@@ -782,6 +791,243 @@ static void sl_xapian_close(AFPObj *obj _U_)
 }
 
 /*!
+ * @brief Filter a Xapian candidate path under the session's effective credentials
+ *
+ * Runs outside the index-owner scope before result limits are applied so
+ * unreadable or out-of-scope entries never consume the client's result limit.
+ *
+ * @param[in] path  candidate path from Xapian
+ * @param[in] ctx   slq_t pointer
+ * @returns true when the path is in scope, exists, and is readable
+ */
+static bool sl_xapian_filter_candidate(const char *path, void *ctx)
+{
+    const slq_t *slq = ctx;
+    struct stat sb;
+
+    if (path == NULL || slq == NULL) {
+        return false;
+    }
+
+    if (!sl_path_in_scope(path, slq->slq_scope)) {
+        return false;
+    }
+
+    if (stat(path, &sb) != 0) {
+        return false;
+    }
+
+    return unix_path_readable(path, &sb);
+}
+
+/*!
+ * @brief Recursively remove every entry inside an open directory descriptor
+ *
+ * Refuses to follow symlinks by opening child directories with O_NOFOLLOW.
+ *
+ * @param[in] dirfd  open descriptor of the directory to empty
+ * @returns 0 on success, or -1 on error
+ */
+static int sl_xapian_empty_dir_fd(int dirfd)
+{
+    int dup_fd = dup(dirfd);
+    DIR *dir;
+    const struct dirent *de;
+    int ret = 0;
+
+    if (dup_fd < 0) {
+        return -1;
+    }
+
+    dir = fdopendir(dup_fd);
+
+    if (dir == NULL) {
+        close(dup_fd);
+        return -1;
+    }
+
+    while ((de = readdir(dir)) != NULL) {
+        struct stat st;
+
+        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
+            continue;
+        }
+
+        if (fstatat(dirfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            if (errno != ENOENT) {
+                ret = -1;
+            }
+
+            continue;
+        }
+
+        if (S_ISDIR(st.st_mode)) {
+            int sub_fd = openat(dirfd, de->d_name,
+                                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+            if (sub_fd >= 0) {
+                if (sl_xapian_empty_dir_fd(sub_fd) != 0) {
+                    ret = -1;
+                }
+
+                close(sub_fd);
+            } else if (errno != ENOENT) {
+                ret = -1;
+            }
+
+            if (unlinkat(dirfd, de->d_name, AT_REMOVEDIR) != 0
+                    && errno != ENOENT) {
+                ret = -1;
+            }
+        } else if (unlinkat(dirfd, de->d_name, 0) != 0 && errno != ENOENT) {
+            ret = -1;
+        }
+    }
+
+    closedir(dir);
+    return ret;
+}
+
+/*!
+ * @brief Delete a volume's stale Xapian index directory when it belongs to that
+ *        volume
+ *
+ * Opens index_root and db_id without following symlinks, checks ownership, and
+ * verifies that any database inside db_id matches volume_path and volume_uuid
+ * before removing it. A colliding database belonging to another volume is left
+ * untouched.
+ *
+ * @param[in] index_root   parent directory holding per-volume Xapian indexes
+ * @param[in] db_id        per-volume index directory name
+ * @param[in] volume_path  volume path
+ * @param[in] volume_uuid  volume UUID or fallback name
+ * @returns 0 if cleaned or absent, 1 if left untouched due to mismatch, -1 on error
+ */
+int sl_xapian_cleanup_stale_index_at(const char *index_root,
+                                     const char *db_id,
+                                     const char *volume_path,
+                                     const char *volume_uuid)
+{
+    int root_fd = -1;
+    int db_fd = -1;
+    struct stat root_st;
+    struct stat db_st;
+    char db_path[PATH_MAX];
+    int len;
+    int belongs;
+    int ret = -1;
+
+    if (index_root == NULL || db_id == NULL || !sl_xapian_db_id_safe(db_id)
+            || volume_path == NULL) {
+        return -1;
+    }
+
+    len = snprintf(db_path, sizeof(db_path), "%s/%s", index_root, db_id);
+
+    if (len < 0 || (size_t)len >= sizeof(db_path)) {
+        return -1;
+    }
+
+    sl_xapian_become_index_owner();
+    const uid_t owner = geteuid();
+    root_fd = open(index_root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (root_fd < 0) {
+        ret = errno == ENOENT ? 0 : -1;
+        goto cleanup;
+    }
+
+    if (fstat(root_fd, &root_st) != 0 || root_st.st_uid != owner) {
+        goto cleanup;
+    }
+
+    db_fd = openat(root_fd, db_id,
+                   O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (db_fd < 0) {
+        ret = errno == ENOENT ? 0 : -1;
+        goto cleanup;
+    }
+
+    if (fstat(db_fd, &db_st) != 0 || db_st.st_uid != owner) {
+        goto cleanup;
+    }
+
+    belongs = sl_xapian_index_belongs_to(db_path, volume_path, volume_uuid);
+
+    if (belongs == 0) {
+        LOG(log_warning, logtype_sl,
+            "xapian backend: not removing %s because it belongs to another "
+            "volume", db_path);
+        ret = 1;
+        goto cleanup;
+    }
+
+    if (belongs < 0) {
+        goto cleanup;
+    }
+
+    if (sl_xapian_empty_dir_fd(db_fd) != 0) {
+        goto cleanup;
+    }
+
+    close(db_fd);
+    db_fd = -1;
+
+    if (unlinkat(root_fd, db_id, AT_REMOVEDIR) != 0 && errno != ENOENT) {
+        goto cleanup;
+    }
+
+    LOG(log_info, logtype_sl,
+        "xapian backend: removed stale index %s for volume %s",
+        db_path, volume_path);
+    ret = 0;
+cleanup:
+
+    if (db_fd >= 0) {
+        close(db_fd);
+    }
+
+    if (root_fd >= 0) {
+        close(root_fd);
+    }
+
+    sl_xapian_unbecome_index_owner();
+    return ret;
+}
+
+/*!
+ * @brief Remove a stale Xapian index when a volume no longer uses Xapian
+ *
+ * @param[in] vol  volume opened without the Xapian backend
+ */
+void sl_xapian_cleanup_stale_index(const struct vol *vol)
+{
+    TALLOC_CTX *tmp;
+    const char *db_id;
+
+    if (vol == NULL || vol->v_path == NULL) {
+        return;
+    }
+
+    tmp = talloc_new(NULL);
+
+    if (tmp == NULL) {
+        return;
+    }
+
+    db_id = sl_xapian_db_id(tmp, vol);
+
+    if (db_id != NULL) {
+        (void)sl_xapian_cleanup_stale_index_at(SL_XAPIAN_INDEX_DIR, db_id,
+                                               vol->v_path,
+                                               sl_xapian_volume_uuid(vol));
+    }
+
+    talloc_free(tmp);
+}
+
+/*!
  * @brief Run a Spotlight query on the Xapian index of the volume
  *
  * The call seeds the index first when this process has not. The search
@@ -821,7 +1067,8 @@ static int sl_xapian_open_query(slq_t *slq)
     limit = slq->slq_result_limit;
 
     if (sl_xapian_query(db_path, slq->slq_scope, slq->slq_qstring,
-                        0, limit, &xsq->paths, &xsq->count, &more,
+                        0, limit, sl_xapian_filter_candidate, slq,
+                        &xsq->paths, &xsq->count, &more,
                         errbuf, sizeof(errbuf)) != 0) {
         LOG(log_error, logtype_sl,
             "xapian backend: query failed: %s", errbuf);
@@ -909,11 +1156,21 @@ static int sl_xapian_index_event(const AFPObj *obj _U_,
                                  const char *path,
                                  const char *oldpath)
 {
-    TALLOC_CTX *tmp = talloc_new(NULL);
+    TALLOC_CTX *tmp;
     const char *db_id;
     const char *db_path;
+    const char *volume_uuid = sl_xapian_volume_uuid(vol);
     char errbuf[512] = {0};
     int ret = 0;
+
+    if (geteuid() == 0) {
+        LOG(log_debug, logtype_sl,
+            "xapian backend: skipping index event for root/admin session on %s",
+            vol->v_path);
+        return 0;
+    }
+
+    tmp = talloc_new(NULL);
 
     if (tmp == NULL) {
         return -1;
@@ -939,29 +1196,34 @@ static int sl_xapian_index_event(const AFPObj *obj _U_,
     case SL_INDEX_FILE_CREATE:
     case SL_INDEX_DIR_CREATE:
     case SL_INDEX_FILE_MODIFY:
-        ret = sl_xapian_upsert_path(db_path, path, errbuf, sizeof(errbuf));
+        ret = sl_xapian_upsert_path(db_path, vol->v_path, volume_uuid, path,
+                                    errbuf, sizeof(errbuf));
         break;
 
     case SL_INDEX_FILE_DELETE:
-        ret = sl_xapian_delete_path(db_path, path, errbuf, sizeof(errbuf));
+        ret = sl_xapian_delete_path(db_path, vol->v_path, volume_uuid, path,
+                                    errbuf, sizeof(errbuf));
         break;
 
     case SL_INDEX_DIR_DELETE:
-        ret = sl_xapian_delete_prefix(db_path, path, errbuf, sizeof(errbuf));
+        ret = sl_xapian_delete_prefix(db_path, vol->v_path, volume_uuid, path,
+                                      errbuf, sizeof(errbuf));
         break;
 
     case SL_INDEX_FILE_MOVE:
-        ret = sl_xapian_delete_path(db_path, oldpath, errbuf, sizeof(errbuf));
+        ret = sl_xapian_delete_path(db_path, vol->v_path, volume_uuid, oldpath,
+                                    errbuf, sizeof(errbuf));
 
         if (ret == 0) {
-            ret = sl_xapian_upsert_path(db_path, path, errbuf, sizeof(errbuf));
+            ret = sl_xapian_upsert_path(db_path, vol->v_path, volume_uuid, path,
+                                        errbuf, sizeof(errbuf));
         }
 
         break;
 
     case SL_INDEX_DIR_MOVE:
-        ret = sl_xapian_reindex_subtree(db_path, vol->v_path, path, oldpath,
-                                        errbuf, sizeof(errbuf));
+        ret = sl_xapian_reindex_subtree(db_path, vol->v_path, volume_uuid, path,
+                                        oldpath, errbuf, sizeof(errbuf));
         break;
     }
 

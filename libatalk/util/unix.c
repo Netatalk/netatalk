@@ -375,6 +375,111 @@ int usage_level_pct(int level)
     return usage_warn_pct[level - 1];
 }
 
+/*!
+ * @brief Check whether the calling session's effective credentials can read a
+ *        path
+ *
+ * Login in afpd changes only effective IDs (seteuid/setegid), leaving real UID
+ * 0 on root-started sessions, where access() tests root instead of the user.
+ * Opening the file or directory asks the kernel directly with the effective
+ * UID, effective GID, supplementary groups, and any POSIX or NFSv4 ACLs.
+ *
+ * @param[in] path  filesystem path
+ * @param[in] sb    stat result for path, or NULL to stat internally
+ * @returns true when the effective credentials may read path, false otherwise
+ */
+bool unix_path_readable(const char *path, const struct stat *sb)
+{
+    struct stat local_sb;
+    int fd;
+
+    if (path == NULL) {
+        return false;
+    }
+
+    if (sb == NULL) {
+        if (stat(path, &local_sb) != 0) {
+            return false;
+        }
+
+        sb = &local_sb;
+    }
+
+    if (S_ISDIR(sb->st_mode)) {
+        fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+        if (fd >= 0) {
+            close(fd);
+            return true;
+        }
+
+        if (errno != ELOOP
+#ifdef EMLINK
+                && errno != EMLINK
+#endif
+#ifdef EFTYPE
+                && errno != EFTYPE
+#endif
+           ) {
+            return false;
+        }
+
+        /* Symlink to directory: stat() already resolved the target. */
+#ifdef AT_EACCESS
+        return faccessat(AT_FDCWD, path, R_OK, AT_EACCESS) == 0;
+#else
+        fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+
+        if (fd >= 0) {
+            close(fd);
+            return true;
+        }
+
+        return false;
+#endif
+    }
+
+    if (S_ISREG(sb->st_mode)) {
+        fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+
+        if (fd >= 0) {
+            close(fd);
+            return true;
+        }
+
+        if (errno != ELOOP
+#ifdef EMLINK
+                && errno != EMLINK
+#endif
+#ifdef EFTYPE
+                && errno != EFTYPE
+#endif
+           ) {
+            return false;
+        }
+
+        /* Symlink to regular file: stat() already resolved the target. */
+#ifdef AT_EACCESS
+        return faccessat(AT_FDCWD, path, R_OK, AT_EACCESS) == 0;
+#else
+        fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+
+        if (fd >= 0) {
+            close(fd);
+            return true;
+        }
+
+        return false;
+#endif
+    }
+
+#ifdef AT_EACCESS
+    return faccessat(AT_FDCWD, path, R_OK, AT_EACCESS) == 0;
+#else
+    return false;
+#endif
+}
+
 static uid_t saved_uid = -1;
 static int root_nesting = 0;
 

@@ -25,6 +25,15 @@
 
 #include <sys/stat.h>
 #include <sys/types.h>
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__sun)
+#include <sys/acl.h>
+#elif defined(__linux__)
+#include <sys/xattr.h>
+#ifdef HAVE_POSIX_ACLS
+#include <sys/acl.h>
+#include <acl/libacl.h>
+#endif
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -47,6 +56,8 @@
 #include <xapian.h>
 #include <magic.h>
 
+extern "C" bool unix_path_readable(const char *path, const struct stat *sb);
+
 namespace
 {
 
@@ -58,6 +69,8 @@ const Xapian::valueno VALUE_MIME = 4;
 const Xapian::valueno VALUE_GENERATION = 5;
 const size_t TEXT_MAX_BYTES = 16 * 1024 * 1024;
 const size_t TEXT_SAMPLE_BYTES = 4096;
+const Xapian::doccount QUERY_PAGE_SIZE = 256;
+const size_t QUERY_MAX_CANDIDATES = 100000;
 const char METADATA_SCHEMA_VERSION[] = "netatalk.schema_version";
 const char METADATA_VOLUME_UUID[] = "netatalk.volume_uuid";
 const char METADATA_VOLUME_PATH[] = "netatalk.volume_path";
@@ -524,19 +537,341 @@ bool document_mime(const std::string &mime)
            || presentation_mime(mime);
 }
 
-std::string detect_mime(magic_t magic,
-                        const std::string &path,
-                        const struct stat &st)
+/*
+ * Return true if the open file or directory descriptor carries an extended
+ * (non-trivial) ACL beyond classic POSIX permission bits. Fails closed (returns
+ * true) on unexpected errors so body text is not exposed when ACL status cannot
+ * be determined.
+ */
+bool fd_has_extended_acl(int fd)
+{
+    if (fd < 0) {
+        return true;
+    }
+
+#if defined(__APPLE__)
+    errno = 0;
+    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
+
+    if (acl == nullptr) {
+        if (errno == ENOENT || errno == ENOTSUP || errno == EOPNOTSUPP
+                || errno == EINVAL) {
+            return false;
+        }
+
+        return true;
+    }
+
+    acl_entry_t entry = nullptr;
+    bool has = (acl_get_entry(acl, ACL_FIRST_ENTRY, &entry) == 0);
+    acl_free(acl);
+    return has;
+#elif defined(__linux__)
+#ifdef HAVE_POSIX_ACLS
+    errno = 0;
+    int ext = acl_extended_fd(fd);
+
+    if (ext > 0) {
+        return true;
+    }
+
+    if (ext < 0 && errno != ENOTSUP && errno != EOPNOTSUPP
+            && errno != ENOSYS && errno != ENODATA) {
+        return true;
+    }
+
+#else
+    /* A minimal 3-entry POSIX ACL xattr is 4 + 3*8 = 28 bytes. */
+    errno = 0;
+    ssize_t psz = fgetxattr(fd, "system.posix_acl_access", nullptr, 0);
+
+    if (psz > 28) {
+        return true;
+    }
+
+    if (psz < 0 && errno != ENODATA && errno != ENOTSUP
+            && errno != EOPNOTSUPP && errno != ENOSYS) {
+        return true;
+    }
+
+#endif
+    errno = 0;
+    ssize_t nsz = fgetxattr(fd, "system.nfs4_acl", nullptr, 0);
+
+    if (nsz >= 0) {
+        return true;
+    }
+
+    if (errno != ENODATA && errno != ENOTSUP && errno != EOPNOTSUPP
+            && errno != ENOSYS) {
+        return true;
+    }
+
+    return false;
+#elif defined(__FreeBSD__)
+    const acl_type_t types[] = { ACL_TYPE_NFS4, ACL_TYPE_ACCESS };
+
+    for (acl_type_t t : types) {
+        errno = 0;
+        acl_t acl = acl_get_fd_np(fd, t);
+
+        if (acl == nullptr) {
+            if (errno == EINVAL || errno == EOPNOTSUPP || errno == ENOTSUP
+                    || errno == ENOENT) {
+                continue;
+            }
+
+            return true;
+        }
+
+        int trivial = 0;
+        int rc = acl_is_trivial_np(acl, &trivial);
+        acl_free(acl);
+
+        if (rc != 0 || trivial == 0) {
+            return true;
+        }
+    }
+
+    return false;
+#elif defined(__sun)
+    acl_t *aclp = nullptr;
+    errno = 0;
+
+    if (facl_get(fd, ACL_NO_TRIVIAL, &aclp) != 0) {
+        if (errno == ENOSYS || errno == ENOTSUP || errno == EINVAL) {
+            return false;
+        }
+
+        return true;
+    }
+
+    if (aclp != nullptr) {
+        acl_free(aclp);
+        return true;
+    }
+
+    return false;
+#else
+    return false;
+#endif
+}
+
+bool dir_fd_is_public(int dirfd, const struct stat &st)
+{
+    return (st.st_mode & S_IXOTH) != 0 && !fd_has_extended_acl(dirfd);
+}
+
+int open_dir_nofollow(int parent_fd, const char *name, struct stat &st)
+{
+    int fd = openat(parent_fd, name,
+                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode)) {
+        int saved_errno = errno != 0 ? errno : ENOTDIR;
+        close(fd);
+        errno = saved_errno;
+        return -1;
+    }
+
+    return fd;
+}
+
+int open_reg_nofollow(int parent_fd,
+                      const char *name,
+                      const struct stat &expected_st,
+                      struct stat &fst)
+{
+    int fd = openat(parent_fd, name,
+                    O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+
+    if (fd < 0) {
+        return -1;
+    }
+
+    if (fstat(fd, &fst) != 0
+            || !S_ISREG(fst.st_mode)
+            || fst.st_dev != expected_st.st_dev
+            || fst.st_ino != expected_st.st_ino) {
+        close(fd);
+        errno = ELOOP;
+        return -1;
+    }
+
+    return fd;
+}
+
+bool verify_write_identity(const Xapian::Database &db,
+                           const std::string &volume_path,
+                           const std::string &volume_uuid,
+                           std::string &errmsg)
+{
+    std::string stored_schema = db.get_metadata(METADATA_SCHEMA_VERSION);
+
+    if (stored_schema.empty()) {
+        return true;
+    }
+
+    std::string stored_path = db.get_metadata(METADATA_VOLUME_PATH);
+    std::string stored_uuid = db.get_metadata(METADATA_VOLUME_UUID);
+
+    if (stored_path != volume_path) {
+        errmsg = "Xapian index identity mismatch: database belongs to '"
+                 + stored_path + "', not '" + volume_path + "'";
+        return false;
+    }
+
+    if (!volume_uuid.empty() && !stored_uuid.empty()
+            && stored_uuid != volume_uuid) {
+        errmsg = "Xapian index identity mismatch: database UUID '"
+                 + stored_uuid + "' does not match '" + volume_uuid + "'";
+        return false;
+    }
+
+    return true;
+}
+
+std::string strip_trailing_slashes(const std::string &s)
+{
+    size_t end = s.size();
+
+    while (end > 1 && s[end - 1] == '/') {
+        end--;
+    }
+
+    return s.substr(0, end);
+}
+
+/*
+ * Walk from volume_path down to the parent directory of path using openat()
+ * with O_NOFOLLOW so no symlink can redirect indexing, and compute whether
+ * every ancestor directory up to and including volume_path is world-searchable
+ * and free of extended ACLs.
+ *
+ * When path equals volume_path, sets parent_fd = -1 and is_root = true.
+ */
+bool open_parent_relative_to_volume(const std::string &volume_path,
+                                    const std::string &path,
+                                    int &parent_fd,
+                                    std::string &base_name,
+                                    bool &ancestors_public,
+                                    bool &is_root,
+                                    dev_t &volume_dev,
+                                    std::string &errmsg)
+{
+    parent_fd = -1;
+    base_name.clear();
+    ancestors_public = false;
+    is_root = false;
+    std::string norm_vol = strip_trailing_slashes(volume_path);
+    std::string norm_path = strip_trailing_slashes(path);
+
+    if (!path_in_scope(norm_path, norm_vol)) {
+        errmsg = path + " is outside volume " + volume_path;
+        return false;
+    }
+
+    struct stat root_st;
+
+    int cur_fd = open_dir_nofollow(AT_FDCWD, norm_vol.c_str(), root_st);
+
+    if (cur_fd < 0) {
+        errmsg = norm_vol + ": " + strerror(errno);
+        return false;
+    }
+
+    volume_dev = root_st.st_dev;
+    bool pub = dir_fd_is_public(cur_fd, root_st);
+
+    if (norm_path == norm_vol) {
+        close(cur_fd);
+        ancestors_public = pub;
+        is_root = true;
+        return true;
+    }
+
+    size_t pos = norm_vol == "/" ? 1 : norm_vol.size() + 1;
+    std::vector<std::string> parts;
+
+    while (pos < norm_path.size()) {
+        size_t slash = norm_path.find('/', pos);
+        std::string comp = (slash == std::string::npos)
+                           ? norm_path.substr(pos)
+                           : norm_path.substr(pos, slash - pos);
+
+        if (comp.empty() || comp == "." || comp == "..") {
+            close(cur_fd);
+            errmsg = path + ": invalid path component";
+            return false;
+        }
+
+        parts.push_back(comp);
+
+        if (slash == std::string::npos) {
+            break;
+        }
+
+        pos = slash + 1;
+    }
+
+    if (parts.empty()) {
+        close(cur_fd);
+        ancestors_public = pub;
+        is_root = true;
+        return true;
+    }
+
+    for (size_t i = 0; i + 1 < parts.size(); i++) {
+        struct stat dir_st;
+        int next_fd = open_dir_nofollow(cur_fd, parts[i].c_str(), dir_st);
+        int saved_errno = errno;
+        close(cur_fd);
+
+        if (next_fd < 0) {
+            errno = saved_errno;
+            errmsg = path + ": " + strerror(saved_errno);
+            return false;
+        }
+
+        if (dir_st.st_dev != volume_dev) {
+            close(next_fd);
+            errno = EXDEV;
+            errmsg = path + ": crosses filesystem boundary";
+            return false;
+        }
+
+        pub = pub && dir_fd_is_public(next_fd, dir_st);
+        cur_fd = next_fd;
+    }
+
+    parent_fd = cur_fd;
+    base_name = parts.back();
+    ancestors_public = pub;
+    return true;
+}
+
+std::string detect_mime_fd(magic_t magic,
+                           int file_fd,
+                           const struct stat &st)
 {
     if (S_ISDIR(st.st_mode)) {
         return "inode/directory";
     }
 
-    if (!S_ISREG(st.st_mode) || access(path.c_str(), R_OK) != 0) {
+    if (!S_ISREG(st.st_mode) || file_fd < 0) {
         return "";
     }
 
-    const char *mime = magic != nullptr ? magic_file(magic, path.c_str()) : nullptr;
+    if (lseek(file_fd, 0, SEEK_SET) == static_cast<off_t>(-1)) {
+        return "application/octet-stream";
+    }
+
+    const char *mime = magic != nullptr
+                       ? magic_descriptor(magic, file_fd) : nullptr;
 
     if (mime == nullptr || mime[0] == '\0') {
         return "application/octet-stream";
@@ -548,9 +883,10 @@ std::string detect_mime(magic_t magic,
 void index_document_mime(Xapian::Document &doc,
                          const std::string &path,
                          const struct stat &st,
+                         int file_fd,
                          magic_t magic)
 {
-    std::string mime = detect_mime(magic, path, st);
+    std::string mime = detect_mime_fd(magic, file_fd, st);
     std::string lower_path = lower_string(path);
 
     if (!mime.empty()) {
@@ -611,29 +947,18 @@ void index_document_mime(Xapian::Document &doc,
     }
 }
 
-bool read_text_file(const std::string &path,
-                    const struct stat &st,
-                    std::string &text)
+bool read_text_fd(int file_fd,
+                  const struct stat &st,
+                  bool ancestors_public,
+                  std::string &text)
 {
-    if (!S_ISREG(st.st_mode) || st.st_size <= 0
+    if (!ancestors_public
+            || file_fd < 0
+            || !S_ISREG(st.st_mode)
+            || st.st_size <= 0
             || static_cast<uint64_t>(st.st_size) > TEXT_MAX_BYTES
-            || (st.st_mode & S_IROTH) == 0) {
-        return false;
-    }
-
-    int fd = open(path.c_str(),
-                  O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-
-    if (fd < 0) {
-        return false;
-    }
-
-    if (struct stat fst; fstat(fd, &fst) != 0
-            || !S_ISREG(fst.st_mode)
-            || fst.st_dev != st.st_dev
-            || fst.st_ino != st.st_ino
-            || fst.st_size != st.st_size) {
-        close(fd);
+            || (st.st_mode & S_IROTH) == 0
+            || fd_has_extended_acl(file_fd)) {
         return false;
     }
 
@@ -641,14 +966,14 @@ bool read_text_file(const std::string &path,
     size_t off = 0;
 
     while (off < buf.size()) {
-        ssize_t n = read(fd, &buf[off], buf.size() - off);
+        ssize_t n = pread(file_fd, &buf[off], buf.size() - off,
+                          static_cast<off_t>(off));
 
         if (n < 0) {
             if (errno == EINTR) {
                 continue;
             }
 
-            close(fd);
             return false;
         }
 
@@ -658,8 +983,6 @@ bool read_text_file(const std::string &path,
 
         off += static_cast<size_t>(n);
     }
-
-    close(fd);
 
     if (memchr(buf.data(), '\0', std::min(off, TEXT_SAMPLE_BYTES)) != nullptr) {
         return false;
@@ -675,7 +998,9 @@ bool read_text_file(const std::string &path,
 
 void index_document_text(const Xapian::Document &doc,
                          const std::string &path,
-                         const struct stat &st)
+                         const struct stat &st,
+                         int file_fd,
+                         bool ancestors_public)
 {
     std::string name = basename_of(path);
     Xapian::TermGenerator tg;
@@ -685,7 +1010,7 @@ void index_document_text(const Xapian::Document &doc,
     if (S_ISREG(st.st_mode)) {
         std::string text;
 
-        if (read_text_file(path, st, text)) {
+        if (read_text_fd(file_fd, st, ancestors_public, text)) {
             tg.increase_termpos();
             tg.index_text(text, 1, "B");
         }
@@ -696,6 +1021,8 @@ void index_document_text(const Xapian::Document &doc,
 // document has no database behind it, so nothing here touches the index.
 Xapian::Document build_document(const std::string &path,
                                 const struct stat &st,
+                                int file_fd,
+                                bool ancestors_public,
                                 magic_t magic,
                                 const std::string *generation)
 {
@@ -711,14 +1038,16 @@ Xapian::Document build_document(const std::string &path,
         doc.add_value(VALUE_GENERATION, *generation);
     }
 
-    index_document_mime(doc, path, st, magic);
-    index_document_text(doc, path, st);
+    index_document_mime(doc, path, st, file_fd, magic);
+    index_document_text(doc, path, st, file_fd, ancestors_public);
     return doc;
 }
 
 void upsert_document(IndexWriter &db,
                      const std::string &path,
                      const struct stat &st,
+                     int file_fd,
+                     bool ancestors_public,
                      magic_t magic,
                      const std::string *generation = nullptr)
 {
@@ -731,7 +1060,8 @@ void upsert_document(IndexWriter &db,
         return;
     }
 
-    Xapian::Document doc = build_document(path, st, magic, generation);
+    Xapian::Document doc = build_document(path, st, file_fd, ancestors_public,
+                                          magic, generation);
     db.with([&unique, &doc](Xapian::WritableDatabase & w) {
         w.replace_document(unique, doc);
     });
@@ -760,37 +1090,38 @@ void preserve_existing_documents(IndexWriter &db,
     });
 }
 
-bool walk_volume(IndexWriter &db,
-                 const std::string &path,
-                 dev_t volume_dev,
-                 magic_t magic,
-                 const std::string &generation,
-                 std::string &errmsg)
+/*
+ * Walk an already-opened directory descriptor (taking ownership of dir_fd via
+ * fdopendir). Every child is inspected with fstatat(..., AT_SYMLINK_NOFOLLOW)
+ * and opened with openat(..., O_NOFOLLOW) so a directory swapped for a symlink
+ * mid-walk cannot redirect traversal or extraction.
+ */
+bool walk_volume_dir(IndexWriter &db,
+                     int dir_fd,
+                     const std::string &path,
+                     const struct stat &dir_st,
+                     dev_t volume_dev,
+                     bool ancestors_public,
+                     magic_t magic,
+                     const std::string &generation,
+                     std::string &errmsg)
 {
-    struct stat st;
-
-    if (lstat(path.c_str(), &st) != 0) {
-        preserve_existing_documents(db, path, generation);
+    if (dir_st.st_dev != volume_dev) {
+        close(dir_fd);
         return true;
     }
 
-    if (st.st_dev != volume_dev) {
-        return true;
-    }
-
-    upsert_document(db, path, st, magic, &generation);
-
-    if (!S_ISDIR(st.st_mode)) {
-        return true;
-    }
-
-    DIR *dir = opendir(path.c_str());
+    upsert_document(db, path, dir_st, -1, ancestors_public, magic, &generation);
+    bool this_public = ancestors_public && dir_fd_is_public(dir_fd, dir_st);
+    DIR *dir = fdopendir(dir_fd);
 
     if (dir == nullptr) {
+        close(dir_fd);
         preserve_existing_documents(db, path, generation);
         return true;
     }
 
+    int dfd = dirfd(dir);
     const struct dirent *de;
 
     for (;;) {
@@ -812,54 +1143,88 @@ bool walk_volume(IndexWriter &db,
         }
 
         child += de->d_name;
+        struct stat st;
 
-        if (!walk_volume(db, child, volume_dev, magic, generation, errmsg)) {
-            closedir(dir);
-            return false;
+        if (fstatat(dfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            preserve_existing_documents(db, child, generation);
+            continue;
+        }
+
+        if (st.st_dev != volume_dev) {
+            continue;
+        }
+
+        if (S_ISDIR(st.st_mode)) {
+            struct stat child_st;
+            int child_fd = open_dir_nofollow(dfd, de->d_name, child_st);
+
+            if (child_fd < 0) {
+                preserve_existing_documents(db, child, generation);
+                continue;
+            }
+
+            if (child_st.st_dev != st.st_dev || child_st.st_ino != st.st_ino) {
+                close(child_fd);
+                preserve_existing_documents(db, child, generation);
+                continue;
+            }
+
+            if (!walk_volume_dir(db, child_fd, child, child_st, volume_dev,
+                                 this_public, magic, generation, errmsg)) {
+                closedir(dir);
+                return false;
+            }
+        } else if (S_ISREG(st.st_mode)) {
+            struct stat fst;
+            int file_fd = open_reg_nofollow(dfd, de->d_name, st, fst);
+            const struct stat &use_st = file_fd >= 0 ? fst : st;
+            upsert_document(db, child, use_st, file_fd, this_public, magic,
+                            &generation);
+
+            if (file_fd >= 0) {
+                close(file_fd);
+            }
+        } else {
+            /* Symlinks and special files are not indexed */
+            upsert_document(db, child, st, -1, false, magic, &generation);
         }
     }
 
     if (errno != 0) {
         preserve_existing_documents(db, path, generation);
-        closedir(dir);
-        return true;
     }
 
     closedir(dir);
     return true;
 }
 
-bool walk_subtree(IndexWriter &db,
-                  const std::string &path,
-                  dev_t volume_dev,
-                  magic_t magic,
-                  const std::string *generation,
-                  std::string &errmsg)
+bool walk_subtree_dir(IndexWriter &db,
+                      int dir_fd,
+                      const std::string &path,
+                      const struct stat &dir_st,
+                      dev_t volume_dev,
+                      bool ancestors_public,
+                      magic_t magic,
+                      const std::string *generation,
+                      std::string &errmsg)
 {
-    struct stat st;
-
-    if (lstat(path.c_str(), &st) != 0) {
-        errmsg = path + ": " + strerror(errno);
-        return false;
-    }
-
-    if (st.st_dev != volume_dev) {
+    if (dir_st.st_dev != volume_dev) {
+        close(dir_fd);
         return true;
     }
 
-    upsert_document(db, path, st, magic, generation);
-
-    if (!S_ISDIR(st.st_mode)) {
-        return true;
-    }
-
-    DIR *dir = opendir(path.c_str());
+    upsert_document(db, path, dir_st, -1, ancestors_public, magic, generation);
+    bool this_public = ancestors_public && dir_fd_is_public(dir_fd, dir_st);
+    DIR *dir = fdopendir(dir_fd);
 
     if (dir == nullptr) {
-        errmsg = path + ": " + strerror(errno);
+        int saved_errno = errno;
+        close(dir_fd);
+        errmsg = path + ": " + strerror(saved_errno);
         return false;
     }
 
+    int dfd = dirfd(dir);
     const struct dirent *de;
 
     for (;;) {
@@ -881,10 +1246,52 @@ bool walk_subtree(IndexWriter &db,
         }
 
         child += de->d_name;
+        struct stat st;
 
-        if (!walk_subtree(db, child, volume_dev, magic, generation, errmsg)) {
+        if (fstatat(dfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+            errmsg = child + ": " + strerror(errno);
             closedir(dir);
             return false;
+        }
+
+        if (st.st_dev != volume_dev) {
+            continue;
+        }
+
+        if (S_ISDIR(st.st_mode)) {
+            struct stat child_st;
+            int child_fd = open_dir_nofollow(dfd, de->d_name, child_st);
+
+            if (child_fd < 0) {
+                errmsg = child + ": " + strerror(errno);
+                closedir(dir);
+                return false;
+            }
+
+            if (child_st.st_dev != st.st_dev || child_st.st_ino != st.st_ino) {
+                close(child_fd);
+                errmsg = child + ": directory changed during walk";
+                closedir(dir);
+                return false;
+            }
+
+            if (!walk_subtree_dir(db, child_fd, child, child_st, volume_dev,
+                                  this_public, magic, generation, errmsg)) {
+                closedir(dir);
+                return false;
+            }
+        } else if (S_ISREG(st.st_mode)) {
+            struct stat fst;
+            int file_fd = open_reg_nofollow(dfd, de->d_name, st, fst);
+            const struct stat &use_st = file_fd >= 0 ? fst : st;
+            upsert_document(db, child, use_st, file_fd, this_public, magic,
+                            generation);
+
+            if (file_fd >= 0) {
+                close(file_fd);
+            }
+        } else {
+            upsert_document(db, child, st, -1, false, magic, generation);
         }
     }
 
@@ -1212,6 +1619,8 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
                                    char *errbuf,
                                    size_t errlen)
 {
+    int root_fd = -1;
+
     try {
         std::string magic_error;
         MagicCookie magic;
@@ -1229,13 +1638,29 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
 
         struct stat root_st;
 
-        if (lstat(volume_path, &root_st) != 0) {
+        root_fd = open_dir_nofollow(AT_FDCWD, volume_path, root_st);
+
+        if (root_fd < 0) {
             set_error(errbuf, errlen,
                       std::string(volume_path) + ": " + strerror(errno));
             return -1;
         }
 
+        const char *uuid = volume_uuid ? volume_uuid : "";
         IndexWriter db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        std::string id_error;
+        bool id_ok = db.with([volume_path, uuid,
+        &id_error](const Xapian::WritableDatabase & w) {
+            return verify_write_identity(w, volume_path, uuid, id_error);
+        });
+
+        if (!id_ok) {
+            close(root_fd);
+            root_fd = -1;
+            set_error(errbuf, errlen, id_error);
+            return -1;
+        }
+
         std::string generation = db.with([](const Xapian::WritableDatabase & w) {
             return next_generation_id(w);
         });
@@ -1245,9 +1670,12 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
             w.set_metadata(METADATA_RECONCILE_IN_PROGRESS, generation);
             w.set_metadata(METADATA_DIRTY, "1");
         });
+        /* walk_volume_dir takes ownership of root_fd */
+        int walk_fd = root_fd;
+        root_fd = -1;
 
-        if (!walk_volume(db, volume_path, root_st.st_dev, magic.get(),
-                         generation, walk_error)) {
+        if (!walk_volume_dir(db, walk_fd, volume_path, root_st, root_st.st_dev,
+                             true, magic.get(), generation, walk_error)) {
             tx.cancel();
             set_error(errbuf, errlen,
                       std::string("could not reconcile Xapian index: ")
@@ -1255,21 +1683,31 @@ extern "C" int sl_xapian_reconcile(const char *db_path,
             return -1;
         }
 
-        db.with([volume_path, volume_uuid,
-        &generation](Xapian::WritableDatabase & w) {
+        db.with([volume_path, uuid, &generation](Xapian::WritableDatabase & w) {
             delete_stale_documents(w, volume_path, generation);
-            set_complete_metadata(w, volume_path,
-                                  volume_uuid ? volume_uuid : "", generation);
+            set_complete_metadata(w, volume_path, uuid, generation);
         });
         tx.commit();
         return 0;
     } catch (const Xapian::Error &e) {
+        if (root_fd >= 0) {
+            close(root_fd);
+        }
+
         set_error(errbuf, errlen, e.get_description());
         return -1;
     } catch (const std::exception &e) {
+        if (root_fd >= 0) {
+            close(root_fd);
+        }
+
         set_error(errbuf, errlen, e.what());
         return -1;
     } catch (...) {
+        if (root_fd >= 0) {
+            close(root_fd);
+        }
+
         set_error(errbuf, errlen, "unknown Xapian exception");
         return -1;
     }
@@ -1306,11 +1744,35 @@ extern "C" int sl_xapian_index_ready(const char *db_path,
     }
 }
 
+extern "C" int sl_xapian_index_belongs_to(const char *db_path,
+                                          const char *volume_path,
+                                          const char *volume_uuid)
+{
+    try {
+        if (db_path == nullptr || volume_path == nullptr) {
+            return -1;
+        }
+
+        IndexOwnerScope owner;
+        Xapian::Database db(db_path);
+        const char *uuid = volume_uuid ? volume_uuid : "";
+        std::string errmsg;
+        return verify_write_identity(db, volume_path, uuid, errmsg) ? 1 : 0;
+    } catch (const Xapian::DatabaseOpeningError &) {
+        /* No valid database inside the directory: safe to clean up */
+        return 1;
+    } catch (...) {
+        return -1;
+    }
+}
+
 extern "C" int sl_xapian_query(const char *db_path,
                                const char *scope,
                                const char *qstring,
                                size_t offset,
                                size_t limit,
+                               sl_xapian_path_filter_fn filter_cb,
+                               void *filter_ctx,
                                char ***paths,
                                size_t *count,
                                int *more,
@@ -1338,37 +1800,83 @@ extern "C" int sl_xapian_query(const char *db_path,
             return 0;
         }
 
-        /* the path of each match in order, or "" for one out of scope */
-        std::vector<std::string> matched;
-        Xapian::doccount ask = 0;
-        {
-            IndexOwnerScope owner;
-            Xapian::Database db(db_path);
-            Xapian::Enquire enquire(db);
-            enquire.set_query(build_query(db, terms));
-            /* limit 0 = unlimited: ask for every document in the index */
-            ask = limit == 0 ? db.get_doccount()
-                  : static_cast<Xapian::doccount>(limit);
-            Xapian::MSet matches = enquire.get_mset(
-                                       static_cast<Xapian::doccount>(offset),
-                                       ask + 1);
-
-            for (auto it = matches.begin(); it != matches.end(); ++it) {
-                std::string path = it.get_document().get_value(VALUE_PATH);
-                matched.push_back(path_in_scope(path, scope) ? path : "");
-            }
-        }
-        /* the session, not the index owner, checks the files */
         std::vector<std::string> out;
+        Xapian::doccount cur_offset = static_cast<Xapian::doccount>(offset);
+        size_t examined = 0;
+        bool xapian_has_more = true;
 
-        for (const auto &path : matched) {
-            if (out.size() >= ask) {
+        /*
+         * Page through Xapian matches in bounded batches so unlimited queries
+         * never request db.get_doccount() in one shot, and filter candidates as
+         * the session user BEFORE applying the result limit so unreadable files
+         * cannot starve visible results.
+         */
+        while (xapian_has_more) {
+            if (examined >= QUERY_MAX_CANDIDATES) {
                 *more = 1;
                 break;
             }
 
-            if (!path.empty() && access(path.c_str(), F_OK) == 0) {
+            Xapian::doccount remaining_cap = static_cast<Xapian::doccount>(
+                                                 QUERY_MAX_CANDIDATES - examined);
+            Xapian::doccount batch_size = std::min(QUERY_PAGE_SIZE,
+                                                   remaining_cap);
+            std::vector<std::string> batch;
+            batch.reserve(batch_size);
+            {
+                IndexOwnerScope owner;
+                Xapian::Database db(db_path);
+                Xapian::Enquire enquire(db);
+                enquire.set_query(build_query(db, terms));
+                Xapian::MSet matches = enquire.get_mset(cur_offset, batch_size);
+
+                for (auto it = matches.begin(); it != matches.end(); ++it) {
+                    std::string path = it.get_document().get_value(VALUE_PATH);
+                    batch.push_back(path_in_scope(path, scope) ? path : "");
+                }
+
+                xapian_has_more = (matches.size() == batch_size);
+            }
+            cur_offset += static_cast<Xapian::doccount>(batch.size());
+            examined += batch.size();
+
+            if (batch.empty()) {
+                break;
+            }
+
+            /* Session-credential filtering runs outside IndexOwnerScope. */
+            bool hit_limit = false;
+
+            for (const auto &path : batch) {
+                if (path.empty()) {
+                    continue;
+                }
+
+                bool visible = false;
+
+                if (filter_cb != nullptr) {
+                    visible = filter_cb(path.c_str(), filter_ctx);
+                } else {
+                    struct stat sb;
+                    visible = (stat(path.c_str(), &sb) == 0
+                               && unix_path_readable(path.c_str(), &sb));
+                }
+
+                if (!visible) {
+                    continue;
+                }
+
+                if (limit > 0 && out.size() >= limit) {
+                    *more = 1;
+                    hit_limit = true;
+                    break;
+                }
+
                 out.push_back(path);
+            }
+
+            if (hit_limit) {
+                break;
             }
         }
 
@@ -1409,60 +1917,189 @@ extern "C" int sl_xapian_query(const char *db_path,
 }
 
 extern "C" int sl_xapian_upsert_path(const char *db_path,
+                                     const char *volume_path,
+                                     const char *volume_uuid,
                                      const char *path,
                                      char *errbuf,
                                      size_t errlen)
 {
+    int parent_fd = -1;
+    int file_fd = -1;
+
     try {
         std::string magic_error;
         MagicCookie magic;
 
-        if (db_path == nullptr || path == nullptr) {
+        if (db_path == nullptr || volume_path == nullptr || path == nullptr) {
             return 0;
+        }
+
+        const char *uuid = volume_uuid ? volume_uuid : "";
+        std::string base_name;
+        bool ancestors_public = false;
+        bool is_root = false;
+        dev_t vol_dev = 0;
+        std::string nav_err;
+
+        if (!open_parent_relative_to_volume(volume_path, path, parent_fd,
+                                            base_name, ancestors_public,
+                                            is_root, vol_dev, nav_err)) {
+            if (errno == ENOENT || errno == ENOTDIR) {
+                return sl_xapian_delete_path(db_path, volume_path, uuid, path,
+                                             errbuf, errlen);
+            }
+
+            set_error(errbuf, errlen, nav_err);
+            return -1;
         }
 
         struct stat st;
 
-        if (lstat(path, &st) != 0) {
-            return sl_xapian_delete_path(db_path, path, errbuf, errlen);
+        int stat_rc = is_root ? lstat(volume_path, &st)
+                      : fstatat(parent_fd, base_name.c_str(), &st,
+                                AT_SYMLINK_NOFOLLOW);
+
+        if (stat_rc != 0) {
+            int saved_errno = errno;
+
+            if (parent_fd >= 0) {
+                close(parent_fd);
+                parent_fd = -1;
+            }
+
+            if (saved_errno == ENOENT || saved_errno == ENOTDIR) {
+                return sl_xapian_delete_path(db_path, volume_path, uuid, path,
+                                             errbuf, errlen);
+            }
+
+            set_error(errbuf, errlen,
+                      std::string(path) + ": " + strerror(saved_errno));
+            return -1;
+        }
+
+        if (st.st_dev != vol_dev) {
+            if (parent_fd >= 0) {
+                close(parent_fd);
+                parent_fd = -1;
+            }
+
+            return 0;
         }
 
         if (!magic.open(magic_error)) {
+            if (parent_fd >= 0) {
+                close(parent_fd);
+                parent_fd = -1;
+            }
+
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ") + magic_error);
             return -1;
         }
 
+        struct stat use_st = st;
+
+        if (!is_root && S_ISREG(st.st_mode)) {
+            struct stat fst;
+            file_fd = open_reg_nofollow(parent_fd, base_name.c_str(), st, fst);
+
+            if (file_fd >= 0) {
+                use_st = fst;
+            }
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+            parent_fd = -1;
+        }
+
         IndexWriter db(db_path, Xapian::DB_CREATE_OR_OPEN);
-        upsert_document(db, path, st, magic.get());
+        std::string id_error;
+        bool id_ok = db.with([volume_path, uuid,
+        &id_error](const Xapian::WritableDatabase & w) {
+            return verify_write_identity(w, volume_path, uuid, id_error);
+        });
+
+        if (!id_ok) {
+            if (file_fd >= 0) {
+                close(file_fd);
+                file_fd = -1;
+            }
+
+            set_error(errbuf, errlen, id_error);
+            return -1;
+        }
+
+        upsert_document(db, path, use_st, file_fd, ancestors_public,
+                        magic.get());
+
+        if (file_fd >= 0) {
+            close(file_fd);
+            file_fd = -1;
+        }
+
         db.with([](Xapian::WritableDatabase & w) {
             w.commit();
         });
         return 0;
     } catch (const Xapian::Error &e) {
+        if (file_fd >= 0) {
+            close(file_fd);
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+        }
+
         set_error(errbuf, errlen, e.get_description());
         return -1;
     } catch (const std::exception &e) {
+        if (file_fd >= 0) {
+            close(file_fd);
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+        }
+
         set_error(errbuf, errlen, e.what());
         return -1;
     } catch (...) {
+        if (file_fd >= 0) {
+            close(file_fd);
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+        }
+
         set_error(errbuf, errlen, "unknown Xapian exception");
         return -1;
     }
 }
 
 extern "C" int sl_xapian_delete_path(const char *db_path,
+                                     const char *volume_path,
+                                     const char *volume_uuid,
                                      const char *path,
                                      char *errbuf,
                                      size_t errlen)
 {
     try {
-        if (db_path == nullptr || path == nullptr) {
+        if (db_path == nullptr || volume_path == nullptr || path == nullptr) {
             return 0;
         }
 
+        const char *uuid = volume_uuid ? volume_uuid : "";
         IndexOwnerScope owner;
         Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        std::string id_error;
+
+        if (!verify_write_identity(db, volume_path, uuid, id_error)) {
+            set_error(errbuf, errlen, id_error);
+            return -1;
+        }
+
         db.delete_document(unique_term_for_path(path));
         db.commit();
         return 0;
@@ -1479,17 +2116,27 @@ extern "C" int sl_xapian_delete_path(const char *db_path,
 }
 
 extern "C" int sl_xapian_delete_prefix(const char *db_path,
+                                       const char *volume_path,
+                                       const char *volume_uuid,
                                        const char *path,
                                        char *errbuf,
                                        size_t errlen)
 {
     try {
-        if (db_path == nullptr || path == nullptr) {
+        if (db_path == nullptr || volume_path == nullptr || path == nullptr) {
             return 0;
         }
 
+        const char *uuid = volume_uuid ? volume_uuid : "";
         IndexOwnerScope owner;
         Xapian::WritableDatabase db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        std::string id_error;
+
+        if (!verify_write_identity(db, volume_path, uuid, id_error)) {
+            set_error(errbuf, errlen, id_error);
+            return -1;
+        }
+
         delete_prefix_documents(db, path);
         db.commit();
         return 0;
@@ -1507,11 +2154,15 @@ extern "C" int sl_xapian_delete_prefix(const char *db_path,
 
 extern "C" int sl_xapian_reindex_subtree(const char *db_path,
                                          const char *volume_path,
+                                         const char *volume_uuid,
                                          const char *path,
                                          const char *oldpath,
                                          char *errbuf,
                                          size_t errlen)
 {
+    int parent_fd = -1;
+    int sub_fd = -1;
+
     try {
         std::string magic_error;
         MagicCookie magic;
@@ -1523,6 +2174,8 @@ extern "C" int sl_xapian_reindex_subtree(const char *db_path,
             return -1;
         }
 
+        const char *uuid = volume_uuid ? volume_uuid : "";
+
         if (!magic.open(magic_error)) {
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ") + magic_error);
@@ -1530,16 +2183,52 @@ extern "C" int sl_xapian_reindex_subtree(const char *db_path,
             return -1;
         }
 
-        struct stat root_st;
+        std::string base_name;
+        bool ancestors_public = false;
+        bool is_root = false;
+        dev_t vol_dev = 0;
+        std::string nav_err;
 
-        if (lstat(volume_path, &root_st) != 0) {
+        if (!open_parent_relative_to_volume(volume_path, path, parent_fd,
+                                            base_name, ancestors_public,
+                                            is_root, vol_dev, nav_err)) {
+            set_error(errbuf, errlen, nav_err);
+            sl_xapian_mark_dirty(db_path, nullptr, 0);
+            return -1;
+        }
+
+        struct stat sub_st;
+
+        sub_fd = is_root
+                 ? open_dir_nofollow(AT_FDCWD, volume_path, sub_st)
+                 : open_dir_nofollow(parent_fd, base_name.c_str(), sub_st);
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+            parent_fd = -1;
+        }
+
+        if (sub_fd < 0) {
             set_error(errbuf, errlen,
-                      std::string(volume_path) + ": " + strerror(errno));
+                      std::string(path) + ": " + strerror(errno));
             sl_xapian_mark_dirty(db_path, nullptr, 0);
             return -1;
         }
 
         IndexWriter db(db_path, Xapian::DB_CREATE_OR_OPEN);
+        std::string id_error;
+        bool id_ok = db.with([volume_path, uuid,
+        &id_error](const Xapian::WritableDatabase & w) {
+            return verify_write_identity(w, volume_path, uuid, id_error);
+        });
+
+        if (!id_ok) {
+            close(sub_fd);
+            sub_fd = -1;
+            set_error(errbuf, errlen, id_error);
+            return -1;
+        }
+
         std::string generation = db.with([](const Xapian::WritableDatabase & w) {
             return w.get_metadata(METADATA_LAST_COMPLETE_GENERATION);
         });
@@ -1549,9 +2238,12 @@ extern "C" int sl_xapian_reindex_subtree(const char *db_path,
         db.with([oldpath](Xapian::WritableDatabase & w) {
             delete_prefix_documents(w, oldpath);
         });
+        int walk_fd = sub_fd;
+        sub_fd = -1;
 
-        if (!walk_subtree(db, path, root_st.st_dev, magic.get(),
-                          generation_ptr, walk_error)) {
+        if (!walk_subtree_dir(db, walk_fd, path, sub_st, vol_dev,
+                              ancestors_public, magic.get(),
+                              generation_ptr, walk_error)) {
             tx.cancel();
             db.with([](Xapian::WritableDatabase & w) {
                 mark_dirty(w);
@@ -1565,14 +2257,38 @@ extern "C" int sl_xapian_reindex_subtree(const char *db_path,
         tx.commit();
         return 0;
     } catch (const Xapian::Error &e) {
+        if (sub_fd >= 0) {
+            close(sub_fd);
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+        }
+
         set_error(errbuf, errlen, e.get_description());
         sl_xapian_mark_dirty(db_path, nullptr, 0);
         return -1;
     } catch (const std::exception &e) {
+        if (sub_fd >= 0) {
+            close(sub_fd);
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+        }
+
         set_error(errbuf, errlen, e.what());
         sl_xapian_mark_dirty(db_path, nullptr, 0);
         return -1;
     } catch (...) {
+        if (sub_fd >= 0) {
+            close(sub_fd);
+        }
+
+        if (parent_fd >= 0) {
+            close(parent_fd);
+        }
+
         set_error(errbuf, errlen, "unknown Xapian exception");
         sl_xapian_mark_dirty(db_path, nullptr, 0);
         return -1;
