@@ -90,7 +90,8 @@ multiple times, but only the last setting will be used. Currently,
 *uams_guest.so* and *uams_clrtxt.so* are supported as printer
 authentication methods. The guest method requires a valid username, but
 not a password. The Cleartext UAM requires both a valid username and the
-correct password.
+correct password, and a Netatalk built with the option
+**with-insecure-uams**.
 
 > ***NOTE:*** Print authentication is only supported on Mac OS 9 and earlier.
 

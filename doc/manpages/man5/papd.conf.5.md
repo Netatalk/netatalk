@@ -42,7 +42,8 @@ terminated with colons. The available options and flags are:
 printer. It takes effect when authentication is enabled via **ca** or
 **sp**. Note: possible values are *uams_guest.so* and *uams_clrtxt.so*
 only. The first method requires a valid username, but no password. The
-second requires both a valid username and the correct password.
+second requires both a valid username and the correct password, and a
+Netatalk built with the option **with-insecure-uams**.
 
 **ca=(path)**
 

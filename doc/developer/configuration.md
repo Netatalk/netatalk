@@ -82,7 +82,7 @@ The loader's treatment of existing volume objects limits what those
 actions can change.
 
 creatvol() retains an existing matching volume's options. Removed volumes
-are handled according to their open/deleted state and `close vol` policy.
+are handled according to their open/deleted state.
 Reloading therefore does not guarantee that changed access, storage, or
 other volume settings take effect in an already-loaded session. A fresh
 session or restart can be necessary to construct fresh volume state.

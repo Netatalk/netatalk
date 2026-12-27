@@ -767,16 +767,19 @@ static bool dsp_hand_over(pid_t pid, int ipc, int *newpeer)
     static const struct dsp_reply handover = { DSIFUNC_CMD, 7, AFP_OK };
     const uint16_t id = htons(7);
     DSI fresh = { .socket = -1 };
-    bool sent = false;
+    bool answered = false;
 
     if (dsi_test_connect_tcp(&fresh, newpeer) == 0) {
-        sent = write(ipc, &id, sizeof(id)) == (ssize_t)sizeof(id)
-               && send_fd(ipc, fresh.socket) == 0;
-        /* the session holds its own copy */
+        answered = write(ipc, &id, sizeof(id)) == (ssize_t)sizeof(id)
+                   && send_fd(ipc, fresh.socket) == 0
+                   && kill(pid, SIGURG) == 0
+                   && dsp_reply_is(*newpeer, &handover);
+        /* held until the answer: macOS empties a socket in transit that only
+         * messages hold whenever any local socket closes */
         close(fresh.socket);
     }
 
-    return sent && kill(pid, SIGURG) == 0 && dsp_reply_is(*newpeer, &handover);
+    return answered;
 }
 
 /*!
@@ -1077,7 +1080,13 @@ static int dsp_login(uid_t uid, bool logout, int code)
         ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
     } else {
         if (dsp_logs_in(peer, 1, uam, code)
-                && (!logout || dsp_logs_out(peer, 2, out[0]))
+                && (dsp_uam_answer == AFP_OK
+                    || (dsp_asks(peer, 2, AFP_GETSRVPARAM, dsp_uam_answer)
+                        /* its answer without the set password option */
+                        && dsp_asks(peer, 3, AFP_CHANGEPW, AFPERR_NOOP)))
+                && (!logout
+                    || (dsp_logs_out(peer, 4, out[0])
+                        && dsp_asks(peer, 5, AFP_GETSRVPARAM, AFPERR_NOOP)))
                 && (code != AFP_OK || dsp_bye(peer))) {
             ret = 0;
         } else {
@@ -1185,27 +1194,17 @@ static int utest_logout_logs_out(void)
 }
 
 /*!
- * @brief A member of the admin group who logs in under force user, and runs
- *        as the forced user, logs out of the UAM once at the session's close
+ * @brief After a login with an expired password FPChangePassword runs, and
+ *        another command gets AFPERR_PWDEXPR
  *
- * @returns 0, -1, or TEST_SKIP without loopback or root
+ * @returns 0, -1, or TEST_SKIP without loopback
  */
-static int utest_dsi_forced_admin_logs_out(void)
+static int utest_login_expired(void)
 {
-    const struct afp_options options = obj.options;
     int ret;
-
-    /* only root switches ids */
-    if (getuid() != 0) {
-        return TEST_SKIP;
-    }
-
-    /* uid 1 of group 1, the admin group, forced to uid 2 */
-    obj.options.admingid = 1;
-    obj.options.force_user = true;
-    obj.options.force_uid = 2;
-    ret = dsp_login(1, false, AFP_OK);
-    obj.options = options;
+    dsp_uam_answer = AFPERR_PWDEXPR;
+    ret = dsp_login(DSP_USER, true, AFP_OK);
+    dsp_uam_answer = AFP_OK;
     return ret;
 }
 
@@ -1973,131 +1972,6 @@ static int utest_dsi_term_finishes_read(struct vol *vol)
 }
 
 /*!
- * @brief A session logs out and in again, through a stand-in UAM that answers
- *        answer, and each login logs out of the UAM once
- *
- * A command after each FPLogout must get AFPERR_NOOP. After AFPERR_PWDEXPR a
- * command must get that, FPChangePassword must run, and the session logs out
- * and in once more. The login command last must then get AFPERR_MISC. With 0
- * for last the client disconnects instead, and the session must stay for its
- * reconnect.
- *
- * @returns 0, -1, or TEST_SKIP without loopback
- */
-static int dsp_login_again(int answer, uint8_t last)
-{
-    static const char uam[] = "dsp login";
-    const struct afp_options options = obj.options;
-    const int cnx_max = obj.cnx_max;
-    const ssize_t logins = answer == AFP_OK ? 2 : 3;
-    uint8_t logouts[4];
-    int peer = -1;
-    int ipc[2];
-    int out[2];
-    int ret = -1;
-    pid_t pid;
-
-    if (uam_register(UAM_SERVER_LOGIN, "dsp", uam, dsp_uam_login, NULL,
-                     dsp_logout) != 0) {
-        return -1;
-    }
-
-    if (dsp_channels(ipc, out) != 0) {
-        uam_unregister(UAM_SERVER_LOGIN, uam);
-        return -1;
-    }
-
-    /* a user login() can switch to with and without root */
-    dsp_uam_pwd.pw_name = dsp_uam_name;
-    dsp_uam_pwd.pw_uid = DSP_USER;
-    dsp_uam_pwd.pw_gid = getuid() != 0 ? getgid() : 1;
-    dsp_uam_answer = answer;
-    /* login() refuses a session past the master's limit */
-    obj.cnx_max = 1;
-    /* the admin group, which keeps the euid: on macOS and FreeBSD a session
-     * with its user's euid cannot take its ids again */
-    obj.options.admingid = dsp_uam_pwd.pw_gid;
-    pid = dsp_logged_in(dsp_logout, ipc[1], out[1], &peer);
-    obj.options = options;
-    obj.cnx_max = cnx_max;
-    dsp_uam_answer = AFP_OK;
-
-    if (pid == -1) {
-        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
-    } else {
-        bool done = dsp_logs_out(peer, 1, out[0])
-                    && dsp_asks(peer, 2, AFP_GETSRVPARAM, AFPERR_NOOP)
-                    && dsp_logs_in(peer, 3, uam, AFP_OK);
-
-        if (done && answer != AFP_OK) {
-            done = dsp_asks(peer, 4, AFP_GETSRVPARAM, AFPERR_PWDEXPR)
-                   /* its answer without the set password option */
-                   && dsp_asks(peer, 5, AFP_CHANGEPW, AFPERR_NOOP)
-                   && dsp_logs_out(peer, 6, out[0])
-                   && dsp_asks(peer, 7, AFP_GETSRVPARAM, AFPERR_NOOP)
-                   && dsp_logs_in(peer, 8, uam, AFP_OK);
-        }
-
-        if (last == 0) {
-            close(peer);
-            peer = -1;
-            done = dsp_reports(ipc[0], DSI_DISCONNECTED) && done;
-        } else {
-            done = done && dsp_asks(peer, 9, last, AFPERR_MISC);
-        }
-
-        /* AFPERR_MISC ends the session itself */
-        if (!done || last == 0) {
-            kill(pid, SIGTERM);
-        }
-
-        if (dsi_test_reap(pid, peer) == 0 && done
-                && setnonblock(out[0], 1) == 0
-                && read(out[0], logouts, sizeof(logouts)) == logins
-                && memchr(logouts, 0, (size_t)logins) == NULL) {
-            ret = 0;
-        }
-    }
-
-    uam_unregister(UAM_SERVER_LOGIN, uam);
-    close(ipc[0]);
-    close(out[0]);
-    return ret;
-}
-
-/*! @brief A session that logged in again refuses a further login */
-static int utest_logout_then_login(void)
-{
-    return dsp_login_again(AFP_OK, AFP_LOGIN);
-}
-
-/*! @brief A session that logged in again waits for a client that leaves */
-static int utest_logout_then_login_disconnects(void)
-{
-    return dsp_login_again(AFP_OK, 0);
-}
-
-/*!
- * @brief A session that logged in again with an expired password answers a
- *        command with AFPERR_PWDEXPR, serves a login after an FPLogout, and
- *        refuses each login command before one
- *
- * @returns 0, -1, or TEST_SKIP without loopback
- */
-static int utest_logout_then_login_expired(void)
-{
-    for (int i = 0; i < 3; i++) {
-        const int ret = dsp_login_again(AFPERR_PWDEXPR, dsp_login_command[i]);
-
-        if (ret != 0) {
-            return ret;
-        }
-    }
-
-    return 0;
-}
-
-/*!
  * @brief A logged-in session whose client leaves logs out of its UAM once
  *        when a termination, or with expire the first tick past its
  *        reconnect time, ends it in the disconnected state
@@ -2173,9 +2047,7 @@ static int utest_dsi_disconnected_expiry_logs_out(void)
 }
 
 /*!
- * @brief A session that runs with another euid than its login user's, as
- *        login() leaves a member of the admin group, closes its volumes with
- *        it: the file the volume's close script makes is that euid's
+ * @brief A volume's close script runs with the session's euid
  *
  * @returns 0, -1, or TEST_SKIP without loopback or root
  */
@@ -2191,7 +2063,7 @@ static int utest_dsi_close_keeps_session_euid(struct vol *vol)
     int err;
     pid_t pid;
 
-    /* only root's session runs with another euid than its user's */
+    /* the harness's euid is another than DSP_USER's only under root */
     if (getuid() != 0) {
         return TEST_SKIP;
     }
@@ -2225,15 +2097,15 @@ static int utest_dsi_close_keeps_session_euid(struct vol *vol)
     return ret;
 }
 
-/* an euid that is neither root's nor DSP_USER's, as a forced user's is */
+/* an euid that is neither root's nor DSP_USER's */
 #define DSP_OTHER_USER 2
 
 /*!
  * @brief A stand-in AFP command that records DSP_OTHER_USER's as the euid
  *        login() gave the session
  *
- * The process keeps root's euid, as a close reached between become_root()
- * and unbecome_root() would find a forced user's session.
+ * The process keeps root's euid, as in a close between become_root() and
+ * unbecome_root().
  *
  * @returns AFP_OK
  */
@@ -5688,6 +5560,8 @@ int main(int argc, char *argv[])
                      "config: cnid server and cnid listen are ignored");
     TEST_int_or_skip(utest_conf_vol_dbnest_ignored(), 0,
                      "config: vol dbnest is ignored");
+    TEST_int_or_skip(utest_conf_removed_options_ignored(), 0,
+                     "config: removed options are ignored with a warning");
     TEST_int_or_skip(utest_conf_removed_options_appletalk_parse(), 0,
                      "config: the AppleTalk parse repeats no removed-option warning");
     TEST_int_or_skip(utest_conf_ea_fallback(), 0,
@@ -6262,14 +6136,8 @@ int main(int argc, char *argv[])
                      "FPLogin: a logged-in session's login gets AFPERR_MISC");
     TEST_int_or_skip(utest_logout_logs_out(), 0,
                      "FPLogout: a session logs out of its UAM once");
-    TEST_int_or_skip(utest_logout_then_login(), 0,
-                     "FPLogout: a login after it is served");
-    TEST_int_or_skip(utest_logout_then_login_disconnects(), 0,
-                     "FPLogout: a login after it can be reconnected");
-    TEST_int_or_skip(utest_logout_then_login_expired(), 0,
-                     "FPLogout: a login after it with an expired password");
-    TEST_int_or_skip(utest_dsi_forced_admin_logs_out(), 0,
-                     "DSI: a forced admin session logs out at its close");
+    TEST_int_or_skip(utest_login_expired(), 0,
+                     "FPLogin: an expired password's session is limited");
     TEST_int_or_skip(utest_dsi_close_keeps_session_euid(vol), 0,
                      "DSI: a session closes its volumes with its own euid");
     TEST_int_or_skip(utest_dsi_close_switches_back(), 0,

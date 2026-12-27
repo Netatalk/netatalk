@@ -113,6 +113,14 @@ jobs:
         run: meson test -C build --suite unit --logbase unit --wrapper='valgrind --leak-check=full --error-exitcode=1'
       - name: Install
         run: meson install -C build
+      - name: Check the UAMs of a default build
+        run: |
+          cd /usr/local/lib/netatalk
+          test -e uams_guest.so
+          test -e uams_dhx2.so
+          test -e uams_srp.so
+          insecure='^uams_(clrtxt|passwd|pam|randnum|dhx|dhx_passwd|dhx_pam)\.so$'
+          test -z "$(ls | grep -E "$insecure")"
       - name: Check netatalk capabilities
         run: |
           netatalk -V

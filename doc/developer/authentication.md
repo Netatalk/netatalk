@@ -50,6 +50,9 @@ session gets `kFPMiscErr` and the session ends.
 | Randnum | Legacy per-user challenge/response using its own credential file |
 | SRP | Proof exchange using per-user verifier records |
 
+The Meson option `with-insecure-uams`, off by default, builds the Cleartext,
+DHX, and Randnum modules.
+
 PAM variants use the `netatalk` service with platform-specific policy.
 GSSAPI uses the configured service principal/keytab and can wrap the session
 key. The exchange mechanism does not provide ongoing encryption for all DSI

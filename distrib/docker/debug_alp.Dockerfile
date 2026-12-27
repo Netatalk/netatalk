@@ -99,6 +99,7 @@ RUN meson setup build \
     -Dwith-docs= \
     -Dwith-dtrace=false \
     -Dwith-init-style=none \
+    -Dwith-insecure-uams=true \
     -Dwith-pkgconfdir-path=/etc/netatalk \
     -Dwith-quota=false \
     -Dwith-spotlight=true \

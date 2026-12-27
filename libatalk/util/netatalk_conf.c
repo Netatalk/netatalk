@@ -1746,29 +1746,12 @@ static struct vol *creatvol(AFPObj *obj,
     }
 
     const bool homes = STRCMP(section, ==, INISEC_HOMES);
-    val = getoption_str(obj->iniconfig, section, "private", preset, NULL);
-
-    if (homes && val != NULL && *val != '\0') {
-        LOG(log_warning, logtype_afpd,
-            "creatvol: [Homes] 'private' takes no name, passing it over");
-        val = NULL;
-    }
-
-    /* under force user every session is one account: the homes are shared */
-    const bool vol_private = homes ? val == NULL && !obj->options.force_user
-                             : val != NULL && *val != '\0';
+    val = homes ? NULL
+          : getoption_str(obj->iniconfig, section, "private", preset, NULL);
+    const bool vol_private = homes || (val != NULL && *val != '\0');
     uid_t private_uid = 0;
 
     if (vol_private) {
-        /* every session acts as the forced account, which can't use another
-         * account's owner-only state */
-        if (obj->options.force_user) {
-            LOG(log_error, logtype_afpd,
-                "creatvol: volume \"%s\": a private volume can't be used "
-                "with force user, skipping", name);
-            EC_EXIT_STATUS(0);
-        }
-
         /* a home is built with its owner's record */
         const struct passwd *owner = homes ? pwd : getpwnam(val);
 
@@ -2283,11 +2266,6 @@ static struct vol *creatvol(AFPObj *obj,
         volume->v_preexec_close = 1;
     }
 
-    if (vdgoption_bool(obj->iniconfig, section, "force xattr with sticky bit",
-                       preset, 0)) {
-        volume->v_flags |= AFPVOL_FORCE_STICKY_XATTR;
-    }
-
     if ((val = getoption_str(obj->iniconfig, section, "ignored attributes", preset,
                              obj->options.ignored_attr))) {
         if (strstr(val, "all")) {
@@ -2353,10 +2331,6 @@ static struct vol *creatvol(AFPObj *obj,
 
     if (volume->v_flags & AFPVOL_RO) {
         volume->v_ad_options |= ADVOL_RO;
-    }
-
-    if (volume->v_flags & AFPVOL_FORCE_STICKY_XATTR) {
-        volume->v_ad_options |= ADVOL_FORCE_STICKY_XATTR;
     }
 
     /* Mac to Unix conversion flags*/
@@ -3979,10 +3953,6 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
         options->flags |= OPTION_ANNOUNCESSH;
     }
 
-    if (getoption_bool(config, INISEC_GLOBAL, "close vol", NULL, 0)) {
-        options->flags |= OPTION_CLOSEVOL;
-    }
-
     if (!getoption_bool(config, INISEC_GLOBAL, "client polling", NULL, 0)) {
         options->flags |= OPTION_SERVERNOTIF;
     }
@@ -4152,8 +4122,10 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
                                                "cnid mysql pw", NULL, NULL);
     options->cnid_mysql_db  = getoption_strdup(config, INISEC_GLOBAL,
                                                "cnid mysql db",  NULL, NULL);
-    static const char *const removed_cnid_options[] = {
-        "cnid listen", "cnid server", "vol dbnest", NULL
+    static const char *const removed_options[] = {
+        "admin group", "close vol", "cnid listen", "cnid server",
+        "force group", "force user", "force xattr with sticky bit",
+        "vol dbnest", NULL
     };
     /* afpd parses the file once more for its AppleTalk listener */
     int nsec = AFPObj->proto == AFPPROTO_ASP ? 0 : iniparser_getnsec(config);
@@ -4161,7 +4133,7 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
     for (int i = 0; i < nsec; i++) {
         const char *secname = iniparser_getsecname(config, i);
 
-        for (const char *const *opt = removed_cnid_options; *opt; opt++) {
+        for (const char *const *opt = removed_options; *opt; opt++) {
             const char *setting = getoption_str(config, secname, *opt, NULL,
                                                 NULL);
 
@@ -4171,6 +4143,11 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
                     secname);
             }
         }
+    }
+
+    if (nsec > 0 && getoption_str(config, INISEC_HOMES, "private", NULL, NULL)) {
+        LOG(log_warning, logtype_afpd,
+            "[Homes] 'private' has no effect: every home is private to its user");
     }
 
     options->connections    = getoption_int(config, INISEC_GLOBAL,
@@ -4434,38 +4411,6 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
         /* Kerberos and GSS-API use the default keytab. setenv() copies the
          * value so it remains valid after afp_config_free(). */
         EC_ZERO_LOG(setenv("KRB5_KTNAME", keytab, 1));
-    }
-
-    if ((p = getoption_strdup(config, INISEC_GLOBAL, "admin group", NULL, NULL))) {
-        struct group *gr = getgrnam(p);
-
-        if (gr != NULL) {
-            options->admingid = gr->gr_gid;
-        }
-
-        free(p);
-    }
-
-    if ((p = getoption_strdup(config, INISEC_GLOBAL, "force user", NULL, NULL))) {
-        struct passwd *pw = getpwnam(p);
-
-        if (pw != NULL) {
-            options->force_uid = pw->pw_uid;
-            options->force_user = true;
-        }
-
-        free(p);
-    }
-
-    if ((p = getoption_strdup(config, INISEC_GLOBAL, "force group", NULL, NULL))) {
-        const struct group *gr = getgrnam(p);
-
-        if (gr != NULL) {
-            options->force_gid = gr->gr_gid;
-            options->force_group = true;
-        }
-
-        free(p);
     }
 
     if ((q = getoption_strdup(config, INISEC_GLOBAL, "fqdn", NULL, NULL))) {
