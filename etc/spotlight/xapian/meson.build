@@ -7,6 +7,7 @@ libspotlight_xapian = static_library(
         'xapian_wrapper.cc',
     ],
     dependencies: [
+        acl_deps,
         bstring,
         iniparser,
         libmagic,

@@ -202,4 +202,39 @@ alice_anc=$(spotlight_count alice $PASS1 'kMDItemTextContent=="ancestorgatedtoke
 no_backend_errors
 pass "effective-ID result filtering and ancestor-dir body gating hold across users"
 
+# --- concurrent first queries from alice and bob race cleanly without errors
+stop_netatalk ""
+rm -rf "$INDEX_DIR/$ID"
+restart
+(spotlight_count alice $PASS1 "$NAME_QUERY" > /tmp/xapian_race_alice.out) &
+pid_a=$!
+(spotlight_count bob $PASS2 "$NAME_QUERY" > /tmp/xapian_race_bob.out) &
+pid_b=$!
+wait $pid_a
+wait $pid_b
+[ "$(cat /tmp/xapian_race_alice.out)" = "1" ] \
+    || fail "concurrent first query for alice returned '$(cat /tmp/xapian_race_alice.out)'"
+[ "$(cat /tmp/xapian_race_bob.out)" = "1" ] \
+    || fail "concurrent first query for bob returned '$(cat /tmp/xapian_race_bob.out)'"
+rm -f /tmp/xapian_race_alice.out /tmp/xapian_race_bob.out
+no_backend_errors
+pass "concurrent initial queries coordinate without lock failures"
+
+# --- switching the volume off xapian removes its stale Xapian index
+cat > "$CONF" << EOF
+[Global]
+uam list = uams_srp.so
+log file = $LOG
+
+[$VOL]
+path = $VOL_DIR
+spotlight = yes
+spotlight backend = cnid
+EOF
+restart
+expect_results 1 "$NAME_QUERY"
+[ ! -e "$INDEX_DIR/$ID" ] \
+    || fail "stale Xapian index $INDEX_DIR/$ID was not removed after switching to cnid"
+pass "switching a volume off xapian removes its stale index"
+
 echo "xapian storage: all tests passed"

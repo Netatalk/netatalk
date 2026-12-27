@@ -351,41 +351,65 @@ std::string next_generation_id(const Xapian::Database &db)
     return number_value(last + 1);
 }
 
-bool db_dir_looks_uninitialized(const char *db_path)
+/*
+ * Classify a database directory that could not be opened as a ready Xapian DB:
+ *  - returns 1 when the directory is missing or has no iam* header file yet
+ *    (uninitialized, or a concurrent creator has only created flintlock so far)
+ *  - returns 0 when an iam* header exists and is readable (e.g. corrupt DB)
+ *  - returns -1 when the directory or an iam* file cannot be read (EACCES/EIO)
+ */
+int classify_unopened_db_dir(const char *db_path)
 {
     struct stat st;
 
     if (lstat(db_path, &st) != 0) {
-        return errno == ENOENT;
+        return errno == ENOENT ? 1 : -1;
     }
 
     if (!S_ISDIR(st.st_mode)) {
-        return false;
+        return -1;
     }
 
     DIR *dir = opendir(db_path);
 
     if (dir == nullptr) {
-        return false;
+        return -1;
     }
 
-    bool has_xapian_file = false;
+    int dfd = dirfd(dir);
+    bool has_iam = false;
+    bool unreadable_iam = false;
     const struct dirent *de;
 
     while ((de = readdir(dir)) != nullptr) {
-        if (strcmp(de->d_name, ".") == 0 || strcmp(de->d_name, "..") == 0) {
+        if (strncmp(de->d_name, "iam", 3) != 0) {
             continue;
         }
 
-        if (strncmp(de->d_name, "iam", 3) == 0
-                || strcmp(de->d_name, "flintlock") == 0) {
-            has_xapian_file = true;
-            break;
+        int fd = openat(dfd, de->d_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+
+        if (fd < 0) {
+            if (errno != ENOENT) {
+                unreadable_iam = true;
+            }
+        } else {
+            struct stat fst;
+
+            if (fstat(fd, &fst) == 0 && fst.st_size > 0) {
+                has_iam = true;
+            }
+
+            close(fd);
         }
     }
 
     closedir(dir);
-    return !has_xapian_file;
+
+    if (unreadable_iam) {
+        return -1;
+    }
+
+    return has_iam ? 0 : 1;
 }
 
 void set_scan_metadata(Xapian::WritableDatabase &db,
@@ -1759,9 +1783,16 @@ extern "C" sl_xapian_status_t sl_xapian_inspect_index(const char *db_path,
 
         const char *uuid = volume_uuid ? volume_uuid : "";
         IndexOwnerScope owner;
+        int dir_state = classify_unopened_db_dir(db_path);
 
-        if (db_dir_looks_uninitialized(db_path)) {
+        if (dir_state == 1) {
             return SL_XAPIAN_NOT_READY;
+        }
+
+        if (dir_state < 0) {
+            set_error(errbuf, errlen,
+                      std::string(db_path) + ": " + strerror(errno));
+            return SL_XAPIAN_ERROR;
         }
 
         Xapian::Database db(db_path);
@@ -1828,13 +1859,14 @@ extern "C" sl_xapian_status_t sl_xapian_inspect_index(const char *db_path,
         return SL_XAPIAN_OK;
     } catch (const Xapian::DatabaseOpeningError &e) {
         /*
-         * Distinguish a genuinely missing/uninitialized database from real
-         * permission or I/O errors so EACCES does not silently trigger a full
-         * rebuild.
+         * Distinguish a genuinely missing/uninitialized database (including
+         * one where a concurrent builder has created flintlock before writing
+         * its iam* header) from real permission or I/O errors so EACCES does
+         * not silently trigger a full rebuild.
          */
         IndexOwnerScope owner;
 
-        if (db_path != nullptr && db_dir_looks_uninitialized(db_path)) {
+        if (db_path != nullptr && classify_unopened_db_dir(db_path) == 1) {
             return SL_XAPIAN_NOT_READY;
         }
 
@@ -1863,7 +1895,7 @@ extern "C" int sl_xapian_index_belongs_to(const char *db_path,
 
         IndexOwnerScope owner;
 
-        if (db_dir_looks_uninitialized(db_path)) {
+        if (classify_unopened_db_dir(db_path) == 1) {
             return 1;
         }
 
@@ -1873,7 +1905,7 @@ extern "C" int sl_xapian_index_belongs_to(const char *db_path,
         return verify_write_identity(db, volume_path, uuid, errmsg) ? 1 : 0;
     } catch (const Xapian::DatabaseOpeningError &) {
         IndexOwnerScope owner;
-        return (db_path != nullptr && db_dir_looks_uninitialized(db_path))
+        return (db_path != nullptr && classify_unopened_db_dir(db_path) == 1)
                ? 1 : -1;
     } catch (...) {
         return -1;

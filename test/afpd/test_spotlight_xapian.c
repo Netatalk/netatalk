@@ -33,7 +33,9 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <limits.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -1476,8 +1478,127 @@ static void test_multiprocess_soak_convergence(void)
            soak_count);
 }
 
+static void test_reordered_and_cross_volume_convergence(void)
+{
+    char *root = make_test_root();
+    char vol_a[PATH_MAX];
+    char vol_b[PATH_MAX];
+    char state_a[PATH_MAX];
+    char state_b[PATH_MAX];
+    char fa[PATH_MAX];
+    char fb[PATH_MAX];
+    char errbuf[512] = {0};
+    char **paths = NULL;
+    size_t count = 0;
+    int more = 0;
+    snprintf(vol_a, sizeof(vol_a), "%s/vol_a", root);
+    snprintf(vol_b, sizeof(vol_b), "%s/vol_b", root);
+    snprintf(state_a, sizeof(state_a), "%s/state_a", root);
+    snprintf(state_b, sizeof(state_b), "%s/state_b", root);
+    assert(mkdir(vol_a, 0755) == 0);
+    assert(mkdir(vol_b, 0755) == 0);
+    assert(mkdir(state_a, 0700) == 0);
+    assert(mkdir(state_b, 0700) == 0);
+    snprintf(fa, sizeof(fa), "%s/ephemeral.txt", vol_a);
+    snprintf(fb, sizeof(fb), "%s/ephemeral.txt", vol_b);
+    write_file_mode(fa, "versionone", 0644);
+    assert(sl_xapian_engine_ensure_ready(state_a, vol_a, "uuid-xv-a", false,
+                                         0, 0, 1000, errbuf,
+                                         sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(sl_xapian_engine_ensure_ready(state_b, vol_b, "uuid-xv-b", false,
+                                         0, 0, 1000, errbuf,
+                                         sizeof(errbuf)) == SL_XAPIAN_OK);
+    /* Reordered sequence: modify -> delete -> recreate with new content, then
+     * deliver a stale modify/delete event out of order; final state must match
+     * what is currently on disk */
+    assert(unlink(fa) == 0);
+    write_file_mode(fa, "versiontwo", 0644);
+    /* Deliver delete before upsert (out of order relative to disk): */
+    assert(sl_xapian_engine_event(state_a, vol_a, "uuid-xv-a",
+                                  SL_INDEX_FILE_DELETE, fa, NULL,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(sl_xapian_engine_event(state_a, vol_a, "uuid-xv-a",
+                                  SL_INDEX_FILE_MODIFY, fa, NULL,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(sl_xapian_engine_query(state_a, vol_a, "uuid-xv-a", false,
+                                  vol_a, "kMDItemTextContent==\"versiontwo\"cd",
+                                  0, 10, NULL, NULL, &paths, &count, &more,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(count == 1);
+    sl_xapian_free_paths(paths, count);
+    /* Cross-volume move: remove from vol A, create in vol B */
+    assert(rename(fa, fb) == 0);
+    assert(sl_xapian_engine_event(state_a, vol_a, "uuid-xv-a",
+                                  SL_INDEX_FILE_DELETE, fa, NULL,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(sl_xapian_engine_event(state_b, vol_b, "uuid-xv-b",
+                                  SL_INDEX_FILE_CREATE, fb, NULL,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    paths = NULL;
+    count = 0;
+    assert(sl_xapian_engine_query(state_a, vol_a, "uuid-xv-a", false,
+                                  vol_a, "kMDItemFSName==\"ephemeral*\"cd",
+                                  0, 10, NULL, NULL, &paths, &count, &more,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(count == 0);
+    sl_xapian_free_paths(paths, count);
+    paths = NULL;
+    count = 0;
+    assert(sl_xapian_engine_query(state_b, vol_b, "uuid-xv-b", false,
+                                  vol_b, "kMDItemTextContent==\"versiontwo\"cd",
+                                  0, 10, NULL, NULL, &paths, &count, &more,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(count == 1);
+    sl_xapian_free_paths(paths, count);
+    assert(remove_tree(root) == 0);
+    free(root);
+    printf("ok - reordered modify/delete/recreate and cross-volume move converge\n");
+}
+
+/*!
+ * @brief Run the index-building tests with an unprivileged identity.
+ * @returns 0 on success, 77 if privileges cannot be dropped, or EXIT_FAILURE
+ *          if temporary directory setup fails.
+ */
+static int prepare_test_user(void)
+{
+    if (geteuid() != 0) {
+        return 0;
+    }
+
+    const struct passwd *account = getpwnam("nobody");
+
+    if (account == NULL || account->pw_uid == 0 || account->pw_gid == 0) {
+        fputs("Skipping Xapian tests: no unprivileged nobody account\n", stderr);
+        return 77;
+    }
+
+    if (setgroups(0, NULL) != 0 || setgid(account->pw_gid) != 0
+            || setuid(account->pw_uid) != 0) {
+        perror("Skipping Xapian tests: cannot drop root privileges");
+        return 77;
+    }
+
+    /* Let tmpdir() use the system default if TMPDIR was private to root. */
+    const char *temp_dir = getenv("TMPDIR");
+
+    if (temp_dir != NULL && access(temp_dir, R_OK | W_OK | X_OK) != 0
+            && unsetenv("TMPDIR") != 0) {
+        perror("Cannot unset inaccessible TMPDIR");
+        return EXIT_FAILURE;
+    }
+
+    return 0;
+}
+
 int main(void)
 {
+    int status = prepare_test_user();
+
+    if (status != 0) {
+        return status;
+    }
+
     test_baseline_reconcile_and_query();
     test_unreadable_matches_do_not_consume_limit();
     test_paged_unlimited_query();
@@ -1494,5 +1615,6 @@ int main(void)
     test_owner_crash_before_commit_and_before_ack();
     test_reader_during_repeated_commits();
     test_multiprocess_soak_convergence();
+    test_reordered_and_cross_volume_convergence();
     return 0;
 }
