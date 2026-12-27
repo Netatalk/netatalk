@@ -88,18 +88,6 @@ static void tickle_handler(int sig _U_)
 }
 
 /*!
- * @brief Send a signal to every ASP session child of the server
- *
- * @param[in] sig  signal to send
- */
-void asp_kill(int sig)
-{
-    if (children) {
-        server_child_kill(children, sig);
-    }
-}
-
-/*!
  * @brief Stop the tickle timer of the ASP server, once asp_getsession has set
  * it up
  */

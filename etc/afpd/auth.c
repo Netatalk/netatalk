@@ -916,7 +916,8 @@ void auth_due_tick(struct itimerval *kept, bool notice)
  *
  * A termination during the handoff ends this session too. Any other failed
  * handoff leaves DSI_RECONINPROG set, so the next connection error ends the
- * session, and the timer the call stopped runs on with the time it had left.
+ * session unless it holds an open fork, and the timer the call stopped runs on
+ * with the time it had left.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1040,7 +1041,7 @@ exit:
     }
 
     /* Leave DSI_RECONINPROG set: the afp_over_dsi() backstop uses it to reap
-     * this child on the next connection error. */
+     * this child on the next connection error, unless it holds an open fork. */
     auth_due_tick(&kept, (dsi->flags & DSI_DIE) != 0);
     setitimer(ITIMER_REAL, &kept, NULL);
     LOG(log_error, logtype_afpd, "afp_disconnect: primary reconnect failed");

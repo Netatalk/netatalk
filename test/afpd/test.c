@@ -2664,9 +2664,20 @@ static int utest_disconnect_needs_dsi(void)
  */
 static bool dsp_ticked(int peer)
 {
+    const uint16_t changed = htons(AFPATTN_NOTIFY | AFPATTN_VOLCHANGED);
     uint8_t head[DSI_BLOCKSIZ];
-    return readt(peer, head, sizeof(head), 1, 10) == (ssize_t)sizeof(head)
-           && head[0] == DSIFL_REQUEST;
+    uint16_t code = 0;
+
+    if (readt(peer, head, sizeof(head), 1, 10) != (ssize_t)sizeof(head)
+            || head[0] != DSIFL_REQUEST) {
+        return false;
+    }
+
+    /* a session that ends sends an attention too */
+    return head[1] == DSIFUNC_TICKLE
+           || (head[1] == DSIFUNC_ATTN
+               && readt(peer, &code, sizeof(code), 1, 10)
+               == (ssize_t)sizeof(code) && code == changed);
 }
 #endif
 
@@ -2728,6 +2739,264 @@ static int utest_dsi_reconnect_counts_ticks_afresh(void)
     close(ipc[1]);
     return ret;
 #endif
+}
+
+#ifndef DEBUGGING
+/* the sessions of dsp_reload_leg(): the first ends at the reload */
+enum dsp_reload {
+    DSP_RELOAD_PAUSED,  /*!< an AFP 3 session whose client paused */
+    DSP_RELOAD_AFP2,    /*!< an AFP 2 session, whose client cannot reconnect */
+    DSP_RELOAD_FORK,    /*!< an AFP 3 session with a file open */
+    DSP_RELOAD_NO_TICK, /*!< an AFP 3 session that has not paused */
+    DSP_RELOAD_QUEUED,  /*!< an AFP 3 session with a request waiting */
+    DSP_RELOAD_LEGS
+};
+
+/*!
+ * @brief Send a session a reload and a request while it is stopped, so that
+ *        it meets the reload with the request waiting
+ *
+ * macOS may serve the request before it looks at the reload.
+ *
+ * @returns 0 when it answers the request, 1 when it does not, or -1 when the
+ *          setup failed
+ */
+static int dsp_reload_queued(pid_t pid, int peer)
+{
+    const struct dsp_reply served = { DSIFUNC_CMD, 7, AFPERR_NOOP };
+    uint8_t req[DSI_BLOCKSIZ + 1];
+    int status = 0;
+    bool sent;
+    dsi_test_frame(req, DSIFUNC_CMD, 7, 0, 1, 0xff);
+    sent = kill(pid, SIGSTOP) == 0
+           && waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status)
+           && kill(pid, SIGHUP) == 0
+           && write(peer, req, sizeof(req)) == (ssize_t)sizeof(req);
+
+    /* always: a stopped session would hold its reap up */
+    if (kill(pid, SIGCONT) != 0 || !sent) {
+        return -1;
+    }
+
+    return dsp_reply_is(peer, &served) ? 0 : 1;
+}
+
+/*!
+ * @brief Reload a session once and check that it ends or serves on as leg says
+ *
+ * SIGALRM stands for a tick, and a session checks a reload before a tick: a
+ * tickle after the reload, or a request's answer, shows it serves on.
+ *
+ * @returns 0, 1 when the session ended or stayed against the rule, or -1 when
+ *          the setup failed
+ */
+static int dsp_reload_checked(pid_t pid, int peer, enum dsp_reload leg)
+{
+    /* an idle session acts on the signal before the request comes */
+    const struct timespec idle = { .tv_nsec = 200 * 1000 * 1000 };
+
+    if (leg == DSP_RELOAD_NO_TICK) {
+        if (kill(pid, SIGHUP) != 0 || nanosleep(&idle, NULL) != 0) {
+            return -1;
+        }
+
+        return dsp_asks(peer, 7, 0xff, AFPERR_NOOP) ? 0 : 1;
+    }
+
+    if (kill(pid, SIGALRM) != 0 || !dsp_ticked(peer)) {
+        return -1;
+    }
+
+    if (leg == DSP_RELOAD_QUEUED) {
+        return dsp_reload_queued(pid, peer);
+    }
+
+    if (kill(pid, SIGHUP) != 0) {
+        return -1;
+    }
+
+    if (leg == DSP_RELOAD_PAUSED) {
+        return dsp_drains(peer) ? 0 : 1;
+    }
+
+    return kill(pid, SIGALRM) == 0 && dsp_ticked(peer) ? 0 : 1;
+}
+
+/*!
+ * @brief One reload of a session of its own: a paused AFP 3 session ends, the
+ *        others serve on
+ *
+ * @param[in,out] vol  test volume, which holds the open file's leg's file
+ * @param[in]     leg  the session
+ * @returns 0, 1 when the session ended or stayed against the rule, -1 when
+ *          the setup failed, or TEST_SKIP without loopback
+ */
+static int dsp_reload_leg(struct vol *vol, enum dsp_reload leg)
+{
+    static const char name[] = "dsp_reload";
+    static const char *const session[DSP_RELOAD_LEGS] = {
+        "paused", "AFP 2", "open fork", "no tick", "waiting request"
+    };
+    const struct afp_options options = obj.options;
+    const int version = obj.afp_version;
+    uint16_t refnum = 0;
+    int peer = -1;
+    int ipc[2];
+    int ret;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
+        return -1;
+    }
+
+    /* the session holds its own copy of the harness's fork */
+    if (leg == DSP_RELOAD_FORK
+            && (createfile(&obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK
+                || openfork(&obj, vol->v_vid, DIRDID_ROOT, name, OPENFORK_DATA,
+                            OPENACC_RD, &refnum) != AFP_OK)) {
+        close(ipc[0]);
+        close(ipc[1]);
+        delete (&obj, vol->v_vid, DIRDID_ROOT, name);
+        return -1;
+    }
+
+    /* without server notifications a tick sends a tickle alone */
+    obj.options.flags &= ~OPTION_SERVERNOTIF;
+    obj.afp_version = leg == DSP_RELOAD_AFP2 ? 22 : 34;
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    } else {
+        ret = dsp_running(ipc[0]) ? dsp_reload_checked(pid, peer, leg) : -1;
+        kill(pid, SIGTERM);
+
+        if (dsi_test_reap(pid, peer) != 0 && ret == 0) {
+            ret = -1;
+        }
+    }
+
+    obj.afp_version = version;
+    obj.options = options;
+
+    if (ret == 1) {
+        fprintf(test_stream(), "# reload: session (%s) %s\n", session[leg],
+                leg == DSP_RELOAD_PAUSED ? "stayed" : "ended");
+    }
+
+    if (leg == DSP_RELOAD_FORK) {
+        closefork(&obj, refnum);
+        delete (&obj, vol->v_vid, DIRDID_ROOT, name);
+    }
+
+    close(ipc[0]);
+    close(ipc[1]);
+    return ret;
+}
+#endif
+
+/*!
+ * @brief At a reload an AFP 3 client's session ends once its client paused;
+ *        an AFP 2 one, one with a file open, one that has not paused and one
+ *        with a request waiting serve on
+ *
+ * @param[in,out] vol  test volume
+ * @returns 0, 1 when a session ended or stayed against the rule, -1 when the
+ *          setup failed, or TEST_SKIP without loopback or a tick handler
+ */
+static int utest_dsi_reload_ends_paused_session(struct vol *vol)
+{
+#ifdef DEBUGGING
+    /* the build installs no handler for the tickle timer's signal */
+    (void)vol;
+    return TEST_SKIP;
+#else
+    int ret = 0;
+
+    for (int leg = 0; leg < DSP_RELOAD_LEGS && ret == 0; leg++) {
+        ret = dsp_reload_leg(vol, (enum dsp_reload)leg);
+    }
+
+    return ret;
+#endif
+}
+
+/*!
+ * @brief Lose the connection of a session whose reconnect was refused
+ *
+ * @param[in,out] vol     test volume, which holds the open file
+ * @param[in]     opened  the session holds a file open
+ * @returns 0 when a session with an open file is kept and one without ends,
+ *          -1 otherwise, or TEST_SKIP without loopback
+ */
+static int dsp_refused_lost(struct vol *vol, bool opened)
+{
+    static const char name[] = "dsp_refused";
+    uint16_t refnum = 0;
+    int peer = -1;
+    int ipc[2];
+    int ret = -1;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
+        return -1;
+    }
+
+    /* the session holds its own copy of the harness's fork */
+    if (opened
+            && (createfile(&obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK
+                || openfork(&obj, vol->v_vid, DIRDID_ROOT, name, OPENFORK_DATA,
+                            OPENACC_RD, &refnum) != AFP_OK)) {
+        goto out;
+    }
+
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], DSI_RECONINPROG, &peer);
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    } else {
+        const bool running = dsp_running(ipc[0]);
+        close(peer);
+
+        if (running && (!opened || dsp_reports(ipc[0], DSI_DISCONNECTED))) {
+            ret = 0;
+        }
+
+        /* the session without an open file ends by itself */
+        if (opened || !running) {
+            kill(pid, SIGTERM);
+        }
+
+        if (dsi_test_reap(pid, -1) != 0) {
+            ret = -1;
+        }
+    }
+
+    if (opened) {
+        closefork(&obj, refnum);
+    }
+
+out:
+
+    if (opened) {
+        delete (&obj, vol->v_vid, DIRDID_ROOT, name);
+    }
+
+    close(ipc[0]);
+    close(ipc[1]);
+    return ret;
+}
+
+/*!
+ * @brief A session whose reconnect was refused outlives a lost connection
+ *        while it holds a file open, and ends with it otherwise
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_dsi_refused_reconnect_keeps_files(struct vol *vol)
+{
+    const int ret = dsp_refused_lost(vol, true);
+    return ret != 0 ? ret : dsp_refused_lost(vol, false);
 }
 
 /*!
@@ -6140,8 +6409,8 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_conf_singleuser_dbpath_volume_root(), 0,
                      "single-user: a [Global] vol dbpath at a volume's path is refused");
     TEST_int_or_skip(utest_conf_session_loads_after_login(), 0,
-                     "session: a load before login builds no volume list, a "
-                     "load after it does");
+                     "session: the volumes are built once, after the login, "
+                     "from the parse it inherits");
     TEST_int_or_skip(utest_conf_private_volume_state(), 0,
                      "private volume: the owner, sqlite and cnid search "
                      "inside it, a section option warned, a volume-section "
@@ -6771,6 +7040,9 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_dsi_handoff_unconfirmed(), 0,
                      "DSI: a hand-off the old session does not confirm answers "
                      "AFPERR_MISC");
+    TEST_int_or_skip(utest_dsi_refused_reconnect_keeps_files(vol), 0,
+                     "DSI: a session whose reconnect was refused outlives a "
+                     "lost connection with a file open, and ends without one");
     TEST_int_or_skip(utest_dsi_handoff_unsent_shuts_pair(vol), 0,
                      "DSI: a hand-off whose send fails answers AFPERR_MISC and "
                      "shuts the session's end of the pair");
@@ -6829,6 +7101,10 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_dsi_newest_takeover_wins(), 0,
                      "DSI: of two takeovers after one SIGURG the later is "
                      "answered, and both new sessions' waits end");
+    TEST_int_or_skip(utest_dsi_reload_ends_paused_session(vol), 0,
+                     "DSI: a reload ends an AFP 3 session after a pause, and "
+                     "an AFP 2 one, one with a file open, one not paused and "
+                     "one with a request waiting serve on");
     TEST_int_or_skip(utest_dsi_term_served_after_stalled_header(), 0,
                      "DSI: a termination is served once a stalled header times out");
     TEST_int_or_skip(utest_dsi_slow_write_completes(vol), 0,

@@ -33,6 +33,7 @@
 #include <netinet/in.h>
 #include <pwd.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +41,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <atalk/adouble.h>
@@ -2686,23 +2688,42 @@ cleanup:
 }
 
 /*!
- * @brief A session loads volumes only once login() has named its user
+ * @brief Load a session's volumes again and check that nothing was built
  *
- * A reload request can reach a session before login, and a list built then
- * would be root's. The fixture is a session, a DSI with no listening socket:
- * the first load is a reload request's, LV_FORCE with uid 0, and the second
- * an AFP request's, LV_DEFAULT with a user's uid.
+ * A second build from the same parse gives the same list, so vols_skipped,
+ * which every build counts afresh, tells one.
  *
- * @returns 0 when the first load builds no list and the second builds the
- *          volume
+ * @returns whether the load left the volume list and the count alone
+ */
+static bool conf_session_keeps_list(AFPObj *obj, lv_flags_t flags)
+{
+    const struct vol *built = getvolumes();
+    obj->vols_skipped = 99;
+    return load_afp_conf_vols(obj, flags) == 0 && obj->vols_skipped == 99
+           && getvolumes() == built && built != NULL && built->v_next == NULL;
+}
+
+/*!
+ * @brief A session builds its volumes once, after login() has named its user,
+ *        from the parse it inherits
+ *
+ * A list built before the login would be root's. The fixture is a session, a
+ * DSI with no listening socket, whose afp.conf is gone after the parse. Later
+ * a newer afp.conf names another volume.
+ *
+ * @returns 0 when the load before the login builds no list, the first after it
+ *          builds the parse's volume, and the later ones build nothing
  */
 int utest_conf_session_loads_after_login(void)
 {
     AFPObj obj;
     DSI dsi = { 0 };
+    struct timespec mtime[2];
     char logpath[64];
     char body[MAXPATHLEN + 64];
     char *voldir;
+    char *otherdir = NULL;
+    FILE *conf;
     const struct passwd *user = conf_nonroot_user();
     uid_t user_uid;
     int failed = -1;
@@ -2713,9 +2734,10 @@ int utest_conf_session_loads_after_login(void)
 
     user_uid = user->pw_uid;
 
-    if ((voldir = conf_mkvoldir()) == NULL) {
-        unlink(logpath);
-        return TEST_SKIP;
+    if ((voldir = conf_mkvoldir()) == NULL
+            || (otherdir = conf_mkvoldir()) == NULL) {
+        failed = TEST_SKIP;
+        goto cleanup;
     }
 
     snprintf(body, sizeof(body), "[utestsession]\npath = %s\n", voldir);
@@ -2737,11 +2759,37 @@ int utest_conf_session_loads_after_login(void)
 
     obj.uid = user_uid;
 
+    if (unlink(obj.options.configfile) != 0) {
+        goto teardown;
+    }
+
     if (load_afp_conf_vols(&obj, LV_DEFAULT) != 0
             || conf_vol_by_name("utestsession") == NULL) {
         fprintf(test_stream(),
                 "# utest_conf_session_loads_after_login: the logged-in "
-                "session built no volume list\n");
+                "session built no volume list without its afp.conf\n");
+        goto teardown;
+    }
+
+    if ((conf = fopen(obj.options.configfile, "w")) == NULL) {
+        goto teardown;
+    }
+
+    fprintf(conf, "[utestother]\npath = %s\n", otherdir);
+    mtime[0].tv_sec = time(NULL) + 60;
+    mtime[0].tv_nsec = 0;
+    mtime[1] = mtime[0];
+
+    if (fclose(conf) != 0
+            || utimensat(AT_FDCWD, obj.options.configfile, mtime, 0) != 0) {
+        goto teardown;
+    }
+
+    if (!conf_session_keeps_list(&obj, LV_DEFAULT)
+            || !conf_session_keeps_list(&obj, LV_FORCE)) {
+        fprintf(test_stream(),
+                "# utest_conf_session_loads_after_login: the session built "
+                "its volumes again\n");
         goto teardown;
     }
 
@@ -2750,8 +2798,17 @@ teardown:
     obj.dsi = NULL;
     conf_teardown(&obj, NULL);
 cleanup:
-    rmdir(voldir);
-    free(voldir);
+
+    if (otherdir != NULL) {
+        rmdir(otherdir);
+        free(otherdir);
+    }
+
+    if (voldir != NULL) {
+        rmdir(voldir);
+        free(voldir);
+    }
+
     unlink(logpath);
     return failed;
 }

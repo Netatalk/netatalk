@@ -52,8 +52,8 @@ the CNID database in an inconsistent state. The safe way to terminate an
 **afpd** is to send it a *SIGTERM (-15)* signal and wait for it to die on
 its own.
 
-SIGTERM, SIGQUIT, and SIGUSR1 requests sent to the parent **afpd** process
-affect its sessions, as described below.
+SIGTERM, SIGQUIT, SIGHUP, and SIGUSR1 requests sent to the parent **afpd**
+process affect its sessions, as described below.
 The **netatalk** controller can restart an AFP parent that exits; stop the
 controller through its service manager or SIGTERM when shutting down the
 whole service.
@@ -75,11 +75,20 @@ restart without downtime.
 
 SIGHUP
 
-> The parent reparses configuration and forwards SIGHUP to workers. Workers
-reload volume definitions, but existing matching volumes retain their loaded
-options. A fresh connection or service restart can be necessary for changed
-settings. The **netatalk**(8) controller daemon reloads volume definitions
-and Zeroconf advertisements, then forwards SIGHUP to the AFP parent.
+> The parent reparses configuration and forwards SIGHUP to workers. A worker
+never reads *afp.conf* itself, so changes reach a session only through a
+reload or a restart. The worker of an AFP 3 client ends its session once the
+client has no file open and has paused, and the client reconnects to a new
+worker with the new settings. A sleeping or disconnected session of such a
+client with no file open ends too, whatever **sleep time** and **disconnect
+time** say. A session whose client does not pause, as can happen with
+**client polling**, or keeps a file open, keeps its settings meanwhile. A
+Mac OS 9 or AppleTalk client cannot reconnect, so its worker keeps its
+settings until it logs out. To end a session at once, send its worker
+SIGTERM.
+>
+> The **netatalk**(8) controller daemon reloads volume definitions and
+Zeroconf advertisements, then forwards SIGHUP to the AFP parent.
 Configuration reloads are disabled in single-user mode; restart **netatalk**
 after changing *afp.conf*.
 

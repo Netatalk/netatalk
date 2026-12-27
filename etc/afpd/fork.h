@@ -12,6 +12,7 @@
 #define AFPD_FORK_H 1
 
 #include <arpa/inet.h>
+#include <stdbool.h>
 #include <stdio.h>
 
 #include <atalk/adouble.h>
@@ -86,6 +87,7 @@ extern int          of_rename(const struct vol *,
                               struct dir *, const char *, const char *);
 extern int          of_flush(const struct vol *);
 extern void         of_pforkdesc(FILE *);
+extern bool         of_any_open(void);
 extern void         of_log_usage(int level, const char *event);
 extern void         of_log_nfile(const char *call, const char *name, int err);
 extern void         of_note_open(int newfd);

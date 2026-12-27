@@ -58,7 +58,7 @@ Changes in 4.7.0
 * BREAKING: libatalk: Soversion bumped to 23; struct vol and struct
   afp_options lose their CNID server fields, the cnid_db struct loses
   cnid_nextid and cnid_rebuild_add and the cnid_module struct its flags,
-  cnid_rebuild_add(), run_cmd(), conf_cnid_scheme_in_use(),
+  cnid_rebuild_add(), run_cmd(), conf_cnid_scheme_in_use(), asp_kill(),
   RLIM_MAX_CNID_METAD, the ntoh64 macro and the unused CNID_FLAG_MANGLING,
   CNID_FLAG_SETUID, CNID_FLAG_BLOCK, CNID_FLAG_LAZY_INIT and CNID_FLAG_INODE
   flags are gone, cnid_scheme_registered() is added and cnid_find() accepts
@@ -68,7 +68,7 @@ Changes in 4.7.0
   send_fd() and recv_fd() take the data sent with the descriptor, and
   recv_fd() a timeout, cnid_was_reset() is added, and the cnid_db struct,
   AFPObj and struct ASP gain fields; ea_chmod_dir() is gone, GitHub #3351,
-  #3577, #3578, #3580
+  #3577, #3578, #3580, #3581
 * BREAKING: meson: SQLite 3.31 or later is a required dependency; the sqlite
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'
@@ -142,6 +142,12 @@ Changes in 4.7.0
   `kFPObjectNotFound` on every EA request, GitHub #3422
 * UPD: afpd: a session serves one login: after FPLogout a login on the same
   connection is refused and the session ends, GitHub #3578
+* UPD: afpd: changes to afp.conf reach sessions only through a restart or a
+  reload (SIGHUP); a reload restarts each AFP 3 session once it holds no open
+  file and its client pauses; the client reconnects with the new settings,
+  and AFP 2 and AppleTalk sessions keep theirs until logout, GitHub #3581
+* FIX: afpd: a session whose client could not resume an earlier one keeps its
+  open files when it loses its connection, GitHub #3581
 * DEPRECATED: afpd: the `password` volume option is deprecated and logs a
   warning for each volume that sets it. The volume password crosses the
   network in clear text, holds at most 8 characters, and modern AFP clients

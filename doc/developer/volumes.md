@@ -85,10 +85,11 @@ precedence. Details belong in [Indexed Spotlight Search](indexing.md) and
 
 ## Reload and close
 
-On reload, matching loaded volumes retain their options. Removed volumes
-are marked or removed according to open state. A
-reloaded dictionary does not imply that an existing session uses new volume
-settings; fresh construction can require reconnect or restart.
+A session builds its volumes once and never reloads them: a reload restarts
+the session of an AFP 3 client once it holds no open fork and its client has
+paused; see [Configuration Internals](configuration.md). In the netatalk
+controller, matching loaded volumes retain their options on reload, and
+removed ones go.
 
 Close releases runtime handles and cache state, including deferred cleanup
 and parent-directory descriptors. Review open forks, query ownership,

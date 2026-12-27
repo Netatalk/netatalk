@@ -160,6 +160,16 @@ attributes = norename**; the server then ignores every such lock on renames.
 On macOS, illumos and Solaris, *nodelete* does the same for the delete of a
 folder.
 
+### A reload restarts sessions
+
+Edits to *afp.conf* reach sessions only with a reload or a restart. At a
+reload, each session of a Mac with AFP 3 (Mac OS X and later) restarts once it
+has no file open and its client has paused, and the Mac reconnects with the
+new settings. A session of Mac OS 9 and earlier, or of an AppleTalk client,
+cannot reconnect and keeps its settings until it logs out. Until then a
+session keeps the volumes it had. To cut off a removed volume at once, end
+its sessions with `kill` (SIGTERM) on their **afpd** processes.
+
 ### Insecure UAMs are a build option
 
 The ClearTxt, Randnum and DHX UAMs are built only with
@@ -559,7 +569,7 @@ Mappings from afpd.conf to afp.conf
 | -authprintdir      | -               | -                        | -                        | -       | CAP style auth is obsoleted          |
 | -ddpaddr           | ddp address     | 0.0                      | 0.0                      | (G)     | introduced in 4.0.0                  |
 | -[no]icon          | legacy icon     | -noicon                  | -                        | (G)/(V) | introduced in 4.0.2                  |
-| -keepsessions      | -               | -                        | -                        | -       | obsolete; Use kill -HUP              |
+| -keepsessions      | -               | -                        | -                        | -       | obsolete                             |
 
 Mappings from afp_ldap.conf to afp.conf
 

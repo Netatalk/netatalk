@@ -166,6 +166,37 @@ jobs:
             exit 1
           fi
 
+      - name: Verify the mount comes back with new settings after a reload
+        timeout-minutes: 5
+        run: |
+          LOG=/private/tmp/afp-native.log
+          ENDED='session ends for the new settings'
+          START="$(sudo cat "$LOG" | wc -l)"
+          log_since() { sudo tail -n "+$((START + 1))" "$LOG"; }
+          # macOS has no timeout(1)
+          limited() { perl -e 'alarm 60; exec @ARGV or die "exec: $!\n"' "$@"; }
+
+          # [native-smoke] is the file's last section
+          echo 'read only = yes' | sudo tee -a "$(brew --prefix)/etc/afp.conf" > /dev/null
+          sudo killall -HUP netatalk
+          # the session ends by the second 30-second tick after its last request
+          for attempt in {1..120}; do
+            if log_since | grep -qF "$ENDED"; then
+              break
+            fi
+            sleep 1
+          done
+          log_since | grep -F "$ENDED"
+
+          limited ls -la "$AFP_MOUNT"
+          if ERR="$(limited touch "$AFP_MOUNT/after-reload" 2>&1)"; then
+            echo "The volume took a file after it became read-only" >&2
+            exit 1
+          fi
+          echo "$ERR"
+          grep -F 'Read-only file system' <<< "$ERR"
+          log_since | sed -n "/$ENDED/,\$p" | grep -F "Login by $AFP_USER"
+
       - name: Unmount AFP volume
         if: always()
         timeout-minutes: 1

@@ -116,89 +116,6 @@ void conf_testutil_set_lastvid(uint16_t vid)
 }
 
 /*!
- * @brief Rewrite the volume UUID file from the volume chain, which drops the
- * deleted volumes
- *
- * The call truncates the file and writes the header and one line per volume.
- * It takes the write lock without waiting, so a lock that another process
- * holds fails the call. A file that cannot open is no failure when every
- * volume has a UUID.
- *
- * @param[in] obj      AFP object with the UUID file path
- * @param[in] Volumes  volume chain
- * @returns 0, or -1 when the open, the lock, the truncate, or the seek fails
- */
-static int rewrite_vol_uuid_conf(AFPObj *obj, struct vol *Volumes)
-{
-    int result;
-    FILE *fp;
-    struct vol *vol;
-    struct flock lock;
-    lock.l_start = 0;
-    lock.l_len = 0;
-    lock.l_whence = SEEK_SET;
-    lock.l_type = F_WRLCK;
-    fp = fopen(obj->options.uuidconf, "a");
-
-    if (fp == NULL) {
-        bool all_volumes_have_uuid = true;
-
-        for (vol = Volumes; vol; vol = vol->v_next) {
-            if (!vol->v_uuid) {
-                all_volumes_have_uuid = false;
-                break;
-            }
-        }
-
-        if (all_volumes_have_uuid) {
-            LOG(log_debug, logtype_afpd,
-                "Skipping UUID file rewrite, all volumes have UUIDs from config");
-            return 0;
-        }
-
-        LOG(log_error, logtype_afpd, "Cannot open %s (%s)",
-            obj->options.uuidconf, strerror(errno));
-        return -1;
-    }
-
-    result = fcntl(fileno(fp), F_SETLK, &lock);
-
-    if (result != 0) {
-        LOG(log_error, logtype_afpd, "Can't lock UUID file %s (%s)",
-            obj->options.uuidconf, strerror(errno));
-        fclose(fp);
-        return -1;
-    }
-
-    result = ftruncate(fileno(fp), 0);
-
-    if (result != 0) {
-        LOG(log_error, logtype_afpd, "ftruncate %s failed (%s)",
-            obj->options.uuidconf, strerror(errno));
-        fclose(fp);
-        return -1;
-    }
-
-    result = fseek(fp, 0, SEEK_SET);
-
-    if (result == -1) {
-        LOG(log_error, logtype_afpd, "fseek %s failed (%s)",
-            obj->options.uuidconf, strerror(errno));
-        fclose(fp);
-        return -1;
-    }
-
-    fputs(UUID_FILE_HEADER, fp);
-
-    for (vol = Volumes; vol; vol = vol->v_next) {
-        fprintf(fp, "\"%s\"\t%36s\n", vol->v_localname, vol->v_uuid);
-    }
-
-    fclose(fp);
-    return 0;
-}
-
-/*!
  * @brief Return the UUID of a volume from the volume UUID file, adding one when
  * the file has none
  *
@@ -3083,17 +3000,15 @@ int load_charset(struct vol *vol)
 /*!
  * @brief Load the volumes of afp.conf, or reload them after a change
  *
- * In an AFP session that login() has not named a user for, the call loads
- * nothing. After a read that parsed the file and dropped no volume, an
- * unchanged mtime returns at once unless flags holds LV_FORCE. The call reads
- * afp.conf as root under a read lock, with 1 retry after a second. A failed
- * open or lock leaves the reload state untouched. A reload marks every volume
- * deleted, creates the volumes again, and frees the marked volumes that are
- * not open.
+ * An AFP session builds its user's volumes once, after login() has named the
+ * user, from the main process's parse it inherits. It never reads afp.conf; a
+ * reload restarts an AFP 3 session.
  *
- * Without LV_ALL the volumes follow the session user, and a reload for a user
- * other than root refreshes the groups of the user. With LV_ALL in an AFP
- * session the call also rewrites the volume UUID file.
+ * Any other caller reads the file. After a read that parsed it and dropped no
+ * volume, an unchanged mtime returns at once unless flags holds LV_FORCE. The
+ * read takes a read lock, with 1 retry after a second. A failed open or lock
+ * leaves the reload state untouched. A reload marks every volume deleted,
+ * creates the volumes again, and frees the marked volumes that are not open.
  *
  * @param[in,out] obj    AFP object with the options and the session user
  * @param[in]     flags  LV_ALL to skip the user lookup and the access checks,
@@ -3111,10 +3026,11 @@ int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
     struct passwd      *pwresult = NULL;
     struct stat         st;
     struct vol         *vol;
+    const bool          session = IS_AFP_SESSION(obj);
     LOG(log_debug, logtype_afpd, "load_afp_conf_vols: BEGIN");
 
-    /* a session's volume list is its user's; login() has not set obj->uid */
-    if (IS_AFP_SESSION(obj) && obj->uid == 0) {
+    /* a session's volume list is its user's, built once, after login() */
+    if (session && (obj->uid == 0 || obj->options.volfile.loaded)) {
         goto EC_CLEANUP;
     }
 
@@ -3133,8 +3049,7 @@ int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
     /* Fast path: an unchanged config needs no open, no lock, no work.
      * The mtime comparison here is read-only (volfile_changed() below,
      * under the lock, is what consumes it), so a stale answer costs at
-     * most one extra reload cycle -- these calls run per
-     * FPGetSrvrParms/FPOpenVol. */
+     * most one extra reload cycle. */
     if (obj->options.volfile.loaded && !(flags & LV_FORCE)
             && stat(obj->options.configfile, &st) == 0
             && st.st_mtime <= obj->options.volfile.mtime) {
@@ -3160,14 +3075,19 @@ int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
         pwresult = &pwent;
     }
 
+    if (session) {
+        obj->vols_skipped = 0;
+        EC_ZERO_LOG(readvolfile(obj, pwresult));
+        obj->options.volfile.loaded = 1;
+        goto EC_CLEANUP;
+    }
+
     /* Open and lock the config FIRST: a failure here must leave the reload
      * state untouched (volfile mtime unconsumed, no v_deleted marks), so a
      * transient lock contention only delays the reload to the next attempt
      * instead of silently swallowing it. */
-    become_root();
     fd = open(obj->options.configfile, O_RDONLY);
     int open_errno = errno;
-    unbecome_root();
 
     if (fd == -1) {
         LOG(log_error, logtype_afpd,
@@ -3207,18 +3127,6 @@ int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
         for (vol = Volumes; vol; vol = vol->v_next) {
             vol->v_deleted = 1;
         }
-
-        if (obj->uid && pwresult) {
-            become_root();
-            ret = set_groups(obj, pwresult);
-            unbecome_root();
-
-            if (ret != 0) {
-                LOG(log_error, logtype_afpd, "load_afp_conf_vols: set_groups: %s",
-                    strerror(errno));
-                EC_FAIL;
-            }
-        }
     } else {
         LOG(log_debug, logtype_afpd, "load_afp_conf_vols: no volumes yet");
         EC_ZERO_LOG(stat(obj->options.configfile, &st));
@@ -3231,9 +3139,7 @@ int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
 
     LOG(log_debug, logtype_afpd, "load_afp_conf_vols: loading: %s",
         obj->options.configfile);
-    become_root();
     obj->iniconfig = iniparser_load(obj->options.configfile);
-    unbecome_root();
     /* a file that does not parse is read again at the next call */
     obj->options.volfile.loaded = obj->iniconfig != NULL;
     obj->vols_skipped = 0;
@@ -3267,23 +3173,6 @@ int load_afp_conf_vols(AFPObj *obj, lv_flags_t flags)
 
         prevvol = vol;
         vol = vol->v_next;
-    }
-
-    /*
-     * Now that we have an up to date list of volumes, rewrite
-     * afp_voluuid.conf to get rid of deleted volumes.
-     * Only do this in AFP sessions where the full volume list is loaded,
-     * otherwise non-AFP callers (dbd, nad) would erase UUIDs for
-     * dynamically created volumes like [Homes] shares.
-     */
-    if ((flags & LV_ALL) && IS_AFP_SESSION(obj)) {
-        become_root();
-        ret = rewrite_vol_uuid_conf(obj, Volumes);
-        unbecome_root();
-
-        if (ret != 0) {
-            EC_FAIL;
-        }
     }
 
 EC_CLEANUP:
@@ -3612,9 +3501,7 @@ struct vol *getvolbypath(AFPObj *obj, const char *path)
 
     EC_NULL(realvolpath = realpath_safe(volpath));
     EC_NULL(pw = getpwnam(user));
-    become_root();
     ret = set_groups(obj, pw);
-    unbecome_root();
 
     if (ret != 0) {
         LOG(log_error, logtype_afpd, "getvolbypath: set_groups: %s", strerror(errno));
@@ -3890,7 +3777,7 @@ static int splice_size_round(int size)
 /*!
  * @brief Read afp.conf into the options of an AFP object
  *
- * The call loads afp.conf as root from the command line path or the default
+ * The call loads afp.conf from the command line path or the default
  * path, and keeps the parsed file in iniconfig of the object. It sets up
  * logging first, then reads the Global options, the charsets, and the
  * extension map. Last it bounds the timing and buffer values.
@@ -3926,9 +3813,7 @@ int afp_config_parse(AFPObj *AFPObj, char *processname)
     options->flags       = OPTION_UUID | AFPObj->cmdlineflags;
     options->afpstats_group = false;
     options->afpstats_gid = 0;
-    become_root();
     config = iniparser_load(AFPObj->options.configfile);
-    unbecome_root();
 
     if (config == NULL) {
         return -1;

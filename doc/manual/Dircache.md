@@ -191,5 +191,5 @@ The session's *dircache statistics (EA)* log line reports hits, misses, stores,
 oversize entries, drops, and the names a cached list proved missing.
 
 **Note**: Monitor dircache effectiveness by checking Netatalk log files
-for "dircache statistics:" lines when **afpd** shuts down gracefully
-(on user disconnect) or gets the SIGHUP signal.
+for "dircache statistics:" lines, which **afpd** writes when a session
+over TCP/IP ends.

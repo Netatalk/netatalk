@@ -641,12 +641,15 @@ operating system assigns when **afpd** creates it.
 disconnect time = *number* (default: *24*) **(G)**
 
 > Keeps a disconnected AFP session for *number* hours before dropping it.
-A client that reconnects within that time resumes its session.
+A client that reconnects within that time resumes its session. A reload ends
+the session of an AFP 3 client (Mac OS X and later) earlier when it has no
+file open, see **afpd**(8).
 
 sleep time = *number* (default: *10*) **(G)**
 
 > Keeps a sleeping client's AFP session for *number* hours before
-disconnecting it.
+disconnecting it. A reload ends the session of an AFP 3 client (Mac OS X and
+later) earlier when it has no file open, see **afpd**(8).
 
 extmap file = *path* **(G)**
 
@@ -1158,7 +1161,8 @@ client polling = *BOOLEAN* (default: *no*) **(G)**
 
 > With *yes*, **afpd** does not advertise server notifications, so
 connected clients poll it every 10 seconds for changes in open server
-windows.
+windows. A client with such a window open may not pause long enough for a
+reload to reach its session, see **afpd**(8).
 
 # Explanation of Volume Parameters
 
@@ -1317,8 +1321,8 @@ multi protocol volume uses a different ea format.
 settings, so one multi protocol volume applies them to every volume. A
 volume that sets **multi protocol = no** still gets them. Only the
 exclusions from the resource fork and extended attribute caches are
-per-volume. Volumes load with the configuration present at startup, so a
-change to this option takes effect for sessions that connect afterwards.
+per-volume. A change to this option takes effect at the next reload, for
+sessions that connect after it.
 >
 > With *no* (the default), the server assumes it is the only process
 writing its volumes and serves them from its caches for maximum

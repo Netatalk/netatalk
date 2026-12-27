@@ -69,7 +69,6 @@
 #include <atalk/fce_api.h>
 #include <atalk/globals.h>
 #include <atalk/logger.h>
-#include <atalk/netatalk_conf.h>
 #include <atalk/server_ipc.h>
 
 #ifdef WITH_SPOTLIGHT
@@ -258,8 +257,8 @@ static const char *afp_dsi_die_cause(int sig, char *buf, size_t len)
  * A disconnected session's close keeps the DSI, which alarm_handler() reads
  * until the exit.
  *
- * @param[in] sig  signal number, EXITERR_* code, or 0 from send_reply() for
- *                 a refused or failed login
+ * @param[in] sig  signal number, EXITERR_* code, or 0 for an end at a reload
+ *                 or, from send_reply(), for a refused or failed login
  */
 static void afp_dsi_die(int sig)
 {
@@ -481,12 +480,12 @@ static void handle_timedown(AFPObj *obj)
 }
 
 /*!
- * SIGHUP: reload configuration file — async-signal-safe
+ * SIGHUP: the main process reloaded afp.conf — async-signal-safe
  */
-volatile sig_atomic_t reload_request = 0;
+static volatile sig_atomic_t reload_request = 0;
 
 /*!
- * @brief SIGHUP handler that requests a reload of the volume configuration
+ * @brief SIGHUP handler that asks the session to end once it is idle
  *
  * @param[in] sig  unused
  */
@@ -708,7 +707,8 @@ static void child_handler(int sig _U_)
  *
  * Only the main loop calls it, never a signal handler. A termination signal
  * goes first and ends the session through afp_dsi_die, which does not return.
- * A primary reconnect comes next and returns at once. The shutdown notice, the
+ * A primary reconnect comes next and returns at once. A reload then ends an
+ * AFP 3 session that is idle and holds no open fork. The shutdown notice, the
  * server message, and the timer tick follow in that order.
  *
  * @param[in,out] obj  session object
@@ -731,6 +731,18 @@ static int process_deferred_signals(AFPObj *obj)
         iw_revoke();
         handle_transfer_session(obj);
         return 1;
+    }
+
+    /* Reload (SIGHUP): AFP 2 cannot reconnect, and a tick without a request
+     * usually outlasts a copy's pause between files */
+    struct pollfd request = { .fd = obj->dsi->socket, .events = POLLIN };
+
+    if (reload_request && obj->afp_version >= 30 && !of_any_open()
+            && obj->dsi->tickle > 0 && obj->dsi->start == obj->dsi->eof
+            && poll(&request, 1, 0) == 0) {
+        LOG(log_note, logtype_afpd,
+            "afp.conf reloaded: session ends for the new settings");
+        afp_dsi_die(0);
     }
 
     /* Server going down (SIGUSR1) */
@@ -827,7 +839,7 @@ static void afp_dsi_log_disconnect(const AFPObj *obj, int rx_errno,
  * the main loop. The login code calls it again, because a PAM module may reset
  * the handlers or the timer. A failed install ends the session.
  *
- * - SIGHUP reloads the volumes.
+ * - SIGHUP ends an AFP 3 session once it is idle and holds no open fork.
  * - SIGURG takes over a reconnecting client.
  * - SIGTERM and SIGQUIT end the session.
  * - SIGUSR1 announces a shutdown, and SIGUSR2 a server message.
@@ -956,10 +968,10 @@ static bool afp_write_command(uint8_t function)
  *    the client socket, the cache hint pipe, or the signal pipe, at most a
  *    second while a write is due. A request the due write's attention read
  *    ahead skips the wait.
- * 2. Receive a request and apply a pending volume reload or debug toggle. A
- *    failed receive enters the disconnected state, which serves the deferred
- *    signal work and then waits on the signal pipe until a primary
- *    reconnect, a termination or the disconnect timer ends it.
+ * 2. Receive a request and apply a pending debug toggle. A failed receive
+ *    enters the disconnected state, which serves the deferred signal work and
+ *    then waits on the signal pipe until a primary reconnect, a termination, a
+ *    reload or the disconnect timer ends it.
  * 3. Run the request. A repeated DSI request ID with the same AFP command
  *    gets the stored result of the replay cache instead of a second run.
  *    DSICloseSession ends the session.
@@ -1206,7 +1218,8 @@ void afp_over_dsi(AFPObj *obj)
                 exit(0);
             }
 
-            if (dsi->flags & DSI_RECONINPROG) {
+            /* a session whose reconnect failed is kept for its open forks */
+            if ((dsi->flags & DSI_RECONINPROG) && !of_any_open()) {
                 LOG(log_note, logtype_afpd, "afp_over_dsi: failed reconnect");
                 iw_shutdown();
                 afp_dsi_close(obj);
@@ -1256,11 +1269,6 @@ void afp_over_dsi(AFPObj *obj)
             dsi->flags &= ~DSI_SLEEPING;
             dsi->tickle = 0;
             ipc_child_state(obj, DSI_RUNNING);
-        }
-
-        if (reload_request) {
-            reload_request = 0;
-            load_afp_conf_vols(AFPobj, LV_FORCE);
         }
 
         /* The first SIGINT enables debugging, the next restores the config */

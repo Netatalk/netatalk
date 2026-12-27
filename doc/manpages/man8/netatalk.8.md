@@ -80,9 +80,11 @@ Use SIGTERM to stop the controller and its service deliberately.
 SIGHUP
 
 > Reload volume definitions and Zeroconf advertisements, then signal the
-AFP parent to reparse its configuration and notify workers. Matching volumes
-already loaded in sessions retain their options; use a fresh connection or
-restart where new configuration state is required. See **afp.conf**(5).
+AFP parent to reparse its configuration and notify workers. The session of
+an AFP 3 client ends once the client has no file open and has paused, and the
+client reconnects to a session with the new settings. The session of a
+Mac OS 9 or AppleTalk client, which cannot reconnect, keeps its settings
+until it logs out. See **afpd**(8).
 Configuration reloads are disabled in single-user mode; restart **netatalk**
 after changing *afp.conf*.
 

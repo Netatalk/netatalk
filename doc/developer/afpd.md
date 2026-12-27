@@ -46,8 +46,10 @@ sockets, child IPC pipes, and the optional afpstats Unix socket.
 
 Buffered hints set the poll timeout to the time left until the oldest has
 waited `HINT_FLUSH_INTERVAL_MS` (50 ms); otherwise poll blocks indefinitely.
-Signals in the loop's set are unblocked immediately before poll and blocked
-immediately afterward. The set includes SIGALRM, SIGHUP, SIGUSR1, and SIGCHLD.
+Signals in the loop's set are unblocked before poll and blocked immediately
+afterward. The timeout is taken after the unblock and is 0 while a reload or
+an exited child is due, so neither waits for the next connection. The set
+includes SIGALRM, SIGHUP, SIGUSR1, and SIGCHLD.
 
 The processing order preserves child-table and descriptor validity:
 
@@ -65,8 +67,8 @@ The processing order preserves child-table and descriptor validity:
 
 ```mermaid
 flowchart TD
-    Timeout[Select timeout: until the oldest buffered hint is 50 ms old, otherwise indefinite]
-    Timeout --> Poll[Unblock signals, poll, then block signals]
+    Timeout[Unblock signals and select timeout: 0 for a due reload or exited child, until the oldest buffered hint is 50 ms old, otherwise indefinite]
+    Timeout --> Poll[Poll, then block signals]
     Poll --> Reap[Save errno and reap children if signaled]
     Reap --> Result{Poll result?}
     Result -->|EINTR| Timeout
@@ -257,8 +259,8 @@ Metadata persistence, storage descriptors, and locks are discussed in
 ## Signals and session timers
 
 The parent's afp_goaway() handles shutdown, login shutdown, reload, and
-child-reaping flags. SIGPIPE and SIGXFSZ are ignored. The parent ignores
-SIGHUP in single-user mode.
+child-reaping flags. SIGPIPE and SIGXFSZ are ignored. In single-user mode
+the netatalk controller ignores SIGHUP and passes none on.
 
 DSI workers install request-recording handlers through
 afp_over_dsi_sighandlers(). The shared `atalk_sigpipe_*` API wakes the loop;
@@ -267,7 +269,7 @@ reclaiming cache ownership.
 
 | Signal | Installed handler | Deferred action |
 | --- | --- | --- |
-| SIGHUP | afp_dsi_reload() | Reload volume configuration in normal mode |
+| SIGHUP | afp_dsi_reload() | End an AFP 3 session once no fork is open and the client has paused, for it to reconnect |
 | SIGURG | afp_dsi_transfer_handler() | Receive a transferred socket and resume the session |
 | SIGTERM / SIGQUIT | afp_dsi_die_handler() | Close/exit with the recorded cause |
 | SIGUSR1 | afp_dsi_timedown_handler() | Begin the five-minute shutdown path |
@@ -278,6 +280,7 @@ reclaiming cache ownership.
 alarm_handler() records pending work; handle_alarm() performs timer actions.
 Recent `DSI_DATA` clears the idle indication. Otherwise tickles advance and
 active, sleeping, disconnected, or dying sessions follow their own limits.
+A reload ends an idle AFP 3 session without an open fork before its limit.
 The parser converts `sleep time` and `disconnect time` from hours to tickles.
 Transport loss can retain authenticated open state for primary reconnect.
 
@@ -355,6 +358,7 @@ loop context and confirms it with one byte, on which the new worker exits.
 Without the byte, the new worker answers `kFPMiscErr` on the socket it still
 holds. Of several reconnects that arrive while it is busy, the retained
 worker takes the newest, and ends the wait of the others. The parent never
-holds the client socket. See
+holds the client socket. A new worker whose reconnect fails serves on; when
+it loses its connection it is retained only with an open fork. See
 [Authentication and Session Identity](authentication.md) for token security
 and protocol compatibility constraints.

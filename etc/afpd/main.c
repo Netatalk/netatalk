@@ -203,19 +203,14 @@ static void afp_end_sessions(void)
 /*!
  * @brief Signal handler of the master afpd
  *
- * With AppleTalk the signal also goes to the ASP sessions. SIGTERM and SIGQUIT
- * end every session and exit. SIGUSR1 refuses new logins, unloads the UAMs,
- * and passes the shutdown notice to the sessions. SIGHUP and SIGCHLD only set
- * flags for the main loop.
+ * SIGTERM and SIGQUIT end every session, AppleTalk's too, and exit. SIGUSR1
+ * refuses new logins, unloads the UAMs, and passes the shutdown notice to the
+ * sessions. SIGHUP and SIGCHLD only set flags for the main loop.
  *
  * @param[in] sig  signal number
  */
 static void afp_goaway(int sig)
 {
-#ifndef NO_DDP
-    asp_kill(sig);
-#endif /* ! NO_DDP */
-
     switch (sig) {
     case SIGTERM:
     case SIGQUIT:
@@ -622,9 +617,10 @@ int main(int ac, char **av)
      * afterwards. establishing timeouts for logins is a possible
      * solution. */
     while (1) {
-        /* wake when the buffered hints are due, else block */
-        int poll_timeout = hint_flush_timeout();
         pthread_sigmask(SIG_UNBLOCK, &sigs, NULL);
+        /* no wait while a reload or an exited child is due, else wake when the
+         * buffered hints are due, or block */
+        int poll_timeout = reloadconfig || gotsigchld ? 0 : hint_flush_timeout();
         ret = poll(asev->fdset, asev->used, poll_timeout);
         pthread_sigmask(SIG_BLOCK, &sigs, NULL);
         saveerrno = errno;
@@ -838,9 +834,6 @@ static void master_out_of_fds(const server_child_t *children)
         "out of descriptors for %ld seconds with %d sessions, %d fds open of %d: "
         "ending every session and exiting for the supervisor to restart afpd",
         (long)(now - fds_starved_since), children->servch_count, fds, fdlimit);
-#ifndef NO_DDP
-    asp_kill(SIGTERM);
-#endif /* ! NO_DDP */
     afp_end_sessions();
     afp_exit(EXITERR_SYS);
 }

@@ -498,6 +498,19 @@ wait_for 10 grep -q "netatalk\[[0-9]*\] .*\"ghost\": 'private' user" $LOG \
     || fail "the controller did not read an unchanged afp.conf again on a reload request"
 pass "a reload request makes the controller read an unchanged afp.conf again"
 
+# --- an idle afpd reloads at once: with no session left, nothing but the
+# signal wakes it
+one_afpd() {
+    [ "$(pgrep -x afpd | wc -l)" -eq 1 ]
+}
+
+serve_conf Global 'log level = default:info'
+wait_for 10 one_afpd || fail "afpd kept a session after its start"
+pkill -HUP -x afpd
+wait_for 10 grep -q "re-reading configuration file" $LOG \
+    || fail "an idle afpd did not reload on a reload request"
+pass "a reload request makes an idle afpd reload at once"
+
 # --- a volume renamed on its path is built at the same reload request: the
 # controller's second read finds the path free and records the new name's uuid
 VOLUUID_CONF=$(afpd_buildinfo afp_voluuid.conf)

@@ -175,6 +175,16 @@ const char *of_breakdown(char *buf, size_t len)
 }
 
 /*!
+ * @brief Tell whether the session holds an open fork
+ *
+ * @returns true while a fork is open
+ */
+bool of_any_open(void)
+{
+    return of_curr_forks > 0;
+}
+
+/*!
  * @brief Format fork-table and descriptor usage for a log line
  *
  * @param[out] buf  destination
