@@ -54,6 +54,7 @@
 
 #include "directory.h"
 #include "etc/spotlight/spotlight_private.h"
+#include "unix.h"
 
 #define MAX_SL_RESULTS 20
 #define MAX_SL_REQINFO_ATTRS 64
@@ -1551,15 +1552,16 @@ EC_CLEANUP:
  *
  * The call also serves fetchAllAttributes. It resolves the first CNID of the
  * request to a path and stats it, and add_filemeta fills the requested
- * attributes. A failure puts status UINT64_MAX in the reply and returns -1.
+ * attributes. A failure, a file the user cannot read among them, puts status
+ * UINT64_MAX in the reply and returns -1.
  *
- * @param[in]  obj    session object, unused
+ * @param[in]  obj    session object
  * @param[in]  query  unpacked request
  * @param[out] reply  reply that receives the status, the CNID, and the metadata
  * @param[in]  vol    volume of the object
  * @returns 0, or -1 after a failure
  */
-static int sl_rpc_fetchAttributesForOIDArray(AFPObj *obj _U_,
+static int sl_rpc_fetchAttributesForOIDArray(AFPObj *obj,
                                              const DALLOC_CTX *query, DALLOC_CTX *reply, const struct vol *vol)
 {
     EC_INIT;
@@ -1612,6 +1614,11 @@ static int sl_rpc_fetchAttributesForOIDArray(AFPObj *obj _U_,
     }
 
     EC_ZERO(stat(path, &sb));
+
+    if (!file_readable(obj, path, &sb)) {
+        EC_FAIL;
+    }
+
     sl_res = 0;
     dalloc_add_copy(array, &sl_res, uint64_t);
     replycnids->ca_unkn1 = 0xfec;

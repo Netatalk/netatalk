@@ -638,7 +638,8 @@ char *ea_path(const struct ea *ea, const char *eaname,
  * @param[out] ea     pointer to a struct ea that we fill
  *
  * @returns 0 on success,
- *         -1 on misc error with errno = EFAULT,
+ *         -1 on misc error with errno = EFAULT, or EACCES or EPERM for a
+ *            header the user may not open,
  *         -2 if no EA header exists with errno = ENOENT
  *
  * @note opens header file and stores fd in ea->ea_fd. Size of file is put into ea->ea_size.
@@ -652,6 +653,7 @@ int ea_open(const struct vol *vol,
             struct ea *ea)
 {
     int ret = 0;
+    int err = EFAULT;
     char *eaname;
     struct stat st;
 
@@ -693,6 +695,7 @@ int ea_open(const struct vol *vol,
         if (errno == ENOENT && !(eaflags & EA_CREATE)) {
             ret = -2;
         } else {
+            err = errno == EACCES || errno == EPERM ? errno : EFAULT;
             LOG(log_error, logtype_afpd, "ea_open('%s'): error: %s", eaname,
                 strerror(errno));
             ret = -1;
@@ -775,7 +778,7 @@ exit:
         break;
 
     case -1:
-        errno = EFAULT; /* force some errno distinguishable from ENOENT */
+        errno = err; /* force some errno distinguishable from ENOENT */
 
     /* fall through */
     case -2:
@@ -812,7 +815,8 @@ exit:
  * @param[out] ea     pointer to a struct ea that we fill
  *
  * @returns 0 on success,
- *         -1 on misc error with errno = EFAULT,
+ *         -1 on misc error with errno = EFAULT, or EACCES or EPERM for a
+ *            header the user may not open,
  *         -2 if no EA header exists with errno = ENOENT
  *
  * @note opens header file and stores fd in ea->ea_fd. Size of file is put into ea->ea_size.
@@ -1790,11 +1794,11 @@ exit:
  * from the operation if closing the EA handle succeeds.
  *
  * @param[in] vol       volume holding the file
- * @param[in] name      file whose EA files to change
+ * @param[in] name      file or directory whose EA files to change
  * @param[in] mode      new file mode
  * @param[in] set_mode  mode setter for the EA header and files
- * @returns AFP_OK on success, AFPERR_ACCESS when the mode setter reports
- *          EPERM or EACCES, or AFPERR_MISC on any other failure
+ * @returns AFP_OK on success, AFPERR_ACCESS on EPERM or EACCES, or
+ *          AFPERR_MISC on any other failure
  */
 static int ea_chmod_file_impl(const struct vol *vol, const char *name,
                               mode_t mode, vfs_setfilmode_fn set_mode)
@@ -1813,7 +1817,8 @@ static int ea_chmod_file_impl(const struct vol *vol, const char *name,
         {
             return AFP_OK;
         } else {
-            return AFPERR_MISC;
+            return errno == EACCES || errno == EPERM
+                   ? AFPERR_ACCESS : AFPERR_MISC;
         }
     }
 
@@ -1883,11 +1888,12 @@ exit:
  * A missing EA header or EPERM from a mode change counts as success.
  *
  * @param[in] vol   volume holding the file
- * @param[in] name  file whose EA files to change
+ * @param[in] name  file or directory whose EA files to change
  * @param[in] mode  new data file mode
  * @param[in] st    data file stat, unused
  * @returns AFP_OK on success, AFPERR_ACCESS when a mode change fails with
- *          EACCES, or AFPERR_MISC on any other reported failure
+ *          EACCES or the user may not open the EA header, or AFPERR_MISC on
+ *          any other reported failure
  */
 int ea_chmod_file(const struct vol *vol, const char *name, mode_t mode,
                   struct stat *st _U_)
@@ -1912,97 +1918,4 @@ int ea_chmod_file_strict(const struct vol *vol, const char *name, mode_t mode,
                          struct stat *st _U_)
 {
     return ea_chmod_file_impl(vol, name, mode, setfilmode_strict);
-}
-
-/*!
- * @brief Apply a new directory mode to the EA header file and every EA file
- *
- * The call runs as root throughout, because the .AppleDouble directory may
- * already deny the user access. The header gets ea_header_mode, and each EA
- * file gets ea_mode. A directory without an EA header needs nothing and
- * succeeds.
- *
- * @param[in] vol   volume holding the directory
- * @param[in] name  directory whose EA files to change
- * @param[in] mode  new directory mode
- * @param[in] st    unused
- * @returns AFP_OK, AFPERR_ACCESS on EPERM or EACCES, or AFPERR_MISC on any
- *          other failure
- */
-int ea_chmod_dir(const struct vol *vol, const char *name, mode_t mode,
-                 struct stat *st _U_)
-{
-    int ret = AFP_OK;
-    unsigned int count = 0;
-    const char *eaname;
-    struct ea ea;
-    LOG(log_debug, logtype_afpd, "ea_chmod_dir('%s')", name);
-    /* .AppleDouble already might be inaccesible, so we must run as id 0 */
-    become_root();
-
-    /* Open EA stuff */
-    if ((ea_open(vol, name, EA_RDWR, &ea)) != 0) {
-        /* ENOENT --> no EA files, nothing to do */
-        if (errno != ENOENT) {
-            ret = AFPERR_MISC;
-        }
-
-        unbecome_root();
-        return ret;
-    }
-
-    /* Set mode on EA header */
-    if ((setfilmode(vol, ea_path(&ea, NULL, 0), ea_header_mode(mode), NULL)) != 0) {
-        LOG(log_error, logtype_afpd, "ea_chmod_dir('%s'): %s", ea_path(&ea, NULL, 0),
-            strerror(errno));
-
-        switch (errno) {
-        case EPERM:
-        case EACCES:
-            ret = AFPERR_ACCESS;
-            goto exit;
-
-        default:
-            ret = AFPERR_MISC;
-            goto exit;
-        }
-    }
-
-    /* Set mode on EA files */
-    while (count < ea.ea_count) {
-        eaname = (*ea.ea_entries)[count].ea_name;
-
-        if ((eaname = ea_path(&ea, eaname, 1)) == NULL) {
-            ret = AFPERR_MISC;
-            goto exit;
-        }
-
-        if ((setfilmode(vol, eaname, ea_mode(mode), NULL)) != 0) {
-            LOG(log_error, logtype_afpd, "ea_chmod_dir('%s'): %s", eaname, strerror(errno));
-
-            switch (errno) {
-            case EPERM:
-            case EACCES:
-                ret = AFPERR_ACCESS;
-                goto exit;
-
-            default:
-                ret = AFPERR_MISC;
-                goto exit;
-            }
-        }
-
-        count++;
-    }
-
-exit:
-    unbecome_root();
-
-    if ((ea_close(&ea)) != 0) {
-        LOG(log_error, logtype_afpd, "ea_chmod_dir('%s'): error closing ea handle",
-            name);
-        return AFPERR_MISC;
-    }
-
-    return ret;
 }

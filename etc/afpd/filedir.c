@@ -125,7 +125,7 @@ static int virtual_icon_reply(const AFPObj *obj, struct vol *vol,
  * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_PARAM for an unknown volume, or another
  *          AFPERR_* code
  */
-int afp_getfildirparams(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
+int afp_getfildirparams(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                         char *rbuf, size_t *rbuflen)
 {
     struct stat     *st;
@@ -235,6 +235,10 @@ int afp_getfildirparams(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_,
         /* this is a directory */
         *(rbuf + 2 * sizeof(uint16_t)) = (char) FILDIRBIT_ISDIR;
     } else {
+        if (!file_readable(obj, s_path->u_name, st)) {
+            return AFPERR_ACCESS;
+        }
+
         if (fbitmap && AFP_OK != (ret = getfilparams(obj, vol, fbitmap, s_path, curdir,
                                                      rbuf + 3 * sizeof(uint16_t), &buflen, 0))) {
             return ret;
@@ -432,7 +436,8 @@ int check_newname(const struct vol *vol, char *name)
  * @param[in] oldname  current Mac name
  * @param[in] newname  new Mac name
  * @param[in] isdir    nonzero when the object is a directory
- * @returns AFP_OK, AFPERR_OLOCK, AFPERR_EXIST, AFPERR_PARAM, AFPERR_MISC,
+ * @returns AFP_OK, AFPERR_ACCESS for a file or metadata the user cannot read,
+ *          AFPERR_OLOCK, AFPERR_EXIST, AFPERR_PARAM, AFPERR_MISC,
  *          the error of a parent DID that names no folder, or the error of
  *          renamefile or renamedir
  */
@@ -452,7 +457,7 @@ static int moveandrename(const AFPObj *obj,
     struct adouble	ad;
     struct adouble	*adp;
     struct ofork	*opened = NULL;
-    struct path     path;
+    struct path     path = { 0 };
     cnid_t          id;
     int             cwd_fd = -1;
     bstring         saved_sdir_fullpath = NULL;
@@ -543,6 +548,12 @@ static int moveandrename(const AFPObj *obj,
         /* Pre-rename: read metadata via cache (strict=true for write/change path) */
         struct dir *src_cached = isdir ? sdir : NULL;
 
+        if (!isdir && path.st_errno == 0
+                && !file_readable(obj, oldunixname, &path.st)) {
+            rc = AFPERR_ACCESS;
+            goto exit;
+        }
+
         /* an open fork's adouble is the live copy: the cache would overwrite
          * its header */
         if (!isdir && !opened) {
@@ -563,6 +574,14 @@ static int moveandrename(const AFPObj *obj,
                 rc = AFPERR_OLOCK;
                 goto exit;
             }
+        } else if (!(vol->v_ignattr & ATTRBIT_NORENAME)
+                   && (errno == EACCES || errno == EPERM)
+                   && (isdir || !S_ISLNK(path.st.st_mode)
+                       || vol->v_adouble != AD_VERSION_EA)) {
+            /* metadata the user cannot read may hold the attribute; the read
+             * of a symlink's EA gives its target's answer */
+            rc = AFPERR_ACCESS;
+            goto exit;
         }
     }
 
@@ -1135,6 +1154,10 @@ int afp_delete(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         default:
             return AFPERR_MISC;
         }
+    }
+
+    if (!file_readable(obj, upath, &s_path->st)) {
+        return AFPERR_ACCESS;
     }
 
     if (path_isadir(s_path)) {

@@ -231,9 +231,27 @@ static int validupath_adouble(const struct vol *vol, const char *name,
 }
 
 /*!
- * @brief Give the version 2 metadata file of path a new owner
+ * @brief How many links the metadata file at a name has
  *
- * chown follows symlinks, and a missing metadata file counts as success.
+ * @param[in]  name  metadata file
+ * @param[out] st    receives its lstat
+ * @returns the count for a regular file, 0 for a missing file or any other
+ *          entry, -1 with errno set when lstat fails otherwise
+ */
+static int sidecar_links(const char *name, struct stat *st)
+{
+    if (lstat(name, st) != 0) {
+        return errno == ENOENT ? 0 : -1;
+    }
+
+    return S_ISREG(st->st_mode) ? (int)st->st_nlink : 0;
+}
+
+/*!
+ * @brief Give the metadata file of path a new owner
+ *
+ * A missing metadata file, one with several links, and an entry that is no
+ * regular file keep their owner, and count as success.
  *
  * @param[in] vol   volume holding the file
  * @param[in] path  file whose metadata file to change
@@ -245,17 +263,14 @@ static int RF_chown_adouble(const struct vol *vol, const char *path, uid_t uid,
                             gid_t gid)
 {
     const char *ad_p = vol->ad_path(path, ADFLAGS_HF);
+    struct stat st;
+    const int links = sidecar_links(ad_p, &st);
 
-    if (chown(ad_p, uid, gid) < 0) {
-        if (errno == ENOENT) {
-            /* Ignore if file doesn't exist */
-            return 0;
-        }
-
-        return -1;
+    if (links != 1) {
+        return links < 0 ? -1 : 0;
     }
 
-    return 0;
+    return lchown(ad_p, uid, gid);
 }
 
 /*!
@@ -339,21 +354,41 @@ static int RF_deletecurdir_adouble(const struct vol *vol)
 /*!
  * @brief Derive a metadata file mode with ad_hf_mode and apply it to name
  *
- * A missing sidecar counts as success.
+ * A symlink's metadata file, a missing one, and an entry that is no regular
+ * file keep their mode, and count as success. A file with several links only
+ * loses rights.
  *
  * @param[in] vol       volume holding the file
  * @param[in] name      metadata file
  * @param[in] mode      data file mode
- * @param[in] st        stat supplying the non-permission bits, or NULL
+ * @param[in] st        stat of the data file, or NULL
  * @param[in] set_mode  mode setter for the sidecar
  * @returns 0, or -1 with errno set
  */
 static int adouble_setfilmode(const struct vol *vol, const char *name,
-                              mode_t mode, struct stat *st,
+                              mode_t mode, const struct stat *st,
                               vfs_setfilmode_fn set_mode)
 {
-    int ret = set_mode(vol, name, ad_hf_mode(mode), st);
-    return ret < 0 && errno == ENOENT ? 0 : ret;
+    struct stat sb;
+    int links;
+
+    if (st && S_ISLNK(st->st_mode)) {
+        return 0;
+    }
+
+    links = sidecar_links(name, &sb);
+
+    if (links < 1) {
+        return links;
+    }
+
+    mode = ad_hf_mode(mode);
+
+    if (links > 1) {
+        mode &= sb.st_mode;
+    }
+
+    return set_mode(vol, name, mode, &sb);
 }
 
 /*!
@@ -892,8 +927,8 @@ static int validupath_ea(const struct vol *vol, const char *name, int fd)
 /*!
  * @brief Give the ._ resource fork sidecar of path a new owner
  *
- * Without HAVE_EAFD chown follows symlinks, and a missing sidecar counts as
- * success. With HAVE_EAFD the resource fork lives in an EA.
+ * Without HAVE_EAFD RF_chown_adouble() changes the sidecar. With HAVE_EAFD the
+ * resource fork lives in an EA.
  *
  * @param[in] vol   volume holding the file
  * @param[in] path  file whose sidecar to change
@@ -1464,29 +1499,36 @@ static int vfs_setdirmode(const struct vol *vol, const char *name, mode_t mode,
 /*!
  * @brief Run the vfs_setdirunixmode hook of every VFS module of vol
  *
- * Every module runs even after a failure.
+ * Every module runs even after a failure. A mode that takes the owner's read
+ * or search runs them in reverse, the EA files before .AppleDouble's mode.
  *
  * @param[in] vol   volume
  * @param[in] name  directory
  * @param[in] mode  new directory mode
  * @param[in] st    stat of the directory, or NULL
- * @returns AFP_OK, or the result of the last module that failed
+ * @returns AFP_OK, or the result of the last module that failed, with that
+ *          module's errno
  */
 static int vfs_setdirunixmode(const struct vol *vol, const char *name,
                               mode_t mode, struct stat *st)
 {
     int ret = AFP_OK;
+    int err = errno;
 
-    for (int i = 0; i < VFS_MODULES_MAX; i++) {
+    for (int n = 0; n < VFS_MODULES_MAX; n++) {
+        const int i = dir_rx_set(mode) ? n : VFS_MODULES_MAX - 1 - n;
+
         if (vol->vfs_modules[i] && vol->vfs_modules[i]->vfs_setdirunixmode) {
             int curr_ret = vol->vfs_modules[i]->vfs_setdirunixmode(vol, name, mode, st);
 
             if (curr_ret != AFP_OK) {
                 ret = curr_ret;
+                err = errno;
             }
         }
     }
 
+    errno = err;
     return ret;
 }
 
@@ -2035,7 +2077,7 @@ static struct vfs_ops netatalk_ea_adouble = {
     .vfs_deletecurdir = NULL,
     .vfs_setfilmode = ea_chmod_file,
     .vfs_setdirmode = NULL,
-    .vfs_setdirunixmode = ea_chmod_dir,
+    .vfs_setdirunixmode = ea_chmod_file,
     .vfs_setdirowner = NULL,
     .vfs_deletefile = ea_deletefile,
     .vfs_renamefile = ea_renamefile,

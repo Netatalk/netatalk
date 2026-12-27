@@ -40,6 +40,15 @@ extern int utest_enumerate_new_pass_restats(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_listing_serves_passes(AFPObj *obj, uint16_t vid);
 extern int utest_enumerate_dehex_vetoed_leaves(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_dehex_gone_leaves(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_hides_unreadable(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_v2_metadata(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_sticky_fork_deletes(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_link_to_unreadable_moves(AFPObj *obj,
+                                                    struct vol *vol);
+extern int utest_enumerate_drop_folder(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_root_batches_skip_unreadable(AFPObj *obj,
+                                                        struct vol *vol);
+extern int utest_enumerate_readable_file_shows(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_icon_ends_files(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_real_icon_replaces(AFPObj *obj, struct vol *vol);
 extern int utest_movecwd_skips_getcwd(AFPObj *obj, struct vol *vol);

@@ -9,6 +9,9 @@ Before you start Netatalk 4.7 for the first time:
   warning, see [Sessions follow Unix permissions](#sessions-follow-unix-permissions).
 - If you used **force user** or **force group**, set **valid users** on each
   volume that only some accounts may see.
+- Give the users of each shared folder read permission for its files. A user no
+  longer sees a file without it, see
+  [Sessions follow Unix permissions](#sessions-follow-unix-permissions).
 - If Classic Mac OS, Mac OS X before 10.2, or Apple II clients log in with a
   password, check your build for the insecure UAMs. Printing with a password
   needs them too, see
@@ -101,6 +104,22 @@ private files and folders out of this volume.
 This needs **unix priv** left on, and no group bits in the volume's **umask**.
 What is in the folder already keeps its group and permissions. Change them
 where the group needs access, and leave private folders closed.
+
+A session is stricter than a shell where the user has no read permission:
+
+- **Files**: a file that a user cannot read no longer shows, even to its owner,
+  see [File permissions](Configuration.html#file-permissions). Give its users
+  read permission in a shell, in a shared folder through its group.
+- **Drop folders**: with **unix priv = no**, the owner of a folder of mode 0733
+  does not see a new file in it. Give the folder mode 2773 and the group of the
+  users who collect the files.
+- **Metadata**: a user who cannot read a file's metadata sees the file without
+  its type, creator, comment, and resource fork. **afpd** may refuse to rename,
+  move, or delete such a file or folder. With **ea = ad**, give each file in
+  *.AppleDouble* the permissions of the file it belongs to, and *.Parent* those
+  of the folder. Otherwise, on Linux and the BSDs, give each file whose name
+  starts with *._* the permissions of the file it belongs to. To allow the
+  renames anyway, set **ignored attributes = norename**.
 
 ### Insecure UAMs are a build option
 

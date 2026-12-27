@@ -92,6 +92,19 @@ through the AppleTalk protocol. See [AppleTalk](AppleTalk.html) for details.
 Note that AppleShare clients with ASIP support (AFP over TCP) will establish
 the AFP connection over TCP, even when the server is discovered via AppleTalk.
 
+### File permissions
+
+A session has the rights that Unix permissions and ACLs give its user. A file
+that the user cannot read does not show in listings or searches, even to its
+owner. Whatever the folder's permissions, the user cannot open, rename, delete,
+or replace the file, or delete the folder. The file is missing from a copied
+folder, and no error says so.
+
+A file that only an ACL keeps the user from reading still shows in listings,
+but does not open. A file that loses its read permission outside Netatalk can
+still show for a while, depending on **dircache validation freq** in
+[afp.conf](afp.conf.5.html).
+
 ### Running a single-user server without root
 
 Normally **netatalk** is a system service and must run as root. To share
