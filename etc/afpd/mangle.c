@@ -1,4 +1,5 @@
 /*
+ * Copyright (C) 2002 Joe Marcus Clarke <jclarke@marcuscom.com>
  * Copyright (C) 2026 Andy Lemin (andylemin)
  *
  * This program is free software; you can redistribute it and/or modify
@@ -13,12 +14,6 @@
  *
  * You should have received a copy of the GNU General Public License along
  * with this program; if not, see <https://www.gnu.org/licenses/>.
- *
- * The permission notice below remains in effect for the material to which
- * it applies. It does not separately license the work of later contributors.
- *
- * Copyright (C) 2002 Joe Marcus Clarke (jclarke@marcuscom.com)
- * All Rights Reserved.  See COPYRIGHT.
  */
 
 /*!
