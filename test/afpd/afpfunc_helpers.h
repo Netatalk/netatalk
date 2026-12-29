@@ -98,6 +98,8 @@ extern int disk_file_is(const char *path, const void *want, size_t len);
 extern int delete (AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
 extern int getcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
 extern int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
+extern int addcomment_text(AFPObj *obj, uint16_t vid, cnid_t did,
+                           const char *name, const char *text);
 extern int rmvcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name);
 extern int renameobj(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
                      const char *newname);
@@ -199,6 +201,7 @@ extern int listextattr_bitmap(AFPObj *obj, uint16_t vid, cnid_t did,
 extern void pack_appledouble(uint8_t *buf, const uint32_t *entry, uint16_t n);
 extern void drop_entry(const struct vol *vol, cnid_t did, char *name);
 extern void alarm_wakes(int sig);
+extern int act_as(AFPObj *obj, uid_t uid);
 
 /* the heads reply_params() skips: the bitmap and the fork reference of an
  * FPOpenFork reply, the bitmap of FPGetForkParms, the two bitmaps and the

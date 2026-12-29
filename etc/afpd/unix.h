@@ -200,10 +200,9 @@ extern int setdirunixmode(const struct vol *, char *, mode_t);
 extern int setdirmode(const struct vol *, const char *, mode_t);
 extern int setdirowner(const struct vol *, const char *, const uid_t,
                        const gid_t);
-extern int setfilunixmode(const struct vol *, struct path *, mode_t,
-                          bool strict);
+extern int setfilunixmode(const struct vol *, struct path *, mode_t);
 extern int setfilowner(const struct vol *, const uid_t, const gid_t,
-                       struct path *, bool strict);
+                       struct path *);
 extern void accessmode(const AFPObj *obj, const struct vol *, char *,
                        struct maccess *, struct dir *, struct stat *);
 extern bool file_readable(const AFPObj *obj, const char *name,

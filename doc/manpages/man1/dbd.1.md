@@ -45,7 +45,10 @@ have is refused with a message naming the scheme; correct *afp.conf* first.
 
 **-c**
 
-> convert from *AppleDouble v2* to *Extended Attributes* filesystem metadata
+> convert from *AppleDouble v2* to *Extended Attributes* filesystem metadata.
+A version 2 file stays where it belongs to a user other than the file's owner
+and root, has more than one link, or could not be copied. The log names each
+file. Remove the cause and run **-c** again.
 
 **-f**
 

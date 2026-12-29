@@ -235,6 +235,7 @@ extern int ostat(const char *path, struct stat *buf, int options);
 extern int ostatat(int dirfd, const char *path, struct stat *st, int options);
 extern int ochown(const char *path, uid_t owner, gid_t group, int options);
 extern int ochmod(char *path, mode_t mode, const struct stat *st, int options);
+extern int ofchmod(int fd, mode_t mode, int options);
 
 /******************************************************************
  * cnid.c

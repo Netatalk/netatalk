@@ -57,15 +57,18 @@ with UUID attributes for users and groups can be used instead. In practice, the
 directory should be shared by the server and clients so that the UUIDs refer to
 the same identities.
 
-For Solaris/ZFS volumes, configure the ZFS properties appropriate for ACL
-inheritance and preservation:
+On Solaris, illumos and FreeBSD, ACLs on a ZFS volume require both of these ZFS
+properties:
 
 ```ini
 aclinherit = passthrough
 aclmode = passthrough
 ```
 
-Consult the host's *zfs*(8) documentation for the meaning of these settings.
+With ZFS's default values, new files and folders do not inherit every right from
+the ACL of their folder. A change of permissions can also delete the entries for
+named users and groups. Consult the host's *zfs*(8) documentation for the
+meaning of these settings.
 
 ## macOS ACLs
 

@@ -30,6 +30,7 @@
 #ifdef HAVE_ACLS
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,6 +112,38 @@ int get_nfsv4_acl(const char *name, ace_t **retAces)
 
     LOG(log_debug9, logtype_afpd, "get_nfsv4_acl: file: %s -> No. of ACEs: %d",
         name, ace_count);
+    *retAces = aces;
+    return ace_count;
+}
+
+/*!
+ * @brief Read the NFSv4 ACL of an open file or directory
+ *
+ * The caller frees the returned array.
+ *
+ * @param[in]  fd       descriptor of the object
+ * @param[out] retAces  receives a newly allocated array of the entries, or NULL
+ * @returns the number of entries, or -1 on error
+ */
+static int fget_nfsv4_acl(int fd, ace_t **retAces)
+{
+    int ace_count;
+    ace_t *aces;
+    *retAces = NULL;
+
+    if ((ace_count = facl(fd, ACE_GETACLCNT, 0, NULL)) <= 0) {
+        return ace_count;
+    }
+
+    if ((aces = malloc(ace_count * sizeof(ace_t))) == NULL) {
+        return -1;
+    }
+
+    if (facl(fd, ACE_GETACL, ace_count, aces) == -1) {
+        free(aces);
+        return -1;
+    }
+
     *retAces = aces;
     return ace_count;
 }
@@ -264,61 +297,61 @@ int strip_nontrivial_aces(ace_t **saces, int sacecount)
 }
 
 /*!
- * @brief Change the mode of a file and keep its explicit NFSv4 ACEs
+ * @brief Change a file's mode, by name or descriptor, and keep its explicit
+ * NFSv4 ACEs
  *
- * The call works in 7 steps:
+ * A folder given by name is opened first: under the new mode "." may no longer
+ * resolve for its owner. A regular file is not, as closing it would drop the
+ * session's locks. The call works in 7 steps:
  *
  * 1. Read the ACL. A failed read or an empty ACL falls back to plain chmod.
  * 2. Drop the owner@, group@, and everyone@ entries, which the mode replaces.
  * 3. Run chmod with the new mode. If no explicit entries remain, chmod alone
  *    suffices, including on filesystems that synthesize an ACL from mode bits.
- * 4. Read the ACL again, as root after EACCES. Solaris up to onnv132 keeps the
- *    explicit entries here, and onnv145 and OpenIndiana drop them.
+ * 4. Read the ACL again. Solaris up to onnv132 keeps the explicit entries here,
+ *    and onnv145 and OpenIndiana drop them.
  * 5. Keep only the owner@, group@, and everyone@ entries of the new ACL.
  * 6. Join the explicit entries of the old ACL with the mode entries of the new
  *    one.
- * 7. Set the joined ACL, as root after EACCES.
+ * 7. Set the joined ACL.
  *
- * @param[in] name  path of the object
+ * @param[in] name  path of the object, or NULL with fd
+ * @param[in] fd    descriptor of the object, or -1 with name
  * @param[in] mode  new mode
  * @returns 0, or -1 with errno set
  */
-int nfsv4_chmod(char *name, mode_t mode)
+int nfsv4_chmod(const char *name, int fd, mode_t mode)
 {
     int ret = -1;
     int noaces, nnaces;
+    int folder = -1;
     ace_t *oacl = NULL, *nacl = NULL, *cacl = NULL;
     LOG(log_debug, logtype_afpd, "nfsv4_chmod(\"%s/%s\", %04o)",
-        getcwdpath(), name, mode);
+        getcwdpath(), name ? name : "(descriptor)", mode);
 
-    if ((noaces = get_nfsv4_acl(name, &oacl)) < 1) { /* (1) */
-        return chmod(name, mode);
+    if (fd < 0) {
+        fd = folder = open(name, O_SEARCH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     }
 
-    if ((noaces = strip_trivial_aces(&oacl, noaces)) == -1) { /* (2) */
+    noaces = fd >= 0 ? fget_nfsv4_acl(fd, &oacl)
+             : get_nfsv4_acl(name, &oacl); /* (1) */
+
+    if (noaces > 0
+            && (noaces = strip_trivial_aces(&oacl, noaces)) == -1) { /* (2) */
         goto exit;
     }
 
-    if (noaces == 0) {
-        return chmod(name, mode);
-    }
+    ret = fd >= 0 ? fchmod(fd, mode) : chmod(name, mode); /* (3) */
 
-    if (chmod(name, mode) != 0) { /* (3) */
+    if (ret != 0 || noaces <= 0) {
         goto exit;
     }
 
-    if ((nnaces = get_nfsv4_acl(name, &nacl)) == -1) {/* (4) */
-        if (errno != EACCES) {
-            goto exit;
-        }
+    ret = -1;
 
-        become_root();
-        nnaces = get_nfsv4_acl(name, &nacl);
-        unbecome_root();
-
-        if (nnaces == -1) {
-            goto exit;
-        }
+    if ((nnaces = fd >= 0 ? fget_nfsv4_acl(fd, &nacl)
+                  : get_nfsv4_acl(name, &nacl)) == -1) { /* (4) */
+        goto exit;
     }
 
     if ((nnaces = strip_nontrivial_aces(&nacl, nnaces)) == -1) { /* (5) */
@@ -329,25 +362,21 @@ int nfsv4_chmod(char *name, mode_t mode)
         goto exit;
     }
 
-    if ((ret = acl(name, ACE_SETACL, noaces + nnaces, cacl)) != 0) {
-        if (errno != EACCES) {
-            LOG(log_error, logtype_afpd, "nfsv4_chmod: error setting acl: %s",
-                strerror(errno));
-            goto exit;
-        }
+    ret = fd >= 0 ? facl(fd, ACE_SETACL, noaces + nnaces, cacl)
+          : acl(name, ACE_SETACL, noaces + nnaces, cacl); /* (7) */
 
-        become_root();
-        ret = acl(name, ACE_SETACL, noaces + nnaces, cacl);
-        unbecome_root();
-
-        if (ret != 0) {
-            LOG(log_error, logtype_afpd, "nfsv4_chmod: error setting acl: %s",
-                strerror(errno));
-            goto exit;
-        }
+    if (ret != 0) {
+        LOG(log_error, logtype_afpd, "nfsv4_chmod: error setting acl: %s",
+            strerror(errno));
     }
 
 exit:
+
+    if (folder >= 0) {
+        const int err = errno;
+        close(folder);
+        errno = err;
+    }
 
     if (oacl) {
         free(oacl);
@@ -362,7 +391,7 @@ exit:
     }
 
     LOG(log_debug, logtype_afpd, "nfsv4_chmod(\"%s/%s\", %04o): result: %d",
-        getcwdpath(), name, mode, ret);
+        getcwdpath(), name ? name : "(descriptor)", mode, ret);
     return ret;
 }
 

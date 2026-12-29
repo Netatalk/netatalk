@@ -31,6 +31,9 @@
 #include "config.h"
 #endif /* HAVE_CONFIG_H */
 
+#ifdef HAVE_ACL_LIBACL_H
+#include <acl/libacl.h>
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -2295,13 +2298,13 @@ int setfilparams(const AFPObj *obj, struct vol *vol,
             memcpy(&aint, buf, sizeof(aint));
             f_gid = ntohl(aint);
             buf += sizeof(aint);
-            setfilowner(vol, f_uid, f_gid, path, false);
+            setfilowner(vol, f_uid, f_gid, path);
             memcpy(&upriv, buf, sizeof(upriv));
             buf += sizeof(upriv);
             upriv = ntohl(upriv);
 
             if (upriv & S_IWUSR) {
-                setfilunixmode(vol, path, upriv, false);
+                setfilunixmode(vol, path, upriv);
             } else {
                 /* do it later */
                 upriv_bit = 1;
@@ -2480,7 +2483,7 @@ int setfilparams(const AFPObj *obj, struct vol *vol,
 
         case FILPBIT_UNIXPR :
             if (upriv_bit) {
-                setfilunixmode(vol, path, upriv, false);
+                setfilunixmode(vol, path, upriv);
             }
 
             break;
@@ -4071,28 +4074,189 @@ static struct adouble *find_adouble(const AFPObj *obj, struct vol *vol,
 #define APPLETEMP ".AppleTempXXXXXX"
 
 /*!
+ * @brief A mode whose group gets what everyone gets
+ *
+ * @param[in] mode  permission bits
+ * @returns mode with its group bits replaced
+ */
+static mode_t group_as_other(mode_t mode)
+{
+    return (mode & 0707) | ((mode & 07) << 3);
+}
+
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+/*!
+ * @brief Change an ACL's file group entry for data of another group
+ *
+ * The group gets what everyone gets, less what the entry of any named group
+ * withholds, as a user in two groups gets what either grants.
+ *
+ * @param[in,out] acl    access ACL
+ * @param[in]     other  permission bits of everyone, as ACL_READ, ACL_WRITE and
+ *                       ACL_EXECUTE have them
+ * @returns 0, or -1 with errno set
+ */
+static int acl_group_new(acl_t acl, mode_t other)
+{
+    static const acl_perm_t rwx[] = { ACL_READ, ACL_WRITE, ACL_EXECUTE };
+    acl_permset_t group = NULL;
+    acl_permset_t perms;
+    acl_entry_t entry;
+    acl_tag_t tag;
+    acl_perm_t allowed = other & 07;
+
+    for (int id = ACL_FIRST_ENTRY; acl_get_entry(acl, id, &entry) == 1;
+            id = ACL_NEXT_ENTRY) {
+        if (acl_get_tag_type(entry, &tag) != 0
+                || acl_get_permset(entry, &perms) != 0) {
+            return -1;
+        }
+
+        if (tag == ACL_GROUP_OBJ) {
+            group = perms;
+        } else if (tag == ACL_GROUP) {
+            for (size_t i = 0; i < sizeof(rwx) / sizeof(rwx[0]); i++) {
+                if (acl_get_perm(perms, rwx[i]) != 1) {
+                    allowed &= ~rwx[i];
+                }
+            }
+        }
+    }
+
+    if (group == NULL) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    return acl_clear_perms(group) != 0 ? -1 : acl_add_perm(group, allowed);
+}
+#endif
+
+/*!
+ * @brief Give an exchanged name the group, mode and access ACL it had
+ *
+ * Only for data the user owns. A step that fails is logged, and the steps
+ * after it still run: the files are exchanged by then.
+ *
+ * @param[in]     obj      session object, with the user's groups
+ * @param[in]     vol      volume
+ * @param[in]     name     the name, in the working directory or absolute
+ * @param[in]     old      stat of the file the name held
+ * @param[in,out] old_acl  access ACL of that file, which a new group changes,
+ *                         or NULL
+ * @param[in]     data     stat of the file the name holds now
+ * @param[in]     of       the session's fork of that file, or NULL
+ */
+static void exchange_keep_access(const AFPObj *obj, const struct vol *vol,
+                                 char *name, const struct stat *old,
+                                 void *old_acl _U_, const struct stat *data,
+                                 const struct ofork *of)
+{
+    const int held = of ? ad_data_fileno(of->of_ad) : -1;
+    int fd = held;
+    mode_t mode = old->st_mode & 0777;
+    bool acl_set = false;
+    bool regroup;
+    bool member;
+    struct stat st;
+    int err = 0;
+
+    if (!S_ISREG(old->st_mode) || !S_ISREG(data->st_mode)
+            || data->st_uid != geteuid()) {
+        return;
+    }
+
+    /* closing another descriptor would drop the session's locks on the file */
+    if (held < 0) {
+        fd = open(name, O_RDONLY | O_NONBLOCK | vol_syml_opt(vol));
+    }
+
+    if (fd < 0 || fstat(fd, &st) != 0) {
+        err = errno;
+        goto out;
+    }
+
+    /* the name may hold a link, or another file since the swap */
+    if (st.st_uid != geteuid() || st.st_dev != data->st_dev
+            || st.st_ino != data->st_ino) {
+        goto out;
+    }
+
+    regroup = st.st_gid != old->st_gid;
+    member = regroup && gmem(old->st_gid, obj->ngroups, obj->groups);
+
+    if (regroup && (!member || fchown(fd, (uid_t) -1, old->st_gid) != 0)) {
+        /* only a member can give the data the name's old group, whose other
+         * members lose the access it gave them */
+        err = member ? errno : 0;
+        regroup = false;
+        mode = group_as_other(mode);
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+
+        if (old_acl != NULL && acl_group_new(old_acl, mode) != 0) {
+            err = errno;
+            old_acl = NULL;
+        }
+
+#endif
+    }
+
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+
+    if (old_acl != NULL && !(acl_set = acl_set_fd(fd, old_acl) == 0)) {
+        err = errno;
+        /* the group bits were the ACL's mask, which may exceed the group's
+         * own entry */
+        mode = group_as_other(mode);
+    }
+
+#endif
+
+    if (!acl_set && (st.st_mode & 0777) != mode
+            && ofchmod(fd, mode, vol_chmod_opt(vol)) != 0) {
+        err = errno;
+    }
+
+    if (regroup && vol->vfs->vfs_chown(vol, name, (uid_t) -1, old->st_gid) != 0) {
+        err = errno;
+    }
+
+    if (vol->vfs->vfs_setfilmode_strict(vol, name, mode, &st) != 0) {
+        err = errno;
+    }
+
+out:
+
+    if (err != 0) {
+        LOG(log_warning, logtype_afpd,
+            "afp_exchangefiles(\"%s\"): the name lost part of its permissions: "
+            "%s", name, strerror(err));
+    }
+
+    if (held < 0 && fd >= 0) {
+        close(fd);
+    }
+}
+
+/*!
  * @brief FPExchangeFiles: swap the contents of two files while each name keeps
  * its file ID
  *
  * Both files must be distinct regular files on the same device that the user
- * may write. Three renames through a .AppleTemp file in the destination
- * directory swap the data and metadata. The metadata headers, the CNID
- * records, the AppleDouble IDs, and the permissions then swap back, so each
- * name keeps its FinderInfo, attributes, header dates, file ID and
- * permissions, including the native POSIX access ACL on Linux where supported.
- * The Finder comment stays with its file. A file without metadata gets a
- * header before the renames to take the other's. If either header is
- * unwritable, both headers stay with their files.
- * Ownership, modes, and access ACLs are applied before the header swap. A
- * failure before the final flushes triggers an attempt to undo the renames and
- * restore any rewritten CNID rows. After undoing the renames, the exchange
- * also tries to restore the saved ownership, modes, and access ACLs if it
- * reached those updates. A final flush failure returns AFPERR_MISC and leaves
- * the files exchanged, since metadata writes may already have succeeded.
- * A failed first rename removes the .AppleTemp file. A failed undo rename
- * ends the unwind, as each later one would rename a file onto the name that
- * the other still holds. The user must read both files too, as the AFP
- * specification demands.
+ * may read and write. Three renames through a .AppleTemp file in the
+ * destination directory swap the data and metadata. The metadata headers, the
+ * CNID records and the AppleDouble IDs then swap back, so each name keeps its
+ * FinderInfo, attributes, header dates and file ID. The owner moves with the
+ * data, and exchange_keep_access() gives each name its permissions back. The
+ * Finder comment stays with its file. A file without metadata gets a header
+ * before the renames to take the other's. If either header is unwritable, both
+ * headers stay with their files.
+ * A failure before the final flushes triggers an attempt to undo the renames
+ * and restore any rewritten CNID rows. A final flush failure returns
+ * AFPERR_MISC and leaves the files exchanged, since metadata writes may already
+ * have succeeded. A failed first rename removes the .AppleTemp file. A failed
+ * undo rename ends the unwind, as each later one would rename a file onto the
+ * name that the other still holds.
  *
  * @param[in]     obj      session object
  * @param[in]     ibuf     request block
@@ -4100,8 +4264,8 @@ static struct adouble *find_adouble(const AFPObj *obj, struct vol *vol,
  * @param[out]    rbuf     reply block, unused
  * @param[in,out] rbuflen  reply buffer capacity on entry, 0 on return
  * @returns AFP_OK, AFPERR_SAMEOBJ, AFPERR_BADTYPE, AFPERR_NOOBJ, AFPERR_ACCESS,
- *          AFPERR_VLOCK, AFPERR_MISC across devices or on a permission,
- *          ACL, or metadata failure, or another AFPERR_* code
+ *          AFPERR_VLOCK, AFPERR_MISC across devices, for an ACL that cannot
+ *          be read or on a metadata failure, or another AFPERR_* code
  */
 int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
                       char *rbuf _U_, size_t *rbuflen)
@@ -4126,7 +4290,6 @@ int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
     uint32_t		sid, did;
     uint16_t		vid;
     bool                renamed = false;
-    bool                perms_attempted = false;
     bool                s_held_meta = false;
     bool                d_held_meta = false;
     off_t               srlen = 0;
@@ -4134,7 +4297,9 @@ int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
 #if defined(__linux__) && defined(HAVE_POSIX_ACLS)
     acl_t               src_acl = NULL;
     acl_t               dest_acl = NULL;
-    bool                restore_acls = false;
+#else
+    void                *src_acl = NULL;
+    void                *dest_acl = NULL;
 #endif
     *rbuflen = 0;
     ibuf += 2;
@@ -4313,30 +4478,21 @@ int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
     }
 
 #if defined(__linux__) && defined(HAVE_POSIX_ACLS)
-    /* The inodes move, but each pathname must keep its access ACL. Take both
-     * snapshots before any rename so an unreadable ACL cannot leave a partial
-     * exchange. Filesystems without POSIX ACL support use the mode path below. */
-    src_acl = acl_get_file(p, ACL_TYPE_ACCESS);
 
-    if (src_acl == NULL && errno != ENOTSUP) {
-        LOG(log_error, logtype_afpd, "afp_exchangefiles: reading source ACL: %s",
+    /* The inodes move, but each pathname must keep its access ACL. Take both
+     * snapshots before any rename: a moved link may no longer lead to its file,
+     * and an unreadable ACL cannot leave a partial exchange. */
+    if ((S_ISREG(srcst.st_mode)
+            && (src_acl = acl_get_file(p, ACL_TYPE_ACCESS)) == NULL
+            && errno != ENOTSUP)
+            || (S_ISREG(destst.st_mode)
+                && (dest_acl = acl_get_file(upath, ACL_TYPE_ACCESS)) == NULL
+                && errno != ENOTSUP)) {
+        LOG(log_error, logtype_afpd,
+            "afp_exchangefiles(\"%s\", \"%s\"): reading an ACL: %s", p, upath,
             strerror(errno));
         err = AFPERR_MISC;
         goto err_exchangefile;
-    }
-
-    if (src_acl != NULL) {
-        dest_acl = acl_get_file(upath, ACL_TYPE_ACCESS);
-
-        if (dest_acl == NULL) {
-            LOG(log_error, logtype_afpd,
-                "afp_exchangefiles: reading destination ACL: %s",
-                strerror(errno));
-            err = AFPERR_MISC;
-            goto err_exchangefile;
-        }
-
-        restore_acls = true;
     }
 
 #endif
@@ -4444,81 +4600,10 @@ int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
         goto err_temp_to_dest;
     }
 
-    /* Each name keeps its original owner, mode and native access ACL. */
-    perms_attempted = true;
-    become_root();
     err = AFP_OK;
-    path->st = srcst;
-    path->st_valid = 1;
-    path->st_errno = 0;
-    path->u_name = upath;
-
-    if (srcst.st_uid != destst.st_uid || srcst.st_gid != destst.st_gid) {
-        if (setfilowner(vol, destst.st_uid, destst.st_gid, path, true) < 0) {
-            err = AFPERR_MISC;
-        }
-    }
-
-    if (((srcst.st_mode ^ destst.st_mode) & 07777)
-            || srcst.st_uid != destst.st_uid || srcst.st_gid != destst.st_gid) {
-        if (setfilunixmode(vol, path, destst.st_mode, true) < 0) {
-            err = AFPERR_MISC;
-        }
-    } else {
-        if (vol->vfs->vfs_setfilmode_strict(vol, path->u_name, destst.st_mode,
-                                            &path->st) < 0) {
-            err = AFPERR_MISC;
-        }
-    }
-
-    path->st = destst;
-    path->st_valid = 1;
-    path->st_errno = 0;
-    path->u_name = p;
-
-    if (srcst.st_uid != destst.st_uid || srcst.st_gid != destst.st_gid) {
-        if (setfilowner(vol, srcst.st_uid, srcst.st_gid, path, true) < 0) {
-            err = AFPERR_MISC;
-        }
-    }
-
-    if (((srcst.st_mode ^ destst.st_mode) & 07777)
-            || srcst.st_uid != destst.st_uid || srcst.st_gid != destst.st_gid) {
-        if (setfilunixmode(vol, path, srcst.st_mode, true) < 0) {
-            err = AFPERR_MISC;
-        }
-    } else {
-        if (vol->vfs->vfs_setfilmode_strict(vol, path->u_name, srcst.st_mode,
-                                            &path->st) < 0) {
-            err = AFPERR_MISC;
-        }
-    }
-
-#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
-
-    if (restore_acls) {
-        if (acl_set_file(upath, ACL_TYPE_ACCESS, dest_acl) != 0) {
-            LOG(log_error, logtype_afpd,
-                "afp_exchangefiles: restoring destination ACL: %s", strerror(errno));
-            err = AFPERR_MISC;
-        }
-
-        if (acl_set_file(p, ACL_TYPE_ACCESS, src_acl) != 0) {
-            LOG(log_error, logtype_afpd,
-                "afp_exchangefiles: restoring source ACL: %s", strerror(errno));
-            err = AFPERR_MISC;
-        }
-    }
-
-#endif
-
-    if (err != AFP_OK) {
-        goto err_exchange_perms;
-    }
 
     /* the headers swap back to the names when both can be written, and
-     * otherwise stay with the files. Keep root for the EA writes after
-     * restoring permissions. */
+     * otherwise stay with the files */
     if (ad_meta_open(adsp) && ad_meta_open(addp)
             && (ad_get_MD_flags(adsp) & O_ACCMODE) == O_RDWR
             && (ad_get_MD_flags(addp) & O_ACCMODE) == O_RDWR) {
@@ -4533,7 +4618,6 @@ int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
 
         if (!swapped) {
             err = AFPERR_MISC;
-            unbecome_root();
             goto err_temp_to_dest;
         }
 
@@ -4564,20 +4648,17 @@ int afp_exchangefiles(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
         err = AFPERR_MISC;
     }
 
-    unbecome_root();
-
     if (err != AFP_OK) {
         LOG(log_error, logtype_afpd,
             "afp_exchangefiles(\"%s\", \"%s\"): flushing metadata failed", p, upath);
     }
 
+    /* the destination's name holds the source's data now, and the reverse */
+    exchange_keep_access(obj, vol, upath, &destst, dest_acl, &srcst, s_of);
+    exchange_keep_access(obj, vol, p, &srcst, src_acl, &destst, d_of);
     setvoltime_entry(obj, vol, sdir->d_did == DIRDID_ROOT
                      || curdir->d_did == DIRDID_ROOT);
     goto err_exchangefile;
-err_exchange_perms:
-    LOG(log_error, logtype_afpd, "afp_exchangefiles: restoring file permissions");
-    unbecome_root();
-    goto err_temp_to_dest;
     /* all this stuff is so that we can unwind a failed operation
      * properly. */
 err_temp_to_dest:
@@ -4614,72 +4695,6 @@ err_src_to_tmp:
     /* rename temp back to source */
     if (renamefile(vol, curdir, -1, temp, p, spath, adsp) == AFP_OK) {
         of_rename(vol, s_of, curdir, temp, sdir, spath, supath);
-
-        if (perms_attempted) {
-            become_root();
-            path->st = srcst;
-            path->st_valid = 1;
-            path->st_errno = 0;
-            path->u_name = p;
-
-            if (setfilowner(vol, srcst.st_uid, srcst.st_gid, path, true) < 0) {
-                LOG(log_error, logtype_afpd,
-                    "afp_exchangefiles: restoring source ownership after undo: %s",
-                    strerror(errno));
-            }
-
-            /* Restore the saved data mode without applying volume defaults. */
-            if (ochmod(p, srcst.st_mode & 07777, &srcst,
-                       vol_syml_opt(vol) | vol_chmod_opt(vol)) < 0
-                    || vol->vfs->vfs_setfilmode_strict(vol, p, srcst.st_mode,
-                                                       &path->st) < 0) {
-                LOG(log_error, logtype_afpd,
-                    "afp_exchangefiles: restoring source permissions after undo: %s",
-                    strerror(errno));
-            }
-
-            path->st = destst;
-            path->u_name = upath;
-
-            if (setfilowner(vol, destst.st_uid, destst.st_gid, path, true) < 0) {
-                LOG(log_error, logtype_afpd,
-                    "afp_exchangefiles: restoring destination ownership after undo: %s",
-                    strerror(errno));
-            }
-
-            if (ochmod(upath, destst.st_mode & 07777, &destst,
-                       vol_syml_opt(vol) | vol_chmod_opt(vol)) < 0
-                    || vol->vfs->vfs_setfilmode_strict(vol, upath, destst.st_mode,
-                                                       &path->st) < 0) {
-                LOG(log_error, logtype_afpd,
-                    "afp_exchangefiles: restoring destination permissions after undo: %s",
-                    strerror(errno));
-            }
-
-            unbecome_root();
-        }
-
-#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
-
-        if (restore_acls) {
-            become_root();
-
-            if (acl_set_file(p, ACL_TYPE_ACCESS, src_acl) != 0) {
-                LOG(log_error, logtype_afpd,
-                    "afp_exchangefiles: restoring source ACL after undo: %s",
-                    strerror(errno));
-            }
-
-            if (acl_set_file(upath, ACL_TYPE_ACCESS, dest_acl) != 0) {
-                LOG(log_error, logtype_afpd,
-                    "afp_exchangefiles: restoring destination ACL after undo: %s",
-                    strerror(errno));
-            }
-
-            unbecome_root();
-        }
-
-#endif
         goto err_exchangefile;
     }
 

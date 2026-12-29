@@ -1651,6 +1651,30 @@ STATIC void test431()
         }
     }
 
+    /* A session converts only its user's files, and the user owns the volume's
+     * folder. */
+    if (geteuid() == 0) {
+        char base[8192];
+        char addir[8192];
+        struct stat st_path;
+        const int blen = snprintf(base, sizeof(base), "%s/%s", Path, name);
+        const int alen = snprintf(addir, sizeof(addir), "%s/.AppleDouble", Path);
+
+        if (blen >= (int)sizeof(base) || alen >= (int)sizeof(addir)
+                || stat(Path, &st_path) != 0
+                || chown(base, st_path.st_uid, st_path.st_gid) != 0
+                || chown(addir, st_path.st_uid, st_path.st_gid) != 0
+                || chown(cmd, st_path.st_uid, st_path.st_gid) != 0) {
+            if (!Quiet) {
+                fprintf(stdout, "FPOpenFork:test431: chown: %s\n",
+                        strerror(errno));
+            }
+
+            test_failed();
+            goto fin;
+        }
+    }
+
     /* Enumerate triggers v2→EA conversion (if 'convert appledouble = yes'). */
     if (FPEnumerate_ext2(Conn, vol, DIRDID_ROOT, "",
                          (1 << FILPBIT_EXTDFLEN) | (1 << FILPBIT_EXTRFLEN),
@@ -1660,7 +1684,8 @@ STATIC void test431()
     }
 
     /* Check if v2 sidecar was consumed by conversion. We verified it existed
-     * before enumerate. If it still exists after, conversion is disabled.
+     * before enumerate. If it still exists after, conversion is disabled or
+     * did not finish.
      * Clean up filesystem artifacts directly to avoid FAIL() in fin:. */
     {
         struct stat st_post;

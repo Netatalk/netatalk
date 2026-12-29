@@ -37,9 +37,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef HAVE_FREEBSD_SUNACL
+#include <sys/mount.h>
+#endif
 #include <sys/param.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#ifdef __sun
+#include <sys/statvfs.h>
+#endif
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -3893,6 +3899,228 @@ out:
 }
 
 /*!
+ * @brief An exchanged name keeps its mode, and its group where the user is in it
+ *
+ * As in a safe save between colleagues, whatever the volume's umask. Under a
+ * name of another group the data keeps its own, which gets what everyone gets.
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume holding the files, whose umask the call
+ *                     sets and restores
+ * @returns 0, 1 when a call failed or a name's group or mode is wrong, -1
+ *          when the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_names_keep_group(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xgdoc";
+    static char tmp[] = "rq_xgtmp";
+    static const struct {
+        bool member;
+        mode_t doc;
+        mode_t tmp;
+        mode_t want;
+    } legs[] = {
+        { true, 0640, 0600, 0640 },
+        { false, 0640, 0644, 0600 },
+        { false, 0644, 0600, 0644 },
+    };
+    /* any gids serve, whether a group has them or not */
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    const mode_t saved_umask = vol->v_umask;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat dst = { 0 };
+    struct stat tst = { 0 };
+    int ret = -1;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    for (size_t i = 0; i < sizeof(legs) / sizeof(legs[0]); i++) {
+        const bool member = legs[i].member;
+
+        if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+                || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+                || chown(docpath, (uid_t) -1, shared) != 0 //NOSONAR c:S5847: the test's own fixture
+                || chmod(docpath, legs[i].doc) != 0
+                || chown(tmppath, (uid_t) -1, own) != 0 //NOSONAR c:S5847: the test's own fixture
+                || chmod(tmppath, legs[i].tmp) != 0) {
+            goto out;
+        }
+
+        obj->groups = member ? groups : groups + 1;
+        obj->ngroups = member ? 2 : 1;
+        /* a name takes its file's exact bits, which the umask would cut */
+        vol->v_umask = 077;
+        const int rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT,
+                                     tmp, doc);
+        vol->v_umask = saved_umask;
+        obj->groups = saved_groups;
+        obj->ngroups = saved_ngroups;
+
+        /* the document's name holds the new data, and the user is in the
+         * temporary file's group */
+        if (rc != AFP_OK || stat(docpath, &dst) != 0 || stat(tmppath, &tst) != 0
+                || dst.st_gid != (member ? shared : own)
+                || (dst.st_mode & 0777) != legs[i].want
+                || tst.st_gid != own || (tst.st_mode & 0777) != legs[i].tmp) {
+            fprintf(stderr,
+                    "exchange groups: the user %s the document's group, AFP "
+                    "result %d, modes %03o and %03o\n", member ? "in" : "not in",
+                    rc, (unsigned int)(dst.st_mode & 0777),
+                    (unsigned int)(tst.st_mode & 0777));
+            ret = 1;
+            goto out;
+        }
+
+        delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+        delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
+}
+
+/*!
+ * @brief An exchange whose group change for a name is refused answers AFP_OK,
+ *        and that name's data gets the name's mode for the group it has
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in]     vol  test volume
+ * @returns 0, 1 when the exchange failed or the data's group or mode is wrong,
+ *          -1 when the fixture failed, TEST_SKIP without root, the fault
+ *          injector or a group change through fchown()
+ */
+int utest_exchange_refused_step_keeps_data(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xrdoc";
+    static char tmp[] = "rq_xrtmp";
+    /* any gids serve, whether a group has them or not */
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat dst = { 0 };
+    struct stat tst;
+    int seen;
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chown(docpath, (uid_t) -1, shared) != 0 //NOSONAR c:S5847: the test's own fixture
+            || chmod(docpath, 0640) != 0
+            || chown(tmppath, (uid_t) -1, own) != 0 //NOSONAR c:S5847: the test's own fixture
+            || chmod(tmppath, 0644) != 0 || stat(tmppath, &tst) != 0) {
+        goto out;
+    }
+
+    obj->groups = groups;
+    obj->ngroups = 2;
+    /* the data that moves to the document's name takes no group */
+    fault_inject_reset();
+    fi.fchown.armed = 1;
+    fi.fchown.fail_after = 0;
+    fi.fchown.errnum = EPERM;
+    fi.fchown_ino = tst.st_ino;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+    seen = fi.fchown.calls;
+    fault_inject_reset();
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+
+    if (seen == 0) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    if (rc != AFP_OK || stat(docpath, &dst) != 0 || dst.st_ino != tst.st_ino
+            || dst.st_gid != own || (dst.st_mode & 0777) != 0600) {
+        fprintf(stderr, "exchange with a refused group change: AFP result %d, "
+                        "the data's group %u and mode %o\n", rc,
+                (unsigned int)dst.st_gid, (unsigned int)(dst.st_mode & 0777));
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    fault_inject_reset();
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
+}
+
+/*!
+ * @brief A safe save onto a symlink keeps the data's own mode, not the link's
+ *
+ * @returns 0, 1 when the call failed or the data took the link's mode, -1
+ *          when the fixture failed
+ */
+int utest_exchange_link_mode_kept(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xldoc";
+    static char tmp[] = "rq_xltmp";
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat st = { 0 };
+    int rc;
+    int ret = -1;
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chmod(tmppath, 0640) != 0
+            || symlink("rq_xlnone", docpath) != 0) {
+        goto out;
+    }
+
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+
+    /* the document's name holds the new data */
+    if (rc != AFP_OK || lstat(docpath, &st) != 0 || !S_ISREG(st.st_mode)
+            || (st.st_mode & 0777) != 0640) {
+        fprintf(stderr, "exchange with a link: AFP result %d, the data's mode "
+                        "%o\n", rc, (unsigned int)(st.st_mode & 07777));
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    unlink(docpath);
+    unlink(tmppath);
+    return ret;
+}
+
+/*!
  * @brief A file's mode and group changes leave alone a link at its ._ name
  *
  * @returns 0, 1 when the other file took the mode or group, -1 when the
@@ -3956,6 +4184,191 @@ out:
     delete (obj, vol->v_vid, DIRDID_ROOT, name);
     return ret;
 #endif /* HAVE_EAFD */
+}
+
+/*! @brief The name the hook below puts a symlink at, and the file it names */
+static const char *rq_swap_name;
+static const char *rq_swap_away;
+static const char *rq_swap_other;
+
+/*! @brief Move the data at rq_swap_name aside and put a symlink there */
+static void rq_swap_in_link(void)
+{
+    if (rename(rq_swap_name, rq_swap_away) != 0
+            || symlink(rq_swap_other, rq_swap_name) != 0) { //NOSONAR c:S5847: the test's own fixture
+        rq_swap_name = NULL;
+    }
+}
+
+/*!
+ * @brief FPExchangeFiles leaves a symlink's file alone at the document name
+ *
+ * The hook puts the link there at the chown; the data the name held takes
+ * the group and mode.
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume holding the files
+ * @returns 0, 1 when the link's file changed or the data did not, -1 when the
+ *          fixture failed, TEST_SKIP without root or the fault injector
+ */
+int utest_exchange_swapped_name_kept(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xsdoc";
+    static char tmp[] = "rq_xstmp";
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    char away[MAXPATHLEN + 1];
+    char other[MAXPATHLEN + 1];
+    struct stat ost = { 0 };
+    struct stat ast = { 0 };
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+    snprintf(away, sizeof(away), "%s/rq_xsaway", vol->v_path);
+    snprintf(other, sizeof(other), "%s/rq_xsother", vol->v_path);
+
+    if (create_disk_file(other) != 0 || chmod(other, 0600) != 0
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chown(docpath, (uid_t) -1, shared) != 0
+            || chmod(docpath, 0640) != 0
+            || chown(tmppath, (uid_t) -1, own) != 0
+            || chmod(tmppath, 0600) != 0) {
+        goto out;
+    }
+
+    rq_swap_name = docpath;
+    rq_swap_away = away;
+    rq_swap_other = other;
+    fault_inject_reset();
+    fi.chown_hook = rq_swap_in_link;
+    obj->groups = groups;
+    obj->ngroups = 2;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+
+    if (fi.chown_hook != NULL || rq_swap_name == NULL) {
+        fault_inject_reset();
+        goto out;
+    }
+
+    fault_inject_reset();
+
+    if (rc != AFP_OK || stat(other, &ost) != 0 || lstat(away, &ast) != 0
+            || (ost.st_mode & 0777) != 0600 || ost.st_gid == shared
+            || ast.st_gid != shared || (ast.st_mode & 0777) != 0640) {
+        fprintf(stderr, "exchange whose name turns into a symlink: AFP result "
+                        "%d, the link's file %04o group %u, the data %04o "
+                        "group %u\n", rc, (unsigned int)(ost.st_mode & 0777),
+                (unsigned int)ost.st_gid, (unsigned int)(ast.st_mode & 0777),
+                (unsigned int)ast.st_gid);
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    unlink(docpath);
+    unlink(away);
+    unlink(other);
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
+}
+
+/*!
+ * @brief A refused header swap leaves each name its data, group and mode
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume holding the files
+ * @returns 0, 1 when the call answered otherwise or a name changed, -1 when the
+ *          fixture failed, TEST_SKIP without root or the fault injector
+ */
+int utest_exchange_refused_swap_keeps_access(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xrdoc";
+    static char tmp[] = "rq_xrtmp";
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    struct stat dbefore, tbefore;
+    struct stat dst = { 0 };
+    struct stat tst = { 0 };
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || chown(docpath, (uid_t) -1, shared) != 0
+            || chmod(docpath, 0640) != 0
+            || chown(tmppath, (uid_t) -1, own) != 0
+            || chmod(tmppath, 0600) != 0
+            || stat(docpath, &dbefore) != 0 || stat(tmppath, &tbefore) != 0) {
+        goto out;
+    }
+
+    fault_inject_reset();
+    fi.ad_copy_header.armed = 1;
+    fi.ad_copy_header.errnum = EIO;
+    obj->groups = groups;
+    obj->ngroups = 2;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, tmp, doc);
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    const int fired = fi.ad_copy_header.calls;
+    fault_inject_reset();
+
+    /* a static libatalk binds its own call past the preload */
+    if (fired == 0) {
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    if (rc != AFPERR_MISC || stat(docpath, &dst) != 0
+            || stat(tmppath, &tst) != 0 || dst.st_ino != dbefore.st_ino
+            || tst.st_ino != tbefore.st_ino || dst.st_gid != shared
+            || (dst.st_mode & 0777) != 0640 || tst.st_gid != own
+            || (tst.st_mode & 0777) != 0600) {
+        fprintf(stderr, "exchange whose header swap is refused: AFP result "
+                        "%d, the document's data %s, %04o group %u\n", rc,
+                dst.st_ino == dbefore.st_ino ? "its own" : "moved",
+                (unsigned int)(dst.st_mode & 0777), (unsigned int)dst.st_gid);
+        ret = 1;
+        goto out;
+    }
+
+    ret = 0;
+out:
+    obj->groups = saved_groups;
+    obj->ngroups = saved_ngroups;
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    return ret;
 }
 
 /*!
@@ -4987,103 +5400,797 @@ int utest_exchange_v2_names_kept(AFPObj *obj, struct vol *vol)
 }
 
 /*!
- * @brief Verify FPExchangeFiles rollback after chmod returns EPERM
+ * @brief Whether path has owner uid, group gid and permission bits mode
  *
- * Inject failures on a version 2 AppleDouble sidecar and on a data file.
- * Require AFPERR_MISC and check that both names retain their data, mode, and
- * FinderInfo. Restore the original volume settings after the test.
+ * @returns true when the stat shows all three
+ */
+static bool owned_as(const char *path, uid_t uid, gid_t gid, mode_t mode)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && st.st_uid == uid && st.st_gid == gid
+           && (st.st_mode & 07777) == mode;
+}
+
+/*!
+ * @brief An exchange by one file's owner moves each owner with its data
+ *
+ * The other's name gives the user's data its group and mode, as a safe save
+ * of a colleague's document does; the other's data keeps its own.
+ *
+ * @returns 0, 1 when the call answered otherwise or an owner, group or mode
+ *          is wrong, -1 when the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_owner_group_move(AFPObj *obj, struct vol *vol)
+{
+    static char a[] = "rq_xowna";
+    static char b[] = "rq_xownb";
+    char apath[MAXPATHLEN + 1];
+    char bpath[MAXPATHLEN + 1];
+    gid_t shared[2] = { 0, 2 };
+    gid_t *const groups = obj->groups;
+    const int ngroups = obj->ngroups;
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(apath, sizeof(apath), "%s/%s", vol->v_path, a);
+    snprintf(bpath, sizeof(bpath), "%s/%s", vol->v_path, b);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, a) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, b) != AFP_OK
+            || chown(apath, 0, 0) != 0 || chmod(apath, 0640) != 0
+            || chown(bpath, 3, 2) != 0 || chmod(bpath, 0660) != 0) {
+        goto out;
+    }
+
+    obj->groups = shared;
+    obj->ngroups = 2;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, a, b);
+    obj->groups = groups;
+    obj->ngroups = ngroups;
+
+    if (rc == AFP_OK && owned_as(apath, 3, 2, 0660)
+            && owned_as(bpath, 0, 2, 0660)) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "exchange across owners: %d\n", rc);
+        ret = 1;
+    }
+
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, a);
+    delete (obj, vol->v_vid, DIRDID_ROOT, b);
+    return ret;
+}
+
+/*!
+ * @brief An exchange of two other owners' files moves each owner with its data
+ *
+ * @returns 0, 1 when the call answered otherwise or an owner stayed, -1 when
+ *          the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_foreign_files_move(AFPObj *obj, struct vol *vol)
+{
+    static char a[] = "rq_xfora";
+    static char b[] = "rq_xforb";
+    char apath[MAXPATHLEN + 1];
+    char bpath[MAXPATHLEN + 1];
+    gid_t *const groups = obj->groups;
+    const int ngroups = obj->ngroups;
+    int rc;
+    int ret = -1;
+
+    if (getuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    snprintf(apath, sizeof(apath), "%s/%s", vol->v_path, a);
+    snprintf(bpath, sizeof(bpath), "%s/%s", vol->v_path, b);
+
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, a) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, b) != AFP_OK
+            || chown(apath, 3, 3) != 0 || chmod(apath, 0666) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chown(bpath, 4, 4) != 0 || chmod(bpath, 0666) != 0) { //NOSONAR c:S2612: the test needs this mode
+        goto out;
+    }
+
+    obj->groups = NULL;
+    obj->ngroups = 0;
+    rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, a, b);
+    obj->groups = groups;
+    obj->ngroups = ngroups;
+
+    if (rc == AFP_OK && owned_as(apath, 4, 4, 0666)
+            && owned_as(bpath, 3, 3, 0666)) {
+        ret = 0;
+    } else {
+        fprintf(stderr, "exchange of foreign files: %d\n", rc);
+        ret = 1;
+    }
+
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, a);
+    delete (obj, vol->v_vid, DIRDID_ROOT, b);
+    return ret;
+}
+
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+/*!
+ * @brief One safe save of a document whose group the user is not in
+ *
+ * The temporary file is in another folder than the document.
+ *
+ * @param[in,out] obj   session, with groups that lack the document's
+ * @param[in]     vol   test volume holding the files
+ * @param[in]     text  the document's access ACL
+ * @param[in]     want  the access ACL its name has after the save
+ * @param[in]     link  the document's name is a relative symlink to it, on a
+ *                      volume that follows links
+ * @returns 0, 1 when the call failed or the ACL is wrong, -1 when the fixture
+ *          failed
+ */
+static int foreign_acl_leg(AFPObj *obj, const struct vol *vol,
+                           const char *text, const char *want, bool link)
+{
+    static char doc[] = "rq_xfadoc";
+    static char tmp[] = "rq_xfatmp";
+    char docpath[MAXPATHLEN + 1];
+    char real[MAXPATHLEN + 1];
+    char dir[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 16];
+    acl_t before = acl_from_text(text);
+    acl_t expected = acl_from_text(want);
+    acl_t after = NULL;
+    char *shown = NULL;
+    int rc;
+    int ret = -1;
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(real, sizeof(real), "%s/%s", vol->v_path,
+             link ? "rq_xfareal" : doc);
+    snprintf(dir, sizeof(dir), "%s/rq_xfadir", vol->v_path);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", dir, tmp);
+
+    if (createdir(obj, vol->v_vid, DIRDID_ROOT, "rq_xfadir") != AFP_OK) {
+        goto out;
+    }
+
+    const cnid_t did = curdir->d_did;
+
+    if (before == NULL || expected == NULL
+            || createfile(obj, vol->v_vid, did, tmp) != AFP_OK
+            || create_disk_file(real) != 0
+            || chown(real, (uid_t) -1, 54321) != 0
+            || acl_set_file(real, ACL_TYPE_ACCESS, before) != 0
+            || (link && symlink("rq_xfareal", docpath) != 0)
+            || chown(tmppath, (uid_t) -1, 54322) != 0
+            || chmod(tmppath, 0644) != 0) {
+        goto out;
+    }
+
+    rc = exchangefiles(obj, vol->v_vid, did, DIRDID_ROOT, tmp, doc);
+    after = acl_get_file(docpath, ACL_TYPE_ACCESS);
+    ret = rc == AFP_OK && after != NULL && acl_cmp(expected, after) == 0 ? 0 : 1;
+
+    if (ret == 1) {
+        shown = after ? acl_to_text(after, NULL) : NULL;
+        fprintf(stderr, "safe save from outside the group%s: AFP result %d, "
+                        "the document's ACL was\n%s\nand is\n%s\n",
+                link ? ", through a link" : "", rc, text,
+                shown ? shown : "unreadable");
+    }
+
+out:
+    acl_free(shown);
+    acl_free(after);
+    acl_free(expected);
+    acl_free(before);
+    unlink(docpath);
+    unlink(real);
+    unlink(tmppath);
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "rq_xfadir");
+    return ret;
+}
+#endif
+
+/*!
+ * @brief A safe save by a user outside the document's group keeps the ACL's
+ *        named entries and mask, and its group entry gives no one more
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in,out] vol  test volume, whose symlink flag the call sets and
+ *                     restores
+ * @returns 0, 1 when a save failed or an ACL is wrong, -1 when the fixture
+ *          failed, TEST_SKIP without root or POSIX ACLs on Linux
+ */
+int utest_exchange_foreign_acl_kept(AFPObj *obj, struct vol *vol)
+{
+#if defined(__linux__) && defined(HAVE_POSIX_ACLS)
+    static const struct {
+        const char *text;
+        const char *want;
+        bool link;
+    } legs[] = {
+        {
+            "u::rw-,u:12345:rw-,g::r--,g:12346:rw-,m::rw-,o::---",
+            "u::rw-,u:12345:rw-,g::---,g:12346:rw-,m::rw-,o::---", false
+        },
+        /* a user of group 12346 may be in the data's group too */
+        {
+            "u::rw-,u:12345:rw-,g::rw-,g:12346:---,m::rw-,o::r--",
+            "u::rw-,u:12345:rw-,g::---,g:12346:---,m::rw-,o::r--", false
+        },
+        {
+            "u::rw-,u:12345:rw-,g::r--,g:12346:rw-,m::rw-,o::---",
+            "u::rw-,u:12345:rw-,g::---,g:12346:rw-,m::rw-,o::---", true
+        },
+    };
+    gid_t own = 54322;
+    gid_t *const groups = obj->groups;
+    const int ngroups = obj->ngroups;
+    const uint32_t flags = vol->v_flags;
+    int ret = 0;
+
+    if (getuid() != 0 || !test_capability(TEST_CAP_ACL_SET, vol)) {
+        return TEST_SKIP;
+    }
+
+    obj->groups = &own;
+    obj->ngroups = 1;
+
+    for (size_t i = 0; ret == 0 && i < sizeof(legs) / sizeof(legs[0]); i++) {
+        if (legs[i].link) {
+            vol->v_flags |= AFPVOL_FOLLOWSYM;
+        }
+
+        ret = foreign_acl_leg(obj, vol, legs[i].text, legs[i].want,
+                              legs[i].link);
+        vol->v_flags = flags;
+    }
+
+    obj->groups = groups;
+    obj->ngroups = ngroups;
+    return ret;
+#else
+    (void)obj;
+    (void)vol;
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief A refused mode change of a version 2 metadata file fails no exchange,
+ *        and the data gets the name's mode
  *
  * @param[in,out] obj  session used to run the AFP requests
  * @param[in,out] vol  test volume temporarily switched to AppleDouble v2
- * @returns 0 on success, 1 if a check fails, -1 if setup fails, or TEST_SKIP
- *          if fault injection is unavailable
+ * @returns 0, 1 when the call failed or a name's data or mode is wrong, -1
+ *          when the fixture failed, TEST_SKIP without the fault injector
  */
-int utest_exchange_chmod_eperm(AFPObj *obj, struct vol *vol)
+int utest_exchange_refused_chmod_saves(AFPObj *obj, struct vol *vol)
 {
-    static char a[] = "rq_xperma";
-    static char b[] = "rq_xpermb";
-    static const char adata[] = "AAAA";
-    static const char bdata[] = "BBBB";
-    char ainfo[ADEDLEN_FINDERI] = "TYPEaaaa";
-    char binfo[ADEDLEN_FINDERI] = "TYPEbbbb";
-    char apath[MAXPATHLEN + 1], bpath[MAXPATHLEN + 1];
-    char sidecar[MAXPATHLEN + 1], addir[MAXPATHLEN + 1];
+    static char doc[] = "rq_xcdoc";
+    static char tmp[] = "rq_xctmp";
+    static const char olddata[] = "OLD";
+    static const char newdata[] = "NEW";
     const int saved_adouble = vol->v_adouble;
-    const int saved_flags = vol->v_flags;
-    const mode_t saved_fperm = vol->v_fperm;
-    const mode_t saved_umask = vol->v_umask;
+    const uint32_t saved_flags = vol->v_flags;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    char sidecar[MAXPATHLEN + 1];
+    char addir[MAXPATHLEN + 1];
+    struct stat st = { 0 };
     int ret = -1;
 
     if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
         return TEST_SKIP;
     }
 
-    snprintf(apath, sizeof(apath), "%s/%s", vol->v_path, a);
-    snprintf(bpath, sizeof(bpath), "%s/%s", vol->v_path, b);
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
     snprintf(addir, sizeof(addir), "%s/.AppleDouble", vol->v_path);
     vol->v_adouble = AD_VERSION2;
     vol->v_flags &= ~(AFPVOL_CHMOD_PRESERVE_ACL | AFPVOL_CHMOD_IGNORE);
-    vol->v_flags |= AFPVOL_UNIX_PRIV;
-    vol->v_fperm = 0004;
-    vol->v_umask = 0040;
     initvol_vfs(vol);
-    strlcpy(sidecar, vol->ad_path(b, ADFLAGS_HF), sizeof(sidecar));
+    strlcpy(sidecar, vol->ad_path(doc, ADFLAGS_HF), sizeof(sidecar));
 
-    if (createfile(obj, vol->v_vid, DIRDID_ROOT, a) != AFP_OK
-            || createfile(obj, vol->v_vid, DIRDID_ROOT, b) != AFP_OK
-            || write_disk_file(apath, adata, sizeof(adata)) != 0
-            || write_disk_file(bpath, bdata, sizeof(bdata)) != 0
-            || setfileparms(obj, vol->v_vid, DIRDID_ROOT, a,
-                            1 << FILPBIT_FINFO, ainfo, sizeof(ainfo)) != AFP_OK
-            || setfileparms(obj, vol->v_vid, DIRDID_ROOT, b,
-                            1 << FILPBIT_FINFO, binfo, sizeof(binfo)) != AFP_OK
-            || chmod(apath, 0640) != 0) {
+    if (createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+            || write_disk_file(docpath, olddata, sizeof(olddata)) != 0
+            || write_disk_file(tmppath, newdata, sizeof(newdata)) != 0
+            || chmod(docpath, 0640) != 0 || chmod(tmppath, 0600) != 0) {
         goto out;
     }
 
-    const char *targets[] = { sidecar, b };
+    fault_inject_reset();
+    fi.chmod_path = sidecar;
+    fi.chmod.armed = 1;
+    fi.chmod.errnum = EPERM;
+    const int rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT,
+                                 tmp, doc);
+    const bool fired = fi.chmod.fail_after == -1;
+    fault_inject_reset();
+    ret = fired && rc == AFP_OK
+          && disk_file_is(docpath, newdata, sizeof(newdata))
+          && disk_file_is(tmppath, olddata, sizeof(olddata))
+          && stat(docpath, &st) == 0 && (st.st_mode & 07777) == 0640 ? 0 : 1;
 
-    for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
-        struct stat st;
-        mode_t bmode = i == 0 ? 0640 : 0740;
+    if (ret == 1) {
+        fprintf(stderr, "exchange with a refused chmod of '%s': AFP result %d, "
+                        "fired %d, the data's mode %o\n", sidecar, rc, fired,
+                (unsigned int)(st.st_mode & 07777));
+    }
 
-        if (chmod(bpath, bmode) != 0) {
+out:
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
+    vol->v_adouble = saved_adouble;
+    vol->v_flags = saved_flags;
+    initvol_vfs(vol);
+    (void)rmdir(addir);
+    return ret;
+}
+
+/*!
+ * @brief A safe save goes through where only root reads the document's
+ *        metadata, and each header stays with its data
+ *
+ * @param[in,out] obj  session used to run the AFP requests
+ * @param[in,out] vol  test volume temporarily switched to AppleDouble v2
+ * @returns 0, 1 when the call failed or a header is at the other name, -1
+ *          when the fixture failed, TEST_SKIP without root
+ */
+int utest_exchange_unreadable_metadata_moves(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "doc";
+    static char tmp[] = "tmp";
+    const int saved_adouble = vol->v_adouble;
+    char docinfo[ADEDLEN_FINDERI] = "TYPEdoc ";
+    char tmpinfo[ADEDLEN_FINDERI] = "TYPEtmp ";
+    char dir[MAXPATHLEN + 1];
+    char addir[MAXPATHLEN + 16];
+    char docpath[MAXPATHLEN + 16];
+    char tmppath[MAXPATHLEN + 16];
+    char docad[MAXPATHLEN + 32];
+    char tmpad[MAXPATHLEN + 32];
+    struct stat root;
+    int ret = -1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (stat(vol->v_path, &root) != 0) {
+        return -1;
+    }
+
+    snprintf(dir, sizeof(dir), "%s/rq_xunread", vol->v_path);
+    snprintf(addir, sizeof(addir), "%s/.AppleDouble", dir);
+    snprintf(docpath, sizeof(docpath), "%s/%s", dir, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", dir, tmp);
+    snprintf(docad, sizeof(docad), "%s/%s", addir, doc);
+    snprintf(tmpad, sizeof(tmpad), "%s/%s", addir, tmp);
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+
+    if (createdir(obj, vol->v_vid, DIRDID_ROOT, "rq_xunread") != AFP_OK) {
+        goto out;
+    }
+
+    const cnid_t did = curdir->d_did;
+
+    if (createfile(obj, vol->v_vid, did, doc) != AFP_OK
+            || createfile(obj, vol->v_vid, did, tmp) != AFP_OK
+            || setfileparms(obj, vol->v_vid, did, doc, 1 << FILPBIT_FINFO,
+                            docinfo, sizeof(docinfo)) != AFP_OK
+            || setfileparms(obj, vol->v_vid, did, tmp, 1 << FILPBIT_FINFO,
+                            tmpinfo, sizeof(tmpinfo)) != AFP_OK
+            || chmod(vol->v_path, 0755) != 0 || chmod(dir, 0777) != 0
+            || chmod(addir, 0777) != 0
+            || chmod(docpath, 0666) != 0 || chmod(tmppath, 0666) != 0
+            || chmod(docad, 0600) != 0 || chmod(tmpad, 0666) != 0
+            || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    const int rc = exchangefiles(obj, vol->v_vid, did, did, tmp, doc);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    const int doc_at_tmp = finderinfo_is(vol, tmppath, docinfo, 8);
+    const int tmp_at_doc = finderinfo_is(vol, docpath, tmpinfo, 8);
+    ret = rc == AFP_OK && doc_at_tmp == 1 && tmp_at_doc == 1 ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "exchange with unreadable metadata: AFP result %d, the "
+                        "document's header moved %d, the other's %d\n", rc,
+                doc_at_tmp, tmp_at_doc);
+    }
+
+out:
+
+    if (geteuid() != 0) {
+        (void)act_as(obj, 0);
+    }
+
+    chmod(vol->v_path, root.st_mode & 07777);
+    unlink(docad);
+    unlink(tmpad);
+    unlink(docpath);
+    unlink(tmppath);
+    delete (obj, vol->v_vid, DIRDID_ROOT, "rq_xunread");
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief A safe save leaves alone the file a link at the new data's ._ name
+ *        leads to
+ *
+ * @param[in,out] obj  session, whose groups the call sets and restores
+ * @param[in]     vol  test volume holding the files
+ * @returns 0, 1 when the call failed or the other file changed, -1 when the
+ *          fixture failed, TEST_SKIP without root or where no ._ file holds
+ *          the resource fork
+ */
+int utest_exchange_sidecar_links_kept(AFPObj *obj, struct vol *vol)
+{
+    static char doc[] = "rq_xkdoc";
+    static char tmp[] = "rq_xktmp";
+    const gid_t shared = 54321;
+    const gid_t own = 54322;
+    gid_t groups[2] = { shared, own };
+    gid_t *const saved_groups = obj->groups;
+    const int saved_ngroups = obj->ngroups;
+    char docpath[MAXPATHLEN + 1];
+    char tmppath[MAXPATHLEN + 1];
+    char side[MAXPATHLEN + 1];
+    char docside[MAXPATHLEN + 1];
+    char other[MAXPATHLEN + 1];
+    const char *base;
+    int ret = -1;
+    snprintf(docpath, sizeof(docpath), "%s/%s", vol->v_path, doc);
+    snprintf(tmppath, sizeof(tmppath), "%s/%s", vol->v_path, tmp);
+    snprintf(side, sizeof(side), "%s", vol->ad_path(tmppath, ADFLAGS_HF));
+    snprintf(docside, sizeof(docside), "%s", vol->ad_path(docpath, ADFLAGS_HF));
+    snprintf(other, sizeof(other), "%s/rq_xkother", vol->v_path);
+    base = strrchr(side, '/');
+
+    if (getuid() != 0 || vol->v_adouble != AD_VERSION_EA || base == NULL
+            || strncmp(base, "/._", 3) != 0) {
+        return TEST_SKIP;
+    }
+
+    for (int hard = 0; hard < 2; hard++) {
+        if (create_disk_file(other) != 0 || chown(other, 0, own) != 0
+                || chmod(other, 0600) != 0
+                || createfile(obj, vol->v_vid, DIRDID_ROOT, doc) != AFP_OK
+                || createfile(obj, vol->v_vid, DIRDID_ROOT, tmp) != AFP_OK
+                || chown(docpath, (uid_t) -1, shared) != 0
+                || chmod(docpath, 0660) != 0
+                || chown(tmppath, (uid_t) -1, own) != 0
+                || chmod(tmppath, 0600) != 0
+                || (unlink(side) != 0 && errno != ENOENT)
+                || (hard ? link(other, side) : symlink(other, side)) != 0) {
             goto out;
         }
 
-        fault_inject_reset();
-        fi.chmod_path = targets[i];
-        fi.chmod.armed = 1;
-        fi.chmod.errnum = EPERM;
-        int rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT, a, b);
-        bool fired = fi.chmod.fail_after == -1;
-        fault_inject_reset();
+        obj->groups = groups;
+        obj->ngroups = 2;
+        const int rc = exchangefiles(obj, vol->v_vid, DIRDID_ROOT, DIRDID_ROOT,
+                                     tmp, doc);
+        obj->groups = saved_groups;
+        obj->ngroups = saved_ngroups;
 
-        if (!fired || rc != AFPERR_MISC
-                || !disk_file_is(apath, adata, sizeof(adata))
-                || !disk_file_is(bpath, bdata, sizeof(bdata))
-                || stat(apath, &st) != 0 || (st.st_mode & 07777) != 0640
-                || stat(bpath, &st) != 0 || (st.st_mode & 07777) != bmode
-                || finderinfo_is(vol, apath, ainfo, sizeof(ainfo)) != 1
-                || finderinfo_is(vol, bpath, binfo, sizeof(binfo)) != 1) {
-            fprintf(stderr, "exchange with EPERM on chmod('%s'): %d, fired %d\n",
-                    targets[i], rc, fired);
+        if (rc != AFP_OK || !owned_as(other, 0, own, 0600)
+                || !owned_as(docpath, 0, shared, 0660)) {
+            fprintf(stderr, "exchange beside a %s link at a ._ name: AFP "
+                            "result %d, or a file's owner, group or mode is "
+                            "wrong\n", hard ? "hard" : "symbolic", rc);
             ret = 1;
             goto out;
         }
+
+        unlink(side);
+        unlink(docside);
+        unlink(other);
+        delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+        delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
     }
 
     ret = 0;
 out:
-    delete (obj, vol->v_vid, DIRDID_ROOT, a);
-    delete (obj, vol->v_vid, DIRDID_ROOT, b);
-    vol->v_adouble = saved_adouble;
-    vol->v_flags = saved_flags;
-    vol->v_fperm = saved_fperm;
-    vol->v_umask = saved_umask;
-    initvol_vfs(vol);
-    (void)rmdir(addir);
+    unlink(side);
+    unlink(docside);
+    unlink(other);
+    delete (obj, vol->v_vid, DIRDID_ROOT, doc);
+    delete (obj, vol->v_vid, DIRDID_ROOT, tmp);
     return ret;
+}
+
+/*! @brief Whether FPGetComment of name in did answers with text */
+static bool comment_is(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                       const char *text)
+{
+    const size_t want = strlen(text);
+    const char *reply;
+    size_t len;
+
+    if (getcomment(obj, vid, did, name) != AFP_OK) {
+        return false;
+    }
+
+    reply = reply_params(0, &len);
+    return len == want + 1 && (size_t)reply[0] == want
+           && memcmp(reply + 1, text, want) == 0;
+}
+
+/*!
+ * @brief FPAddComment and FPRemoveComment answer an error for a comment they
+ *        could not write, and the stored one stays
+ *
+ * On Linux only its owner writes the metadata EA of a folder with the sticky
+ * bit. The folder is named by its ID, as the write check judges the parent of a
+ * name. The second leg fails the write on a file.
+ *
+ * @param[in,out] obj  session, whose uid the call sets and restores
+ * @param[in]     vol  test volume with metadata in EAs, or NULL
+ * @returns 0, 1 when a call answered otherwise or the comment changed, -1 when
+ *          the fixture failed, TEST_SKIP where neither leg can run
+ */
+int utest_comment_refused_reported(AFPObj *obj, struct vol *vol)
+{
+    static char folder[] = "rq_cstick";
+    static char file[] = "rq_cfile";
+    static const char kept[] = "kept";
+    char dir[MAXPATHLEN + 1];
+    struct stat root;
+    int added[2] = { AFP_OK, AFP_OK };
+    int removed[2] = { AFP_OK, AFP_OK };
+    bool stays[2] = { false, false };
+    int legs = 0;
+    int ret = -1;
+
+    if (vol == NULL || vol->v_adouble != AD_VERSION_EA
+            || stat(vol->v_path, &root) != 0) {
+        return TEST_SKIP;
+    }
+
+    const uint16_t vid = vol->v_vid;
+    snprintf(dir, sizeof(dir), "%s/%s", vol->v_path, folder);
+#ifdef __linux__
+
+    if (geteuid() == 0) {
+        if (createdir(obj, vid, DIRDID_ROOT, folder) != AFP_OK) {
+            goto out;
+        }
+
+        const cnid_t did = curdir->d_did;
+
+        if (addcomment_text(obj, vid, did, "", kept) != AFP_OK
+                || chmod(vol->v_path, 0755) != 0 || chmod(dir, 01777) != 0
+                || movecwd(vol, vol->v_root) != 0 || act_as(obj, 1) != 0) {
+            goto out;
+        }
+
+        added[0] = addcomment_text(obj, vid, did, "", "new");
+        removed[0] = rmvcomment(obj, vid, did, "");
+        stays[0] = comment_is(obj, vid, did, "", kept);
+
+        if (act_as(obj, 0) != 0 || movecwd(vol, vol->v_root) != 0) {
+            goto out;
+        }
+
+        /* and from the disk */
+        drop_entry(vol, DIRDID_ROOT, folder);
+        stays[0] = stays[0] && comment_is(obj, vid, did, "", kept);
+        legs++;
+
+        if (added[0] != AFPERR_ACCESS || removed[0] != AFPERR_ACCESS
+                || !stays[0]) {
+            ret = 1;
+        }
+    }
+
+#endif
+
+    if (test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        if (createfile(obj, vid, DIRDID_ROOT, file) != AFP_OK
+                || addcomment_text(obj, vid, DIRDID_ROOT, file, kept)
+                != AFP_OK) {
+            goto out;
+        }
+
+        fault_inject_reset();
+        fi.fsetxattr.armed = 1;
+        fi.fsetxattr.errnum = ENOSPC;
+        added[1] = addcomment_text(obj, vid, DIRDID_ROOT, file, "new");
+        /* FreeBSD and macOS write EAs through other calls */
+        const bool seen = fi.fsetxattr.calls != 0;
+        fault_inject_reset();
+
+        if (seen) {
+            fi.fsetxattr.armed = 1;
+            fi.fsetxattr.errnum = ENOSPC;
+            removed[1] = rmvcomment(obj, vid, DIRDID_ROOT, file);
+            fault_inject_reset();
+            stays[1] = comment_is(obj, vid, DIRDID_ROOT, file, kept);
+            legs++;
+
+            if (added[1] != AFPERR_MISC || removed[1] != AFPERR_MISC
+                    || !stays[1]) {
+                ret = 1;
+            }
+        }
+    }
+
+    if (ret == 1) {
+        fprintf(stderr, "unsaved comments: a sticky folder %d and %d, kept %d, "
+                        "a full disk %d and %d, kept %d\n", added[0],
+                removed[0], stays[0], added[1], removed[1], stays[1]);
+    } else {
+        ret = legs != 0 ? 0 : TEST_SKIP;
+    }
+
+out:
+
+    if (geteuid() == 0 || act_as(obj, 0) == 0) {
+        chmod(vol->v_path, root.st_mode & 07777);
+    }
+
+    (void)movecwd(vol, vol->v_root);
+    delete (obj, vid, DIRDID_ROOT, folder);
+    delete (obj, vid, DIRDID_ROOT, file);
+    return ret;
+}
+
+#ifdef HAVE_NFSV4_ACLS
+/*!
+ * @brief Whether a path's NFSv4 ACL has an entry for user 54321
+ *
+ * @returns 1 when it has, 0 when it has not, -1 when the ACL cannot be read
+ */
+static int has_named_ace(const char *path)
+{
+    ace_t *aces = NULL;
+    const int n = get_nfsv4_acl(path, &aces);
+    int found = n < 0 ? -1 : 0;
+
+    for (int i = 0; i < n; i++) {
+        if (!(aces[i].a_flags & (ACE_OWNER | ACE_GROUP | ACE_EVERYONE))
+                && aces[i].a_who == 54321) {
+            found = 1;
+        }
+    }
+
+    free(aces);
+    return found;
+}
+
+/*!
+ * @brief Give a path an NFSv4 ACL entry that lets user 54321 read it
+ *
+ * @returns 0, or -1 with errno set
+ */
+static int add_named_ace(const char *path)
+{
+    ace_t named = {
+        .a_who = 54321, .a_access_mask = ACE_READ_DATA,
+        .a_flags = 0, .a_type = ACE_ACCESS_ALLOWED_ACE_TYPE
+    };
+    ace_t *old = NULL;
+    ace_t *joined = NULL;
+    const int n = get_nfsv4_acl(path, &old);
+    int ret = -1;
+
+    if (n == 0) {
+        errno = ENOTSUP;
+    } else if (n > 0 && (joined = concat_aces(&named, 1, old, n)) != NULL) {
+        ret = acl(path, ACE_SETACL, n + 1, joined) == -1 ? -1 : 0;
+    }
+
+    const int err = errno;
+    free(old);
+    free(joined);
+    errno = err;
+    return ret;
+}
+#endif
+
+/*!
+ * @brief A folder's owner who gives up the search right on it by the name "."
+ *        keeps the folder's NFSv4 ACL entries
+ *
+ * The folder is in /var/tmp, as a test volume's /tmp may hold no such ACLs.
+ *
+ * @param[in,out] obj  session, whose uid the call sets and restores
+ * @returns 0, 1 when the call failed or an entry went, -1 when the fixture
+ *          failed, TEST_SKIP without root or NFSv4 ACLs
+ */
+int utest_folder_mode_keeps_aces(AFPObj *obj)
+{
+#ifdef HAVE_NFSV4_ACLS
+    char dir[] = "/var/tmp/afpd-aces-XXXXXX";
+    static char dot[] = ".";
+    struct stat st = { 0 };
+    int cwd;
+    int rc = -1;
+    int kept = -1;
+    int ret = -1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if ((cwd = open(".", O_RDONLY)) < 0) {
+        return -1;
+    }
+
+    if (mkdtemp(dir) == NULL) {
+        close(cwd);
+        return -1;
+    }
+
+    if (chown(dir, 1, (gid_t) -1) != 0) {
+        goto out;
+    }
+
+    if (add_named_ace(dir) != 0 || has_named_ace(dir) != 1) {
+        const int err = errno;
+#ifdef __sun
+        struct statvfs fs = { 0 };
+        (void)statvfs(dir, &fs);
+        fprintf(stderr, "folder mode and ACL: %s, on %s, takes no NFSv4 ACL "
+                        "entry: %s\n", dir, fs.f_basetype, strerror(err));
+#else
+        struct statfs fs = { 0 };
+        (void)statfs(dir, &fs);
+        fprintf(stderr, "folder mode and ACL: %s, on %s, takes no NFSv4 ACL "
+                        "entry: %s\n", dir, fs.f_fstypename, strerror(err));
+#endif
+        ret = TEST_SKIP;
+        goto out;
+    }
+
+    if (chdir(dir) != 0 || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    rc = ochmod(dot, 0600, NULL, O_NETATALK_ACL);
+
+    if (act_as(obj, 0) != 0) {
+        goto out;
+    }
+
+    kept = has_named_ace(dir);
+    ret = stat(dir, &st) == 0 && (st.st_mode & 0700) == 0600 && rc == 0
+          && kept == 1 ? 0 : 1;
+
+    if (ret == 1) {
+        fprintf(stderr, "folder mode and ACL: the call answered %d, the entry "
+                        "kept %d, mode %o\n", rc, kept,
+                (unsigned int)(st.st_mode & 07777));
+    }
+
+out:
+
+    if (fchdir(cwd) != 0) {
+        ret = -1;
+    }
+
+    close(cwd);
+    rmdir(dir);
+    return ret;
+#else
+    (void)obj;
+    return TEST_SKIP;
+#endif
 }
 
 /*!

@@ -52,6 +52,9 @@
  * rename_hook.fn = fn with rename_hook.to = P: fn runs once, right after the
  * next rename() to P succeeds, as another session's step landing just after
  * it.
+ * chown_hook = fn: fn runs once, ahead of the next fchown() or lchown().
+ * fchown.armed with fchown_ino = I: an fchown() of the file of inode I fails
+ * as the fi_call says.
  * sql.hook = fn with sql.prefix = P: fn runs once, with the connection, ahead
  * of the next statement starting with P that sqlite3_exec(), sqlite3_step(),
  * mysql_query() or mysql_stmt_execute() runs; sql.exec runs a statement on
@@ -198,9 +201,13 @@ struct fault_inject {
     struct fi_call unlink;
     struct fi_call chmod;
     const char *chmod_path;
+    struct fi_call fchown;  /*!< an armed fchown() of fchown_ino's file fails */
+    ino_t fchown_ino;
     struct fi_call renameat; /*!< an armed renameat() fails */
     const char *renameat_to; /*!< renameat() to other names passes by */
     struct fi_rename_hook rename_hook;
+    void (*chown_hook)(void); /*!< runs once ahead of fchown() or lchown() */
+    struct fi_call ad_copy_header; /*!< an armed ad_copy_header() fails */
     const char *stat_name;  /*!< its stat() and lstat() fail past stat_pass */
     int stat_errno;         /*!< the errno those calls fail with */
     int stat_calls;         /*!< stat() and lstat() calls of stat_name */

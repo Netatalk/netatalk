@@ -13,6 +13,17 @@
 
 extern int utest_enumerate_rereads_counted(AFPObj *obj, uint16_t vid);
 extern int utest_enumerate_conversion_attempts(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_conversion_keeps_v2_data(struct vol *vol);
+extern int utest_enumerate_conversion_fills_defaults(struct vol *vol);
+extern int utest_enumerate_conversion_keeps_held_locks(AFPObj *obj,
+                                                       struct vol *vol);
+extern int utest_enumerate_conversion_retried_whole(struct vol *vol);
+extern int utest_enumerate_conversion_owner_only(AFPObj *obj, struct vol *vol);
+extern int utest_enumerate_root_conversion_owner_rule(struct vol *vol);
+extern int utest_enumerate_conversion_needs_own_fork(AFPObj *obj,
+                                                     struct vol *vol);
+extern int utest_enumerate_dehex_replaces_nothing(AFPObj *obj,
+                                                  struct vol *vol);
 extern int utest_enumerate_dehex_keeps_cnid(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_folder_rename_retried(AFPObj *obj, struct vol *vol);
 extern int utest_enumerate_unrenamed_keeps_cnid(AFPObj *obj, struct vol *vol);
