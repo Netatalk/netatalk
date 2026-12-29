@@ -1,10 +1,10 @@
 # AFP Daemon
 
 The `afpd` daemon implements the AFP server with a process per connection.
-Its parent listens for clients, forks session workers, and relays control
-messages and cache hints. Each worker owns its authentication state, open
-volumes and forks, transport buffers, and caches. The
-[Netatalk Controller Daemon](netatalk.md) supervises the parent.
+Its parent listens for clients, forks session workers, relays control
+messages and cache hints, and serves password changes. Each worker owns its
+authentication state, open volumes and forks, transport buffers, and caches.
+The [Netatalk Controller Daemon](netatalk.md) supervises the parent.
 
 This chapter describes the TCP listener and DSI workers. Optional ASP
 sessions use a separate transport path; see [AppleTalk](ddp.md).
@@ -21,6 +21,7 @@ sessions use a separate transport path; see [AppleTalk](ddp.md).
 | `libatalk/util/server_ipc.c`, `libatalk/util/sigpipe.c` | Control messages, cache hint relay, and signal wakeups |
 | `etc/afpd/idle_worker.c`, `etc/afpd/idle_worker.h` | Deferred cleanup and cache-access handshake |
 | `etc/afpd/tickle_worker.c`, `etc/afpd/tickle_worker.h` | Tickles while a slow disk operation holds the worker loop |
+| `etc/afpd/passwd_service.c` | The parent's password service: a root helper per change, and the session's requests to it |
 
 ```mermaid
 flowchart TD
@@ -54,10 +55,12 @@ includes SIGALRM, SIGHUP, SIGUSR1, and SIGCHLD.
 The processing order preserves child-table and descriptor validity:
 
 1. Save poll's `errno`, then reap children if `gotsigchld` is set.
-   child_handler() removes their table entries and poll descriptors.
+   child_handler() removes their table entries and poll descriptors, and
+   frees the slot of a session whose password helper ended.
 2. Handle poll errors using the saved value; reaping can overwrite `errno`.
    EINTR restarts the loop.
 3. If `reloadconfig` is set, reset listeners, reparse configuration,
+   offer or withdraw the password service as `set password` says,
    initialize listeners, and signal workers with SIGHUP.
 4. Dispatch ready descriptors: `LISTEN_FD` starts sessions, `IPC_FD` calls
    ipc_server_read(), and `STATS_FD` serves afpstats requests.
@@ -101,7 +104,7 @@ the child.
 | Channel | Parent endpoint | Worker endpoint | Role |
 | --- | --- | --- | --- |
 | IPC pipe | `afpch_ipc_fd` (read) | `AFPObj.ipc_fd` (write) | State updates, outgoing hints, and requests to the parent |
-| Descriptor socket pair | `afpch_pass_fd` | `AFPObj.pass_fd`, shut for sending | Descriptors the parent passes: a reconnect's pair |
+| Descriptor socket pair | `afpch_pass_fd` | `AFPObj.pass_fd`, shut for sending | Descriptors the parent passes: a reconnect's pair and a password change's socket |
 | Hint pipe | `afpch_hint_fd` (write) | `AFPObj.hint_fd` (read) | Incoming cache invalidation hints |
 | Client socket | Closed after fork setup | DSI socket | AFP requests and replies |
 
@@ -337,9 +340,10 @@ contracts are in [Caching and Consistency](caching.md).
 table of `afp_child_t` records. The PID hash is
 `((pid >> 8) ^ pid) & (CHILD_HASHSIZE - 1)`. Each record owns the parent's
 ends of the session's channels and tracks UID, client identity and boot
-time, login time, reconnect token, hostname, session state, and mounted
-volumes. The parent takes a message's sender from the record whose pipe
-carried it.
+time, login time, reconnect token, hostname, session state, mounted
+volumes, and a running password helper with the parent's copy of the
+session's end of its socket. The parent takes a message's sender from the
+record whose pipe carried it.
 
 server_child_add() enforces the session limit. server_child_remove()
 unlinks the entry, closes its descriptors, frees its state, and returns the
@@ -357,8 +361,30 @@ client socket over the pair. The retained worker receives it in ordinary
 loop context and confirms it with one byte, on which the new worker exits.
 Without the byte, the new worker answers `kFPMiscErr` on the socket it still
 holds. Of several reconnects that arrive while it is busy, the retained
-worker takes the newest, and ends the wait of the others. The parent never
-holds the client socket. A new worker whose reconnect fails serves on; when
-it loses its connection it is retained only with an open fork. See
+worker takes the newest, and ends the wait of the others. One that arrives
+while it waits for its password helper's socket is kept by ipc_passed() and
+served after the change. The parent never holds the client socket. A new
+worker whose reconnect fails serves on; when it loses its connection it is
+retained only with an open fork. See
 [Authentication and Session Identity](authentication.md) for token security
 and protocol compatibility constraints.
+
+`IPC_CHANGEPW` asks the parent for a password change, which only root can
+store. The password service (etc/afpd/passwd_service.c) forks a root helper
+per request, only for a logged-in session and one at a time per session, with
+one end of a new socket pair, and passes the session the other end, or a
+refusal. The worker writes its request to that end and waits for the answer.
+The helper keeps descriptors 0 to 2, its socket and the log of the parent's
+descriptors, and refuses a name whose uid is not the session's. A request with
+a password pair runs PAM's authenticate, acct_mgmt and chauthtok. A prompt of
+chauthtok gets the new password, and one for the current password, which the
+modules of directory services ask root for too, gets that. After the change of
+an expired password PAM has to accept the new one too, as the session gets all
+commands then. A request that names a UAM runs that UAM's own change function,
+from the modules the parent has loaded. The helper writes the AFP result and
+exits.
+child_handler() frees the slot when it reaps the helper. A helper that has its
+request finishes the change even when its session or the parent ends: it leads
+a process group of its own, and SIGTERM, SIGHUP and SIGUSR1 do not interrupt
+it. One without a request exits when the session's end and the parent's copy
+of it have closed.

@@ -55,6 +55,9 @@
 /* Define to 1 if dbtob implementation is broken. */
 #mesondefine HAVE_BROKEN_DBTOB
 
+/* Define to 1 if you have the `closefrom' function. */
+#mesondefine HAVE_CLOSEFROM
+
 /* Define to 1 if you have the `crypt_checkpass' function. */
 #mesondefine HAVE_CRYPT_CHECKPASS
 
@@ -231,6 +234,9 @@
 
 /* Whether NFSv4 ACLs are available */
 #mesondefine HAVE_NFSV4_ACLS
+
+/* Whether PAM is available, for afpd's password service */
+#mesondefine HAVE_PAM
 
 /* Whether the PAM header has a pam_conv struct with const pam_message member. */
 #mesondefine HAVE_PAM_CONV_CONST_PAM_MESSAGE

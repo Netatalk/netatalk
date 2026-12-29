@@ -66,9 +66,10 @@ Changes in 4.7.0
   force_user, force_uid, force_group and force_gid, and OPTION_CLOSEVOL,
   AFPVOL_FORCE_STICKY_XATTR and ADVOL_FORCE_STICKY_XATTR are gone;
   send_fd() and recv_fd() take the data sent with the descriptor, and
-  recv_fd() a timeout, cnid_was_reset() is added, and the cnid_db struct,
-  AFPObj and struct ASP gain fields; ea_chmod_dir() is gone, GitHub #3351,
-  #3577, #3578, #3580, #3581
+  recv_fd() a timeout, cnid_was_reset(), closeall() and
+  log_closeall_but_files() are added, and the cnid_db struct, AFPObj and
+  struct ASP gain fields; ea_chmod_dir() is gone, GitHub #3351, #3577, #3578,
+  #3580, #3581, #3585
 * BREAKING: meson: SQLite 3.31 or later is a required dependency; the sqlite
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'
@@ -148,6 +149,17 @@ Changes in 4.7.0
   and AFP 2 and AppleTalk sessions keep theirs until logout, GitHub #3581
 * FIX: afpd: a session whose client could not resume an earlier one keeps its
   open files when it loses its connection, GitHub #3581
+* UPD: afpd, uams: a root process of its own changes a password that a client
+  sends, for the account that is logged in and no other, GitHub #3585
+* FIX: uams: a user whose password expired can change it after a ClearTxt or
+  DHX login where 'set password' is on and the netatalk PAM service can
+  store the new password, GitHub #3585
+* FIX: uams: a password change works for accounts of a domain with winbind,
+  and with SSSD once the password has expired, GitHub #3585
+* FIX: uams: DHX2 with PAM no longer leaks memory at each login, GitHub #3585
+* NEW: uams: uam_change_password() for UAMs that change a password with PAM,
+  and UAM_SERVER_CHANGEPW_ROOT for those that store it themselves,
+  GitHub #3585
 * DEPRECATED: afpd: the `password` volume option is deprecated and logs a
   warning for each volume that sets it. The volume password crosses the
   network in clear text, holds at most 8 characters, and modern AFP clients

@@ -18,6 +18,7 @@
 #define AFPD_UAM_AUTH_H 1
 
 #include <pwd.h>
+#include <stdbool.h>
 
 #include <atalk/globals.h>
 #include <atalk/uam.h>
@@ -46,6 +47,7 @@ struct uam_obj {
                             int, char *, size_t *);
     } u;
     struct uam_obj *uam_prev, *uam_next;
+    bool uam_as_root; /*!< the root helper runs uam_changepw */
 };
 
 #define uam_attach(a, b) do { \

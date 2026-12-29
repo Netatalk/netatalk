@@ -583,6 +583,7 @@ endforeach
 check_functions = [
     'asprintf',
     'backtrace_symbols',
+    'closefrom',
     'dirfd',
     'explicit_bzero',
     'getpwnam_shadow',
@@ -1822,6 +1823,7 @@ else
     )
 
     if have_pam
+        cdata.set('HAVE_PAM', 1)
         uams_options += 'pam'
         if fs.exists(pam_d_dir / 'common-auth')
             # Debian/SuSE

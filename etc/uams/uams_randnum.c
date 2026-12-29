@@ -424,47 +424,6 @@ afppasswd_done:
 
 
 /*!
- * @brief Read or write an afppasswd entry as root
- *
- * The call raises the euid to root around afppasswd and drops it again.
- *
- * @param[in]     pwd     user entry
- * @param[in]     file    afppasswd file
- * @param[in,out] passwd  password buffer for afppasswd
- * @param[in]     len     size of passwd
- * @param[in]     set     nonzero to write, 0 to read
- * @returns the result of afppasswd, AFPERR_PARAM for a path over MAXPATHLEN, or
- *          AFPERR_MISC when seteuid fails
- */
-static int randpass(const struct passwd *pwd, const char *file,
-                    unsigned char *passwd, const int len, const int set)
-{
-    int i;
-    uid_t uid = geteuid();
-    i = strlen(file);
-
-    if (i > MAXPATHLEN) {
-        return AFPERR_PARAM;
-    }
-
-    /* handle afppasswd file. we need to make sure that we're root
-     * when we do this. */
-    if (uid && (seteuid(0) < 0)) {
-        LOG(log_error, logtype_uams, "seteuid(%i) failed (%s)", 0, strerror(errno));
-        return AFPERR_MISC;
-    }
-
-    i = afppasswd(pwd, file, i, passwd, len, set);
-
-    if (uid && (seteuid(uid) < 0)) {
-        LOG(log_error, logtype_uams, "seteuid(%i) failed (%s)", uid, strerror(errno));
-        return AFPERR_MISC;
-    }
-
-    return i;
-}
-
-/*!
  * @brief Start a RandNum login with an 8-byte challenge
  *
  * The user has to pass uam_checkuser, and the call reads the password of the
@@ -511,8 +470,8 @@ static int rand_login(void *obj, char *username, int ulen,
         return AFPERR_PARAM;
     }
 
-    if ((err = randpass(randpwd, passwdfile, seskey,
-                        sizeof(seskey), 0)) != AFP_OK) {
+    if ((err = afppasswd(randpwd, passwdfile, (int)len, seskey,
+                         sizeof(seskey), 0)) != AFP_OK) {
         return err;
     }
 
@@ -661,21 +620,23 @@ static int rand2num_logincont(void *obj, struct passwd **uam_pwd,
  * secret, and the new password under DES with the old one. The call reads the
  * old password from the file, checks both in constant time, and writes the
  * new password. With cracklib a weak new password fails with AFPERR_PWDPOLCY.
+ * It runs as root, in the helper of afpd's password service.
  *
- * @param[in]     obj       session object
+ * @param[in]     obj       server object
  * @param[in]     username  user name, unused
  * @param[in]     pwd       user entry
  * @param[in,out] ibuf      the 2 encrypted passwords, decrypted in place and
- *                          wiped
- * @param[in]     ibuflen   length of ibuf, unused
+ *                          wiped, and a byte after them for a NUL
+ * @param[in]     ibuflen   length of the 2 passwords, at least 16
  * @param[out]    rbuf      reply block, unused
  * @param[out]    rbuflen   unused
  * @returns AFP_OK, AFPERR_NOTAUTH for a wrong old password, AFPERR_PWDSAME,
- *          AFPERR_PWDPOLCY, AFPERR_ACCESS, or an afppasswd error
+ *          AFPERR_PWDPOLCY, AFPERR_ACCESS, AFPERR_PARAM for a short request, or
+ *          an afppasswd error
  */
 static int randnum_changepw(void *obj, const char *username _U_,
                             struct passwd *pwd, char *ibuf,
-                            size_t ibuflen _U_, char *rbuf _U_, size_t *rbuflen _U_)
+                            size_t ibuflen, char *rbuf _U_, size_t *rbuflen _U_)
 {
     char *passwdfile;
     int err;
@@ -686,6 +647,10 @@ static int randnum_changepw(void *obj, const char *username _U_,
     if (!gcry_check_version(GCRYPT_VERSION)) {
         LOG(log_info, logtype_uams, "RandNum: libgcrypt versions mismatch. Need: %s",
             GCRYPT_VERSION);
+    }
+
+    if (ibuflen < PASSWDLEN + PASSWDLEN) {
+        return AFPERR_PARAM;
     }
 
     if (uam_checkuser(obj, pwd) < 0) {
@@ -701,8 +666,8 @@ static int randnum_changepw(void *obj, const char *username _U_,
 
     /* old password is encrypted with new password and new password is
      * encrypted with old. */
-    if ((err = randpass(pwd, passwdfile, seskey,
-                        sizeof(seskey), 0)) != AFP_OK) {
+    if ((err = afppasswd(pwd, passwdfile, (int)len, seskey,
+                         sizeof(seskey), 0)) != AFP_OK) {
         return err;
     }
 
@@ -734,8 +699,8 @@ static int randnum_changepw(void *obj, const char *username _U_,
 #endif /* USE_CRACKLIB */
 
     if (!err) {
-        err = randpass(pwd, passwdfile, (unsigned char *)ibuf + PASSWDLEN,
-                       sizeof(seskey), 1);
+        err = afppasswd(pwd, passwdfile, (int)len,
+                        (unsigned char *)ibuf + PASSWDLEN, sizeof(seskey), 1);
     }
 
     /* zero out some fields */
@@ -874,7 +839,7 @@ static int uam_setup(void *obj, const char *path)
         return -1;
     }
 
-    if (uam_register(UAM_SERVER_CHANGEPW, path, "Randnum Exchange",
+    if (uam_register(UAM_SERVER_CHANGEPW_ROOT, path, "Randnum Exchange",
                      randnum_changepw) < 0) {
         uam_unregister(UAM_SERVER_LOGIN, "Randnum exchange");
         uam_unregister(UAM_SERVER_LOGIN, "2-Way Randnum exchange");
@@ -894,7 +859,7 @@ static void uam_cleanup(void)
 {
     uam_unregister(UAM_SERVER_LOGIN, "Randnum exchange");
     uam_unregister(UAM_SERVER_LOGIN, "2-Way Randnum exchange");
-    uam_unregister(UAM_SERVER_CHANGEPW, "Randnum Exchange");
+    uam_unregister(UAM_SERVER_CHANGEPW_ROOT, "Randnum Exchange");
 #if 0
     uam_unregister(UAM_SERVER_PRINTAUTH, "Randnum Exchange");
 #endif

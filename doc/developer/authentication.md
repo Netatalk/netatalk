@@ -41,6 +41,19 @@ login: a login request on a logged-in session, or after its FPLogout, gets
 `kFPMiscErr` and the session ends. The client logs in again on a new
 connection.
 
+A UAM changes a password in one of two ways, both through the parent's
+password service, see [AFP Daemon](afpd.md):
+
+- A UAM for PAM registers its change function as `UAM_SERVER_CHANGEPW`. The
+  function runs in the session, decrypts the passwords, and calls
+  uam_change_password(), which returns the AFP result.
+- A UAM that stores passwords itself, as Randnum does, registers its function
+  as `UAM_SERVER_CHANGEPW_ROOT`. The function runs as root in that service's
+  helper process and has to check the old password itself. It gets one round,
+  with at most 63 bytes of request data and no reply data. Its object is the
+  parent's, with the options of afp.conf and nothing of the session, such as
+  the client's name.
+
 ## Credential backends
 
 | UAM family | Verification and implementation boundary |

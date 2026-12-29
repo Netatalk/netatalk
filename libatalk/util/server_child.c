@@ -206,6 +206,7 @@ afp_child_t *server_child_add(server_child_t *children, pid_t pid, int ipc_fd,
     child->afpch_ipc_fd = ipc_fd;
     child->afpch_pass_fd = pass_fd;
     child->afpch_hint_fd = hint_fd;
+    child->afpch_pwfd = -1;
     child->afpch_handfd = -1;
     child->afpch_logintime = time(NULL);
     hash_child(children->servch_table, child);
@@ -226,7 +227,7 @@ static void child_release(afp_child_t *child)
     char *const strings[] = { child->afpch_hostname, child->afpch_volumes };
     const int fds[] = {
         child->afpch_ipc_fd, child->afpch_pass_fd, child->afpch_hint_fd,
-        child->afpch_handfd
+        child->afpch_pwfd, child->afpch_handfd
     };
 
     for (size_t i = 0; i < sizeof(fds) / sizeof(fds[0]); i++) {
@@ -282,7 +283,8 @@ void server_child_ended(afp_child_t *child)
 /*!
  * @brief Remove a session process from the child table and free its entry
  *
- * The call closes the session's channels.
+ * The call closes the session's channels. A password helper that has its
+ * request finishes the change; one without sees its socket end.
  *
  * @param[in,out] children  child table
  * @param[in]     pid       process ID of the session
@@ -305,6 +307,32 @@ int server_child_remove(server_child_t *children, pid_t pid)
     child_release(child);
     children->servch_count--;
     return fd;
+}
+
+/*!
+ * @brief Free the slot of the session whose password helper ended, and close
+ *        the parent's copy of the session's end
+ *
+ * @param[in] children  child table
+ * @param[in] pid       an ended process that is no session
+ */
+void server_child_helper_done(const server_child_t *children, pid_t pid)
+{
+    for (int i = 0; i < CHILD_HASHSIZE; i++) {
+        for (afp_child_t *child = children->servch_table[i]; child;
+                child = child->afpch_next) {
+            if (child->afpch_pwhelper == pid) {
+                child->afpch_pwhelper = 0;
+
+                if (child->afpch_pwfd >= 0) {
+                    close(child->afpch_pwfd);
+                    child->afpch_pwfd = -1;
+                }
+
+                return;
+            }
+        }
+    }
 }
 
 /*!
@@ -643,6 +671,7 @@ void server_reset_signal(void)
     sigaction(SIGALRM, &sv, NULL);
     sigaction(SIGHUP,  &sv, NULL);
     sigaction(SIGTERM, &sv, NULL);
+    sigaction(SIGQUIT, &sv, NULL);
     sigaction(SIGUSR1, &sv, NULL);
     sigaction(SIGCHLD, &sv, NULL);
     sigemptyset(&sigs);

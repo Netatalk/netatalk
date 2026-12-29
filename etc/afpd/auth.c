@@ -75,6 +75,7 @@
 #include "auth.h"
 #include "extattrs.h"
 #include "fork.h"
+#include "passwd_service.h"
 #include "status.h"
 #include "switch.h"
 #include "uam_auth.h"
@@ -1484,8 +1485,9 @@ int afp_logout(AFPObj *obj, char *ibuf _U_, size_t ibuflen  _U_,
  *
  * The set password option must be on. Before AFP 3.0 the request carries the
  * user name. Later versions send an empty name, and the call uses the login
- * name. A successful change installs the full command table, which ends the
- * expired-password mode.
+ * name. A UAM whose change runs as root gets the request in the password
+ * service's helper. A successful change installs the full command table, which
+ * ends the expired-password mode.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1493,7 +1495,8 @@ int afp_logout(AFPObj *obj, char *ibuf _U_, size_t ibuflen  _U_,
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
  * @returns the UAM result, AFPERR_NOOP when the option is off, AFPERR_BADUAM,
- *          or AFPERR_PARAM
+ *          AFPERR_PARAM, or for a UAM that runs as root what
+ *          pwsrv_uam_change() returns
  */
 int afp_changepw(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
                  size_t *rbuflen)
@@ -1564,8 +1567,14 @@ int afp_changepw(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
     }
 
     ibuflen -= (ibuf - start);
-    ret = uam->u.uam_changepw(obj, username, pwd, ibuf, ibuflen,
-                              rbuf, rbuflen);
+
+    if (uam->uam_as_root) {
+        ret = pwsrv_uam_change(obj, username, uam->uam_name, ibuf, ibuflen);
+    } else {
+        ret = uam->u.uam_changepw(obj, username, pwd, ibuf, ibuflen,
+                                  rbuf, rbuflen);
+    }
+
     LOG(log_info, logtype_afpd, "password change %s.",
         (ret == AFPERR_AUTHCONT) ? "continued" :
         (ret ? "failed" : "succeeded"));
@@ -1672,19 +1681,21 @@ int afp_getuserinfo(AFPObj *obj _U_, char *ibuf, size_t ibuflen _U_, char *rbuf,
 }
 
 #define UAM_LIST(type) (((type) == UAM_SERVER_LOGIN || (type) == UAM_SERVER_LOGIN_EXT) ? &uam_login : \
-                        (((type) == UAM_SERVER_CHANGEPW) ?              \
+                        (((type) == UAM_SERVER_CHANGEPW                 \
+                          || (type) == UAM_SERVER_CHANGEPW_ROOT) ?      \
                          &uam_changepw : NULL))
 
 /*!
  * @brief Find a registered UAM by name
  *
- * In afpd the login types share one list, and the password change type has a
+ * In afpd the login types share one list, and the password change types a
  * second. The comparison runs strndiacasecmp over len bytes, which ignores
  * case, so a prefix of a UAM name also matches.
  *
- * @param[in] type  UAM type: in afpd UAM_SERVER_LOGIN, UAM_SERVER_LOGIN_EXT, or
- *                  UAM_SERVER_CHANGEPW, and in papd UAM_SERVER_LOGIN,
- *                  UAM_SERVER_CHANGEPW, or UAM_SERVER_PRINTAUTH
+ * @param[in] type  UAM type: in afpd UAM_SERVER_LOGIN, UAM_SERVER_LOGIN_EXT,
+ *                  UAM_SERVER_CHANGEPW, or UAM_SERVER_CHANGEPW_ROOT, and in
+ *                  papd UAM_SERVER_LOGIN, UAM_SERVER_CHANGEPW, or
+ *                  UAM_SERVER_PRINTAUTH
  * @param[in] name  UAM name, not NUL-terminated
  * @param[in] len   length of name
  * @returns the UAM, or NULL for an unknown type or name
@@ -1711,9 +1722,10 @@ struct uam_obj *auth_uamfind(const int type, const char *name,
 /*!
  * @brief Add a UAM to the list of its type
  *
- * @param[in] type  UAM type: in afpd UAM_SERVER_LOGIN, UAM_SERVER_LOGIN_EXT, or
- *                  UAM_SERVER_CHANGEPW, and in papd UAM_SERVER_LOGIN,
- *                  UAM_SERVER_CHANGEPW, or UAM_SERVER_PRINTAUTH
+ * @param[in] type  UAM type: in afpd UAM_SERVER_LOGIN, UAM_SERVER_LOGIN_EXT,
+ *                  UAM_SERVER_CHANGEPW, or UAM_SERVER_CHANGEPW_ROOT, and in
+ *                  papd UAM_SERVER_LOGIN, UAM_SERVER_CHANGEPW, or
+ *                  UAM_SERVER_PRINTAUTH
  * @param[in] uam   UAM with a nonempty name
  * @returns 0, -1 for a UAM without a name, or 1 for an unknown type, after
  *          which the caller frees uam

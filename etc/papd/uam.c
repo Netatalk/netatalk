@@ -123,7 +123,8 @@ void uam_unload(struct uam_mod *mod)
  * @brief Register a UAM of a module under a name and type
  *
  * In papd UAM_SERVER_PRINTAUTH passes one handler, the uam_printer function,
- * and a UAM_SERVER_LOGIN_EXT registration returns 1.
+ * and a UAM_SERVER_LOGIN_EXT or UAM_SERVER_CHANGEPW_ROOT registration returns
+ * 1.
  */
 int uam_register(const int type, const char *path, const char *name, ...)
 {
@@ -225,6 +226,18 @@ int uam_afpserver_option(void *private _U_, const int what _U_,
                          void *option _U_, size_t *len _U_)
 {
     return 0;
+}
+
+/*!
+ * @brief Refuse a password change, for UAMs loaded by papd
+ *
+ * papd serves no FPChangePassword; the stub lets a PAM UAM, which calls
+ * afpd's password service, load.
+ */
+int uam_change_password(void *private _U_, const char *user _U_,
+                        const char *oldpw _U_, const char *newpw _U_)
+{
+    return AFPERR_ACCESS;
 }
 
 /* --- helper functions for plugin uams --- */

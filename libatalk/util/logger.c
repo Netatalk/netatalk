@@ -604,6 +604,57 @@ void log_close_all(void)
 }
 
 /*!
+ * @brief Whether a descriptor is a log file's
+ *
+ * @param[in] fd  descriptor
+ * @returns true when a type writes to it by a file's name
+ */
+static bool log_file_fd(int fd)
+{
+    for (int i = 0; i < logtype_end_of_list_marker; i++) {
+        if (type_configs[i].set && type_configs[i].filename != NULL
+                && type_configs[i].fd == fd) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/*!
+ * @brief Close every descriptor from fd up but keep and the log files
+ *
+ * The syslog connection closes too, and the next message opens it again.
+ *
+ * @param[in] fd    lowest descriptor to close
+ * @param[in] keep  a descriptor to keep, or -1
+ */
+void log_closeall_but_files(int fd, int keep)
+{
+    int top = keep;
+
+    if (log_config.syslog_opened) {
+        closelog();
+        log_config.syslog_opened = false;
+    }
+
+    for (int i = 0; i < logtype_end_of_list_marker; i++) {
+        if (type_configs[i].set && type_configs[i].filename != NULL
+                && type_configs[i].fd > top) {
+            top = type_configs[i].fd;
+        }
+    }
+
+    for (int n = fd; n <= top; n++) {
+        if (n != keep && !log_file_fd(n)) {
+            close(n);
+        }
+    }
+
+    closeall(top >= fd ? top + 1 : fd);
+}
+
+/*!
  * @brief Reopen the log files a previous setuplog() opened
  *
  * daemonize() closes every descriptor, so a process that set up logging

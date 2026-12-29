@@ -78,6 +78,7 @@
 #include "filedir.h"
 #include "fork.h"
 #include "hash.h"
+#include "passwd_service.h"
 #include "peer_lock.h"
 #include "subtests.h"
 #include "subtests_cnid.h"
@@ -3252,6 +3253,157 @@ out:
     }
 
     return ret;
+}
+
+/*!
+ * @brief A UAM's password change that asks afpd's password service
+ *
+ * @returns the service's answer
+ */
+static int dsp_changes(void *session, char *user, struct passwd *pwd _U_,
+                       char *ibuf _U_, int ibuflen _U_, char *rbuf _U_,
+                       size_t *rbuflen)
+{
+    *rbuflen = 0;
+    return uam_change_password(session, user, "old", "new");
+}
+
+/*!
+ * @brief Pass a session that changes its password a reconnect's takeover
+ *        before or after its helper's socket
+ *
+ * The test plays the main process and the helper. The old connection gets the
+ * change's reply, and then the new one the takeover's.
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or an entry of the test's user
+ */
+static int dsp_changepw_takeover(bool takeover_first)
+{
+    static const char uam[] = "dsp changer";
+    static const struct dsp_reply changed = { DSIFUNC_CMD, 5, AFP_OK };
+    static const struct dsp_reply handover = { DSIFUNC_CMD, 7, AFP_OK };
+    /* the command, the UAM's name, which needs no pad, and no user name */
+    uint8_t frame[DSI_BLOCKSIZ + 3 + sizeof(uam) - 1 + 2];
+    const struct passwd *pw = getpwuid(getuid());
+    const int version = obj.afp_version;
+    const uint8_t passwdbits = obj.options.passwdbits;
+    char username[sizeof(obj.username)];
+    struct pwsrv_request req;
+    DSI fresh = { .socket = -1 };
+    int32_t answer = AFP_OK;
+    int ipc[2] = { -1, -1 };
+    int pair[2] = { -1, -1 };
+    int helper[2] = { -1, -1 };
+    int newpeer = -1;
+    int peer = -1;
+    int ret = -1;
+    int err;
+    pid_t pid = -1;
+
+    if (pw == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0
+            || uam_register(UAM_SERVER_CHANGEPW, "dsp", uam, dsp_changes)
+            != 0) {
+        goto out;
+    }
+
+    strlcpy(username, obj.username, sizeof(username));
+    strlcpy(obj.username, pw->pw_name, sizeof(obj.username));
+    obj.afp_version = 34;
+    obj.options.passwdbits |= PASSWD_SET;
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1], 0, &peer);
+    err = errno;
+    obj.options.passwdbits = passwdbits;
+    obj.afp_version = version;
+    strlcpy(obj.username, username, sizeof(obj.username));
+    uam_unregister(UAM_SERVER_CHANGEPW, uam);
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
+        goto out;
+    }
+
+    dsi_test_frame(frame, DSIFUNC_CMD, 5, 0, sizeof(frame) - DSI_BLOCKSIZ,
+                   AFP_CHANGEPW);
+    frame[DSI_BLOCKSIZ + 2] = sizeof(uam) - 1;
+    memcpy(frame + DSI_BLOCKSIZ + 3, uam, sizeof(uam) - 1);
+
+    /* the pairs after the fork: the session waits for the helper's end to
+     * close, and must hold no copy of it */
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, helper) != 0
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0
+            || dsi_test_connect_tcp(&fresh, &newpeer) != 0
+            || write(peer, frame, sizeof(frame)) != (ssize_t)sizeof(frame)
+            || !dsp_ipc_sent(ipc[0], IPC_CHANGEPW, "", 0, NULL)) {
+        goto out;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        const bool takeover = (i == 0) == takeover_first;
+
+        if (takeover
+                ? ipc_pass(ipc[0], IPC_PASS_TAKEOVER, htons(7), pair[0]) != 0
+                || kill(pid, SIGURG) != 0
+                : ipc_pass(ipc[0], IPC_PASS_CHANGEPW, 0, helper[1]) != 0) {
+            goto out;
+        }
+    }
+
+    if (readt(helper[0], &req, sizeof(req), 1, 10) != (ssize_t)sizeof(req)
+            || strcmp(req.newpw, "new") != 0
+            || writet(helper[0], &answer, sizeof(answer), 1, 10)
+            != (ssize_t)sizeof(answer)) {
+        goto out;
+    }
+
+    /* the helper ends */
+    close(helper[0]);
+    helper[0] = -1;
+
+    if (dsp_reply_is(peer, &changed)
+            && send_fd(pair[1], "", 1, fresh.socket) == 0
+            && dsp_reply_is(newpeer, &handover)
+            && dsp_asks(newpeer, 8, 0xff, AFPERR_NOOP)) {
+        ret = 0;
+    }
+
+out:
+
+    if (pid != -1) {
+        kill(pid, SIGTERM);
+
+        if (dsi_test_reap(pid, peer) != 0) {
+            ret = -1;
+        }
+    }
+
+    const int fds[] = {
+        ipc[0], ipc[1], pair[0], pair[1], helper[0], helper[1], fresh.socket,
+        newpeer
+    };
+
+    for (size_t i = 0; i < sizeof(fds) / sizeof(fds[0]); i++) {
+        if (fds[i] >= 0) {
+            close(fds[i]);
+        }
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A reconnect that comes during a password change, before the helper's
+ *        socket or after it, takes the session over after the change
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback or an entry of the test's user
+ */
+static int utest_dsi_takeover_during_password_change(void)
+{
+    const int ret = dsp_changepw_takeover(true);
+    return ret != 0 ? ret : dsp_changepw_takeover(false);
 }
 
 /*!
@@ -7101,6 +7253,10 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_dsi_newest_takeover_wins(), 0,
                      "DSI: of two takeovers after one SIGURG the later is "
                      "answered, and both new sessions' waits end");
+    TEST_int_or_skip(utest_dsi_takeover_during_password_change(), 0,
+                     "DSI: a reconnect that comes during a password change, "
+                     "before or after the helper's socket, takes the session "
+                     "over after it");
     TEST_int_or_skip(utest_dsi_reload_ends_paused_session(vol), 0,
                      "DSI: a reload ends an AFP 3 session after a pause, and "
                      "an AFP 2 one, one with a file open, one not paused and "
@@ -7283,6 +7439,39 @@ int main(int argc, char *argv[])
     TEST_int(utest_ipc_handoff_past_shadowed_token(), 0,
              "IPC: a reconnect reaches its user's own session though another "
              "user's session holds its token");
+    TEST_int(utest_ipc_takeover_kept(), 0,
+             "IPC: a takeover that comes before a password change's socket is "
+             "kept, the newest of two");
+    TEST_int(utest_ipc_changepw_served(), 0,
+             "IPC: a password change goes to the password service, and a "
+             "server without one refuses it at once");
+    TEST_int(utest_pwsrv_offer(), 0,
+             "password service: on offer with 'set password' alone");
+    TEST_int_or_skip(utest_pwsrv_check_request(), 0,
+                     "password service: only the session's own account, in "
+                     "whole fields");
+    TEST_int(utest_pwsrv_one_change_per_session(), 0,
+             "password service: one change at a time per logged-in session");
+    TEST_int_or_skip(utest_pwsrv_failed_pass_refused(vol), 0,
+                     "password service: a session whose end the main process "
+                     "cannot pass hears a refusal at once");
+    TEST_int(utest_pwsrv_refuses_other_account(), 0,
+             "password service: a helper refuses another account's password");
+    TEST_int(utest_pwsrv_helper_keeps_log(), 0,
+             "password service: a helper writes to the log the main process "
+             "holds and opens none by its name");
+    TEST_int_or_skip(utest_pwsrv_runs_uam_change(), 0,
+                     "password service: a helper runs a UAM's change "
+                     "registered for it and no other");
+    TEST_int_or_skip(utest_pwsrv_helper_finishes_change(), 0,
+                     "password service: the server's signals leave a helper its "
+                     "change, and one without a request ends with its session");
+    TEST_int(utest_pwsrv_session_end_stops_wait(), 0,
+             "password service: a session told to end stops waiting for the "
+             "main process's pass or its helper");
+    TEST_int(utest_pwsrv_waits_for_helper_close(), 0,
+             "password service: a session waits for its helper's close, "
+             "however long it takes");
     TEST_int(utest_hint_relay_drops_repeats(&obj, vol), 0,
              "hint relay: a sender's repeated refresh is buffered once");
     TEST_int(utest_hint_relay_resets_per_sender(&obj, vol), 0,

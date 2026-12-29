@@ -44,6 +44,9 @@ typedef struct afp_child {
     char     *afpch_hostname;  /*!< hostname or address of the connected client */
     int16_t   afpch_state;     /*!< state of AFP session (eg active, sleeping, disconnected) */
     char     *afpch_volumes;   /*!< mounted volumes */
+    pid_t     afpch_pwhelper;  /*!< password change helper, or 0 */
+    int       afpch_pwfd;      /*!< the parent's copy of the helper socket end
+                                * the session got, or -1 */
     int       afpch_handfd;    /*!< the parent's copy of the reconnect pair end
                                 * the session got, or -1 */
     struct afp_child **afpch_prevp;
@@ -56,6 +59,8 @@ typedef struct {
     int             servch_nsessions; /*!< Number of allowed AFP sessions */
     afp_child_t    *servch_table[CHILD_HASHSIZE]; /*!< Hashtable with data
                                                    * of AFP sesssions */
+    void (*servch_changepw)(afp_child_t *child); /*!< IPC_CHANGEPW's server,
+                                                  * or NULL to refuse */
 } server_child_t;
 
 /* server_child.c */
@@ -64,6 +69,7 @@ extern afp_child_t *server_child_add(server_child_t *, pid_t, int ipc_fd,
                                      int pass_fd, int hint_fd);
 extern int  server_child_remove(server_child_t *, pid_t);
 extern void server_child_ended(afp_child_t *child);
+extern void server_child_helper_done(const server_child_t *children, pid_t pid);
 extern void server_child_free(server_child_t *);
 extern afp_child_t *server_child_resolve(server_child_t *childs, id_t pid);
 extern void server_child_kill(server_child_t *, int);

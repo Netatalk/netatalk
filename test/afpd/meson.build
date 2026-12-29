@@ -38,6 +38,18 @@ if build_tests
         test('Spotlight query lifecycle', spotlight_queries_test, suite: 'unit')
     endif
 
+    if have_pam
+        passwd_service_test = executable(
+            'passwd_service_test',
+            'test_passwd_service.c',
+            include_directories: [pam_includes, root_includes],
+            dependencies: [bstring, iniparser, pam, threads],
+            link_with: libatalk,
+            install: false,
+        )
+        test('Password helper PAM steps', passwd_service_test, suite: 'unit')
+    endif
+
     # For dtrace probes we need to invoke dtrace on all input files, before
     # linking the final executable.
     #

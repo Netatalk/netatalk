@@ -312,6 +312,7 @@ void afp_over_asp(AFPObj *obj)
     obj->ipc_fd  = asp->asp_ipc_fd;
     obj->pass_fd = asp->asp_pass_fd;
     obj->hint_fd = asp->asp_hint_fd;
+    obj->ending = &asp_die_pending;
 
     if (atalk_sigpipe_init() != 0) {
         LOG(log_error, logtype_afpd, "afp_over_asp: signal pipe: %s",

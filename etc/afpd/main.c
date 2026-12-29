@@ -65,6 +65,7 @@
 #include "afp_config.h"
 #include "afpstats.h"
 #include "fork.h"
+#include "passwd_service.h"
 #include "status.h"
 #include "uam_auth.h"
 
@@ -247,10 +248,11 @@ static void afp_goaway(int sig)
 }
 
 /*!
- * @brief Reap every exited session child of the master afpd
+ * @brief Reap every exited child of the main afpd process
  *
- * The call logs the exit status or the signal of each child. It removes the
- * child from the session table and drops its IPC pipe from the event set.
+ * The call logs the exit status or the signal of each child. It removes a
+ * session from the session table and drops its IPC pipe from the event set,
+ * and frees the slot of a session whose password helper ended.
  */
 static void child_handler(void)
 {
@@ -280,6 +282,7 @@ static void child_handler(void)
         fd = server_child_remove(server_children, pid);
 
         if (fd == -1) {
+            server_child_helper_done(server_children, pid);
             continue;
         }
 
@@ -456,6 +459,7 @@ int main(int ac, char **av)
         afp_exit(EXITERR_SYS);
     }
 
+    pwsrv_offer(server_children, &dsi_obj);
 #ifndef NO_DDP
 
     /* initialize appletalk protocol support if enabled */
@@ -672,6 +676,7 @@ int main(int ac, char **av)
                 afp_exit(EXITERR_CONF);
             }
 
+            pwsrv_offer(server_children, &dsi_obj);
 #ifndef NO_DDP
 
             /* initialize appletalk protocol support if enabled */

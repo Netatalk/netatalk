@@ -31,6 +31,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -51,8 +52,10 @@
 #include <atalk/ea.h>
 #include <atalk/fce_api.h>
 #include <atalk/globals.h>
+#include <atalk/logger.h>
 #include <atalk/server_child.h>
 #include <atalk/server_ipc.h>
+#include <atalk/uam.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -61,12 +64,14 @@
 #endif
 
 #include "afpfunc_helpers.h"
+#include "auth.h"
 #include "desktop.h"
 #include "dircache.h"
 #include "directory.h"
 #include "faultinject.h"
 #include "file.h"
 #include "fork.h"
+#include "passwd_service.h"
 #include "peer_lock.h"
 #include "subtests_conf.h"
 #include "subtests_request.h"
@@ -6594,6 +6599,1025 @@ out:
     }
 
     return ret;
+}
+
+/*!
+ * @brief Pass a session takeovers and then a password change's socket
+ *
+ * @param[in] takeovers  number of takeovers, 1 or 2, with request IDs 5 and 6
+ * @returns 0, 1 when the change did not get its socket, or the next call for a
+ *          takeover not the newest with its request ID, or an older one's
+ *          other end stayed open, -1 when the setup failed
+ */
+static int takeover_kept(int takeovers)
+{
+    const int newest = takeovers - 1;
+    struct ipc_channels ch;
+    AFPObj session = { 0 };
+    int pair[2][2] = { { -1, -1 }, { -1, -1 } };
+    int helper[2] = { -1, -1 };
+    int got[2] = { -1, -1 };
+    uint16_t id = 0;
+    char byte = 0;
+    int ret = -1;
+
+    if (ipc_channels_open(&ch) != 0) {
+        return -1;
+    }
+
+    session.pass_fd = ch.pass[1];
+
+    for (int i = 0; i < takeovers; i++) {
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair[i]) != 0
+                || ipc_pass(ch.pass[0], IPC_PASS_TAKEOVER, (uint16_t)(5 + i),
+                            pair[i][0]) != 0) {
+            goto out;
+        }
+    }
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, helper) != 0
+            || ipc_pass(ch.pass[0], IPC_PASS_CHANGEPW, 0, helper[1]) != 0) {
+        goto out;
+    }
+
+    got[0] = ipc_passed(&session, IPC_PASS_CHANGEPW, NULL, true);
+    got[1] = ipc_passed(&session, IPC_PASS_TAKEOVER, &id, false);
+    ret = got[0] != -1 && write(helper[0], "h", 1) == 1
+          && readt(got[0], &byte, 1, 1, 10) == 1 && byte == 'h'
+          && got[1] != -1 && id == 5 + newest
+          && write(pair[newest][1], "t", 1) == 1
+          && readt(got[1], &byte, 1, 1, 10) == 1 && byte == 't' ? 0 : 1;
+
+    /* the test still holds pair[0][0], as the main process may */
+    if (ret == 0 && takeovers == 2 && readt(pair[0][1], &byte, 1, 1, 10) != 0) {
+        ret = 1;
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        const int fds[] = { pair[i][0], pair[i][1], helper[i], got[i] };
+
+        for (size_t j = 0; j < sizeof(fds) / sizeof(fds[0]); j++) {
+            if (fds[j] >= 0) {
+                close(fds[j]);
+            }
+        }
+    }
+
+    ipc_channels_close(&ch);
+    return ret;
+}
+
+/*!
+ * @brief A takeover that comes before a password change's socket is kept for
+ *        the next call that takes one, the newest of two
+ *
+ * @returns 0, 1 when the session lost one or got the wrong one, -1 when the
+ *          setup failed
+ */
+int utest_ipc_takeover_kept(void)
+{
+    const int ret = takeover_kept(1);
+    return ret == 0 ? takeover_kept(2) : ret;
+}
+
+/* the entry changepw_stub was handed */
+static afp_child_t *changepw_child;
+
+/*!
+ * @brief Take an IPC_CHANGEPW in place of the password service
+ *
+ * @param[in] child  the sender's entry
+ */
+static void changepw_stub(afp_child_t *child)
+{
+    changepw_child = child;
+}
+
+/*!
+ * @brief The parent hands IPC_CHANGEPW to the password service, else refuses it
+ *
+ * @returns 0, 1 when the request went elsewhere or no refusal came at once,
+ *          -1 when the setup failed
+ */
+int utest_ipc_changepw_served(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    AFPObj session = { 0 };
+    struct ipc_channels ch;
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&ch) != 0) {
+        if (children != NULL) {
+            server_child_free(children);
+        }
+
+        return -1;
+    }
+
+    if ((self = server_child_add(children, getpid(), ch.ipc[0], ch.pass[0],
+                                 -1)) == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's ends with the entry */
+    ch.ipc[0] = ch.pass[0] = -1;
+    session.ipc_fd = ch.ipc[1];
+    session.pass_fd = ch.pass[1];
+    session.pid = getpid();
+    children->servch_changepw = changepw_stub;
+
+    if (ipc_child_write(&session, IPC_CHANGEPW, 0, "") != 0
+            || ipc_server_read(children, self) != 0) {
+        goto out;
+    }
+
+    ret = changepw_child == self ? 0 : 1;
+    children->servch_changepw = NULL;
+
+    if (ret == 0 && (ipc_child_write(&session, IPC_CHANGEPW, 0, "") != 0
+                     || ipc_server_read(children, self) != 0
+                     || !pass_refused(ch.pass[1], IPC_PASS_CHANGEPW))) {
+        ret = 1;
+    }
+
+out:
+
+    if (ret == 1) {
+        fprintf(stderr, "IPC_CHANGEPW: entry %s\n",
+                changepw_child == self ? "the sender's" : "another");
+    }
+
+    ipc_channels_close(&ch);
+    server_child_free(children);
+    return ret;
+}
+
+/*!
+ * @brief The password service is on offer with 'set password' alone
+ *
+ * @returns 0, 1 when it was on offer without the option or not with it, -1
+ *          when the setup failed
+ */
+int utest_pwsrv_offer(void)
+{
+    static AFPObj server;
+    server_child_t *children = server_child_alloc(1);
+    int ret;
+
+    if (children == NULL) {
+        return -1;
+    }
+
+    server.options.passwdbits = PASSWD_SET;
+    pwsrv_offer(children, &server);
+    ret = children->servch_changepw == pwsrv_start ? 0 : 1;
+    server.options.passwdbits = PASSWD_NOSAVE;
+    pwsrv_offer(children, &server);
+
+    if (children->servch_changepw != NULL) {
+        ret = 1;
+    }
+
+    server_child_free(children);
+    return ret;
+}
+
+/*!
+ * @brief The helper serves only the session's own account, in whole fields
+ *
+ * @returns 0, 1 when a request got another answer, TEST_SKIP when the test
+ *          user has no entry
+ */
+int utest_pwsrv_check_request(void)
+{
+    struct pwsrv_request req;
+    struct pwsrv_request bad;
+    const struct passwd *pw = getpwuid(getuid());
+    int ret = 0;
+
+    if (pw == NULL) {
+        return TEST_SKIP;
+    }
+
+    memset(&req, 0, sizeof(req));
+    strlcpy(req.user, pw->pw_name, sizeof(req.user));
+    req.blocklen = sizeof(req.block) - 1;
+
+    if (pwsrv_check_request(&req, getuid()) != AFP_OK
+            || pwsrv_check_request(&req, getuid() + 1) != AFPERR_ACCESS) {
+        ret = 1;
+    }
+
+    bad = req;
+    strlcpy(bad.user, "utest-no-such-user", sizeof(bad.user));
+
+    if (pwsrv_check_request(&bad, getuid()) != AFPERR_ACCESS) {
+        ret = 1;
+    }
+
+    bad = req;
+    bad.blocklen = sizeof(bad.block);
+
+    if (pwsrv_check_request(&bad, getuid()) != AFPERR_PARAM) {
+        ret = 1;
+    }
+
+    /* each text field in turn without its NUL */
+    for (int field = 0; field < 4; field++) {
+        const struct {
+            char *text;
+            size_t size;
+        } fields[] = {
+            { bad.user, sizeof(bad.user) }, { bad.oldpw, sizeof(bad.oldpw) },
+            { bad.newpw, sizeof(bad.newpw) }, { bad.uam, sizeof(bad.uam) },
+        };
+        bad = req;
+        memset(fields[field].text, 'a', fields[field].size);
+
+        if (pwsrv_check_request(&bad, getuid()) != AFPERR_PARAM) {
+            fprintf(stderr, "password request: field %d without its NUL\n",
+                    field);
+            ret = 1;
+        }
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief The main process forks a password helper only for a logged-in, idle
+ *        session
+ *
+ * Else it refuses at once; only the helper's end frees the slot and closes
+ * the main process's copy of the session's end.
+ *
+ * @returns 0, 1 when a session got no refusal or the slot changed wrongly,
+ *          -1 when the setup failed
+ */
+int utest_pwsrv_one_change_per_session(void)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    int pass[2] = { -1, -1 };
+    int held = -1;
+    int ret = -1;
+
+    if (children == NULL || socketpair(AF_UNIX, SOCK_STREAM, 0, pass) != 0
+            || (held = dup(pass[1])) < 0
+            || (self = server_child_add(children, getpid(), -1, pass[0], -1))
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's end with the entry */
+    pass[0] = -1;
+    /* no login yet */
+    pwsrv_start(self);
+    ret = pass_refused(pass[1], IPC_PASS_CHANGEPW) && self->afpch_pwhelper == 0
+          ? 0 : 1;
+    /* a change that still runs, the table owning its end */
+    self->afpch_valid = 1;
+    self->afpch_pwhelper = INT_MAX;
+    self->afpch_pwfd = held;
+
+    if (ret == 0) {
+        pwsrv_start(self);
+        ret = pass_refused(pass[1], IPC_PASS_CHANGEPW)
+              && self->afpch_pwhelper == INT_MAX ? 0 : 1;
+    }
+
+    /* another process's end frees nothing; the helper's frees the slot */
+    server_child_helper_done(children, INT_MAX - 1);
+
+    if (self->afpch_pwhelper != INT_MAX || self->afpch_pwfd != held) {
+        ret = 1;
+    }
+
+    server_child_helper_done(children, INT_MAX);
+
+    if (self->afpch_pwhelper != 0 || self->afpch_pwfd != -1
+            || fcntl(held, F_GETFD) != -1) {
+        ret = 1;
+    }
+
+    held = -1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (pass[i] >= 0) {
+            close(pass[i]);
+        }
+    }
+
+    if (held >= 0) {
+        close(held);
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/* the descriptor whose next descriptor pass pass_fails() fails */
+static int pass_fail_fd = -1;
+
+/*!
+ * @brief write_hook that fails the next descriptor pass on pass_fail_fd
+ *
+ * @param[in] fd     the descriptor written to
+ * @param[in] buf    unused
+ * @param[in] count  unused
+ * @returns 1 for that pass, 0 for any other write
+ */
+static int pass_fails(int fd, const void *buf, size_t count)
+{
+    (void)buf;
+    (void)count;
+
+    if (fd != pass_fail_fd) {
+        return 0;
+    }
+
+    fi.write_hook = NULL;
+    return 1;
+}
+
+/*!
+ * @brief A session whose end the main process fails to pass hears a refusal
+ *        at once
+ *
+ * The helper, whose request end the main process then closes, ends unasked.
+ *
+ * @param[in] vol  the test volume, for the capability probe
+ * @returns 0, 1 when the session got no refusal or the main process kept the
+ *          end, -1 when the setup failed, TEST_SKIP without the fault injector
+ */
+int utest_pwsrv_failed_pass_refused(const struct vol *vol)
+{
+    server_child_t *children = NULL;
+    afp_child_t *self = NULL;
+    int pass[2] = { -1, -1 };
+    pid_t helper;
+    int ret = -1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if ((children = server_child_alloc(3)) == NULL
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, pass) != 0
+            || (self = server_child_add(children, getpid(), -1, pass[0], -1))
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's end with the entry */
+    pass_fail_fd = pass[0];
+    pass[0] = -1;
+    self->afpch_valid = 1;
+    fi.write_hook = pass_fails;
+    pwsrv_start(self);
+    fi.write_hook = NULL;
+    helper = self->afpch_pwhelper;
+    ret = helper > 0 && self->afpch_pwfd == -1
+          && pass_refused(pass[1], IPC_PASS_CHANGEPW) ? 0 : 1;
+
+    if (helper > 0) {
+        /* a helper whose end the main process kept waits for its request */
+        if (ret != 0) {
+            kill(helper, SIGKILL);
+        }
+
+        if (dsi_test_reap(helper, -1) != 0 && ret == 0) {
+            ret = 1;
+        }
+
+        server_child_helper_done(children, helper);
+    }
+
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (pass[i] >= 0) {
+            close(pass[i]);
+        }
+    }
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/* the main process's object, which a UAM's change function has to get */
+static AFPObj pwsrv_server;
+
+/*!
+ * @brief Serve the password changes of a session with real helpers
+ *
+ * A child process plays the session and the test its main process, which
+ * keeps a copy of the session's end until the helper ends and frees the slot.
+ *
+ * @param[in] uid       user of the session's login
+ * @param[in] name      name that asks gets
+ * @param[in] asks      runs in the session and returns 0, or the number of the
+ *                      first request with a wrong answer
+ * @param[in] requests  how many of its requests reach the main process
+ * @returns 0, 1 when a request got another answer, or the main process's copy
+ *          or the slot was wrong, -1 when the setup failed
+ */
+static int pwsrv_serves_session(uid_t uid, const char *name,
+                                int (*asks)(const struct ipc_channels *,
+                                            const char *), int requests)
+{
+    server_child_t *children = server_child_alloc(3);
+    afp_child_t *self = NULL;
+    struct pollfd pfd = { .fd = -1, .events = POLLIN };
+    struct ipc_channels ch;
+    int verdict[2] = { -1, -1 };
+    char wrong = 99;
+    pid_t session = -1;
+    int ret = -1;
+
+    if (children == NULL || ipc_channels_open(&ch) != 0) {
+        if (children != NULL) {
+            server_child_free(children);
+        }
+
+        return -1;
+    }
+
+    if ((self = server_child_add(children, getpid(), ch.ipc[0], ch.pass[0],
+                                 -1)) == NULL) {
+        goto out;
+    }
+
+    pfd.fd = ch.ipc[0];
+    /* the table closes the parent's ends with the entry */
+    ch.ipc[0] = ch.pass[0] = -1;
+    self->afpch_valid = 1;
+    self->afpch_uid = uid;
+    pwsrv_server.options.passwdbits = PASSWD_SET;
+    pwsrv_offer(children, &pwsrv_server);
+
+    /* no child inherits buffered TAP output; the answer comes down the pipe,
+     * as valgrind may rewrite a child's status */
+    if (fflush(stdout) == EOF || pipe(verdict) != 0
+            || (session = fork()) == -1) {
+        goto out;
+    }
+
+    if (session == 0) {
+        /* a lost answer ends the session rather than the suite */
+        alarm(20);
+        wrong = (char)asks(&ch, name);
+        _exit(write(verdict[1], &wrong, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+    verdict[1] = -1;
+    ret = 0;
+
+    for (int i = 0; i < requests && ret == 0; i++) {
+        pid_t helper;
+
+        if (poll(&pfd, 1, 10000) != 1 || (pfd.revents & POLLIN) == 0
+                || ipc_server_read(children, self) != 0
+                || (helper = self->afpch_pwhelper) <= 0) {
+            ret = 1;
+            break;
+        }
+
+        if (self->afpch_pwfd < 0 || dsi_test_reap(helper, -1) != 0) {
+            ret = 1;
+        }
+
+        server_child_helper_done(children, helper);
+
+        if (self->afpch_pwhelper != 0 || self->afpch_pwfd != -1) {
+            ret = 1;
+        }
+    }
+
+    if (read(verdict[0], &wrong, 1) != 1 || wrong != 0) {
+        fprintf(stderr, "password change: request %d\n", wrong);
+        ret = 1;
+    }
+
+out:
+
+    if (session > 0) {
+        kill(session, SIGKILL);
+        waitpid(session, NULL, 0);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (verdict[i] >= 0) {
+            close(verdict[i]);
+        }
+    }
+
+    ipc_channels_close(&ch);
+    server_child_free(children);
+    return ret;
+}
+
+/*! @brief Ask for a change of an account that is not the session's */
+static int pwsrv_asks_for_other(const struct ipc_channels *ch, const char *name)
+{
+    AFPObj obj = { 0 };
+    obj.ipc_fd = ch->ipc[1];
+    obj.pass_fd = ch->pass[1];
+    obj.pid = getpid();
+    return uam_change_password(&obj, name, "old", "new") == AFPERR_ACCESS
+           ? 0 : 1;
+}
+
+/*!
+ * @brief A real helper answers AFPERR_ACCESS for an account not the session's,
+ *        before PAM
+ *
+ * @returns the result of pwsrv_serves_session()
+ */
+int utest_pwsrv_refuses_other_account(void)
+{
+    return pwsrv_serves_session(4242, "root", pwsrv_asks_for_other, 1);
+}
+
+/*!
+ * @brief A password helper logs to the main process's open log, not by the
+ *        log's name
+ *
+ * @returns 0, 1 when the helper's line went to the file at the name or to no
+ *          file, -1 when the setup or the refusal failed
+ */
+int utest_pwsrv_helper_keeps_log(void)
+{
+    static const char line[] = "password change for uid 4242: refused";
+    static const char logfile[] = "utest_pwsrv_log";
+    static const char held[] = "utest_pwsrv_log.held";
+    int refused;
+    int named;
+    int kept;
+
+    if (create_disk_file(logfile) != 0) {
+        return -1;
+    }
+
+    setuplog("default:note", logfile, false);
+
+    if (rename(logfile, held) != 0 || create_disk_file(logfile) != 0) {
+        setuplog("default:note", "/dev/stderr", true);
+        unlink(logfile);
+        unlink(held);
+        return -1;
+    }
+
+    refused = utest_pwsrv_refuses_other_account();
+    setuplog("default:note", "/dev/stderr", true);
+    named = conf_log_contains(logfile, line);
+    kept = conf_log_contains(held, line);
+    unlink(logfile);
+    unlink(held);
+
+    if (refused != 0) {
+        return -1;
+    }
+
+    if (named != 0 || kept != 1) {
+        fprintf(stderr, "password helper: its line %s the file at the log's "
+                        "name, %s the log the main process holds\n",
+                named != 0 ? "in" : "not in", kept == 1 ? "in" : "not in");
+        return 1;
+    }
+
+    return 0;
+}
+
+/* the request data a change function has to get */
+static const char pwsrv_block[] = "16 bytes of data";
+
+/*!
+ * @brief A UAM's change function: AFPERR_PWDPOLCY when it gets the main
+ *        process's object, the user's entry and the request data with a NUL
+ *        after it, else AFPERR_MISC
+ */
+static int pwsrv_answers(void *obj, char *user, struct passwd *pwd, char *ibuf,
+                         int ibuflen, char *rbuf _U_, size_t *rbuflen)
+{
+    *rbuflen = 0;
+    return obj == &pwsrv_server && pwd != NULL && pwd->pw_uid == getuid()
+           && strcmp(user, pwd->pw_name) == 0
+           && ibuflen == (int)sizeof(pwsrv_block) - 1
+           && memcmp(ibuf, pwsrv_block, sizeof(pwsrv_block)) == 0
+           ? AFPERR_PWDPOLCY : AFPERR_MISC;
+}
+
+/*!
+ * @brief A UAM's change function that the server's signals reach midway
+ *
+ * @returns AFP_OK, or AFPERR_MISC in a process group that others share, or
+ *          when a program it runs would inherit a SIGTERM blocked or ignored
+ */
+static int pwsrv_stopped(void *obj _U_, char *user _U_, struct passwd *pwd _U_,
+                         char *ibuf _U_, int ibuflen _U_, char *rbuf _U_,
+                         size_t *rbuflen)
+{
+    struct sigaction term;
+    sigset_t blocked;
+    *rbuflen = 0;
+
+    if (pthread_sigmask(SIG_BLOCK, NULL, &blocked) != 0
+            || sigismember(&blocked, SIGTERM) != 0
+            || sigaction(SIGTERM, NULL, &term) != 0
+            || term.sa_handler == SIG_IGN) {
+        return AFPERR_MISC;
+    }
+
+    return getpgrp() == getpid() && kill(getpid(), SIGTERM) == 0
+           && kill(getpid(), SIGHUP) == 0 && kill(getpid(), SIGUSR1) == 0
+           ? AFP_OK : AFPERR_MISC;
+}
+
+/*!
+ * @brief Ask for password changes as a logged-in session of the user name
+ *
+ * @param[in] ch    the session's channels
+ * @param[in] name  the user
+ * @returns 0, or the number of the first request with a wrong answer
+ */
+static int pwsrv_session_asks(const struct ipc_channels *ch, const char *name)
+{
+    static const char uam[] = "utest root!";
+    AFPObj obj = { 0 };
+    char toolong[PWSRV_PASSWDLEN + 1];
+    char data[PWSRV_BLOCKLEN] = { 0 };
+    char ibuf[3 + sizeof(uam) + 1 + sizeof(pwsrv_block)] = { 0 };
+    char rbuf[16];
+    size_t rbuflen;
+    size_t len = 2;
+    obj.ipc_fd = ch->ipc[1];
+    obj.pass_fd = ch->pass[1];
+    obj.pid = getpid();
+    obj.afp_version = 34;
+    obj.options.passwdbits = PASSWD_SET;
+    strlcpy(obj.username, name, sizeof(obj.username));
+    /* the UAM's name, whose length needs no pad, and AFP 3's empty user */
+    ibuf[len++] = (char)(sizeof(uam) - 1);
+    memcpy(ibuf + len, uam, sizeof(uam) - 1);
+    len += sizeof(uam) - 1 + 2;
+    memcpy(ibuf + len, pwsrv_block, sizeof(pwsrv_block) - 1);
+    len += sizeof(pwsrv_block) - 1;
+
+    if (afp_changepw(&obj, ibuf, len, rbuf, &rbuflen) != AFPERR_PWDPOLCY) {
+        return 1;
+    }
+
+    if (pwsrv_uam_change(&obj, name, "utest session", data, 1)
+            != AFPERR_BADUAM) {
+        return 2;
+    }
+
+    /* none of the rest gets as far as the main process */
+    if (pwsrv_uam_change(&obj, name, uam, data, sizeof(data))
+            != AFPERR_PARAM) {
+        return 3;
+    }
+
+    if (uam_change_password(&obj, name, "same", "same") != AFPERR_PWDSAME) {
+        return 4;
+    }
+
+    memset(toolong, 'a', sizeof(toolong) - 1);
+    toolong[sizeof(toolong) - 1] = '\0';
+
+    if (uam_change_password(&obj, toolong, "old", "new") != AFPERR_PARAM
+            || uam_change_password(&obj, name, toolong, "new") != AFPERR_PARAM
+            || uam_change_password(&obj, name, "old", toolong)
+            != AFPERR_PARAM) {
+        return 5;
+    }
+
+    return pwsrv_uam_change(&obj, toolong, uam, data, 1) == AFPERR_PARAM
+           && pwsrv_uam_change(&obj, name, toolong, data, 1) == AFPERR_PARAM
+           ? 0 : 6;
+}
+
+/*!
+ * @brief The helper runs the change function of a UAM registered for it, and
+ *        of no other, and equal passwords or a request too long for its field
+ *        are refused
+ *
+ * @returns 0, 1 when a request got another answer, -1 when the setup failed,
+ *          TEST_SKIP when the test user has no entry
+ */
+int utest_pwsrv_runs_uam_change(void)
+{
+    const struct passwd *pw = getpwuid(getuid());
+    char name[MAXUSERLEN];
+    int ret = -1;
+
+    if (pw == NULL) {
+        return TEST_SKIP;
+    }
+
+    strlcpy(name, pw->pw_name, sizeof(name));
+
+    if (uam_register(UAM_SERVER_CHANGEPW_ROOT, "utest", "utest root!",
+                     pwsrv_answers) == 0
+            && uam_register(UAM_SERVER_CHANGEPW, "utest", "utest session",
+                            pwsrv_answers) == 0) {
+        ret = pwsrv_serves_session(getuid(), name, pwsrv_session_asks, 2);
+    }
+
+    uam_unregister(UAM_SERVER_CHANGEPW_ROOT, "utest root!");
+    uam_unregister(UAM_SERVER_CHANGEPW, "utest session");
+    return ret;
+}
+
+/*!
+ * @brief The server's signals leave a password helper its change, and a helper
+ *        without a request ends with its session
+ *
+ * The test plays the session and its main process.
+ *
+ * @returns 0, 1 when the change got no answer or the second helper lived on,
+ *          -1 when the setup failed, TEST_SKIP when the test user has no entry
+ */
+int utest_pwsrv_helper_finishes_change(void)
+{
+    static const char uam[] = "utest stopped";
+    const struct passwd *pw = getpwuid(getuid());
+    server_child_t *children = NULL;
+    afp_child_t *self = NULL;
+    AFPObj obj = { 0 };
+    struct pwsrv_request req;
+    int32_t answer = AFPERR_MISC;
+    int pass[2] = { -1, -1 };
+    pid_t helper = 0;
+    int fd = -1;
+    int ret = -1;
+
+    if (pw == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (uam_register(UAM_SERVER_CHANGEPW_ROOT, "utest", uam, pwsrv_stopped) != 0
+            || (children = server_child_alloc(3)) == NULL
+            || socketpair(AF_UNIX, SOCK_STREAM, 0, pass) != 0
+            || (self = server_child_add(children, getpid(), -1, pass[0], -1))
+            == NULL) {
+        goto out;
+    }
+
+    /* the table closes the parent's end with the entry */
+    pass[0] = -1;
+    obj.pass_fd = pass[1];
+    self->afpch_valid = 1;
+    self->afpch_uid = getuid();
+    memset(&req, 0, sizeof(req));
+    strlcpy(req.user, pw->pw_name, sizeof(req.user));
+    strlcpy(req.uam, uam, sizeof(req.uam));
+    pwsrv_start(self);
+    helper = self->afpch_pwhelper;
+
+    if (helper <= 0
+            || (fd = ipc_passed(&obj, IPC_PASS_CHANGEPW, NULL, true)) == -1
+            || writet(fd, &req, sizeof(req), 1, 10) != (ssize_t)sizeof(req)) {
+        goto out;
+    }
+
+    ret = readt(fd, &answer, sizeof(answer), 1, 10) == (ssize_t)sizeof(answer)
+          && answer == AFP_OK ? 0 : 1;
+    (void)dsi_test_reap(helper, -1);
+    server_child_helper_done(children, helper);
+    close(fd);
+    fd = -1;
+
+    if (ret == 0) {
+        pwsrv_start(self);
+        helper = self->afpch_pwhelper;
+
+        if (helper <= 0
+                || (fd = ipc_passed(&obj, IPC_PASS_CHANGEPW, NULL, true))
+                == -1) {
+            ret = -1;
+            goto out;
+        }
+
+        close(fd);
+        fd = -1;
+        (void)server_child_remove(children, getpid());
+        ret = dsi_test_reap(helper, -1) == 0 ? 0 : 1;
+    }
+
+    helper = 0;
+out:
+
+    if (helper > 0) {
+        kill(helper, SIGKILL);
+        waitpid(helper, NULL, 0);
+    }
+
+    if (fd >= 0) {
+        close(fd);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (pass[i] >= 0) {
+            close(pass[i]);
+        }
+    }
+
+    uam_unregister(UAM_SERVER_CHANGEPW_ROOT, uam);
+
+    if (children != NULL) {
+        server_child_free(children);
+    }
+
+    return ret;
+}
+
+/* the end flag of the session that session_waits() forks */
+static volatile sig_atomic_t request_ending;
+
+/*!
+ * @brief SIGUSR1 handler that ends the session session_waits() forks, as a
+ *        termination's handler does
+ *
+ * @param[in] sig  unused
+ */
+static void request_end(int sig)
+{
+    (void)sig;
+    request_ending = SIGTERM;
+    atalk_sigpipe_notify();
+}
+
+/*! What happens to a session as it waits for its password change */
+enum pwsrv_wait {
+    ENDS_BEFORE_REQUEST, /*!< told to end first; no socket comes */
+    ENDS_AFTER_REQUEST,  /*!< told to end; the helper never answers */
+    HELPER_HOLDS_END,    /*!< the helper answers and keeps its end 2 seconds */
+};
+
+/*!
+ * @brief Whether a session waits for its password change as long as it has to
+ *
+ * A child process plays the session, and the test its main process and helper.
+ *
+ * @param[in] leg  what happens to the session
+ * @returns 0, 1 when the session got another answer, waited on after its end
+ *          or went on before the helper's close, -1 when the setup failed
+ */
+static int session_waits(enum pwsrv_wait leg)
+{
+    static const struct timespec hold = { .tv_sec = 2 };
+    int32_t result = AFP_OK;
+    struct pwsrv_request req;
+    struct pollfd pfd = { .fd = -1, .events = POLLIN };
+    char header[IPC_HEADERLEN];
+    struct ipc_channels ch;
+    int sv[2] = { -1, -1 };
+    int verdict[2] = { -1, -1 };
+    char answer = 'n';
+    pid_t session = -1;
+    int ret = -1;
+
+    if (ipc_channels_open(&ch) != 0) {
+        return -1;
+    }
+
+    /* no child inherits buffered TAP output; the answer comes down the pipe,
+     * as valgrind may rewrite a child's status */
+    if (fflush(stdout) == EOF || pipe(verdict) != 0
+            || (session = fork()) == -1) {
+        goto out;
+    }
+
+    if (session == 0) {
+        struct sigaction end;
+        AFPObj obj = { 0 };
+        long long start;
+        int got;
+        bool waited;
+        char r;
+        memset(&end, 0, sizeof(end));
+        end.sa_handler = request_end;
+        sigemptyset(&end.sa_mask);
+        request_ending = leg == ENDS_BEFORE_REQUEST ? SIGTERM : 0;
+
+        if (atalk_sigpipe_init() != 0 || sigaction(SIGUSR1, &end, NULL) != 0) {
+            _exit(1);
+        }
+
+        obj.ending = &request_ending;
+        obj.ipc_fd = ch.ipc[1];
+        obj.pass_fd = ch.pass[1];
+        obj.pid = getpid();
+        alarm(10);
+        start = monotonic_ms();
+        got = uam_change_password(&obj, "user", "old", "new");
+        /* below the helper's hold; the test's own wait for a session told to
+         * end */
+        waited = monotonic_ms() - start
+                 >= (leg == HELPER_HOLDS_END ? 1500 : 3000);
+        r = leg == HELPER_HOLDS_END ? got == AFP_OK && waited
+            : got == AFPERR_MISC && !waited;
+        _exit(write(verdict[1], &r, 1) == 1 ? 0 : 1);
+    }
+
+    close(verdict[1]);
+    verdict[1] = -1;
+    pfd.fd = ch.ipc[0];
+
+    if (poll(&pfd, 1, 10000) != 1
+            || read(ch.ipc[0], header, sizeof(header)) != (ssize_t)sizeof(header)) {
+        goto out;
+    }
+
+    if (leg != ENDS_BEFORE_REQUEST) {
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0
+                || ipc_pass(ch.pass[0], IPC_PASS_CHANGEPW, 0, sv[1]) != 0
+                || readt(sv[0], &req, sizeof(req), 1, 3) != (ssize_t)sizeof(req)) {
+            goto out;
+        }
+
+        /* the session has its own copy by now, whose close the poll sees */
+        close(sv[1]);
+        sv[1] = -1;
+
+        if (leg == ENDS_AFTER_REQUEST) {
+            if (kill(session, SIGUSR1) != 0) {
+                goto out;
+            }
+
+            pfd.fd = sv[0];
+            (void)poll(&pfd, 1, 3000);
+        } else {
+            if (writet(sv[0], &result, sizeof(result), 1, 3)
+                    != (ssize_t)sizeof(result)) {
+                goto out;
+            }
+
+            nanosleep(&hold, NULL);
+        }
+
+        close(sv[0]);
+        sv[0] = -1;
+    }
+
+    ret = read(verdict[0], &answer, 1) == 1 && answer == 1 ? 0 : 1;
+    (void)waitpid(session, NULL, 0);
+    session = -1;
+out:
+
+    for (int i = 0; i < 2; i++) {
+        if (sv[i] >= 0) {
+            close(sv[i]);
+        }
+
+        if (verdict[i] >= 0) {
+            close(verdict[i]);
+        }
+    }
+
+    if (session > 0) {
+        kill(session, SIGKILL);
+        waitpid(session, NULL, 0);
+    }
+
+    ipc_channels_close(&ch);
+    return ret;
+}
+
+/*!
+ * @brief A session told to end gives up its password change at once
+ *
+ * @returns 0, 1 when the session waited for the pass or the helper, -1 when
+ *          the setup failed
+ */
+int utest_pwsrv_session_end_stops_wait(void)
+{
+    const int ret = session_waits(ENDS_BEFORE_REQUEST);
+    return ret == 0 ? session_waits(ENDS_AFTER_REQUEST) : ret;
+}
+
+/*!
+ * @brief A session waits for its helper's close after the answer, however long
+ *
+ * @returns 0, 1 when the session went on before the close or got another
+ *          answer, -1 when the setup failed
+ */
+int utest_pwsrv_waits_for_helper_close(void)
+{
+    return session_waits(HELPER_HOLDS_END);
 }
 
 /*!

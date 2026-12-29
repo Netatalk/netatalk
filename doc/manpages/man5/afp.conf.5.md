@@ -327,7 +327,7 @@ this hint to clients, but honoring it is up to the client.
 set password = *BOOLEAN* (default: *no*) **(G)**
 
 > Whether clients may change their passwords, if the UAM in use supports
-it.
+it. Users change only the password of the account they are logged in with.
 
 srp verifier path = *path* **(G)**
 

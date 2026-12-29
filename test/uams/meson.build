@@ -126,6 +126,22 @@ test(
     suite: 'unit',
 )
 
+changepw_randnum_test = executable(
+    'changepw_randnum_test',
+    'test_changepw.c',
+    include_directories: root_includes,
+    dependencies: [crack, libgcrypt],
+    link_with: libatalk,
+    c_args: ['-DTEST_CHANGEPW_RANDNUM'],
+    install: false,
+)
+
+test(
+    'Randnum password change',
+    changepw_randnum_test,
+    suite: 'unit',
+)
+
 if have_pam
     dhx_pam_logincont_bounds_test = executable(
         'dhx_pam_logincont_bounds_test',
@@ -236,6 +252,54 @@ if have_pam
     test(
         'DHX2 PAM FPLogin and FPLoginCont requests',
         login_request_dhx2_pam_test,
+        suite: 'unit',
+    )
+
+    changepw_pam_test = executable(
+        'changepw_pam_test',
+        'test_changepw.c',
+        include_directories: [pam_includes, root_includes],
+        dependencies: [bstring, pam],
+        link_with: libatalk,
+        c_args: ['-DTEST_CHANGEPW_PAM'],
+        install: false,
+    )
+
+    test(
+        'PAM UAM password change',
+        changepw_pam_test,
+        suite: 'unit',
+    )
+
+    changepw_dhx_pam_test = executable(
+        'changepw_dhx_pam_test',
+        'test_changepw.c',
+        include_directories: [pam_includes, root_includes],
+        dependencies: [pam, libgcrypt],
+        link_with: libatalk,
+        c_args: ['-DTEST_CHANGEPW_DHX'],
+        install: false,
+    )
+
+    test(
+        'DHX PAM password change',
+        changepw_dhx_pam_test,
+        suite: 'unit',
+    )
+
+    changepw_dhx2_pam_test = executable(
+        'changepw_dhx2_pam_test',
+        'test_changepw.c',
+        include_directories: [pam_includes, root_includes],
+        dependencies: [iniparser, pam, libgcrypt],
+        link_with: libatalk,
+        c_args: ['-DTEST_CHANGEPW_DHX2'],
+        install: false,
+    )
+
+    test(
+        'DHX2 PAM password change',
+        changepw_dhx2_pam_test,
         suite: 'unit',
     )
 endif

@@ -36,6 +36,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <sys/time.h>
 #include <sys/types.h>
 #include <time.h>
@@ -59,17 +62,35 @@
 #include <atalk/vfs.h>
 
 /*!
- * @brief Close every descriptor from fd up to the _SC_OPEN_MAX limit
+ * @brief Close every descriptor from fd up
  *
  * @param[in] fd  lowest descriptor to close
  */
-static void closeall(int fd)
+void closeall(int fd)
 {
-    int fdlimit = sysconf(_SC_OPEN_MAX);
+#ifdef HAVE_CLOSEFROM
+    closefrom(fd);
+#else
+#ifdef SYS_close_range
+
+    /* musl and glibc before 2.34 have no closefrom(); Linux 5.9 has this */
+    if (syscall(SYS_close_range, (unsigned int)fd, ~0U, 0) == 0) {
+        return;
+    }
+
+#endif
+    long fdlimit = sysconf(_SC_OPEN_MAX);
+
+    /* no limit sysconf can name: the largest afpd sets */
+    if (fdlimit < 0) {
+        fdlimit = RLIM_MAX;
+    }
 
     while (fd < fdlimit) {
         close(fd++);
     }
+
+#endif
 }
 
 /*!
@@ -250,8 +271,8 @@ int count_open_fds(int *limit)
  * UAMs.
  *
  * @param[in] level    log level of the line
- * @param[in] uam      UAM name that leads the log line
- * @param[in] user     user being authenticated
+ * @param[in] uam      UAM or service that leads the log line
+ * @param[in] user     user the step is for
  * @param[in] step     PAM function that failed
  * @param[in] errtext  pam_strerror() text for @p code
  * @param[in] code     PAM return code

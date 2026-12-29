@@ -63,7 +63,8 @@ static char *ipc_cmd_str[] = { "IPC_DISCOLDSESSION",
                                "IPC_VOLUMES",
                                "IPC_LOGINDONE",
                                "IPC_CACHE_HINT",
-                               "IPC_SESSIONTOKEN"
+                               "IPC_SESSIONTOKEN",
+                               "IPC_CHANGEPW"
                              };
 
 /***********************************************************************************
@@ -706,18 +707,24 @@ int ipc_pass(int sock, uint16_t kind, uint16_t requestID, int fd)
     return 0;
 }
 
+/* a takeover that came while the session waited for another message, kept for
+ * the call that its SIGURG brings */
+static int kept_takeover = -1;
+static uint16_t kept_requestID;
+
 /*!
  * @brief Take the descriptor the main process passes the session
  *
  * The answer to a request needs no time limit: it comes at once, or the
- * socket ends. illumos may deliver a takeover after its SIGURG.
+ * socket ends. illumos may deliver a takeover after its SIGURG. A takeover
+ * that comes before the answer waits for the next call that takes one.
  *
  * @param[in]  obj        session object
  * @param[in]  kind       the IPC_PASS_* value the session takes
  * @param[out] requestID  receives the message's request ID, or NULL
  * @param[in]  wait       wait without a limit, else for up to 2 seconds
- * @returns the descriptor, or -1 for a refusal, another kind, the main
- *          process's end or no message
+ * @returns the descriptor, or -1 for a refusal, another kind but a takeover,
+ *          the main process's end or no message
  */
 int ipc_passed(const AFPObj *obj, uint16_t kind, uint16_t *requestID,
                bool wait)
@@ -725,16 +732,42 @@ int ipc_passed(const AFPObj *obj, uint16_t kind, uint16_t *requestID,
     struct ipc_pass msg;
     int fd;
 
-    if ((wait && atalk_sigpipe_wait(obj->pass_fd, obj->ending) != 0)
-            || (fd = recv_fd(obj->pass_fd, &msg, sizeof(msg), 2)) < 0) {
-        return -1;
+    if (kind == IPC_PASS_TAKEOVER && kept_takeover != -1) {
+        fd = kept_takeover;
+        kept_takeover = -1;
+
+        if (requestID != NULL) {
+            *requestID = kept_requestID;
+        }
+
+        return fd;
     }
 
-    if (msg.kind != kind) {
-        LOG(log_error, logtype_afpd, "ipc_passed: kind %u, not %u",
-            msg.kind, kind);
-        close(fd);
-        return -1;
+    for (;;) {
+        if ((wait && atalk_sigpipe_wait(obj->pass_fd, obj->ending) != 0)
+                || (fd = recv_fd(obj->pass_fd, &msg, sizeof(msg), 2)) < 0) {
+            return -1;
+        }
+
+        if (msg.kind == kind) {
+            break;
+        }
+
+        if (msg.kind != IPC_PASS_TAKEOVER) {
+            LOG(log_error, logtype_afpd, "ipc_passed: kind %u, not %u",
+                msg.kind, kind);
+            close(fd);
+            return -1;
+        }
+
+        if (kept_takeover != -1) {
+            /* shut, as the main process may still hold a copy */
+            shutdown(kept_takeover, SHUT_RDWR);
+            close(kept_takeover);
+        }
+
+        kept_takeover = fd;
+        kept_requestID = msg.requestID;
     }
 
     if (requestID != NULL) {
@@ -904,6 +937,18 @@ static int ipc_dispatch(server_child_t *children, afp_child_t *child,
     case IPC_SESSIONTOKEN:
         if (ipc_set_session_token(&ipc, children) != 0) {
             return -1;
+        }
+
+        break;
+
+    case IPC_CHANGEPW:
+        if (children->servch_changepw) {
+            children->servch_changepw(child);
+        } else {
+            LOG(log_warning, logtype_afpd,
+                "password change for child[%u]: refused, 'set password' is off",
+                ipc.child_pid);
+            (void)ipc_pass(child->afpch_pass_fd, IPC_PASS_CHANGEPW, 0, -1);
         }
 
         break;

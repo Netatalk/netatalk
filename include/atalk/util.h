@@ -205,6 +205,7 @@ extern int recv_fd(int sock, void *data, size_t len, int timeout);
  * unix.c
  *****************************************************************/
 
+extern void closeall(int fd);
 extern const char *getcwdpath(void);
 extern const char *fullpathname(const char *);
 extern char *stripped_slashes_basename(char *p);

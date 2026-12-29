@@ -42,6 +42,8 @@
 #define UAM_SERVER_CHANGEPW      (1 << 1)
 #define UAM_SERVER_PRINTAUTH     (1 << 2)
 #define UAM_SERVER_LOGIN_EXT     (1 << 3)
+#define UAM_SERVER_CHANGEPW_ROOT (1 << 4) /*!< a change function that runs as
+                                               root and checks the old password */
 
 /* options */
 #define UAM_OPTION_USERNAME     (1 << 0) /*!< get space for username */
@@ -112,5 +114,8 @@ extern UAM_MODULE_EXPORT int uam_afp_read(void *, char *, size_t *,
                                           int (*)(void *, void *, const int));
 extern UAM_MODULE_EXPORT int uam_afpserver_option(void *, const int, void *,
                                                   size_t *);
+extern UAM_MODULE_EXPORT int uam_change_password(void *obj, const char *user,
+                                                 const char *oldpw,
+                                                 const char *newpw);
 
 #endif

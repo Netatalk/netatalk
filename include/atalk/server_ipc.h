@@ -25,12 +25,14 @@
 #define IPC_LOGINDONE        4
 #define IPC_CACHE_HINT       5  /*!< Cross-process dircache invalidation hint */
 #define IPC_SESSIONTOKEN     6  /*!< pass opaque reconnect token */
+#define IPC_CHANGEPW         7  /*!< ask for a password change's socket */
 
 /* What the main process passes a session over its descriptor socket: a struct
  * ipc_pass with the descriptor it names, or with none for a refusal */
 #define IPC_PASS_HANDOFF     1  /*!< a reconnect's new session: its end of a
                                      pair to the old session */
 #define IPC_PASS_TAKEOVER    2  /*!< the old session's end of that pair */
+#define IPC_PASS_CHANGEPW    3  /*!< the session's end of its helper's socket */
 
 struct ipc_pass {
     uint16_t kind;       /*!< one of the IPC_PASS_* values */

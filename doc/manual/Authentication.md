@@ -248,3 +248,11 @@ To allow users to change their passwords remotely through the client, set the **
 This depends on the UAM in use and is not supported by all of them.
 Notably, the PAM-based UAMs support this feature, while those based on classic UNIX passwords do not.
 The legacy Randnum UAM supports password changes, but the SRP UAM does not.
+The main afpd process checks the old password and stores the new one in a short-lived root process.
+Users change only the password of the account they are logged in with.
+On macOS the password line of the **netatalk** PAM service is *pam_permit.so*, which stores nothing.
+A change with a PAM-based UAM reports success there all the same, but that of an expired password is refused.
+On OpenBSD PAM changes no password, and refuses an expired one at the login.
+With SSSD, users can change a password only after it has expired.
+To allow earlier changes, add the option *allow_chauthtok_by_root*, which SSSD has since version 2.11,
+to the **pam_sss.so** password line that the **netatalk** PAM service uses, often in a file that it includes.

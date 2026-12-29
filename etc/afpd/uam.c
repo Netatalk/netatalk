@@ -139,8 +139,9 @@ void uam_unload(struct uam_mod *mod)
  *
  * The variadic arguments carry the handlers of the type: login, logincont,
  * and logout for UAM_SERVER_LOGIN, plus login_ext for UAM_SERVER_LOGIN_EXT,
- * or the change function for UAM_SERVER_CHANGEPW. A second registration from
- * the same module only raises its count.
+ * or the change function for UAM_SERVER_CHANGEPW, which runs in the session,
+ * and for UAM_SERVER_CHANGEPW_ROOT, which runs in the password service's root
+ * helper. A second registration from the same module only raises its count.
  *
  * @param[in] type  UAM type
  * @param[in] path  path of the module that registers
@@ -205,6 +206,8 @@ int uam_register(const int type, const char *path, const char *name, ...)
         break;
 
     case UAM_SERVER_CHANGEPW:
+    case UAM_SERVER_CHANGEPW_ROOT:
+        uam->uam_as_root = type == UAM_SERVER_CHANGEPW_ROOT;
         /* one argument */
         uam->u.uam_changepw = va_arg(ap, int (*)(void *, char *, struct passwd *,
                                                  char *, int, char *, size_t *));

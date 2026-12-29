@@ -38,6 +38,7 @@
 
 #define append login_request_append
 #define uam_afpserver_option login_request_uam_afpserver_option
+#define uam_change_password login_request_uam_change_password
 #define uam_checkuser login_request_uam_checkuser
 #define uam_getname login_request_uam_getname
 #define uam_register login_request_uam_register
@@ -129,6 +130,7 @@ gcry_mpi_t login_request_gcry_mpi_new(unsigned int nbits);
 #endif
 #undef append
 #undef uam_afpserver_option
+#undef uam_change_password
 #undef uam_checkuser
 #undef uam_getname
 #undef uam_register
@@ -252,6 +254,16 @@ int login_request_uam_checkuser(void *private, const struct passwd *pwd)
     (void)private;
     (void)pwd;
     return 0;
+}
+
+int login_request_uam_change_password(void *obj, const char *user,
+                                      const char *oldpw, const char *newpw)
+{
+    (void)obj;
+    (void)user;
+    (void)oldpw;
+    (void)newpw;
+    return AFPERR_MISC;
 }
 
 #ifdef TEST_LOGIN_PASSWD

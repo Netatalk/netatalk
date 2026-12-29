@@ -22,6 +22,7 @@ afpd_common_sources = files(
     'mangle.c',
     'messages.c',
     'ofork.c',
+    'passwd_service.c',
     'pfd_cache.c',
     'status.c',
     'switch.c',
@@ -76,6 +77,11 @@ if have_quota
         )
     endif
     afpd_common_external_deps += quota_deps
+endif
+
+if have_pam
+    afpd_common_external_deps += pam
+    afpd_common_includes += pam_includes
 endif
 
 if have_krb5_uam

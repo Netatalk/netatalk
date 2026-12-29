@@ -157,6 +157,18 @@ extern int utest_ipc_channels_pass_down_only(void);
 extern int utest_ipc_handoff_same_user_only(void);
 extern int utest_ipc_ended_session_ends_wait(void);
 extern int utest_ipc_handoff_past_shadowed_token(void);
+extern int utest_ipc_takeover_kept(void);
+extern int utest_ipc_changepw_served(void);
+extern int utest_pwsrv_offer(void);
+extern int utest_pwsrv_check_request(void);
+extern int utest_pwsrv_one_change_per_session(void);
+extern int utest_pwsrv_failed_pass_refused(const struct vol *vol);
+extern int utest_pwsrv_refuses_other_account(void);
+extern int utest_pwsrv_helper_keeps_log(void);
+extern int utest_pwsrv_runs_uam_change(void);
+extern int utest_pwsrv_helper_finishes_change(void);
+extern int utest_pwsrv_session_end_stops_wait(void);
+extern int utest_pwsrv_waits_for_helper_close(void);
 extern int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol);
 extern int utest_hint_relay_resets_per_sender(AFPObj *obj, struct vol *vol);
 extern int utest_fork_first_change_hints_siblings(AFPObj *obj,
