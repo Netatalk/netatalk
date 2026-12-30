@@ -1138,8 +1138,10 @@ static int cnid_mysql_schema_lines(const CNID_mysql_private *db, bool keys,
                            strcmp(CNID_MYSQL_FIELD(row[1]), "0") == 0
                            ? "unique" : "not unique");
         } else {
-            /* 0 Field, 1 Type, 2 Null, 4 Default, 5 Extra */
-            const char *extra = row[5] != NULL ? row[5] : "";
+            /* 0 Field, 1 Type, 2 Null, 4 Default, 5 Extra, the word NULL if
+             * empty in a MySQL temporary table */
+            const char *extra = strcmp(CNID_MYSQL_FIELD(row[5]), "NULL") != 0
+                                ? row[5] : "";
             len = asprintf(&lines[n], "column %s %s%s, default %s%s%s",
                            CNID_MYSQL_FIELD(row[0]), CNID_MYSQL_FIELD(row[1]),
                            strcmp(CNID_MYSQL_FIELD(row[2]), "NO") == 0
