@@ -187,6 +187,8 @@ COPY --from=build /staging/ /
 RUN apk update \
 &&  apk add --no-cache $RUN_DEPS
 
+RUN adduser -S -D -H -u 548 -h /nonexistent -s /sbin/nologin _netatalk
+
 COPY --from=build /netatalk-code/distrib/docker/config_watch.sh /config_watch.sh
 COPY /distrib/docker/env_setup_netatalk.sh /env_setup.sh
 COPY /distrib/docker/entrypoint_netatalk.sh /entrypoint.sh

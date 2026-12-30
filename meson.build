@@ -1995,6 +1995,18 @@ cdata.set(
 cdata.set('PATH_PAPD_LOCK', '"' + lockfile_path + '/papd' + lockfile_suffix + '"')
 
 #
+# Account for the server's own files
+#
+
+netatalk_user = get_option('with-netatalk-user')
+
+if netatalk_user == ''
+    error('with-netatalk-user must name an account')
+endif
+
+cdata.set_quoted('NETATALK_USER', netatalk_user)
+
+#
 # Check for largefle support
 #
 

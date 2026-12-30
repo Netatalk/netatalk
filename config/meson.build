@@ -80,6 +80,16 @@ if create_statedirs
     )
 endif
 
+if install_hooks
+    meson.add_install_script(
+        find_program('sh'),
+        files('create-netatalk-user.sh'),
+        netatalk_user,
+        skip_if_destdir: true,
+        install_tag: 'runtime',
+    )
+endif
+
 if have_pam
     subdir('pam')
 endif

@@ -130,6 +130,7 @@ jobs:
           macipgw -V
           papd -V
           timelord -V
+          id -u _netatalk
       - name: Upload meson logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -214,6 +215,7 @@ jobs:
           macipgw -V
           papd -V
           timelord -V
+          id -u _netatalk
       - name: Upload meson logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -328,6 +330,9 @@ jobs:
           macipgw -V
           papd -V
           timelord -V
+          id -u _netatalk
+          grep -x 'u _netatalk - "Netatalk server files"' \
+            /usr/lib/sysusers.d/netatalk.conf
       - name: Upload meson logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -434,6 +439,7 @@ jobs:
           macipgw -V
           papd -V
           timelord -V
+          id -u _netatalk
       - name: Upload meson logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -542,6 +548,7 @@ jobs:
           macipgw -V
           papd -V
           timelord -V
+          id -u _netatalk
       - name: Upload meson logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

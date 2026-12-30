@@ -84,6 +84,7 @@ RUN sed -i 's/hide_service_controls=0/hide_service_controls=1/' /netatalk-code/c
     -Dwith-testsuite=false \
     -Dwith-webmin=true \
 &&  meson compile -C build \
+&&  useradd -r -U -u 548 -M -d /nonexistent -s /usr/sbin/nologin _netatalk \
 &&  meson install -C build \
 &&  apt-get remove --yes --auto-remove --purge $BUILD_DEPS \
 &&  rm -rf \

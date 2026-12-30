@@ -207,6 +207,7 @@ struct fault_inject {
     const char *renameat_to; /*!< renameat() to other names passes by */
     struct fi_rename_hook rename_hook;
     void (*chown_hook)(void); /*!< runs once ahead of fchown() or lchown() */
+    struct fi_call initgroups; /*!< an armed initgroups() fails (not macOS) */
     struct fi_call ad_copy_header; /*!< an armed ad_copy_header() fails */
     const char *stat_name;  /*!< its stat() and lstat() fail past stat_pass */
     int stat_errno;         /*!< the errno those calls fail with */

@@ -28,6 +28,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
@@ -55,6 +56,7 @@
 #include <atalk/sl_names.h>
 #include <atalk/uam.h>
 #include <atalk/unicode.h>
+#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -955,8 +957,8 @@ static pid_t dsp_logged_in(void (*hook)(void), int ipc_fd, int out, int *peer)
 }
 
 /* the account dsp_uam_login() accepts, its name, and the answer */
-static struct passwd dsp_uam_pwd;
 static char dsp_uam_name[] = "dsp_user";
+static struct passwd dsp_uam_pwd = { .pw_name = dsp_uam_name };
 static int dsp_uam_answer = AFP_OK;
 
 /*!
@@ -1082,7 +1084,6 @@ static int dsp_login(uid_t uid, bool logout, int code)
         return -1;
     }
 
-    dsp_uam_pwd.pw_name = dsp_uam_name;
     dsp_uam_pwd.pw_uid = uid;
     dsp_uam_pwd.pw_gid = getuid() != 0 ? getgid() : uid;
     /* login() refuses a session past the master's limit */
@@ -1145,6 +1146,71 @@ static int utest_login_refused_logs_out(void)
 {
     /* root, whom login() refuses */
     return dsp_login(0, false, AFPERR_NOTAUTH);
+}
+
+/*!
+ * @brief login() refuses the account for the server's own files by its name
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_login_refuses_server_account(void)
+{
+    char account[] = NETATALK_USER;
+    int ret;
+    dsp_uam_pwd.pw_name = account;
+    ret = dsp_login(DSP_USER, false, AFPERR_NOTAUTH);
+    dsp_uam_pwd.pw_name = dsp_uam_name;
+    return ret;
+}
+
+/*!
+ * @brief Where the system refuses a user's group list, set_groups() gives the
+ *        process and the session the user's primary group alone
+ *
+ * Without root's euid the process may set no list at all, and the call fails.
+ *
+ * @returns 0, 1 where the process or the session has another list, 2 where
+ *          the call without root's euid does not fail, or TEST_SKIP without
+ *          the fault injector or the right to set groups
+ */
+static int utest_set_groups_refused_list(const struct vol *vol)
+{
+    /* the list that the call has to replace; any two gids serve */
+    const gid_t other = 54323;
+    char name[] = "utest";
+    struct passwd pw = { .pw_name = name, .pw_gid = 54324 };
+    AFPObj session = { 0 };
+    gid_t saved[256];
+    gid_t now[256];
+    const int nsaved = getgroups(256, saved);
+    int ret = 0;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol) || getuid() != 0
+            || nsaved < 0 || setgroups(1, &other) != 0) {
+        return TEST_SKIP;
+    }
+
+    fi.initgroups.armed = 1;
+    fi.initgroups.errnum = EINVAL;
+
+    if (set_groups(&session, &pw) != 0 || fi.initgroups.calls != 1
+            || session.ngroups != 1 || session.groups[0] != pw.pw_gid
+            || getgroups(256, now) != 1 || now[0] != pw.pw_gid) {
+        ret = 1;
+    }
+
+    fault_inject_reset();
+
+    if (seteuid(1) != 0 || set_groups(&session, &pw) != -1) {
+        ret = 2;
+    }
+
+    if (seteuid(0) != 0 || setgroups(nsaved, saved) != 0) {
+        AFP_PANIC("can't restore the groups");
+    }
+
+    free(session.groups);
+    return ret;
 }
 
 static const uint8_t dsp_login_command[] = {
@@ -7206,6 +7272,12 @@ int main(int argc, char *argv[])
                      "DSI: a disconnected session logs out as its time ends");
     TEST_int_or_skip(utest_login_refused_logs_out(), 0,
                      "FPLogin: a refused login logs out of the accepting UAM");
+    TEST_int_or_skip(utest_login_refuses_server_account(), 0,
+                     "FPLogin: the account for the server's own files gets "
+                     "AFPERR_NOTAUTH");
+    TEST_int_or_skip(utest_set_groups_refused_list(vol), 0,
+                     "set_groups: a user whose group list the system refuses "
+                     "has the primary group alone");
     TEST_int_or_skip(utest_login_while_logged_in(), 0,
                      "FPLogin: a logged-in session's login gets AFPERR_MISC");
     TEST_int_or_skip(utest_login_after_logout_refused(), 0,

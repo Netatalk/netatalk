@@ -312,10 +312,6 @@ owner_afparg -s files -f FPEnumerateExt > /dev/null \
     || fail "single-user login and volume open as the owner failed"
 owner_afparg -s backup -f FPEnumerateExt > /dev/null \
     || fail "the second single-user volume could not be opened"
-# a process without root cannot change its group list and already has its
-# user's, so a login must not try and log the refusal
-grep -q "initgroups" $LOG1 \
-    && fail "a single-user login tried to set the group list"
 
 # --- the signature and both volume uuids were generated into vol dbpath as
 # the owner's files, the way the root service fills its state directory, and

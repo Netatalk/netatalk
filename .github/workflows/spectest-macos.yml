@@ -81,7 +81,9 @@ jobs:
         run: meson test -C build
 
       - name: Install
-        run: sudo meson install -C build
+        run: |
+          sudo meson install -C build
+          dscl . -read /Users/_netatalk UniqueID
 
       - name: Generate test credentials
         run: echo "AFP_PASS=$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-8)" >> $GITHUB_ENV
@@ -329,7 +331,9 @@ jobs:
         run: meson test -C build
 
       - name: Install
-        run: sudo /opt/local/bin/meson install -C build
+        run: |
+          sudo /opt/local/bin/meson install -C build
+          dscl . -read /Users/_netatalk UniqueID
 
       - name: Generate test credentials
         run: echo "AFP_PASS=$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-8)" >> $GITHUB_ENV

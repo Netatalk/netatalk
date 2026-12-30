@@ -262,7 +262,7 @@ Set this environment variable to a specific value or string.
 | Variable                        | Description                                                            |
 |---------------------------------|------------------------------------------------------------------------|
 | **User & Group Configuration** |                                                                        |
-| AFP_UID                         | Specify user id of AFP_USER                                            |
+| AFP_UID                         | Specify user id of AFP_USER; 548 belongs to the server's own account   |
 | AFP_GID                         | Specify group id of AFP_GROUP                                          |
 | AFP_USER2                       | Username for the secondary user                                        |
 | AFP_PASS2                       | Password for the secondary user                                        |

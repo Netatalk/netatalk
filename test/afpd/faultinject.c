@@ -111,6 +111,7 @@ int faultinject_open_works(const char *scratch_path)
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <limits.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -1461,6 +1462,24 @@ int lchown(const char *path, uid_t owner, gid_t group)
     chown_hooked();
     return real_lchown(path, owner, group);
 }
+
+/* macOS declares the gid as an int, and its preloads interpose nothing */
+#ifndef __APPLE__
+typedef int (*initgroups_fn)(const char *, gid_t);
+static initgroups_fn real_initgroups;
+
+/*!
+ * @brief initgroups() interposer: counts and fails armed calls
+ */
+int initgroups(const char *user, gid_t gid)
+{
+    if (!real_initgroups) {
+        real_initgroups = (initgroups_fn)dlsym(RTLD_NEXT, "initgroups");
+    }
+
+    return fi_call_fire(&fi.initgroups) ? -1 : real_initgroups(user, gid);
+}
+#endif /* __APPLE__ */
 
 struct adouble;
 typedef int (*ad_copy_header_fn)(struct adouble *, struct adouble *);

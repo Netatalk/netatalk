@@ -379,6 +379,9 @@
 /* Define various xdr functions */
 #mesondefine NEED_RQUOTA
 
+/* account for the server's own files */
+#mesondefine NETATALK_USER
+
 /* Define if OS is NetBSD */
 #mesondefine NETBSD
 

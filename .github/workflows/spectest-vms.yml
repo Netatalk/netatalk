@@ -95,6 +95,7 @@ jobs:
             meson install -C build
             netatalk -V
             afpd -V
+            id -u _netatalk
       - name: AFP Spectest (production, AFP 3.4)
         shell: dragonflybsd {0}
         run: |
@@ -191,6 +192,7 @@ jobs:
             meson install -C build --no-rebuild
             netatalk -V
             afpd -V
+            id -u _netatalk
       # Same as the FreeBSD UFS leg, but the share lives on a file-backed ZFS
       # pool (ZFS is in the FreeBSD base kernel) to exercise the ea = sys path
       # on ZFS rather than UFS.
@@ -292,6 +294,7 @@ jobs:
             macipgw -V
             papd -V
             timelord -V
+            id -u _netatalk
       - name: AFP Spectest (production, AFP 3.4)
         shell: netbsd {0}
         run: |
@@ -384,6 +387,7 @@ jobs:
             meson install -C build --no-rebuild
             netatalk -V
             afpd -V
+            id -u _netatalk
       - name: AFP Spectest (production, AFP 3.4)
         shell: openbsd {0}
         run: |
@@ -489,6 +493,7 @@ jobs:
             meson install -C build
             netatalk -V
             afpd -V
+            id -u _netatalk
       - name: AFP Spectest (production, AFP 3.4)
         shell: omnios {0}
         run: |
@@ -586,6 +591,7 @@ jobs:
             meson install -C build
             /usr/local/sbin/netatalk -V
             /usr/local/sbin/afpd -V
+            id -u _netatalk
             # Multicast DNS is a dependency of the netatalk SMF service.
             svcadm enable svc:/network/dns/multicast:default
       - name: AFP Spectest (production, AFP 3.4)
@@ -690,6 +696,7 @@ jobs:
             export PATH=/usr/local/sbin:/usr/local/bin:$PATH
             netatalk -V
             afpd -V
+            id -u _netatalk
             # The install hook requests an asynchronous SMF manifest import.
             # Wait for registration before the next step enables netatalk.
             svcadm restart -s -T 60 svc:/system/manifest-import:default
