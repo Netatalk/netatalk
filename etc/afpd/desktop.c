@@ -1209,6 +1209,19 @@ static bool comment_hidden(const AFPObj *obj, const struct vol *vol,
 }
 
 /*!
+ * @brief Close metadata whose comment could not be written
+ *
+ * @param[in,out] adp  AppleDouble whose ad_flush() failed with errno set
+ * @returns AFPERR_ACCESS for a refused write, else AFPERR_MISC
+ */
+static int comment_unsaved(struct adouble *adp)
+{
+    const int err = errno;
+    ad_close(adp, ADFLAGS_HF);
+    return (err == EACCES || err == EPERM) ? AFPERR_ACCESS : AFPERR_MISC;
+}
+
+/*!
  * @brief Store a Finder comment in the AppleDouble metadata of a file or
  * directory
  *
@@ -1222,7 +1235,8 @@ static bool comment_hidden(const AFPObj *obj, const struct vol *vol,
  * @param[in] vol   volume of the object
  * @param[in] path  resolved object
  * @param[in] ibuf  comment as a Pascal string
- * @returns AFP_OK, or AFPERR_ACCESS without write access or metadata
+ * @returns AFP_OK, AFPERR_ACCESS without write access or metadata, or the
+ *          comment_unsaved() error of a failed write
  */
 static int ad_addcomment(const AFPObj *obj, struct vol *vol, struct path *path,
                          char *ibuf)
@@ -1272,7 +1286,10 @@ static int ad_addcomment(const AFPObj *obj, struct vol *vol, struct path *path,
         struct dir *cached = isadir ? path->d_dir
                              : dircache_search_by_name(vol, curdir, upath, strnlen(upath,
                                  CNID_MAX_PATH_LEN));
-        ad_flush(adp);
+
+        if (ad_flush(adp) != 0) {
+            return comment_unsaved(adp);
+        }
 
         /* Refresh cache after comment write */
         if (cached) {
@@ -1496,8 +1513,8 @@ int afp_getcomment(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
  * @param[in] obj   session object
  * @param[in] vol   volume of the object
  * @param[in] path  resolved object
- * @returns AFP_OK, AFPERR_ACCESS, AFPERR_NOITEM without metadata, or
- *          AFPERR_PARAM
+ * @returns AFP_OK, AFPERR_ACCESS, AFPERR_NOITEM without metadata,
+ *          AFPERR_PARAM, or the comment_unsaved() error of a failed write
  */
 static int ad_rmvcomment(const AFPObj *obj, struct vol *vol, struct path *path)
 {
@@ -1540,7 +1557,10 @@ static int ad_rmvcomment(const AFPObj *obj, struct vol *vol, struct path *path)
                              : dircache_search_by_name(vol, curdir, upath, strnlen(upath,
                                  CNID_MAX_PATH_LEN));
         ad_setentrylen(adp, ADEID_COMMENT, 0);
-        ad_flush(adp);
+
+        if (ad_flush(adp) != 0) {
+            return comment_unsaved(adp);
+        }
 
         /* Refresh cache after comment removal */
         if (cached) {

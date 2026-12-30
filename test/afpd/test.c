@@ -7941,9 +7941,25 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_exchange_keeps_posix_acls(&obj, vol), 0,
                      "FPExchangeFiles: each name keeps its native POSIX ACL "
                      "and restrictive mask");
+    TEST_int_or_skip(utest_exchange_names_keep_group(&obj, vol), 0,
+                     "FPExchangeFiles: a name keeps its mode, and its group "
+                     "where the user is in it, else the data's group gets what "
+                     "everyone gets");
+    TEST_int_or_skip(utest_exchange_refused_step_keeps_data(&obj, vol), 0,
+                     "FPExchangeFiles: a refused group change answers AFP_OK, "
+                     "and the data's group gets what everyone gets");
+    TEST_int(utest_exchange_link_mode_kept(&obj, vol), 0,
+             "FPExchangeFiles: data saved onto a symlink keeps its own mode");
     TEST_int_or_skip(utest_sidecar_links_kept(&obj, vol), 0,
                      "FPSetFileParms: a file's mode and group changes leave "
                      "alone a link at its ._ name");
+    TEST_int_or_skip(utest_exchange_swapped_name_kept(&obj, vol), 0,
+                     "FPExchangeFiles: a document name that turns into a "
+                     "symlink leaves the link's file alone and the data "
+                     "takes the group");
+    TEST_int_or_skip(utest_exchange_refused_swap_keeps_access(&obj, vol), 0,
+                     "FPExchangeFiles: a refused header swap leaves each name "
+                     "its data, group and mode");
     TEST_int(utest_exchange_bare_held_destination(&obj, vol), 0,
              "FPExchangeFiles: a held destination without metadata gets a "
              "header and keeps its locks");
@@ -7981,8 +7997,32 @@ int main(int argc, char *argv[])
     TEST_int(utest_exchange_v2_names_kept(&obj, vol), 0,
              "FPExchangeFiles: on version 2 each name's header keeps its own "
              "name");
-    TEST_int_or_skip(utest_exchange_chmod_eperm(&obj, vol), 0,
-                     "FPExchangeFiles: chmod EPERM rolls back the exchange");
+    TEST_int_or_skip(utest_exchange_owner_group_move(&obj, vol), 0,
+                     "FPExchangeFiles: each file's owner moves with its data, "
+                     "and a colleague's name gives the user's data its group "
+                     "and mode");
+    TEST_int_or_skip(utest_exchange_foreign_files_move(&obj, vol), 0,
+                     "FPExchangeFiles: files neither the user's nor in the "
+                     "user's groups swap where the kernel allows it");
+    TEST_int_or_skip(utest_exchange_foreign_acl_kept(&obj, vol), 0,
+                     "FPExchangeFiles: a save from outside the document's "
+                     "group keeps the ACL's named entries, and the group gets "
+                     "no more than everyone");
+    TEST_int_or_skip(utest_exchange_refused_chmod_saves(&obj, vol), 0,
+                     "FPExchangeFiles: a refused mode change of a metadata "
+                     "file fails no exchange");
+    TEST_int_or_skip(utest_exchange_unreadable_metadata_moves(&obj, vol), 0,
+                     "FPExchangeFiles: metadata the user may not read stays "
+                     "with its data");
+    TEST_int_or_skip(utest_exchange_sidecar_links_kept(&obj, vol), 0,
+                     "FPExchangeFiles: a link at a ._ name leaves its file "
+                     "alone");
+    TEST_int_or_skip(utest_comment_refused_reported(&obj, volsys), 0,
+                     "FPAddComment, FPRemoveComment: a comment that cannot be "
+                     "written answers an error and the stored one stays");
+    TEST_int_or_skip(utest_folder_mode_keeps_aces(&obj), 0,
+                     "folder mode: its owner's search right goes and its "
+                     "NFSv4 ACL entries stay");
     TEST_int_or_skip(utest_sidecar_names_refused(&obj, vol), 0,
                      "FPCreateFile, FPCreateDir, FPRename, FPCopyFile: a ._ "
                      "name no file holds is refused");
@@ -8141,10 +8181,39 @@ int main(int argc, char *argv[])
              "enumerate: listing reads and continuation rereads are counted");
     TEST_int_or_skip(utest_enumerate_conversion_attempts(&obj, vol), 0,
                      "enumerate: conversion is attempted only where needed");
+    TEST_int_or_skip(utest_enumerate_conversion_keeps_v2_data(vol), 0,
+                     "conversion: a failed write keeps the version 2 file "
+                     "and its encoded name, and its header replaces a "
+                     "metadata EA of defaults or one the conversion made");
+    TEST_int_or_skip(utest_enumerate_conversion_fills_defaults(vol), 0,
+                     "conversion: a labelled EA of defaults takes the version "
+                     "2 comment, type and creator, and keeps its label; a "
+                     "comment and an unfinished fork arrive whole");
+    TEST_int_or_skip(utest_enumerate_conversion_retried_whole(vol), 0,
+                     "conversion: one cut short after it made the metadata EA "
+                     "is done again in full");
+    TEST_int_or_skip(utest_enumerate_conversion_keeps_held_locks(&obj, vol), 0,
+                     "conversion: a listing converts no file the session "
+                     "holds open, known to the dircache or not, whose locks "
+                     "stay");
+    TEST_int_or_skip(utest_enumerate_conversion_owner_only(&obj, vol), 0,
+                     "conversion: a user converts no file the user does not "
+                     "own, and none in a folder the user may not write");
+    TEST_int_or_skip(utest_enumerate_dehex_replaces_nothing(&obj, vol), 0,
+                     "conversion: a user's dehex rename replaces no file and "
+                     "renames only the user's own names");
     TEST_int_or_skip(utest_enumerate_sticky_fork_deletes(&obj, vol), 0,
                      "FPDelete: another user's file or link at a file's ._ name "
                      "does not keep its owner from deleting it; an unreadable "
                      "fork file does");
+    TEST_int_or_skip(utest_enumerate_conversion_needs_own_fork(&obj, vol), 0,
+                     "conversion: a user converts only a file they may write, "
+                     "whose fork and version 2 files are the owner's, of one "
+                     "link and no symlink, and a fork keeps "
+                     "no group bits for a group the file could not give it");
+    TEST_int_or_skip(utest_enumerate_root_conversion_owner_rule(vol), 0,
+                     "conversion: root's, as dbd -c runs it, takes no fork file "
+                     "or version 2 file not the file owner's");
     TEST_int_or_skip(utest_enumerate_v2_fifo_metadata_lists(&obj, vol), 0,
                      "version 2: a FIFO at a file's metadata name hangs no "
                      "listing");

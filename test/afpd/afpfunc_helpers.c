@@ -292,7 +292,15 @@ int getcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
 /*! @brief FPAddComment of a one-byte comment to name in did */
 int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
 {
+    return addcomment_text(obj, vid, did, name, "c");
+}
+
+/*! @brief FPAddComment of a short text to name in did */
+int addcomment_text(AFPObj *obj, uint16_t vid, cnid_t did, const char *name,
+                    const char *text)
+{
     static char buf[256] = { 0 };
+    const uint8_t textlen = (uint8_t)strlen(text);
     char *p = buf;
     int len = 0;
     ADD(p, len, 2);
@@ -300,9 +308,9 @@ int addcomment(AFPObj *obj, uint16_t vid, cnid_t did, const char *name)
     PUSHVAL(p, cnid_t, did, len);
     len += push_path(&p, name);
     pad_even(&p, &len);
-    *p++ = 1;
-    *p = 'c';
-    len += 2;
+    *p++ = (char)textlen;
+    memcpy(p, text, textlen);
+    len += 1 + textlen;
     return afp_addcomment(obj, buf, len, rbuf, &rbuflen);
 }
 
@@ -2053,6 +2061,23 @@ void drop_entry(const struct vol *vol, cnid_t did, char *name)
     }
 
     dir_free_invalid_q();
+}
+
+/*!
+ * @brief Act as uid in the process and the session, as a login sets both
+ *
+ * @param[in,out] obj  the test session
+ * @param[in]     uid  the effective uid, 0 to act as root again
+ * @returns 0, or -1 when seteuid() fails
+ */
+int act_as(AFPObj *obj, uid_t uid)
+{
+    if (seteuid(uid) != 0) {
+        return -1;
+    }
+
+    obj->euid = uid;
+    return 0;
 }
 
 /*!

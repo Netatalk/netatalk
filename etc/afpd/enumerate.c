@@ -853,7 +853,8 @@ static int enumerate_in(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
     int convert = vol->v_adouble == AD_VERSION_EA
                   && !(vol->v_flags & AFPVOL_NOV2TOEACONV);
     /* a file's adouble:v2 header can only be in this folder's .AppleDouble */
-    int v2dir = convert && lstat(".AppleDouble", &adst) == 0;
+    int v2dir = convert && lstat(".AppleDouble", &adst) == 0
+                && S_ISDIR(adst.st_mode);
     /* a batch that fails returns with sd_last back at the batch's first
      * name, so the next batch at sindex resumes there */
     char *batch = sd->sd_last;
@@ -886,13 +887,21 @@ static int enumerate_in(AFPObj *obj, char *ibuf, size_t ibuflen _U_,
         /* On-the-fly v2→EA conversion. Skip when 'convert appledouble = no'
          * is set (AFPVOL_NOV2TOEACONV) — eliminates per-file disk IO. */
         const char *convname;
-        /* a folder's header is inside the folder; ad_convert() also renames
-         * a hex-encoded name */
+
+        /* of_findname() keys forks by device, which a stat from the dircache
+         * lacks; a file's device is its folder's */
+        if (cached != NULL && !S_ISDIR(s_path.st.st_mode)) {
+            s_path.st.st_dev = o_path->st.st_dev;
+        }
+
+        /* a folder's header is inside the folder; ad_convert() also renames a
+         * hex-encoded name, and its close would drop an open fork's locks */
         int attempt = convert && !icon
                       && (S_ISDIR(s_path.st.st_mode)
                           ? !(cached && (cached->d_flags & DIRF_CONVERTED))
-                          : v2dir || strstr(sd->sd_last, ":2e")
-                          || strstr(sd->sd_last, ":2f"));
+                          : (v2dir || strstr(sd->sd_last, ":2e")
+                             || strstr(sd->sd_last, ":2f"))
+                          && of_findname(vol, &s_path) == NULL);
 
         if (attempt
                 && ad_convert(sd->sd_last, &s_path.st, vol, &convname) == 0) {

@@ -110,7 +110,14 @@ extern int utest_readonly_volume_open_adds_no_cnid(AFPObj *obj,
                                                    struct vol *vol);
 extern int utest_exchange_held_file_keeps_locks(AFPObj *obj, struct vol *vol);
 extern int utest_exchange_keeps_posix_acls(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_names_keep_group(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_refused_step_keeps_data(AFPObj *obj,
+                                                  struct vol *vol);
+extern int utest_exchange_link_mode_kept(AFPObj *obj, struct vol *vol);
 extern int utest_sidecar_links_kept(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_swapped_name_kept(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_refused_swap_keeps_access(AFPObj *obj,
+                                                    struct vol *vol);
 extern int utest_exchange_bare_held_destination(AFPObj *obj, struct vol *vol);
 extern int utest_exchange_held_symlink_kept(AFPObj *obj, struct vol *vol);
 extern int utest_exchange_refused_header_has_cnid(AFPObj *obj,
@@ -132,7 +139,15 @@ extern int utest_exchange_keeps_posix_acls_chmod_options(AFPObj *obj,
                                                          struct vol *vol);
 #endif
 extern int utest_exchange_v2_names_kept(AFPObj *obj, struct vol *vol);
-extern int utest_exchange_chmod_eperm(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_owner_group_move(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_foreign_files_move(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_foreign_acl_kept(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_refused_chmod_saves(AFPObj *obj, struct vol *vol);
+extern int utest_exchange_unreadable_metadata_moves(AFPObj *obj,
+                                                    struct vol *vol);
+extern int utest_exchange_sidecar_links_kept(AFPObj *obj, struct vol *vol);
+extern int utest_comment_refused_reported(AFPObj *obj, struct vol *vol);
+extern int utest_folder_mode_keeps_aces(AFPObj *obj);
 extern int utest_sidecar_names_refused(AFPObj *obj, struct vol *vol);
 extern int utest_listing_keeps_sidecar_locks(AFPObj *obj, struct vol *vol);
 extern int utest_listing_passes_fifo(AFPObj *obj, struct vol *vol);

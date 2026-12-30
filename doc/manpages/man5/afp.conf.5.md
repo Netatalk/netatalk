@@ -1476,7 +1476,9 @@ Otherwise the server rebuilds the CNID database on every reboot.
 convert appledouble = *BOOLEAN* (default: *no*) **(V)**
 
 > Whether to convert AppleDouble v2 metadata files to filesystem Extended
-Attributes as clients access them.
+Attributes as clients access them. A session converts only the files and
+folders its user owns and may write, in a folder the user may write. Run
+**dbd**(1) with **-c** as root to convert the others.
 >
 > This helps when upgrading from Netatalk v2 to a later version, but
 slows every filesystem access a little. If you

@@ -94,14 +94,18 @@ the AFP connection over TCP, even when the server is discovered via AppleTalk.
 
 ### File permissions
 
-Each session reads files and folders with the rights that Unix permissions
-and ACLs give its user. It differs from a shell in this:
+Each session reads and writes files and folders with the rights that Unix
+permissions and ACLs give its user. Two things differ from a shell:
 
 - A file whose permissions refuse the user read stays out of folder
   listings and searches. The user cannot open, copy, rename, delete or
   replace it by name either, even where the folder's permissions would
   allow that. This holds for the user's own files too. A folder that holds
   such a file cannot be deleted.
+- A Mac application that saves by exchanging a document with a new file leaves
+  a document that belongs to the user who saved it. The document keeps its
+  permissions and, on Linux, its POSIX ACL. It keeps its group where that user
+  is a member. A group it gets instead has no more access than everyone.
 
 ### Running a single-user server without root
 

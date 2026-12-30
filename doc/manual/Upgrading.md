@@ -163,6 +163,31 @@ attributes = norename**; the server then ignores every such lock on renames.
 On macOS, illumos and Solaris, *nodelete* does the same for the delete of a
 folder.
 
+**afpd** no longer writes as root for a user either, which changes two things:
+
+- **Saved documents**: some Mac applications save by exchanging the document
+  with a new file. A document saved this way now belongs to the user who saved
+  it, as one saved by renaming a new file over it already does. It keeps its
+  permissions, its group where that user is a member, and on Linux its POSIX
+  ACL.
+
+  If that user is not in the document's group, the document takes the group a
+  new file gets there. If that is another group, it has no more access than
+  everyone. The former owner and the members of the former group then have the
+  access of everyone, or what the ACL gives them by name. So put all who edit
+  a document in one group, as shown above.
+- **AppleDouble conversion**: with **convert appledouble = yes**, a user's
+  session converts only the files and folders that user owns and may write, in
+  a folder the user may write. The others show without their type, creator,
+  label, comment and resource fork, and a name with *:2e* or *:2f* stays
+  encoded, until their owner lists the folder. To convert everything at once,
+  the volume's own label and icon included, run **dbd -c** on the volume as
+  root.
+
+  Neither converts a version 2 file, in *.AppleDouble*, that belongs to a user
+  other than the file's owner and root, or that has more than one link.
+  **dbd -c** names each one and says what to do.
+
 ### A reload restarts sessions
 
 Edits to *afp.conf* reach sessions only with a reload or a restart. At a

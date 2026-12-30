@@ -42,6 +42,14 @@ Changes in 4.7.0
 * UPD: afpd: server message files, in /var/netatalk/msg/ on most systems, are
   no longer deleted once sent; the administrator must delete the file after
   the message is sent, see afpd(8), GitHub #3580
+* UPD: afpd: safe saves (FPExchangeFiles) and 'convert appledouble' run with
+  the user's ids: a saved document becomes the saving user's and keeps its
+  group where the user is in it, and 'dbd -c' run as root converts other
+  users' files, see the Upgrading chapter, GitHub #3587
+* FIX: libatalk: the conversion of an AppleDouble v2 file keeps its Finder
+  comment, GitHub #3587
+* FIX: afpd: a Finder comment that cannot be saved or removed is reported to
+  the client, GitHub #3587
 * NEW: netatalk-diag: a script that collects diagnostics of a slow AFP
   server into one archive to send to the developers: the AFP traffic, the
   server's counters, and optionally a trace of one afpd session, with
@@ -66,10 +74,10 @@ Changes in 4.7.0
   force_user, force_uid, force_group and force_gid, and OPTION_CLOSEVOL,
   AFPVOL_FORCE_STICKY_XATTR and ADVOL_FORCE_STICKY_XATTR are gone;
   send_fd() and recv_fd() take the data sent with the descriptor, and
-  recv_fd() a timeout, cnid_was_reset(), closeall() and
-  log_closeall_but_files() are added, and the cnid_db struct, AFPObj and
-  struct ASP gain fields; ea_chmod_dir() is gone, GitHub #3351, #3577, #3578,
-  #3580, #3581, #3585
+  recv_fd() a timeout, nfsv4_chmod() takes a descriptor, cnid_was_reset(),
+  closeall(), log_closeall_but_files() and ofchmod() are added, and the
+  cnid_db struct, AFPObj and struct ASP gain fields; ea_chmod_dir() is gone,
+  GitHub #3351, #3577, #3578, #3580, #3581, #3585, #3587
 * BREAKING: meson: SQLite 3.31 or later is a required dependency; the sqlite
   CNID backend is always built, 'with-cnid-backends' lists the optional
   backends, mysql alone, and the 'with-bdb-path', 'with-bdb-include-path'

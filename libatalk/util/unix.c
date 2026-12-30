@@ -885,6 +885,23 @@ int ochmod(char *path, mode_t mode, const struct stat *st, int options)
 }
 
 /*!
+ * @brief Change the mode of an open file, with ochmod()'s ACL options
+ *
+ * @param[in] fd       descriptor
+ * @param[in] mode     requested mode
+ * @param[in] options  O_NETATALK_ACL and O_IGNORE bits
+ * @returns 0 for a skipped change, or the result of fchmod_acl or fchmod
+ */
+int ofchmod(int fd, mode_t mode, int options)
+{
+    if (options & O_IGNORE) {
+        return 0;
+    }
+
+    return (options & O_NETATALK_ACL) ? fchmod_acl(fd, mode) : fchmod(fd, mode);
+}
+
+/*!
  * @brief Run fstatat relative to a directory descriptor, without following a
  * final symlink for O_NOFOLLOW
  *
