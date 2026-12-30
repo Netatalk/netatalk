@@ -1527,20 +1527,35 @@ char *strtok_quote(char *s, const char *delim)
 /*!
  * @brief Load the supplementary groups of a user into the process and into obj
  *
- * Only root runs initgroups, and a failed initgroups only logs an error. The
- * call then reads the group list of the process with getgroups.
+ * Only root runs initgroups. Where the system refuses the user's list, the
+ * process gets the primary group alone. The call then reads the group list of
+ * the process with getgroups.
  *
  * @param[in,out] obj  AFP object, receives the group list
  * @param[in]     pwd  user entry
- * @returns 0, or -1 when getgroups or calloc fails
+ * @returns 0, or -1 when setgroups, getgroups or calloc fails
  */
 int set_groups(AFPObj *obj, struct passwd *pwd)
 {
+    /* not every C library's initgroups() sets it */
+    errno = 0;
+
     /* only root may set the group list; a server started by its user
      * already carries that user's groups */
     if (getuid() == 0 && initgroups(pwd->pw_name, pwd->pw_gid) < 0) {
-        LOG(log_error, logtype_afpd, "initgroups(%s, %d): %s", pwd->pw_name,
-            pwd->pw_gid, strerror(errno));
+        const int refusal = errno;
+
+        if (setgroups(1, &pwd->pw_gid) < 0) {
+            LOG(log_error, logtype_afpd, "login: %s setgroups: %s",
+                pwd->pw_name, strerror(errno));
+            return -1;
+        }
+
+        LOG(log_error, logtype_afpd,
+            "%s: only the primary group is set, as the system refuses the "
+            "user's group list (initgroups: %s); to see it: id -Gn '%s'",
+            pwd->pw_name, refusal != 0 ? strerror(refusal) : "no cause given",
+            pwd->pw_name);
     }
 
     if ((obj->ngroups = getgroups(0, NULL)) < 0) {
