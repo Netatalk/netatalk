@@ -151,11 +151,14 @@ Changes in 4.7.0
   open files when it loses its connection, GitHub #3581
 * UPD: afpd, uams: a root process of its own changes a password that a client
   sends, for the account that is logged in and no other, GitHub #3585
-* FIX: uams: a user whose password expired can change it after a ClearTxt or
-  DHX login where 'set password' is on and the netatalk PAM service can
+* FIX: uams: a user whose password expired can change it after a ClearTxt, DHX
+  or DHX2 login where 'set password' is on and the netatalk PAM service can
   store the new password, GitHub #3585
 * FIX: uams: a password change works for accounts of a domain with winbind,
   and with SSSD once the password has expired, GitHub #3585
+* FIX: uams: DHX2 with PAM can change a password with characters outside
+  ASCII, and the new one works at the next DHX2 login; one that DHX2 set
+  before and refuses has to be set again on the server, GitHub #3585
 * FIX: uams: DHX2 with PAM no longer leaks memory at each login, GitHub #3585
 * NEW: uams: uam_change_password() for UAMs that change a password with PAM,
   and UAM_SERVER_CHANGEPW_ROOT for those that store it themselves,

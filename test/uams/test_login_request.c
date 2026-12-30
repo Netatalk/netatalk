@@ -65,7 +65,8 @@ static char *login_request_crypt(const char *password, const char *hash);
 #define FPLOGIN_EXT passwd_login_ext
 #define CLEARTEXT
 #define FINDS_USER
-#elif defined(TEST_LOGIN_PAM)
+#elif defined(TEST_LOGIN_PAM) || defined(TEST_LOGIN_DHX2_PAM)
+#define FAKE_PAM
 /* Load the system declarations before the PAM calls are renamed */
 #ifdef HAVE_PAM_PAM_APPL_H
 #include <pam/pam_appl.h>
@@ -75,6 +76,7 @@ static char *login_request_crypt(const char *password, const char *hash);
 #endif
 int login_request_pam_acct_mgmt(pam_handle_t *handle, int flags);
 int login_request_pam_authenticate(pam_handle_t *handle, int flags);
+int login_request_pam_close_session(pam_handle_t *handle, int flags);
 int login_request_pam_end(pam_handle_t *handle, int status);
 int login_request_pam_open_session(pam_handle_t *handle, int flags);
 int login_request_pam_set_item(pam_handle_t *handle, int type,
@@ -86,15 +88,24 @@ int login_request_pam_start(const char *service, const char *user,
 const char *login_request_pam_strerror(pam_handle_t *handle, int error);
 #define pam_acct_mgmt login_request_pam_acct_mgmt
 #define pam_authenticate login_request_pam_authenticate
+#define pam_close_session login_request_pam_close_session
 #define pam_end login_request_pam_end
 #define pam_open_session login_request_pam_open_session
 #define pam_set_item login_request_pam_set_item
 #define pam_setcred login_request_pam_setcred
 #define pam_start login_request_pam_start
 #define pam_strerror login_request_pam_strerror
+#ifdef TEST_LOGIN_PAM
 #include "../../etc/uams/uams_pam.c"
+#define FPLOGIN_EXT pam_login_ext
+#define CLEARTEXT
+#define FINDS_USER
+#else
+#include "../../etc/uams/uams_dhx2_pam.c"
+#endif
 #undef pam_acct_mgmt
 #undef pam_authenticate
+#undef pam_close_session
 #undef pam_end
 #undef pam_open_session
 #undef pam_set_item
@@ -102,9 +113,6 @@ const char *login_request_pam_strerror(pam_handle_t *handle, int error);
 #undef pam_start
 #undef pam_strerror
 #define FPLOGIN pam_login
-#define FPLOGIN_EXT pam_login_ext
-#define CLEARTEXT
-#define FINDS_USER
 #elif defined(TEST_LOGIN_DHX_PASSWD)
 /* Load libgcrypt's declarations before gcry_mpi_new() is renamed */
 #include <gcrypt.h>
@@ -122,9 +130,6 @@ gcry_mpi_t login_request_gcry_mpi_new(unsigned int nbits);
 #elif defined(TEST_LOGIN_DHX2_PASSWD)
 #include "../../etc/uams/uams_dhx2_passwd.c"
 #define FPLOGIN passwd_login
-#elif defined(TEST_LOGIN_DHX2_PAM)
-#include "../../etc/uams/uams_dhx2_pam.c"
-#define FPLOGIN pam_login
 #else
 #error "define one TEST_LOGIN_ variant"
 #endif
@@ -204,9 +209,10 @@ static const struct login_case ext_case = {
 /* The request's password after a login that matches it */
 static const char wiped[PASSWDLEN];
 #endif
-#ifdef TEST_LOGIN_PAM
+#ifdef FAKE_PAM
 static const struct pam_conv *login_conversation;
 static char fake_handle;
+static int pam_closes;
 static int pam_ends;
 #endif
 #ifdef TEST_LOGIN_DHX_PAM
@@ -301,7 +307,7 @@ static char *login_request_crypt(const char *password, const char *hash)
 #endif
 #endif
 
-#ifdef TEST_LOGIN_PAM
+#ifdef FAKE_PAM
 /*!
  * @brief pam_start(), keeping the conversation for pam_authenticate()
  */
@@ -318,7 +324,7 @@ int login_request_pam_start(const char *service, const char *user,
 
 /*!
  * @brief pam_authenticate(), asking the conversation for the password and
- *        taking "password" alone
+ *        taking "password" alone, and none of a user whose name starts with m
  */
 int login_request_pam_authenticate(pam_handle_t *handle, int flags)
 {
@@ -342,7 +348,22 @@ int login_request_pam_authenticate(pam_handle_t *handle, int flags)
         free(response);
     }
 
+    if (PAM_username[0] == 'm') {
+        return PAM_MAXTRIES;
+    }
+
     return taken ? PAM_SUCCESS : PAM_AUTH_ERR;
+}
+
+/*!
+ * @brief pam_close_session(), counting its calls
+ */
+int login_request_pam_close_session(pam_handle_t *handle, int flags)
+{
+    (void)handle;
+    (void)flags;
+    pam_closes++;
+    return PAM_SUCCESS;
 }
 
 /*!
@@ -358,23 +379,32 @@ int login_request_pam_end(pam_handle_t *handle, int status)
 
 /*!
  * @brief pam_acct_mgmt(), asking a user whose name starts with e for a new
- *        password
+ *        password and refusing one whose name starts with d
  */
 int login_request_pam_acct_mgmt(pam_handle_t *handle, int flags)
 {
     (void)handle;
     (void)flags;
+
+    if (PAM_username[0] == 'd') {
+        return PAM_ACCT_EXPIRED;
+    }
+
     return PAM_username[0] == 'e' ? PAM_NEW_AUTHTOK_REQD : PAM_SUCCESS;
 }
 
-/* The other PAM steps of a login succeed */
+/*!
+ * @brief pam_open_session(), refusing a user whose name ends in x
+ */
 int login_request_pam_open_session(pam_handle_t *handle, int flags)
 {
     (void)handle;
     (void)flags;
-    return PAM_SUCCESS;
+    return PAM_username[strlen(PAM_username) - 1] == 'x' ? PAM_SESSION_ERR
+           : PAM_SUCCESS;
 }
 
+/* The other PAM steps of a login succeed */
 int login_request_pam_set_item(pam_handle_t *handle, int type,
                                const void *item)
 {
@@ -512,8 +542,9 @@ static int check_login(const char *what, int result, int want,
     }
 
     /* A refused login ends its PAM handle; one that succeeds keeps it */
-    if (pam_ends != (result == AFPERR_NOTAUTH)) {
-        fprintf(stderr, "%s: pam_end() ran %d times\n", what, pam_ends);
+    if (pam_ends != (result == AFPERR_NOTAUTH) || pam_closes != 0) {
+        fprintf(stderr, "%s: pam_end() ran %d times, pam_close_session() %d\n",
+                what, pam_ends, pam_closes);
         failures++;
     }
 
@@ -569,6 +600,111 @@ static int check_logincont(char *mapping, long page_size)
 
     return 0;
 }
+
+/*! The last request of a DHX2 login, and what it needs */
+struct last_step {
+    const char *what;
+    char *user;            /*!< picks the PAM stand-ins' answers */
+    const char *password;
+    unsigned char passwdbits;
+    int want;
+    bool served;           /*!< the login opens a session */
+};
+
+static const struct last_step last_steps[] = {
+    { "a login", "u", "password", PASSWD_SET, AFP_OK, true },
+    { "a wrong password", "u", "passwore", PASSWD_SET, AFPERR_NOTAUTH, false },
+    {
+        "an account that may not log in", "d", "password", PASSWD_SET,
+        AFPERR_NOTAUTH, false
+    },
+    {
+        "an expired password", "e", "password", PASSWD_SET, AFPERR_PWDEXPR,
+        true
+    },
+    {
+        "an expired password without 'set password'", "e", "password",
+        PASSWD_NOSAVE, AFPERR_PWDEXPR, false
+    },
+    {
+        "a wrong password of an expired account", "e", "passwore", PASSWD_SET,
+        AFPERR_NOTAUTH, false
+    },
+    {
+        "an expired password that gets no PAM session", "ex", "password",
+        PASSWD_SET, AFPERR_PWDEXPR, false
+    },
+    {
+        "a password after too many tries", "m", "password", PASSWD_SET,
+        AFPERR_PWDEXPR, false
+    },
+};
+
+/*!
+ * @brief End a DHX2 login's exchange with a key and a server nonce of zeros,
+ *        and log out of a session that it opens
+ *
+ * @param[in] c  the request
+ * @returns the number of checks that failed
+ */
+static int check_last_step(const struct last_step *c)
+{
+    static const char iv[] = "LWallace";
+    static AFPObj obj;
+    static struct passwd user;
+    unsigned char key[16] = { 0 };
+    char ibuf[2 + 16 + PASSWDBUFLEN] = { 0 };
+    char rbuf[1];
+    size_t rbuflen = sizeof(rbuf);
+    struct passwd *pwd = NULL;
+    gcry_cipher_hd_t ctx;
+    int failures = 0;
+    int result;
+    obj.options.passwdbits = c->passwdbits;
+    user.pw_name = c->user;
+    dhxpwd = &user;
+    PAM_username = c->user;
+    K_hash_len = sizeof(key);
+    K_MD5hash = calloc(1, sizeof(key));
+    serverNonce = gcry_mpi_new(0);
+    dhx2_state = DHX2_STATE_EXPECT_CONT2;
+    /* the server's nonce plus 1, and the password */
+    ibuf[2 + 15] = 1;
+    memcpy(ibuf + 2 + 16, c->password, strlen(c->password));
+
+    if (gcry_cipher_open(&ctx, GCRY_CIPHER_CAST5, GCRY_CIPHER_MODE_CBC, 0) != 0
+            || gcry_cipher_setkey(ctx, key, sizeof(key)) != 0
+            || gcry_cipher_setiv(ctx, iv, 8) != 0
+            || gcry_cipher_encrypt(ctx, ibuf + 2, sizeof(ibuf) - 2, NULL, 0)
+            != 0) {
+        fprintf(stderr, "%s: libgcrypt failed\n", c->what);
+        return 1;
+    }
+
+    gcry_cipher_close(ctx);
+    result = logincont2(&obj, &pwd, ibuf, sizeof(ibuf), rbuf, &rbuflen);
+
+    if (result != c->want || pwd != (c->served ? &user : NULL)
+            || pam_ends != !c->served) {
+        fprintf(stderr, "%s: login answered %d, not %d, with %s user, and "
+                        "pam_end() ran %d times\n", c->what, result, c->want,
+                pwd != NULL ? "a" : "no", pam_ends);
+        failures++;
+    }
+
+    if (pwd != NULL) {
+        pam_logout();
+    }
+
+    if (pam_closes != (pwd != NULL) || pam_ends != 1) {
+        fprintf(stderr, "%s: after the logout pam_close_session() had run %d "
+                        "times, pam_end() %d\n", c->what, pam_closes, pam_ends);
+        failures++;
+    }
+
+    pam_closes = pam_ends = 0;
+    return failures;
+}
 #endif
 
 /*!
@@ -617,6 +753,18 @@ int main(void)
 
 #ifdef TEST_LOGIN_DHX2_PAM
     failures += check_logincont(mapping, page_size);
+    set_charset_name(CH_UNIX, "UTF8");
+    set_charset_name(CH_MAC, "MAC_ROMAN");
+
+    if (!gcry_check_version(UAM_NEED_LIBGCRYPT_VERSION)) {
+        fprintf(stderr, "libgcrypt is too old\n");
+        failures++;
+    } else {
+        for (size_t i = 0; i < sizeof(last_steps) / sizeof(last_steps[0]); i++) {
+            failures += check_last_step(&last_steps[i]);
+        }
+    }
+
 #endif
     munmap(mapping, (size_t)page_size * 2);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

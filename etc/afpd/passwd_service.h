@@ -13,7 +13,7 @@
 #include <atalk/globals.h>
 #include <atalk/server_child.h>
 
-/* a password field: DHX2's 255 bytes and their NUL */
+/* a password field: DHX2's 255 bytes, after its conversion, and their NUL */
 #define PWSRV_PASSWDLEN 256
 /* a UAM's name with its NUL */
 #define PWSRV_UAMLEN 32

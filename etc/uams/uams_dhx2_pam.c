@@ -788,11 +788,14 @@ static void dhx2_log_pam_error(pam_handle_t *ph, const char *step, int pam_err)
  * plus 1 and a 256-byte password buffer. Some clients add 10 more bytes. The
  * password goes from the Mac charset to the Unix charset. PAM then runs
  * authenticate, acct_mgmt, setcred, and open_session, with SIGCHLD at its
- * default action during the checks. The call wipes the password, and a
- * refused login calls pam_end.
+ * default action during the checks. A password that acct_mgmt reports as
+ * expired still opens the session where the set password option is on, and
+ * answers AFPERR_PWDEXPR, so the client can change it. The call wipes the
+ * password, and a refused login calls pam_end.
  *
  * @param[in]     obj_in   session object
- * @param[out]    uam_pwd  receives the user entry after a successful login
+ * @param[out]    uam_pwd  receives the user entry of a login that opens the
+ *                         session
  * @param[in,out] ibuf     UAM data of the request, decrypted in place
  * @param[in]     ibuflen  length of ibuf, which must be 274 or 284
  * @param[out]    rbuf     reply block, unused
@@ -971,7 +974,11 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
         }
 
 #endif
-        goto error_ctx;
+
+        /* an expired one gets a session for its change, if there can be one */
+        if (ret != AFPERR_PWDEXPR || !(obj->options.passwdbits & PASSWD_SET)) {
+            goto error_ctx;
+        }
     }
 
 #ifndef PAM_CRED_ESTABLISH
@@ -993,7 +1000,11 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
 
     *uam_pwd = dhxpwd;
     LOG(log_info, logtype_uams, "DHX2: PAM Auth OK!");
-    ret = AFP_OK;
+
+    if (ret != AFPERR_PWDEXPR) {
+        ret = AFP_OK;
+    }
+
 error_ctx:
 
     if (password != NULL) {
@@ -1003,7 +1014,7 @@ error_ctx:
     gcry_cipher_close(ctx);
 
     /* a refused login leaves no handle behind; pam_logout() ends a kept one */
-    if (pam_started && ret != AFP_OK) {
+    if (pam_started && *uam_pwd == NULL) {
         pam_end(pamh, PAM_error);
         pamh = NULL;
     }
@@ -1029,7 +1040,8 @@ error_noctx:
  * other ID or step clears the exchange.
  *
  * @param[in]     obj      session object
- * @param[out]    uam_pwd  receives the user entry after a successful login
+ * @param[out]    uam_pwd  receives the user entry of a login that opens the
+ *                         session
  * @param[in,out] ibuf     UAM data of the request
  * @param[in]     ibuflen  length of ibuf
  * @param[out]    rbuf     reply block
@@ -1080,7 +1092,9 @@ static void pam_logout(void)
  * service
  *
  * The request holds the session ID and, under CAST5-CBC, the server nonce
- * plus 1, the new password, and the old password, 256 bytes each.
+ * plus 1, the new password, and the old password, 256 bytes each. Both
+ * passwords go from the Mac charset to the Unix charset, as the login's does,
+ * and have to fit the same 256 bytes there.
  *
  * @param[in]     obj      session object
  * @param[in]     uname    user name
@@ -1088,8 +1102,9 @@ static void pam_logout(void)
  * @param[in]     ibuflen  length of ibuf, which must be 2 + 16 + 2 * 256
  * @param[out]    rbuf     reply block, unused
  * @param[out]    rbuflen  0 on return
- * @returns AFPERR_NOTAUTH for a wrong nonce, AFPERR_PARAM, AFPERR_MISC, or the
- *          result of uam_change_password()
+ * @returns AFPERR_NOTAUTH for a wrong nonce or an old password that does not
+ *          convert, AFPERR_PWDPOLCY for a new one that does not, AFPERR_PARAM,
+ *          AFPERR_MISC, or the result of uam_change_password()
  */
 static int changepw_3(void *obj, const char *uname,
                       char *ibuf, size_t ibuflen _U_,
@@ -1099,6 +1114,8 @@ static int changepw_3(void *obj, const char *uname,
     gcry_mpi_t retServerNonce = NULL;
     gcry_cipher_hd_t ctx;
     gcry_error_t ctxerror;
+    char oldpw[PASSWDBUFLEN];
+    char newpw[PASSWDBUFLEN];
     *rbuflen = 0;
 
     if (dhx2_state != DHX2_STATE_EXPECT_CONT2 ||
@@ -1170,8 +1187,20 @@ static int changepw_3(void *obj, const char *uname,
     ibuf += 16;
     ibuf[255] = '\0';       /* For safety */
     ibuf[511] = '\0';
-    ret = uam_change_password(obj, uname, ibuf + 256, ibuf);
+
+    if (convert_string(CH_MAC, CH_UNIX, ibuf + 256, (size_t) -1, oldpw,
+                       sizeof(oldpw)) == (size_t) -1) {
+        ret = AFPERR_NOTAUTH;
+    } else if (convert_string(CH_MAC, CH_UNIX, ibuf, (size_t) -1, newpw,
+                              sizeof(newpw)) == (size_t) -1) {
+        ret = AFPERR_PWDPOLCY;
+    } else {
+        ret = uam_change_password(obj, uname, oldpw, newpw);
+    }
+
     explicit_bzero(ibuf, 512);
+    explicit_bzero(oldpw, sizeof(oldpw));
+    explicit_bzero(newpw, sizeof(newpw));
 error_ctx:
     gcry_cipher_close(ctx);
 error_noctx:

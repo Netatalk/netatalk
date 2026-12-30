@@ -581,6 +581,9 @@ static int change(const char *oldpw, const char *newpw)
 int main(void)
 {
     int failures = 0;
+#ifdef TEST_CHANGEPW_DHX2
+    char toolong[128 + 1] = { 0 };
+#endif
 #ifndef TEST_CHANGEPW_PAM
 #if GCRYPT_VERSION_NUMBER >= 0x010600
 
@@ -607,6 +610,8 @@ int main(void)
     }
 
     g = gcry_mpi_set_ui(NULL, 2);
+    set_charset_name(CH_UNIX, "UTF8");
+    set_charset_name(CH_MAC, "MAC_GREEK");
 #endif
 #ifdef TEST_CHANGEPW_RANDNUM
     failures = check_changes();
@@ -618,6 +623,21 @@ int main(void)
                             AFPERR_PWDSAME, "", "");
 #endif
 #ifdef TEST_CHANGEPW_DHX2
+    /* Mac Greek has a and e with an accent, and no character for 0xff */
+    failures += check_asked("characters outside ASCII",
+                            change("p\212ss", "n\216w"), AFP_OK,
+                            "p\303\244ss", "n\303\251w");
+    failures += check_asked("an old password that does not convert",
+                            change("old\377", "newpass1"), AFPERR_NOTAUTH,
+                            "", "");
+    failures += check_asked("a new password that does not convert",
+                            change("oldpass1", "new\377"), AFPERR_PWDPOLCY,
+                            "", "");
+    /* 128 characters of 2 bytes, one byte more than the field takes */
+    memset(toolong, '\216', sizeof(toolong) - 1);
+    failures += check_asked("a new password too long in UTF-8",
+                            change("oldpass1", toolong), AFPERR_PWDPOLCY,
+                            "", "");
     gcry_mpi_release(p);
     gcry_mpi_release(g);
 #endif
