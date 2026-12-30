@@ -50,6 +50,9 @@ Changes in 4.7.0
   comment, GitHub #3587
 * FIX: afpd: a Finder comment that cannot be saved or removed is reported to
   the client, GitHub #3587
+* NEW: afpd: an account for the server's own files, _netatalk
+  (-Dwith-netatalk-user), which a root meson install creates and a package
+  should create, see afpd(8), GitHub #3588
 * NEW: netatalk-diag: a script that collects diagnostics of a slow AFP
   server into one archive to send to the developers: the AFP traffic, the
   server's counters, and optionally a trace of one afpd session, with

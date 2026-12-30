@@ -57,6 +57,7 @@ sub format_shell_command {
     $shell =~ s/-Dwith-insecure-uams=true ?//g;
     $shell =~ s/^\s*set\b[^\n]*(?:\n|$)//gm;
     $shell =~ s/^\s*.*-V\s*(?:\n|$)//gm;
+    $shell =~ s/^.*\b_netatalk\b.*(?:\n|$)//gm;
     $shell =~ s/\n+$//;
 
     return $shell;

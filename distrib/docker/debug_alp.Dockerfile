@@ -122,6 +122,8 @@ COPY --from=build /staging/ /
 RUN apk update \
 &&  apk add --no-cache $RUN_DEPS $DEBUG_DEPS musl-dbg
 
+RUN adduser -S -D -H -u 548 -h /nonexistent -s /sbin/nologin _netatalk
+
 # Pre-clone FlameGraph tools so we don't need network at runtime
 RUN git clone --depth 1 https://github.com/brendangregg/FlameGraph.git /opt/FlameGraph
 

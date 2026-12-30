@@ -28,9 +28,10 @@ methods.
 The worker is forked before login. afp_login() or afp_login_ext() validate
 the request and select a registered UAM. Multi-round exchanges continue
 through afp_logincont(). A successful callback supplies an account for the
-internal login path, which rejects UID 0, applies groups/effective identity
-and configured policy, and enables the appropriate authenticated command
-table. It reports completed login to the parent over IPC.
+internal login path, which rejects UID 0 and the account for the server's
+own files, applies groups/effective identity and configured policy, and
+enables the appropriate authenticated command table. It reports completed
+login to the parent over IPC.
 
 Password-expired accounts can enter a restricted command state while a
 supported password-change exchange runs. UAM error mapping and cleanup

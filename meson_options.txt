@@ -334,6 +334,12 @@ option(
     description: 'Set path to directory that contains the Netatalk lockfiles',
 )
 option(
+    'with-netatalk-user',
+    type: 'string',
+    value: '_netatalk',
+    description: 'Set the account for the server\'s own files; one of its own, never root',
+)
+option(
     'with-pam-path',
     type: 'string',
     value: '',

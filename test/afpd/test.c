@@ -955,8 +955,8 @@ static pid_t dsp_logged_in(void (*hook)(void), int ipc_fd, int out, int *peer)
 }
 
 /* the account dsp_uam_login() accepts, its name, and the answer */
-static struct passwd dsp_uam_pwd;
 static char dsp_uam_name[] = "dsp_user";
+static struct passwd dsp_uam_pwd = { .pw_name = dsp_uam_name };
 static int dsp_uam_answer = AFP_OK;
 
 /*!
@@ -1082,7 +1082,6 @@ static int dsp_login(uid_t uid, bool logout, int code)
         return -1;
     }
 
-    dsp_uam_pwd.pw_name = dsp_uam_name;
     dsp_uam_pwd.pw_uid = uid;
     dsp_uam_pwd.pw_gid = getuid() != 0 ? getgid() : uid;
     /* login() refuses a session past the master's limit */
@@ -1145,6 +1144,21 @@ static int utest_login_refused_logs_out(void)
 {
     /* root, whom login() refuses */
     return dsp_login(0, false, AFPERR_NOTAUTH);
+}
+
+/*!
+ * @brief login() refuses the account for the server's own files by its name
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_login_refuses_server_account(void)
+{
+    char account[] = NETATALK_USER;
+    int ret;
+    dsp_uam_pwd.pw_name = account;
+    ret = dsp_login(DSP_USER, false, AFPERR_NOTAUTH);
+    dsp_uam_pwd.pw_name = dsp_uam_name;
+    return ret;
 }
 
 static const uint8_t dsp_login_command[] = {
@@ -7206,6 +7220,9 @@ int main(int argc, char *argv[])
                      "DSI: a disconnected session logs out as its time ends");
     TEST_int_or_skip(utest_login_refused_logs_out(), 0,
                      "FPLogin: a refused login logs out of the accepting UAM");
+    TEST_int_or_skip(utest_login_refuses_server_account(), 0,
+                     "FPLogin: the account for the server's own files gets "
+                     "AFPERR_NOTAUTH");
     TEST_int_or_skip(utest_login_while_logged_in(), 0,
                      "FPLogin: a logged-in session's login gets AFPERR_MISC");
     TEST_int_or_skip(utest_login_after_logout_refused(), 0,

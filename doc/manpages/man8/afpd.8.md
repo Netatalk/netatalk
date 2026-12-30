@@ -16,6 +16,33 @@ file system. It is normally started at boot time by **netatalk**(8).
 *afp.conf* is the configuration file used by **afpd** to determine the
 behavior and configuration of a file server.
 
+The account **_netatalk** is for the server's own files. A build can name
+another, which **afpd -V** shows. **afpd** refuses a login with the account. A
+`meson install` run as root creates it, and a package should create it. To
+create it by hand, run as root:
+
+    # Linux
+    useradd -r -U -M -d /nonexistent -s /usr/sbin/nologin _netatalk
+    # Alpine Linux
+    adduser -S -D -H -h /nonexistent -s /sbin/nologin _netatalk
+    # FreeBSD, DragonFly
+    pw useradd _netatalk -d /nonexistent -s /usr/sbin/nologin -w no
+    # NetBSD, OpenBSD
+    useradd -d /nonexistent -s /sbin/nologin _netatalk
+    # illumos, Solaris
+    useradd -d /nonexistent -s /usr/bin/false _netatalk
+
+On macOS, choose a number from 450 to 499 that `dscl . -list /Users UniqueID`
+does not show, here 499:
+
+    dscl . -create /Users/_netatalk
+    dscl . -create /Users/_netatalk NFSHomeDirectory /var/empty
+    dscl . -create /Users/_netatalk UserShell /usr/bin/false
+    dscl . -create /Users/_netatalk Password '*'
+    dscl . -create /Users/_netatalk IsHidden 1
+    dscl . -create /Users/_netatalk PrimaryGroupID -2
+    dscl . -create /Users/_netatalk UniqueID 499
+
 # Options
 
 **-d**

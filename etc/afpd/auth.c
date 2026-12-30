@@ -457,9 +457,9 @@ bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
  * @brief Finish a login after the UAM accepted the user
  *
  * The call records the UAM's logout first, so a session it refuses still logs
- * out at its end. It refuses root, a user that a single-user server may not
- * serve, and a login past the connection limit. It sets the groups and
- * switches the euid and egid to the user.
+ * out at its end. It refuses root, the account for the server's own files, a
+ * user that a single-user server may not serve, and a login past the connection
+ * limit. It sets the groups and switches the euid and egid to the user.
  *
  * Next the call installs the command table and reports the login with the
  * client address to the master afpd. It resets the umask, because PAM may
@@ -479,6 +479,13 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
     /* don't allow root login */
     if (pwd->pw_uid == 0) {
         LOG(log_error, logtype_afpd, "login: root login denied!");
+        return AFPERR_NOTAUTH;
+    }
+
+    if (strcmp(pwd->pw_name, NETATALK_USER) == 0) {
+        LOG(log_error, logtype_afpd,
+            "login: %s is the account for the server's own files, so no user "
+            "logs in with it", pwd->pw_name);
         return AFPERR_NOTAUTH;
     }
 

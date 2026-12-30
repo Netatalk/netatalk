@@ -309,6 +309,14 @@ Additionally, make sure that the configuration file *afp.conf* is in the
 right place. You can inquire netatalk where it is expecting the file to
 be by running the **netatalk -V** command.
 
+Netatalk has an account for the server's own files: **_netatalk**, unless the
+build option **with-netatalk-user** names another. No user can log in with it.
+A `meson install` run as root creates it, unless it installs into DESTDIR or
+the build has **-Dwith-install-hooks=false**. `id _netatalk` shows whether it
+exists. A package should create it itself. A build with systemd units installs
+a *sysusers.d* file for that, unless **with-init-dir** is set. The
+[afpd](afpd.8.html) manual page lists the commands that create the account.
+
 If you want to run AppleTalk services, you also need to start the
 **atalkd** daemon, plus the optional **papd**, **timelord**, and **a2boot**
 daemons. See the [AppleTalk](AppleTalk.html) chapter in this manual for more

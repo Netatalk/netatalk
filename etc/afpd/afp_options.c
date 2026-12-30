@@ -201,7 +201,7 @@ static void show_version_extended(void)
 }
 
 /*!
- * Display compiled-in default paths
+ * Display compiled-in default paths and the account for the server's own files
  */
 static void show_paths(void)
 {
@@ -213,6 +213,7 @@ static void show_paths(void)
     printf("           afp_voluuid.conf:\t%s\n", _PATH_STATEDIR "afp_voluuid.conf");
     printf("            UAM search path:\t%s\n", _PATH_AFPDUAMPATH);
     printf("       Server messages path:\t%s\n", SERVERTEXT);
+    printf("             server account:\t%s\n", NETATALK_USER);
 }
 
 /*!
