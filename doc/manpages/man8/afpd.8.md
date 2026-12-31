@@ -57,6 +57,8 @@ affect its sessions, as described below.
 The **netatalk** controller can restart an AFP parent that exits; stop the
 controller through its service manager or SIGTERM when shutting down the
 whole service.
+On macOS, a session can outlive the stopped service: `pgrep -x afpd` then
+lists it, and `kill PID` ends it.
 
 SIGTERM
 

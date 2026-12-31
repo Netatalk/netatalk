@@ -68,7 +68,6 @@
 
 #include <atalk/compat.h>
 #include <atalk/logger.h>
-#include <atalk/unix.h>
 #include <atalk/util.h>
 
 #define COUNT_ARRAY(array) (sizeof((array))/sizeof((array)[0]))
@@ -309,7 +308,7 @@ static void log_init(void)
 }
 
 /*!
- * @brief Open a log file for appending, as root and close-on-exec
+ * @brief Open a log file for appending, close-on-exec
  *
  * A new file gets mode 0640, because logs can hold user names and paths.
  *
@@ -318,13 +317,31 @@ static void log_init(void)
  */
 static int log_open_file(const char *filename)
 {
-    int fd;
-    become_root();
     /* Logs can contain user names and paths; keep them private to owner/group. */
-    fd = open(filename, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC,
-              S_IRUSR | S_IWUSR | S_IRGRP);
-    unbecome_root();
-    return fd;
+    return open(filename, O_CREAT | O_WRONLY | O_APPEND | O_CLOEXEC,
+                S_IRUSR | S_IWUSR | S_IRGRP);
+}
+
+static int log_held_fd = -1;
+static char *log_held_name;
+
+/*!
+ * @brief Keep the configured log file open across a switch to another file
+ *
+ * A session with its user's ids cannot open a root-only log again. Every type
+ * logs to the same file.
+ */
+void log_hold_file(void)
+{
+    for (int i = 0; log_held_fd == -1 && i < logtype_end_of_list_marker; i++) {
+        if (type_configs[i].filename != NULL) {
+            free(log_held_name);
+
+            if ((log_held_name = strdup(type_configs[i].filename)) != NULL) {
+                log_held_fd = fcntl(type_configs[i].fd, F_DUPFD_CLOEXEC, 3);
+            }
+        }
+    }
 }
 
 /* the file each type's descriptor was opened on, to tell it from a stranger */
@@ -394,9 +411,9 @@ static char *log_absolute_name(const char *filename)
  * A level of 0 closes the file of a set type. For the default type it also
  * turns off every type that has no setup. Any other level drops the old
  * setup of the type and opens the new file. "/dev/tty" means stdout, and a
- * name that ends in XXXXXX goes through mkstemp. Any other name opens as
- * root. A file without an absolute name to reopen it by stays closed, and
- * the type stays unset.
+ * name that ends in XXXXXX goes through mkstemp. Any other name opens, or
+ * takes a copy of the descriptor log_hold_file() kept. A file without an
+ * absolute name to reopen it by stays closed, and the type stays unset.
  *
  * The default type passes its level and timestamp setting to every type
  * that has no setup, so the LOG macro reads one level per type.
@@ -492,10 +509,18 @@ static void log_setup(const char *filename, enum loglevels loglevel,
 
         free(tmp);
     } else {
+        char *name = log_absolute_name(filename);
         type_configs[logtype].fd = log_open_file(filename);
 
+        if (type_configs[logtype].fd == -1 && log_held_fd != -1
+                && name != NULL && strcmp(name, log_held_name) == 0) {
+            type_configs[logtype].fd = fcntl(log_held_fd, F_DUPFD_CLOEXEC, 3);
+        }
+
         if (type_configs[logtype].fd != -1) {
-            type_configs[logtype].filename = log_absolute_name(filename);
+            type_configs[logtype].filename = name;
+        } else {
+            free(name);
         }
     }
 
@@ -716,7 +741,8 @@ static void setuplog_internal(const char *loglevel, const char *logtype,
  * delete or a rotation, or when the descriptor is no longer the file's; a
  * full disk under the same name gains nothing from one.  The new descriptor
  * takes the slot before the old one is closed, so no slot holds a closed
- * number.
+ * number.  A failed open keeps a file that has a name left, and else empties
+ * the slot.
  *
  * @param[in] owner  type whose slot holds the descriptor
  * @param[in] fd     descriptor the write failed on
@@ -729,6 +755,7 @@ static bool log_file_reopen(enum logtypes owner, int fd, int err)
     const char *name = type_configs[owner].filename;
     struct stat st;
     bool ours;
+    bool linked;
     int newfd;
 
     /* fd 1 for "/dev/tty" has no name to reopen */
@@ -738,6 +765,7 @@ static bool log_file_reopen(enum logtypes owner, int fd, int err)
 
     ours = err != EBADF && fstat(fd, &st) == 0
            && st.st_dev == log_file_dev[owner] && st.st_ino == log_file_ino[owner];
+    linked = ours && st.st_nlink > 0;
 
     if (ours && stat(name, &st) == 0
             && st.st_dev == log_file_dev[owner] && st.st_ino == log_file_ino[owner]) {
@@ -746,21 +774,22 @@ static bool log_file_reopen(enum logtypes owner, int fd, int err)
 
     newfd = log_open_file(name);
 
-    if (newfd == -1) {
-        if (!ours) {
-            type_configs[owner].fd = -1;
-        }
-
+    /* a deleted file holds its space while it is open */
+    if (newfd == -1 && linked) {
         return false;
     }
 
     type_configs[owner].fd = newfd;
-    log_file_opened(owner);
 
     if (ours) {
         close(fd);
     }
 
+    if (newfd == -1) {
+        return false;
+    }
+
+    log_file_opened(owner);
     return true;
 }
 

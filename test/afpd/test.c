@@ -755,28 +755,46 @@ static int utest_dsi_term_lets_write_finish(struct vol *vol)
 }
 
 /*!
- * @brief Hand session process pid a new connection as the master afpd hands
- *        over a reconnect: the request ID 7 of the client's
- *        FPDisconnectOldSession and the server end of a new loopback
- *        connection on ipc, then SIGURG; newpeer gets the client end
+ * @brief Hand session process pid a reconnect's new connection, as afpd does,
+ *        after an older takeover that it has to give up; newpeer gets the
+ *        client end
  *
- * @returns whether the session answered the hand-over on the new connection
+ * @returns whether the session answered the hand-over on the new connection,
+ *          confirmed it with a byte, and shut its end of both pairs
  */
 static bool dsp_hand_over(pid_t pid, int ipc, int *newpeer)
 {
     static const struct dsp_reply handover = { DSIFUNC_CMD, 7, AFP_OK };
+    /* illumos may deliver a message after its send() returns */
+    const struct timespec late = { .tv_nsec = 200 * 1000 * 1000 };
     const uint16_t id = htons(7);
     DSI fresh = { .socket = -1 };
+    int older[2] = { -1, -1 };
+    int pair[2] = { -1, -1 };
     bool answered = false;
+    char byte;
 
-    if (dsi_test_connect_tcp(&fresh, newpeer) == 0) {
-        answered = write(ipc, &id, sizeof(id)) == (ssize_t)sizeof(id)
-                   && send_fd(ipc, fresh.socket) == 0
-                   && kill(pid, SIGURG) == 0
-                   && dsp_reply_is(*newpeer, &handover);
-        /* held until the answer: macOS empties a socket in transit that only
-         * messages hold whenever any local socket closes */
-        close(fresh.socket);
+    if (dsi_test_connect_tcp(&fresh, newpeer) == 0
+            && socketpair(AF_UNIX, SOCK_STREAM, 0, older) == 0
+            && socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0) {
+        answered = ipc_pass(ipc, IPC_PASS_TAKEOVER, 0, older[0]) == 0
+                   && ipc_pass(ipc, IPC_PASS_TAKEOVER, id, pair[0]) == 0
+                   && send_fd(pair[1], "", 1, fresh.socket) == 0
+                   && nanosleep(&late, NULL) == 0 && kill(pid, SIGURG) == 0
+                   && dsp_reply_is(*newpeer, &handover)
+                   && readt(older[1], &byte, 1, 1, 10) == 0
+                   && readt(pair[1], &byte, 1, 1, 10) == 1
+                   && readt(pair[1], &byte, 1, 1, 10) == 0;
+    }
+
+    /* held until the answer: macOS empties a socket in transit that only
+     * messages hold whenever any local socket closes */
+    const int fds[] = { older[0], older[1], pair[0], pair[1], fresh.socket };
+
+    for (size_t i = 0; i < sizeof(fds) / sizeof(fds[0]); i++) {
+        if (fds[i] >= 0) {
+            close(fds[i]);
+        }
     }
 
     return answered;
@@ -1136,13 +1154,14 @@ static const uint8_t dsp_login_command[] = {
 };
 
 /*!
- * @brief A logged-in session answers FPLogin, FPLoginCont and FPLoginExt
- *        with AFPERR_MISC and ends, logging out of its UAM once
+ * @brief A logged-in session, or with logout one after its FPLogout, answers
+ *        FPLogin, FPLoginCont and FPLoginExt with AFPERR_MISC and ends,
+ *        logging out of its UAM once
  *
- * @returns 0, the number of the request whose check fails, or TEST_SKIP
+ * @returns 0, the number of the login command whose check fails, or TEST_SKIP
  *          without loopback
  */
-static int utest_login_while_logged_in(void)
+static int utest_second_login_refused(bool logout)
 {
     for (int i = 0; i < 3; i++) {
         int peer = -1;
@@ -1162,16 +1181,19 @@ static int utest_login_while_logged_in(void)
             return dsi_test_no_loopback(err) ? TEST_SKIP : i + 1;
         }
 
-        refused = dsp_asks(peer, 1, dsp_login_command[i], AFPERR_MISC);
+        refused = (!logout || dsp_logs_out(peer, 1, out[0]))
+                  && dsp_asks(peer, 2, dsp_login_command[i], AFPERR_MISC)
+                  && dsp_drains(peer);
 
         if (!refused) {
             kill(pid, SIGTERM);
         }
 
-        if (dsi_test_reap(pid, peer) != 0 || !dsp_logged_out(out[0])) {
+        if (dsi_test_reap(pid, -1) != 0 || !dsp_logged_out(out[0])) {
             refused = false;
         }
 
+        close(peer);
         close(out[0]);
 
         if (!refused) {
@@ -1399,82 +1421,56 @@ static int dsp_handoff_refused(int fd, const void *buf, size_t count)
     return 1;
 }
 
-/*!
- * @brief Take a session's hand-off as the master afpd does
- *
- * It reads the token, the request ID and the socket, closes the socket, and
- * sends six reload signals 100 ms apart, which the session's wait outlasts,
- * then the master's termination.
- *
- * @returns whether the whole hand-off came in time
- */
-static bool dsp_takes_handoff(pid_t pid, int ipc)
-{
-    const struct timespec apart = { .tv_nsec = 100 * 1000 * 1000 };
-    /* the request's token: zeros, as dsi_test_frame() leaves it */
-    static const uint8_t token[SESSIONTOKEN_LEN];
-    struct pollfd passed = { .fd = ipc, .events = POLLIN };
-    uint16_t id;
-    int fd;
-
-    /* recv_fd() alone gives the descriptor two seconds */
-    if (!dsp_ipc_sent(ipc, IPC_DISCOLDSESSION, token, sizeof(token))
-            || readt(ipc, &id, sizeof(id), 1, 10) != (ssize_t)sizeof(id)
-            || poll(&passed, 1, 10000) != 1
-            || (fd = recv_fd(ipc, 1)) == -1) {
-        return false;
-    }
-
-    close(fd);
-
-    for (int i = 0; i < 6; i++) {
-        if (kill(pid, SIGHUP) != 0 || nanosleep(&apart, NULL) != 0) {
-            return false;
-        }
-    }
-
-    return kill(pid, SIGTERM) == 0;
-}
+/* how a hand-off goes; the last three get the connection to the old session */
+enum dsp_handoff {
+    HANDOFF_UNSENT,       /*!< a termination comes as its request fails */
+    HANDOFF_UNANSWERED,   /*!< a termination comes before the answer */
+    HANDOFF_REFUSED,      /*!< the main process refuses it */
+    HANDOFF_LEFT,         /*!< the old session ends without its byte */
+    HANDOFF_UNCONFIRMED,  /*!< a termination comes before that byte */
+    HANDOFF_DONE          /*!< the old session sends the byte */
+};
 
 /*!
- * @brief A logged-in session that hands its connection over for a client's
- *        FPDisconnectOldSession logs out of its UAM once and sends the client
- *        nothing more, both when the master takes the hand-off and, with
- *        fail, when a termination arrives while the hand-off fails
+ * @brief One hand-off of a logged-in session, which logs out of its UAM once
  *
- * @returns 0, -1, or TEST_SKIP without loopback or where the runner held the
- *          master's termination back four seconds or more and the session
- *          answered the request itself
+ * With a hand-off refused or left it answers AFPERR_MISC and reports that it
+ * runs. Any other ends it, and its client gets nothing.
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
  */
-static int dsp_handoff(bool fail)
+static int utest_dsi_handoff(enum dsp_handoff how)
 {
-    uint8_t frame[DSI_BLOCKSIZ + DSP_HANDOFF_LEN];
-    uint8_t missed[DSI_BLOCKSIZ];
-    uint8_t sent[DSI_BLOCKSIZ];
+    const struct dsp_reply failed = { DSIFUNC_CMD, 9, AFPERR_MISC };
+    const struct timespec delay = { .tv_nsec = 100 * 1000 * 1000 };
+    const bool serves = how == HANDOFF_REFUSED || how == HANDOFF_LEFT;
     const uint32_t tklen = htonl(SESSIONTOKEN_LEN);
+    const uint16_t runs = DSI_RUNNING;
+    const uint16_t id = htons(9);
+    /* the token, zeros as dsi_test_frame() leaves it, then the request ID */
+    uint8_t asked[SESSIONTOKEN_LEN + sizeof(id)] = { 0 };
+    uint8_t frame[DSI_BLOCKSIZ + DSP_HANDOFF_LEN];
     AFPCmd handler = postauth_switch[AFP_DISCTOLDSESS];
-    struct timespec asked;
-    struct timespec told;
-    bool late = false;
-    ssize_t n;
+    struct pollfd client = { .events = POLLIN };
+    int pair[2] = { -1, -1 };
     int peer = -1;
     int ipc[2];
     int out[2];
+    int fd = -1;
     int ret = -1;
+    char byte;
     pid_t pid;
 
     if (dsp_channels(ipc, out) != 0) {
         return -1;
     }
 
+    memcpy(asked + SESSIONTOKEN_LEN, &id, sizeof(id));
     dsi_test_frame(frame, DSIFUNC_CMD, 9, 0, DSP_HANDOFF_LEN, AFP_DISCTOLDSESS);
     memcpy(frame + DSI_BLOCKSIZ + 4, &tklen, sizeof(tklen));
-    /* the answer of a session whose wait for the termination ran out */
-    dsi_test_header(missed, DSIFUNC_CMD, 9, (uint32_t)AFPERR_MISC, 0);
-    missed[0] = DSIFL_REPLY;
     postauth_switch[AFP_DISCTOLDSESS] = afp_disconnect;
 
-    if (fail) {
+    if (how == HANDOFF_UNSENT) {
         dsp_handoff_fd = ipc[1];
         fi.write_hook = dsp_handoff_refused;
     }
@@ -1487,43 +1483,64 @@ static int dsp_handoff(bool fail)
     if (pid == -1) {
         ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
     } else {
-        clock_gettime(CLOCK_MONOTONIC, &asked);
+        bool ok = write(peer, frame, sizeof(frame)) == (ssize_t)sizeof(frame)
+                  && (how == HANDOFF_UNSENT
+                      || dsp_ipc_sent(ipc[0], IPC_DISCOLDSESSION, asked,
+                                      sizeof(asked)));
 
-        if (write(peer, frame, sizeof(frame)) == (ssize_t)sizeof(frame)
-                && (fail || dsp_takes_handoff(pid, ipc[0]))) {
-            ret = 0;
-            clock_gettime(CLOCK_MONOTONIC, &told);
-            late = !fail && (told.tv_sec - asked.tv_sec) * 1000
-                   + (told.tv_nsec - asked.tv_nsec) / 1000000 >= 4000;
-        } else {
+        if (how == HANDOFF_REFUSED) {
+            ok = ok && ipc_pass(ipc[0], IPC_PASS_HANDOFF, 0, -1) == 0;
+        } else if (how >= HANDOFF_LEFT) {
+            /* the wait for the answer outlasts a reload's signal */
+            ok = ok && kill(pid, SIGHUP) == 0 && nanosleep(&delay, NULL) == 0
+                 && socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0
+                 && ipc_pass(ipc[0], IPC_PASS_HANDOFF, 0, pair[1]) == 0
+                 && (fd = recv_fd(pair[0], &byte, 1, 10)) != -1;
+        }
+
+        if (fd != -1) {
+            close(fd);
+        }
+
+        if (how == HANDOFF_LEFT) {
+            ok = ok && shutdown(pair[0], SHUT_RDWR) == 0;
+        } else if (how == HANDOFF_DONE) {
+            /* the session holds the connection until the byte */
+            client.fd = peer;
+            ok = ok && poll(&client, 1, 500) == 0
+                 && write(pair[0], "", 1) == 1;
+        }
+
+        if (serves) {
+            ok = ok && dsp_reply_is(peer, &failed)
+                 && dsp_ipc_sent(ipc[0], IPC_STATE, &runs, sizeof(runs));
+        }
+
+        if (!ok || (how != HANDOFF_UNSENT && how != HANDOFF_DONE)) {
             kill(pid, SIGTERM);
         }
 
-        if (dsi_test_reap(pid, -1) != 0 || !dsp_logged_out(out[0])) {
-            ret = -1;
-        } else if ((n = readt(peer, sent, sizeof(sent), 1, 10)) != 0) {
-            /* data reached the client: only the session's own AFPERR_MISC,
-             * after a termination four seconds late or more, is a skip */
-            ret = late && n == (ssize_t)sizeof(sent)
-                  && memcmp(sent, missed, sizeof(sent)) == 0 ? TEST_SKIP : -1;
+        /* the test's ends close after this: a close would end the wait too, and
+         * its copy of the session's end must not keep the pair open */
+        if (dsi_test_reap(pid, -1) == 0 && dsp_logged_out(out[0]) && ok
+                && (serves || readt(peer, &byte, 1, 1, 10) == 0)
+                && (how < HANDOFF_LEFT
+                    || readt(pair[0], &byte, 1, 1, 10) == 0)) {
+            ret = 0;
         }
 
         close(peer);
     }
 
+    for (int i = 0; i < 2; i++) {
+        if (pair[i] >= 0) {
+            close(pair[i]);
+        }
+    }
+
     close(ipc[0]);
     close(out[0]);
     return ret;
-}
-
-/*!
- * @brief A session that hands its connection over for a reconnect logs out
- *
- * @returns dsp_handoff()'s result
- */
-static int utest_dsi_handoff_logs_out(void)
-{
-    return dsp_handoff(false);
 }
 
 /*!
@@ -1537,7 +1554,7 @@ static int utest_dsi_handoff_term_logs_out(const struct vol *vol)
         return TEST_SKIP;
     }
 
-    return dsp_handoff(true);
+    return utest_dsi_handoff(HANDOFF_UNSENT);
 }
 
 /* a command number afpd's handler table leaves unused */
@@ -2364,6 +2381,94 @@ static int utest_dsi_reconnect_counts_ticks_afresh(void)
     close(ipc[1]);
     return ret;
 #endif
+}
+
+/* what a SIGURG brings that brings no client socket */
+enum dsp_takeover {
+    TAKEOVER_NONE,      /*!< nothing */
+    TAKEOVER_EMPTY,     /*!< a takeover whose other end sends a byte alone */
+    TAKEOVER_ASLEEP,    /*!< the same, to a sleeping session */
+    TAKEOVER_REPLACED,  /*!< one with a socket, whose end is shut for a newer one */
+    TAKEOVER_SILENT     /*!< a takeover whose other end sends nothing */
+};
+
+/*!
+ * @brief A session whose SIGURG brings no client socket serves on, asleep as
+ *        before; while it waits for one, a termination ends it
+ *
+ * @returns 0, -1, or TEST_SKIP without loopback
+ */
+static int utest_dsi_takeover_without_socket(enum dsp_takeover what)
+{
+    /* illumos may deliver a message after its signal */
+    const struct timespec late = { .tv_nsec = 200 * 1000 * 1000 };
+    int pair[2] = { -1, -1 };
+    int peer = -1;
+    int ipc[2];
+    int ret = -1;
+    char byte;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, ipc) != 0) {
+        return -1;
+    }
+
+    pid = dsi_test_serve_as(&obj, DSP_USER, ipc[1],
+                            what == TAKEOVER_ASLEEP ? DSI_SLEEPING : 0, &peer);
+
+    if (pid == -1) {
+        ret = dsi_test_no_loopback(errno) ? TEST_SKIP : -1;
+    } else {
+        bool ok = dsp_running(ipc[0]) && kill(pid, SIGURG) == 0;
+
+        if (what != TAKEOVER_NONE) {
+            ok = ok && socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0;
+
+            if (what == TAKEOVER_REPLACED) {
+                ok = ok && send_fd(pair[0], "", 1, peer) == 0
+                     && shutdown(pair[1], SHUT_RDWR) == 0;
+            } else if (what != TAKEOVER_SILENT) {
+                ok = ok && write(pair[0], "", 1) == 1;
+            }
+
+            ok = ok && nanosleep(&late, NULL) == 0
+                 && ipc_pass(ipc[0], IPC_PASS_TAKEOVER, 0, pair[1]) == 0;
+        }
+
+        if (what == TAKEOVER_EMPTY || what == TAKEOVER_ASLEEP) {
+            ok = ok && readt(pair[0], &byte, 1, 1, 10) == 0;
+        }
+
+        if (what != TAKEOVER_SILENT) {
+            /* it has the signal by the first request and acts on it before
+             * the second */
+            ok = ok && dsp_asks(peer, 8, 0xff, AFPERR_NOOP)
+                 && dsp_asks(peer, 9, 0xff, AFPERR_NOOP);
+        }
+
+        if (what == TAKEOVER_ASLEEP) {
+            /* its start, the takeover's end, its sleep */
+            ok = ok && dsp_reports(ipc[0], DSI_RUNNING)
+                 && dsp_reports(ipc[0], DSI_RUNNING)
+                 && dsp_reports(ipc[0], DSI_SLEEPING);
+        }
+
+        kill(pid, SIGTERM);
+
+        if (dsi_test_reap(pid, peer) == 0 && ok) {
+            ret = 0;
+        }
+    }
+
+    for (int i = 0; i < 2; i++) {
+        close(ipc[i]);
+
+        if (pair[i] >= 0) {
+            close(pair[i]);
+        }
+    }
+
+    return ret;
 }
 
 /*!
@@ -6120,10 +6225,21 @@ int main(int argc, char *argv[])
                      "DSI: a closed session hints the file it wrote");
     TEST_int_or_skip(utest_dsi_term_closes_ipc_first(vol), 0,
                      "DSI: a terminated session closes its IPC channel first");
-    TEST_int_or_skip(utest_dsi_handoff_logs_out(), 0,
-                     "DSI: a session handing its connection over logs out");
+    TEST_int_or_skip(utest_dsi_handoff(HANDOFF_DONE), 0,
+                     "DSI: a session handing its connection over holds it "
+                     "until the old session has it, and logs out");
     TEST_int_or_skip(utest_dsi_handoff_term_logs_out(vol), 0,
                      "DSI: a session ending in a failed hand-off logs out");
+    TEST_int_or_skip(utest_dsi_handoff(HANDOFF_UNANSWERED), 0,
+                     "DSI: a termination ends a hand-off without an answer");
+    TEST_int_or_skip(utest_dsi_handoff(HANDOFF_UNCONFIRMED), 0,
+                     "DSI: a termination ends a hand-off before its "
+                     "confirmation");
+    TEST_int_or_skip(utest_dsi_handoff(HANDOFF_REFUSED), 0,
+                     "DSI: a refused hand-off answers AFPERR_MISC");
+    TEST_int_or_skip(utest_dsi_handoff(HANDOFF_LEFT), 0,
+                     "DSI: a hand-off the old session does not confirm answers "
+                     "AFPERR_MISC");
     TEST_int_or_skip(utest_dsi_handoff_keeps_timer(vol), 0,
                      "DSI: a failed hand-off keeps the timer it stopped");
     TEST_int_or_skip(utest_dsi_disconnected_term_logs_out(), 0,
@@ -6132,8 +6248,10 @@ int main(int argc, char *argv[])
                      "DSI: a disconnected session logs out as its time ends");
     TEST_int_or_skip(utest_login_refused_logs_out(), 0,
                      "FPLogin: a refused login logs out of the accepting UAM");
-    TEST_int_or_skip(utest_login_while_logged_in(), 0,
+    TEST_int_or_skip(utest_second_login_refused(false), 0,
                      "FPLogin: a logged-in session's login gets AFPERR_MISC");
+    TEST_int_or_skip(utest_second_login_refused(true), 0,
+                     "FPLogin: a login after FPLogout gets AFPERR_MISC");
     TEST_int_or_skip(utest_logout_logs_out(), 0,
                      "FPLogout: a session logs out of its UAM once");
     TEST_int_or_skip(utest_login_expired(), 0,
@@ -6166,6 +6284,19 @@ int main(int argc, char *argv[])
                      "DSI: a termination lets a read the client takes finish");
     TEST_int_or_skip(utest_dsi_reconnect_counts_ticks_afresh(), 0,
                      "DSI: a reconnect counts the new connection's silence afresh");
+    TEST_int_or_skip(utest_dsi_takeover_without_socket(TAKEOVER_NONE), 0,
+                     "DSI: a SIGURG alone leaves the session serving");
+    TEST_int_or_skip(utest_dsi_takeover_without_socket(TAKEOVER_EMPTY), 0,
+                     "DSI: a takeover without a client socket leaves the "
+                     "session serving");
+    TEST_int_or_skip(utest_dsi_takeover_without_socket(TAKEOVER_ASLEEP), 0,
+                     "DSI: a takeover without a client socket leaves the "
+                     "session asleep");
+    TEST_int_or_skip(utest_dsi_takeover_without_socket(TAKEOVER_REPLACED), 0,
+                     "DSI: a takeover that a newer one replaced leaves the "
+                     "session serving");
+    TEST_int_or_skip(utest_dsi_takeover_without_socket(TAKEOVER_SILENT), 0,
+                     "DSI: a termination ends a wait for a client socket");
     TEST_int_or_skip(utest_dsi_term_served_after_stalled_header(), 0,
                      "DSI: a termination is served once a stalled header times out");
     TEST_int_or_skip(utest_dsi_slow_write_completes(vol), 0,
@@ -6328,6 +6459,15 @@ int main(int argc, char *argv[])
              "rfork cache: a fork is found by its name on disk");
     TEST_int(utest_rfork_cache_checks_identity(&obj, vol), 0,
              "rfork cache: an entry serves only the file it describes");
+    TEST_int(utest_ipc_sender_from_pipe(), 0,
+             "IPC: the parent knows a session by its pipe and its first "
+             "login report, and a short header closes the channel");
+    TEST_int_or_skip(utest_ipc_channels_pass_down_only(), 0,
+                     "IPC: a session's channels carry no descriptor to the "
+                     "parent");
+    TEST_int(utest_ipc_handoff(), 0,
+             "IPC: a reconnect joins one user's sessions alone, and each keeps "
+             "its end until it runs, ends or is joined again");
     TEST_int(utest_hint_relay_drops_repeats(&obj, vol), 0,
              "hint relay: a sender's repeated refresh is buffered once");
     TEST_int(utest_fork_first_change_hints_siblings(&obj, vol), 0,

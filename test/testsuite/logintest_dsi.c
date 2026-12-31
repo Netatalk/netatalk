@@ -394,6 +394,62 @@ test_exit:
     exit_test("Logintest:cleartext_login: Clear text login");
 }
 
+/* A connection serves one login: after FPLogout a login command gets
+ * kFPMiscErr, and the server ends the connection. */
+void test_login_after_logout(void)
+{
+    /* FPLogOut() would close the DSI session too */
+    static const struct {
+        uint8_t command;
+        int code;
+    } step[] = { { AFP_LOGOUT, AFP_OK }, { AFP_LOGIN, AFPERR_MISC } };
+    static char *uam = "Cleartxt Passwrd";
+    unsigned int ret;
+    ssize_t len;
+    char byte;
+    ENTER_TEST
+    connect_server(Conn);
+    Dsi = &Conn->dsi;
+
+    if (Mac) {
+        test_skipped(T_MAC);
+        goto test_exit;
+    }
+
+    if (!User || Password[0] == '\0') {
+        test_skipped(T_CRED);
+        goto test_exit;
+    }
+
+    ret = FPopenLogin(Conn, vers, uam, User, Password);
+
+    if (is_bad_uam(ret)) {
+        test_skipped(T_UAM);
+        goto test_exit;
+    }
+
+    for (int i = 0; ret == 0 && i < 2; i++) {
+        SendInit(Dsi);
+        Dsi->commands[0] = step[i].command;
+        SetLen(Dsi, 1);
+        dsi_stream_send(Dsi, Dsi->commands, Dsi->datalen);
+        dsi_cmd_receive(Dsi);
+        ret = ntohl(Dsi->header.dsi_code) != (uint32_t)step[i].code;
+    }
+
+    while (ret == 0 && (len = read(Dsi->socket, &byte, 1)) != 0) {
+        ret = len < 0;
+    }
+
+    if (ret) {
+        test_failed();
+    }
+
+test_exit:
+    CloseClientSocket(Dsi->socket);
+    exit_test("Logintest:login_after_logout: a login after FPLogout is refused");
+}
+
 /* FPLoginExt + No User Authent via AFPopenLoginExt_pwd directly, bypassing
  * the FPopenLoginExt wrapper. Validates the post-B1 wire format
  * independently of the wrapper's version-branching. AFP >= 3.0 only. */

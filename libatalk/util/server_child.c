@@ -50,6 +50,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -57,9 +58,9 @@
 
 #include <atalk/compat.h>
 #include <atalk/constant_time.h>
-#include <atalk/errchk.h>
 #include <atalk/logger.h>
 #include <atalk/server_child.h>
+#include <atalk/server_ipc.h>
 #include <atalk/util.h>
 
 #ifndef WEXITSTATUS
@@ -123,7 +124,7 @@ static inline void unhash_child(afp_child_t *child)
  * @param[in] pid     process ID of the session
  * @returns the child, or NULL for an unknown pid
  */
-afp_child_t *server_child_resolve(server_child_t *childs, id_t pid)
+static afp_child_t *server_child_resolve(server_child_t *childs, id_t pid)
 {
     afp_child_t *child;
 
@@ -164,13 +165,12 @@ server_child_t *server_child_alloc(int connections)
  *
  * @param[in,out] children  child table
  * @param[in]     pid       process ID of the session
- * @param[in]     ipc_fd    IPC socket of the session
- * @param[in]     hint_fd   write end of the hint pipe of the session, or -1
+ * @param[in]     own       the parent's ends of the session's channels
  * @returns the child, or NULL at the session limit, for a missing process, or
  *          when calloc fails
  */
-afp_child_t *server_child_add(server_child_t *children, pid_t pid, int ipc_fd,
-                              int hint_fd)
+afp_child_t *server_child_add(server_child_t *children, pid_t pid,
+                              const struct ipc_ends *own)
 {
     afp_child_t *child = NULL;
 
@@ -200,8 +200,10 @@ afp_child_t *server_child_add(server_child_t *children, pid_t pid, int ipc_fd,
     }
 
     child->afpch_pid = pid;
-    child->afpch_ipc_fd = ipc_fd;
-    child->afpch_hint_fd = hint_fd;
+    child->afpch_ipc_fd = own->ipc;
+    child->afpch_pass_fd = own->pass;
+    child->afpch_hint_fd = own->hint;
+    child->afpch_handfd = -1;
     child->afpch_logintime = time(NULL);
     hash_child(children->servch_table, child);
     children->servch_count++;
@@ -209,15 +211,88 @@ exit:
     return child;
 }
 
+/*! @brief Wipe and free memory, which a session forked later inherits */
+static void wipe_free(void *data, size_t len)
+{
+    if (data != NULL) {
+        explicit_bzero(data, len);
+        free(data);
+    }
+}
+
+/*!
+ * @brief Close a child entry's descriptors, and wipe and free the entry
+ *
+ * @param[in] child  entry, not used again
+ */
+static void child_release(afp_child_t *child)
+{
+    char *const strings[] = { child->afpch_hostname, child->afpch_volumes };
+    const int fds[] = {
+        child->afpch_ipc_fd, child->afpch_pass_fd, child->afpch_hint_fd,
+        child->afpch_handfd
+    };
+
+    for (size_t i = 0; i < sizeof(fds) / sizeof(fds[0]); i++) {
+        if (fds[i] >= 0) {
+            close(fds[i]);
+        }
+    }
+
+    wipe_free(child->afpch_clientid, child->afpch_idlen);
+    wipe_free(child->afpch_sessiontoken, child->afpch_sessiontoken_len);
+
+    for (size_t i = 0; i < sizeof(strings) / sizeof(strings[0]); i++) {
+        if (strings[i] != NULL) {
+            wipe_free(strings[i], strlen(strings[i]));
+        }
+    }
+
+    wipe_free(child, sizeof(*child));
+}
+
+/*!
+ * @brief Keep the parent's copy of a reconnect pair end passed to a session
+ *
+ * The copy closes with the session's next DSI_RUNNING report. Replacing it ends
+ * the other session's wait on its pair.
+ *
+ * @param[in,out] child  the session
+ * @param[in]     fd     the end, which the entry owns after the call, or -1
+ */
+static void keep_handed_end(afp_child_t *child, int fd)
+{
+    if (child->afpch_handfd >= 0) {
+        /* a message in flight or a session forked since can hold a copy */
+        shutdown(child->afpch_handfd, SHUT_RDWR);
+        close(child->afpch_handfd);
+    }
+
+    child->afpch_handfd = fd;
+}
+
+/*!
+ * @brief Close what the parent keeps of an ended session's descriptor channel
+ *
+ * @param[in,out] child  the ended session's entry
+ */
+void server_child_ended(afp_child_t *child)
+{
+    if (child->afpch_pass_fd >= 0) {
+        close(child->afpch_pass_fd);
+        child->afpch_pass_fd = -1;
+    }
+
+    keep_handed_end(child, -1);
+}
+
 /*!
  * @brief Remove a session process from the child table and free its entry
  *
- * The call closes the IPC socket and the hint pipe of the session. It returns
- * the closed IPC descriptor, so child_handler can drop it from the poll set.
- *
  * @param[in,out] children  child table
  * @param[in]     pid       process ID of the session
- * @returns the closed IPC descriptor, or -1 for an unknown pid
+ * @returns the closed IPC descriptor, or -1 for an unknown pid or for a
+ *          session whose IPC pipe the parent closed before
  */
 int server_child_remove(server_child_t *children, pid_t pid)
 {
@@ -229,36 +304,10 @@ int server_child_remove(server_child_t *children, pid_t pid)
     }
 
     unhash_child(child);
-
-    if (child->afpch_clientid) {
-        free(child->afpch_clientid);
-        child->afpch_clientid = NULL;
-    }
-
-    if (child->afpch_sessiontoken) {
-        explicit_bzero(child->afpch_sessiontoken,
-                       child->afpch_sessiontoken_len);
-        free(child->afpch_sessiontoken);
-        child->afpch_sessiontoken = NULL;
-    }
-
-    if (child->afpch_hostname) {
-        free(child->afpch_hostname);
-        child->afpch_hostname = NULL;
-    }
-
     /* In main:child_handler() we need the fd in order to remove it from the pollfd set */
     fd = child->afpch_ipc_fd;
-
-    if (fd != -1) {
-        close(fd);
-    }
-
-    if (child->afpch_hint_fd >= 0) {
-        close(child->afpch_hint_fd);
-    }
-
-    free(child);
+    server_child_ended(child);
+    child_release(child);
     children->servch_count--;
     return fd;
 }
@@ -280,31 +329,7 @@ void server_child_free(server_child_t *children)
 
         while (child) {
             tmp = child->afpch_next;
-            close(child->afpch_ipc_fd);
-
-            if (child->afpch_hint_fd >= 0) {
-                close(child->afpch_hint_fd);
-            }
-
-            if (child->afpch_clientid) {
-                free(child->afpch_clientid);
-            }
-
-            if (child->afpch_sessiontoken) {
-                explicit_bzero(child->afpch_sessiontoken,
-                               child->afpch_sessiontoken_len);
-                free(child->afpch_sessiontoken);
-            }
-
-            if (child->afpch_hostname) {
-                free(child->afpch_hostname);
-            }
-
-            if (child->afpch_volumes) {
-                free(child->afpch_volumes);
-            }
-
-            free(child);
+            child_release(child);
             child = tmp;
         }
     }
@@ -360,140 +385,91 @@ static int kill_child(afp_child_t *child)
 /*!
  * @brief Store the reconnect token of a session in a new buffer
  *
- * The token replaces an older one, which the call wipes first. The call
- * refuses a token whose uid differs from the uid of the session.
+ * The token replaces an older one, which the call wipes first.
  *
- * @param[in,out] children   child table
- * @param[in]     pid        process ID of the session
- * @param[in]     uid        user ID that the session reports
+ * @param[in,out] child      the session
  * @param[in]     token      opaque token
  * @param[in]     token_len  length of token
- * @returns 0, or -1 for an empty token, an unknown pid, another user, or a
- *          failed malloc
+ * @returns 0, or -1 for an empty token or a failed malloc
  */
-int server_child_set_session_token(server_child_t *children, pid_t pid,
-                                   uid_t uid, const void *token,
+int server_child_set_session_token(afp_child_t *child, const void *token,
                                    size_t token_len)
 {
-    EC_INIT;
-    afp_child_t *child;
-    char *sessiontoken = NULL;
+    char *sessiontoken;
 
-    if (token_len == 0 || token == NULL) {
-        return -1;
-    }
-
-    if ((sessiontoken = malloc(token_len)) == NULL) {
+    if (token_len == 0 || (sessiontoken = malloc(token_len)) == NULL) {
         return -1;
     }
 
     memcpy(sessiontoken, token, token_len);
-
-    if ((child = server_child_resolve(children, pid)) == NULL) {
-        EC_STATUS(-1);
-        goto EC_CLEANUP;
-    }
-
-    if (child->afpch_uid != uid) {
-        LOG(log_error, logtype_default,
-            "Reconnect: token update from child[%u] has wrong user", pid);
-        EC_STATUS(-1);
-        goto EC_CLEANUP;
-    }
-
-    if (child->afpch_sessiontoken) {
-        explicit_bzero(child->afpch_sessiontoken,
-                       child->afpch_sessiontoken_len);
-        free(child->afpch_sessiontoken);
-    }
-
+    wipe_free(child->afpch_sessiontoken, child->afpch_sessiontoken_len);
     child->afpch_sessiontoken = sessiontoken;
     child->afpch_sessiontoken_len = token_len;
-    sessiontoken = NULL;
-EC_CLEANUP:
-
-    if (sessiontoken) {
-        explicit_bzero(sessiontoken, token_len);
-        free(sessiontoken);
-    }
-
-    EC_EXIT;
+    return 0;
 }
 
 /*!
- * @brief Pass the socket of a reconnecting client to the session that holds its
- * token
+ * @brief Hand a reconnecting client over to the session that holds its token
  *
  * Each token comparison runs in constant time. The old session has to be
- * logged in as the same user. The call sends the DSI request ID and the
- * socket over the IPC socket of that session, and then SIGURG.
+ * another one, logged in as the same user.
  *
  * @param[in] children       child table
- * @param[in] uid            user ID of the new session
+ * @param[in] child          the new session
  * @param[in] token          reconnect token from the client
  * @param[in] token_len      length of token
- * @param[in] afp_socket     client socket to pass
  * @param[in] DSI_requestID  request ID of the reconnect request
- * @returns 1 after a transfer, 0 without a usable session, or -1 when the
- *          transfer fails
  */
-int server_child_transfer_session(server_child_t *children,
-                                  uid_t uid,
-                                  const void *token,
-                                  size_t token_len,
-                                  int afp_socket,
-                                  uint16_t DSI_requestID)
+void server_child_transfer_session(server_child_t *children,
+                                   afp_child_t *child,
+                                   const void *token,
+                                   size_t token_len,
+                                   uint16_t DSI_requestID)
 {
-    EC_INIT;
-    afp_child_t *child = NULL;
+    afp_child_t *old = NULL;
+    int pair[2] = { -1, -1 };
 
-    if (token_len == 0 || token == NULL) {
-        return 0;
-    }
-
-    for (int i = 0; i < CHILD_HASHSIZE; i++) {
-        for (child = children->servch_table[i]; child; child = child->afpch_next) {
-            if (child->afpch_sessiontoken_len == token_len
-                    && child->afpch_sessiontoken != NULL
-                    && atalk_ct_memcmp(child->afpch_sessiontoken, token, token_len) == 0) {
-                goto found;
+    for (int i = 0; child->afpch_valid && token_len != 0 && i < CHILD_HASHSIZE
+            && old == NULL; i++) {
+        for (old = children->servch_table[i]; old; old = old->afpch_next) {
+            if (old != child && old->afpch_sessiontoken_len == token_len
+                    && old->afpch_valid && old->afpch_uid == child->afpch_uid
+                    && atalk_ct_memcmp(old->afpch_sessiontoken, token,
+                                       token_len) == 0) {
+                break;
             }
         }
     }
 
-    LOG(log_note, logtype_default, "Reconnect: no matching session token");
-    EC_STATUS(0);
-    goto EC_CLEANUP;
-found:
-
-    if (!child->afpch_valid) {
-        /* hmm, client 'guess' the pid, rogue? */
-        LOG(log_error, logtype_default, "Reconnect: invalidated child[%u]",
-            child->afpch_pid);
-        EC_STATUS(0);
-        goto EC_CLEANUP;
-    } else if (child->afpch_uid != uid) {
-        LOG(log_error, logtype_default, "Reconnect: child[%u] not the same user",
-            child->afpch_pid);
-        EC_STATUS(0);
-        goto EC_CLEANUP;
+    if (old == NULL) {
+        LOG(log_note, logtype_default,
+            "Reconnect: no session of the user has the token");
+    } else if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0
+               || ipc_pass(old->afpch_pass_fd, IPC_PASS_TAKEOVER,
+                           DSI_requestID, pair[0]) != 0
+               || kill(old->afpch_pid, SIGURG) != 0
+               || ipc_pass(child->afpch_pass_fd, IPC_PASS_HANDOFF, 0,
+                           pair[1]) != 0) {
+        LOG(log_error, logtype_default,
+            "Reconnect: no hand-off to child[%u]: %s", old->afpch_pid,
+            strerror(errno));
+    } else {
+        LOG(log_note, logtype_default,
+            "Reconnect: transferring session to child[%u]", old->afpch_pid);
+        /* each kept until its session has it: XNU's collector shuts a socket
+         * that only a message in flight holds */
+        keep_handed_end(old, pair[0]);
+        keep_handed_end(child, pair[1]);
+        return;
     }
 
-    LOG(log_note, logtype_default, "Reconnect: transferring session to child[%u]",
-        child->afpch_pid);
+    (void)ipc_pass(child->afpch_pass_fd, IPC_PASS_HANDOFF, 0, -1);
 
-    if (writet(child->afpch_ipc_fd, &DSI_requestID, 2, 0, 2) != 2) {
-        LOG(log_error, logtype_default, "Reconnect: error sending DSI id to child[%u]",
-            child->afpch_pid);
-        EC_STATUS(-1);
-        goto EC_CLEANUP;
+    for (int i = 0; i < 2; i++) {
+        if (pair[i] >= 0) {
+            close(pair[i]);
+        }
     }
-
-    EC_ZERO_LOG(send_fd(child->afpch_ipc_fd, afp_socket));
-    EC_ZERO_LOG(kill(child->afpch_pid, SIGURG));
-    EC_STATUS(1);
-EC_CLEANUP:
-    EC_EXIT;
 }
 
 
@@ -503,107 +479,47 @@ EC_CLEANUP:
  *
  * Another session with the same client ID and another boot time belongs to a
  * client that rebooted. The call ends it through kill_child when it has the
- * same user. The entry of pid takes ownership of id and records the boot
- * time and the user.
+ * same user.
  *
  * @param[in,out] children  child table
- * @param[in]     pid       process ID of the session
- * @param[in]     uid       user ID of the session
+ * @param[in,out] self      the session, which owns id after the call
  * @param[in]     idlen     length of id
- * @param[in]     id        client ID, owned by the table afterwards
+ * @param[in]     id        client ID
  * @param[in]     boottime  boot time that the client reports
  */
-void server_child_kill_one_by_id(server_child_t *children, pid_t pid,
-                                 uid_t uid, uint32_t idlen, char *id, uint32_t boottime)
+void server_child_kill_one_by_id(server_child_t *children, afp_child_t *self,
+                                 uint32_t idlen, char *id, uint32_t boottime)
 {
-    afp_child_t *child, *tmp;
-    int i;
-
-    for (i = 0; i < CHILD_HASHSIZE; i++) {
-        child = children->servch_table[i];
-
-        while (child) {
-            tmp = child->afpch_next;
-
-            if (child->afpch_pid != pid) {
-                if (child->afpch_idlen == idlen
-                        && memcmp(child->afpch_clientid, id, idlen) == 0) {
-                    if (child->afpch_boottime != boottime) {
-                        /* Client rebooted */
-                        if (uid == child->afpch_uid) {
-                            kill_child(child);
-                            LOG(log_warning, logtype_default,
-                                "Terminated disconnected child[%u], client rebooted.",
-                                child->afpch_pid);
-                        } else {
-                            LOG(log_warning, logtype_default,
-                                "Session with different pid[%u]", child->afpch_pid);
-                        }
-                    } else {
-                        /* One client with multiple sessions */
-                        LOG(log_debug, logtype_default,
-                            "Found another session[%u] for client[%u]", child->afpch_pid, pid);
-                    }
-                }
-            } else {
-                /* update childs own slot */
-                child->afpch_boottime = boottime;
-
-                if (child->afpch_clientid) {
-                    free(child->afpch_clientid);
-                }
-
-                LOG(log_debug, logtype_default, "Setting client ID for %u", child->afpch_pid);
-                child->afpch_uid = uid;
-                child->afpch_valid = 1;
-                child->afpch_idlen = idlen;
-                child->afpch_clientid = id;
-            }
-
-            child = tmp;
-        }
-    }
-}
-
-/*!
- * @brief Mark the entry of a session as logged in, with its user and client
- * address
- *
- * @param[in,out] children        child table
- * @param[in]     pid             process ID of the session
- * @param[in]     uid             user ID of the session
- * @param[in]     client_address  client address, or NULL
- */
-void server_child_login_done(server_child_t *children, pid_t pid,
-                             uid_t uid, const char *client_address)
-{
-    afp_child_t *child;
-    afp_child_t *tmp;
-
     for (int i = 0; i < CHILD_HASHSIZE; i++) {
-        child = children->servch_table[i];
-
-        while (child) {
-            tmp = child->afpch_next;
-
-            if (child->afpch_pid == pid) {
-                /* update childs own slot */
-                LOG(log_debug, logtype_default, "Setting client ID for %u", child->afpch_pid);
-                child->afpch_uid = uid;
-                child->afpch_valid = 1;
-
-                if (child->afpch_hostname) {
-                    free(child->afpch_hostname);
-                }
-
-                child->afpch_hostname = client_address
-                                        ? strdup(client_address)
-                                        : NULL;
+        for (afp_child_t *child = children->servch_table[i]; child;
+                child = child->afpch_next) {
+            if (child == self || child->afpch_idlen != idlen
+                    || memcmp(child->afpch_clientid, id, idlen) != 0) {
+                continue;
             }
 
-            child = tmp;
+            if (child->afpch_boottime == boottime) {
+                /* One client with multiple sessions */
+                LOG(log_debug, logtype_default,
+                    "Found another session[%u] for client[%u]",
+                    child->afpch_pid, self->afpch_pid);
+            } else if (child->afpch_uid == self->afpch_uid) {
+                /* Client rebooted */
+                kill_child(child);
+                LOG(log_warning, logtype_default,
+                    "Terminated disconnected child[%u], client rebooted.",
+                    child->afpch_pid);
+            } else {
+                LOG(log_warning, logtype_default,
+                    "Session with different pid[%u]", child->afpch_pid);
+            }
         }
     }
+
+    wipe_free(self->afpch_clientid, self->afpch_idlen);
+    self->afpch_boottime = boottime;
+    self->afpch_idlen = idlen;
+    self->afpch_clientid = id;
 }
 
 /*!

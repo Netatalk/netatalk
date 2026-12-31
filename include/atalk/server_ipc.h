@@ -26,6 +26,22 @@
 #define IPC_CACHE_HINT       5  /*!< Cross-process dircache invalidation hint */
 #define IPC_SESSIONTOKEN     6  /*!< pass opaque reconnect token */
 
+/* Descriptors passed to a session; a message without one is a refusal */
+#define IPC_PASS_HANDOFF     1  /*!< the new session's end of a reconnect pair */
+#define IPC_PASS_TAKEOVER    2  /*!< the old session's end of that pair */
+
+struct ipc_pass {
+    uint16_t kind;       /*!< one of the IPC_PASS_* values */
+    uint16_t requestID;  /*!< of the reconnect request, for IPC_PASS_TAKEOVER */
+};
+
+/* One side's ends of a session's channels */
+struct ipc_ends {
+    int ipc;   /*!< messages from the session */
+    int pass;  /*!< descriptors for the session */
+    int hint;  /*!< cache hints for the session */
+};
+
 /* Cache hint types — carried in struct ipc_cache_hint_payload.event */
 #define CACHE_HINT_REFRESH          0  /*!< ostat + dir_modify(DCMOD_STAT) */
 #define CACHE_HINT_DELETE           1  /*!< direct dir_remove() by CNID */
@@ -58,7 +74,12 @@ _Static_assert(CACHE_HINT_REFRESH < CACHE_HINT_COUNT
 /* Longest a buffered hint waits for its batch to go out */
 #define HINT_FLUSH_INTERVAL_MS  50
 
-extern int ipc_server_read(server_child_t *children, int fd);
+extern int  ipc_channels_open(struct ipc_ends *own, struct ipc_ends *session);
+extern void ipc_ends_close(const struct ipc_ends *ends);
+extern int  ipc_pass(int sock, uint16_t kind, uint16_t requestID, int fd);
+extern int  ipc_passed(const AFPObj *obj, uint16_t kind, uint16_t *requestID,
+                       bool wait);
+extern int ipc_server_read(server_child_t *children, afp_child_t *child);
 extern int ipc_child_write(AFPObj *obj, uint16_t command, size_t len,
                            const void *token);
 extern int ipc_child_state(AFPObj *obj, uint16_t state);

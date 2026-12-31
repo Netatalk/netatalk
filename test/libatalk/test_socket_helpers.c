@@ -30,6 +30,7 @@
 #endif
 
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
 #include <stdio.h>
@@ -418,6 +419,7 @@ static int test_wait_clamps_timeout(void)
  */
 static int test_recv_fd_wait_after_signal(void)
 {
+    char byte;
     int pair[2];
     int ok;
 
@@ -429,7 +431,8 @@ static int test_recv_fd_wait_after_signal(void)
     poll_calls = 0;
     clock_now = 0;
     clock_step = 600;
-    ok = recv_fd(pair[1], 1) == -1 && poll_calls == 2 && poll_timeout == 1400;
+    ok = recv_fd(pair[1], &byte, sizeof(byte), 2) == -1 && poll_calls == 2
+         && poll_timeout == 1400;
     poll_eintr = -1;
     clock_step = 0;
     close(pair[0]);
@@ -439,15 +442,17 @@ static int test_recv_fd_wait_after_signal(void)
 
 /*!
  * @brief recv_fd() on a non-blocking socket waits for a descriptor that comes
- *        after its wait began, and takes it
+ *        after its wait began, and takes it close-on-exec
  *
  * @returns 1, else 0
  */
 static int test_recv_fd_waits(void)
 {
     struct timespec delay = { .tv_nsec = 200 * 1000 * 1000 };
+    char byte = 'x';
     int pair[2];
     int status;
+    int cloexec;
     int fd;
     pid_t pid;
 
@@ -465,10 +470,11 @@ static int test_recv_fd_waits(void)
 
     if (pid == 0) {
         nanosleep(&delay, NULL);
-        _exit(send_fd(pair[0], pair[0]) == 0 ? 0 : 1);
+        _exit(send_fd(pair[0], &byte, sizeof(byte), pair[0]) == 0 ? 0 : 1);
     }
 
-    fd = recv_fd(pair[1], 1);
+    fd = recv_fd(pair[1], &byte, sizeof(byte), 2);
+    cloexec = fd != -1 && (fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0;
     close(pair[0]);
     close(pair[1]);
 
@@ -477,7 +483,7 @@ static int test_recv_fd_waits(void)
     }
 
     return waitpid(pid, &status, 0) == pid && WIFEXITED(status)
-           && WEXITSTATUS(status) == 0 && fd != -1;
+           && WEXITSTATUS(status) == 0 && cloexec;
 }
 
 /*!

@@ -258,6 +258,39 @@ int main(void)
     report(capped && file_has(path, "line five: written", NULL)
            && fcntl(old, F_GETFD) == -1 && errno == EBADF,
            "a log file deleted while writes fail is created again, and the old one let go");
+    /* the file's name cannot be reached while writes to it fail */
+    old = type_configs[logtype_default].fd;
+    rename(dir, away);
+    capped = cap_file_size(old, 0, &saved) == 0;
+    LOG(log_error, logtype_afpd, "line nine: lost");
+    cap_file_size(-1, 0, &saved);
+    LOG(log_error, logtype_afpd, "line ten: written");
+    rename(away, dir);
+    report(capped && type_configs[logtype_default].fd == old
+           && file_has(path, "lost 1 log lines", "line ten: written"),
+           "a log file whose name cannot be reached is kept");
+    /* the same, and the file is deleted */
+    unlink(path);
+
+    /* NFS renames an open file instead */
+    if (fstat(old, &st) == 0 && st.st_nlink > 0) {
+        tests_run++;
+        printf("ok %d - a deleted log file that cannot be created again is let go"
+               " # SKIP this file system keeps a name for it\n", tests_run);
+    } else {
+        rename(dir, away);
+        capped = cap_file_size(old, 0, &saved) == 0;
+        LOG(log_error, logtype_afpd, "line eleven: lost");
+        capped = capped && fcntl(old, F_GETFD) == -1;
+        cap_file_size(-1, 0, &saved);
+        LOG(log_error, logtype_afpd, "line twelve: lost");
+        rename(away, dir);
+        LOG(log_error, logtype_afpd, "line thirteen: written");
+        report(capped && file_has(path, "lost 2 log lines", "line thirteen: written"),
+               "a deleted log file that cannot be created again is let go");
+    }
+
+    close(type_configs[logtype_default].fd);
 
     if (stranger >= 0) {
         close(stranger);

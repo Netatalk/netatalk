@@ -39,6 +39,8 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <unistd.h>
 
 #include <atalk/util.h>
@@ -139,4 +141,36 @@ int atalk_sigpipe_drain(void)
 
         return -1;
     }
+}
+
+/*!
+ * @brief Wait until fd is readable or closed, or the end flag is set
+ *
+ * The flag's handler has to call atalk_sigpipe_notify(). The wait swallows the
+ * wake-ups of other handlers, whose flags stay for the caller.
+ *
+ * @param[in] fd      descriptor to wait for
+ * @param[in] ending  the end flag, or NULL
+ * @returns 0 for fd, or -1 for the flag or an error
+ */
+int atalk_sigpipe_wait(int fd, const volatile sig_atomic_t *ending)
+{
+    struct pollfd p[2] = {
+        { .fd = fd, .events = POLLIN },
+        { .fd = sigpipe_fd[0], .events = POLLIN },
+    };
+
+    while (ending == NULL || !*ending) {
+        if (poll(p, 2, -1) < 0) {
+            if (errno != EINTR) {
+                return -1;
+            }
+        } else if (p[0].revents != 0) {
+            return 0;
+        } else if (atalk_sigpipe_drain() != 0) {
+            return -1;
+        }
+    }
+
+    return -1;
 }

@@ -30,7 +30,7 @@
 typedef struct afp_child {
     pid_t     afpch_pid;       /*!< afpd worker process pid (from the worker afpd process )*/
     uid_t     afpch_uid;       /*!< user id of connected client (from the worker afpd process) */
-    int       afpch_valid;     /*!< 1 if we have a clientid */
+    int       afpch_valid;     /*!< 1 once the login report set afpch_uid */
     int       afpch_killed;    /*!< 1 if we already tried to kill the client */
     uint32_t  afpch_boottime;  /*!< client boot time (from the mac client) */
     time_t    afpch_logintime; /*!< time the child was added */
@@ -38,11 +38,13 @@ typedef struct afp_child {
     char     *afpch_clientid;  /*!< clientid (from the Mac client) */
     size_t    afpch_sessiontoken_len; /*!< reconnect token length */
     char     *afpch_sessiontoken; /*!< opaque reconnect token */
-    int       afpch_ipc_fd;    /*!< socket for IPC bw afpd parent and childs */
+    int       afpch_ipc_fd;    /*!< pipe read/parent end for the child's IPC messages */
+    int       afpch_pass_fd;   /*!< parent end of the socket that passes the child descriptors */
     int       afpch_hint_fd;   /*!< pipe write/parent end for sending cache hints to child */
     char     *afpch_hostname;  /*!< hostname or address of the connected client */
     int16_t   afpch_state;     /*!< state of AFP session (eg active, sleeping, disconnected) */
     char     *afpch_volumes;   /*!< mounted volumes */
+    int       afpch_handfd;    /*!< copy of the reconnect pair end passed to the child, or -1 */
     struct afp_child **afpch_prevp;
     struct afp_child *afpch_next;
 } afp_child_t;
@@ -55,25 +57,26 @@ typedef struct {
                                                    * of AFP sesssions */
 } server_child_t;
 
+struct ipc_ends;
+
 /* server_child.c */
 extern server_child_t *server_child_alloc(int);
-extern afp_child_t *server_child_add(server_child_t *, pid_t, int ipc_fd,
-                                     int hint_fd);
+extern afp_child_t *server_child_add(server_child_t *, pid_t,
+                                     const struct ipc_ends *own);
 extern int  server_child_remove(server_child_t *, pid_t);
+extern void server_child_ended(afp_child_t *child);
 extern void server_child_free(server_child_t *);
-extern afp_child_t *server_child_resolve(server_child_t *childs, id_t pid);
 extern void server_child_kill(server_child_t *, int);
-extern void server_child_kill_one_by_id(server_child_t *children, pid_t pid,
-                                        uid_t, uint32_t len, char *id,
-                                        uint32_t boottime);
-extern int  server_child_set_session_token(server_child_t *children, pid_t pid,
-                                           uid_t uid, const void *token, size_t token_len);
-extern int  server_child_transfer_session(server_child_t *children, uid_t uid,
-                                          const void *token, size_t token_len, int afp_socket,
+extern void server_child_kill_one_by_id(server_child_t *children,
+                                        afp_child_t *self, uint32_t len,
+                                        char *id, uint32_t boottime);
+extern int  server_child_set_session_token(afp_child_t *child,
+                                           const void *token, size_t token_len);
+extern void server_child_transfer_session(server_child_t *children,
+                                          afp_child_t *child,
+                                          const void *token, size_t token_len,
                                           uint16_t DSI_requestID);
 extern void server_child_handler(server_child_t *);
-extern void server_child_login_done(server_child_t *children, pid_t pid,
-                                    uid_t, const char *client_address);
 extern void server_reset_signal(void);
 
 #endif

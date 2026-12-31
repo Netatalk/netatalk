@@ -341,6 +341,18 @@ cmp -s "$SIG_CONF" /tmp/su_sig || fail "the signature changed across a restart"
 cmp -s "$UUID_CONF" /tmp/su_uuid || fail "a volume uuid changed across a restart"
 pass "the signature and volume uuids are generated once under vol dbpath and kept"
 
+# --- an afpd started with stdin closed opens its log as descriptor 0
+stop_netatalk $USER1
+su $USER1 -c ": > $LOG1"
+su $USER1 -c "afpd -d -u -F $CONF/afp.conf 0<&-" > /tmp/su_out 2>&1 &
+wait_for 10 afp_listening 5548 \
+    || fail "afpd did not start with stdin closed (see /tmp/su_out and $LOG1)"
+owner_afparg -s files -f FPEnumerateExt > /dev/null \
+    || fail "a volume of an afpd started with stdin closed did not open"
+wait_for 10 grep -q "Login by $USER1" $LOG1 \
+    || fail "a session of an afpd started with stdin closed does not log"
+pass "a session of an afpd started with stdin closed logs to the file"
+
 # --- a volume hook runs as the serving user: the process has no privilege
 # to drop, so afprun() runs the command as what it already is
 stop_netatalk $USER1
@@ -377,8 +389,16 @@ wait_for 10 only_afpd_parent \
 drop_lines=$(($(wc -l < "$LOG1") + 0))
 {
     printf '\000\004\000\001\000\000\000\000\000\000\000\000\000\000\000\000'
-    sleep 1
-} | timeout 3 nc 127.0.0.1 5548 > /dev/null 2>&1 || true
+    sleep 5
+} | timeout 8 nc 127.0.0.1 5548 > /dev/null 2>&1 &
+drop_client=$!
+child_leads_group() {
+    clg_pid=$(pgrep -P "$(pgrep -o -u $USER1 afpd)" afpd) \
+        && [ "$(cut -d ' ' -f 5,6 "/proc/$clg_pid/stat")" = "$clg_pid $clg_pid" ]
+}
+wait_for 4 child_leads_group \
+    || fail "a session does not lead a process group of its own"
+wait $drop_client || true
 # only lines written after the drop count, as controller_started reads a log
 dropped_child_terminated() {
     tail -n +"$((drop_lines + 1))" "$LOG1" \

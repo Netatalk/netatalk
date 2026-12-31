@@ -37,8 +37,8 @@ supported password-change exchange runs. UAM error mapping and cleanup
 are module-specific; do not assume that every implementation supplies
 the same password-change, PAM session, or credential behavior. Logout
 closes forks and volumes, runs the UAM's logout, and leaves only the
-login commands and FPLogout available. A login request on a logged-in
-session gets `kFPMiscErr` and the session ends.
+login commands and FPLogout in the command table. A session's second login
+request gets `kFPMiscErr` and ends the session, also after a logout.
 
 ## Credential backends
 
