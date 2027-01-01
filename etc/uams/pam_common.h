@@ -25,7 +25,8 @@ typedef struct pam_message uams_pam_message;
 struct uams_pam_answers {
     const char *user;
     const char *password;
-    const char *oldpw;  /*!< for a prompt that names the current password, or NULL */
+    const char *oldpw;  /*!< at a change, for a prompt that names the current one */
+    int calls;          /*!< at a change, how often PAM has asked */
 };
 
 /* hidden, as afpd loads each module's copy with RTLD_GLOBAL */
@@ -35,6 +36,8 @@ extern int uams_pam_conv(int num_msg, uams_pam_message **msg,
 extern void uams_pam_log(enum loglevels level, const char *uam,
                          pam_handle_t *pamh, const char *user,
                          const char *step, int err);
+extern int uams_pam_change(void *obj, const char *user, const char *oldpw,
+                           const char *newpw);
 #pragma GCC visibility pop
 
 #endif /* UAMS_PAM_COMMON_H */

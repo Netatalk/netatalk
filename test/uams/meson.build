@@ -126,6 +126,22 @@ test(
     suite: 'unit',
 )
 
+changepw_randnum_test = executable(
+    'changepw_randnum_test',
+    'test_changepw.c',
+    include_directories: root_includes,
+    dependencies: [crack, libgcrypt],
+    link_with: libatalk,
+    c_args: ['-DTEST_CHANGEPW_RANDNUM'],
+    install: false,
+)
+
+test(
+    'Randnum password change',
+    changepw_randnum_test,
+    suite: 'unit',
+)
+
 if have_pam
     dhx_pam_logincont_bounds_test = executable(
         'dhx_pam_logincont_bounds_test',
@@ -238,6 +254,28 @@ if have_pam
         login_request_dhx2_pam_test,
         suite: 'unit',
     )
+
+    foreach uam, uam_deps : {
+        'PAM': [bstring],
+        'DHX': [libgcrypt],
+        'DHX2': [iniparser, libgcrypt],
+    }
+        changepw_test = executable(
+            'changepw_' + uam.to_lower() + '_test',
+            'test_changepw.c',
+            include_directories: [pam_includes, root_includes],
+            dependencies: [pam, uam_deps],
+            link_with: libatalk,
+            c_args: ['-DTEST_CHANGEPW_' + uam],
+            install: false,
+        )
+
+        test(
+            uam + ' password change',
+            changepw_test,
+            suite: 'unit',
+        )
+    endforeach
 endif
 
 if have_krb5_uam

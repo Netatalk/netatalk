@@ -247,3 +247,9 @@ To allow users to change their passwords remotely through the client, set the **
 This depends on the UAM in use and is not supported by all of them.
 Notably, the PAM-based UAMs support this feature, while those based on classic UNIX passwords do not.
 The legacy Randnum UAM supports password changes, but the SRP UAM does not.
+
+- Users cannot change the password of another account.
+- On macOS and OpenBSD, the PAM-based UAMs store no new password, even if the client reports success.
+- With SSSD, users can change only an expired password.
+  To let them change a valid one, add *allow_chauthtok_by_root* (SSSD 2.11 or later)
+  to the **pam_sss.so** password line that the **netatalk** PAM service uses.

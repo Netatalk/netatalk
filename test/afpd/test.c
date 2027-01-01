@@ -962,17 +962,72 @@ static char dsp_uam_name[] = "dsp_user";
 static int dsp_uam_answer = AFP_OK;
 
 /*!
- * @brief A UAM's login that accepts any request as dsp_uam_pwd
+ * @brief A UAM's login that accepts any request as dsp_uam_pwd, under the name
+ *        that its uid has on the system
  *
  * @returns dsp_uam_answer, AFP_OK or AFPERR_PWDEXPR
  */
-static int dsp_uam_login(void *uam_obj _U_, struct passwd **pwd,
+static int dsp_uam_login(void *uam_obj, struct passwd **pwd,
                          char *ibuf _U_, int ibuflen _U_, char *rbuf _U_,
                          size_t *rbuflen)
 {
+    const struct passwd *account = getpwuid(dsp_uam_pwd.pw_uid);
+
+    if (account != NULL) {
+        strlcpy(((AFPObj *)uam_obj)->username, account->pw_name, MAXUSERLEN);
+    }
+
     *pwd = &dsp_uam_pwd;
     *rbuflen = 0;
     return dsp_uam_answer;
+}
+
+/*!
+ * @brief A UAM's password change for a dsp_change_request() and dsp_uam_pwd
+ *
+ * @returns AFP_OK as root, where the process can be it, and with SIGCHLD's
+ *          default action, else AFPERR_MISC
+ */
+static int dsp_uam_change(void *uam_obj _U_, char *name _U_,
+                          struct passwd *pwd, char *ibuf, int ibuflen,
+                          char *rbuf _U_, size_t *rbuflen _U_)
+{
+    struct sigaction action;
+    return pwd->pw_uid == dsp_uam_pwd.pw_uid
+           && ibuflen == 4 && memcmp(ibuf, "data", 4) == 0
+           && geteuid() == getuid()
+           && sigaction(SIGCHLD, NULL, &action) == 0
+           && action.sa_handler == SIG_DFL
+           && !(action.sa_flags & SA_NOCLDWAIT) ? AFP_OK : AFPERR_MISC;
+}
+
+/*!
+ * @brief Write an FPChangePassword through the UAM named uam for user, whose
+ *        name is empty from AFP 3.0 on, into request
+ *
+ * @returns its length
+ */
+static size_t dsp_change_request(uint8_t *request, const char *uam,
+                                 const char *user)
+{
+    const char *const names[] = { uam, user };
+    size_t len = 0;
+    request[len++] = AFP_CHANGEPW;
+    request[len++] = 0;
+
+    for (int i = 0; i < 2; i++) {
+        const size_t n = strlen(names[i]);
+        request[len++] = (uint8_t)n;
+        memcpy(request + len, names[i], n);
+        len += n;
+
+        if (len % 2 != 0) {
+            request[len++] = 0;
+        }
+    }
+
+    memcpy(request + len, "data", 4);
+    return len + 4;
 }
 
 /*!
@@ -1039,6 +1094,30 @@ static bool dsp_asks(int peer, uint16_t reqid, uint8_t command, int code)
 }
 
 /*!
+ * @brief Send a session an FPChangePassword through the UAM named uam between
+ *        two FPFlush of volume 0, which there is not, as requests 6 to 8
+ *
+ * @returns whether the first answers AFPERR_PWDEXPR, the change AFP_OK, and
+ *          the last AFPERR_PARAM
+ */
+static bool dsp_changes(int peer, const char *uam)
+{
+    const struct dsp_reply want[] = {
+        { DSIFUNC_CMD, 6, AFPERR_PWDEXPR }, { DSIFUNC_CMD, 7, AFP_OK },
+        { DSIFUNC_CMD, 8, AFPERR_PARAM }
+    };
+    uint8_t frames[3 * DSI_BLOCKSIZ + 64];
+    size_t len = dsi_test_frame(frames, DSIFUNC_CMD, 6, 0, 4, AFP_FLUSH);
+    const size_t n = dsp_change_request(frames + len + DSI_BLOCKSIZ, uam, "");
+    dsi_test_header(frames + len, DSIFUNC_CMD, 7, 0, (uint32_t)n);
+    len += DSI_BLOCKSIZ + n;
+    len += dsi_test_frame(frames + len, DSIFUNC_CMD, 8, 0, 4, AFP_FLUSH);
+    return write(peer, frames, len) == (ssize_t)len
+           && dsp_reply_is(peer, &want[0]) && dsp_reply_is(peer, &want[1])
+           && dsp_reply_is(peer, &want[2]);
+}
+
+/*!
  * @brief Send a session an FPLogout as request reqid
  *
  * @returns whether it answers AFP_OK and its logout reports on out while
@@ -1098,10 +1177,7 @@ static int dsp_login(uid_t uid, bool logout, int code)
         ret = dsi_test_no_loopback(err) ? TEST_SKIP : -1;
     } else {
         if (dsp_logs_in(peer, 1, uam, code)
-                && (dsp_uam_answer == AFP_OK
-                    || (dsp_asks(peer, 2, AFP_GETSRVPARAM, dsp_uam_answer)
-                        /* its answer without the set password option */
-                        && dsp_asks(peer, 3, AFP_CHANGEPW, AFPERR_NOOP)))
+                && (dsp_uam_answer == AFP_OK || dsp_changes(peer, uam))
                 && (!logout
                     || (dsp_logs_out(peer, 4, out[0])
                         && dsp_asks(peer, 5, AFP_GETSRVPARAM, AFPERR_NOOP)))
@@ -1216,18 +1292,108 @@ static int utest_logout_logs_out(void)
 }
 
 /*!
- * @brief After a login with an expired password FPChangePassword runs, and
- *        another command gets AFPERR_PWDEXPR
+ * @brief After a login with an expired password the other commands get
+ *        AFPERR_PWDEXPR until an FPChangePassword, which the UAM does as root
+ *        under root
  *
- * @returns 0, -1, or TEST_SKIP without loopback
+ * @returns 0, -1, or TEST_SKIP without loopback or a name for the account
  */
 static int utest_login_expired(void)
 {
+    static const char uam[] = "dsp login";
+    const unsigned char passwdbits = obj.options.passwdbits;
     int ret;
+
+    /* FPChangePassword looks the account up by its name */
+    if (getpwuid(DSP_USER) == NULL) {
+        return TEST_SKIP;
+    }
+
+    if (uam_register(UAM_SERVER_CHANGEPW, "dsp", uam, dsp_uam_change) != 0) {
+        return -1;
+    }
+
+    obj.options.passwdbits = PASSWD_SET;
     dsp_uam_answer = AFPERR_PWDEXPR;
     ret = dsp_login(DSP_USER, true, AFP_OK);
     dsp_uam_answer = AFP_OK;
+    obj.options.passwdbits = passwdbits;
+    uam_unregister(UAM_SERVER_CHANGEPW, uam);
     return ret;
+}
+
+/*!
+ * @brief FPChangePassword over AFP 2.2 takes the session's account alone, with
+ *        'set password' on and through a UAM that has a change, and only then
+ *        ends the expired-password mode; the session keeps its euid and its
+ *        SIGCHLD action
+ *
+ * @returns 0, the number of the case whose check fails, or TEST_SKIP when an
+ *          account has no name
+ */
+static int utest_changepw_cases(void)
+{
+    static const char uam[] = "dsp change";
+    const uid_t own = DSP_USER;
+    const struct {
+        const char *uam_name;
+        uid_t uid;
+        unsigned char passwdbits;
+        size_t cut; /* bytes that the UAM's data lacks */
+        int want;
+    } cases[] = {
+        { uam, own, PASSWD_SET, 0, AFP_OK },
+        { uam, own, PASSWD_SET, 1, AFPERR_MISC },
+        { uam, 0, PASSWD_SET, 0, AFPERR_ACCESS },
+        { uam, own, PASSWD_NOSAVE, 0, AFPERR_NOOP },
+        { "dsp none", own, PASSWD_SET, 0, AFPERR_BADUAM }
+    };
+    AFPCmd *const commands = afp_switch;
+    AFPObj session = obj;
+    int ret = 0;
+
+    if (uam_register(UAM_SERVER_CHANGEPW, "dsp", uam, dsp_uam_change) != 0) {
+        return 1;
+    }
+
+    if (seteuid(own) != 0) {
+        uam_unregister(UAM_SERVER_CHANGEPW, uam);
+        return 1;
+    }
+
+    void (*const reaping)(int) = signal(SIGCHLD, SIG_IGN);
+    dsp_uam_pwd.pw_uid = session.uid = own;
+    session.afp_version = 22;
+
+    for (int i = 0; i < 5 && ret == 0; i++) {
+        const struct passwd *account = getpwuid(cases[i].uid);
+        uint8_t request[512];
+        char rbuf[1];
+        size_t rbuflen = sizeof(rbuf);
+
+        if (account == NULL) {
+            ret = TEST_SKIP;
+            break;
+        }
+
+        const size_t len = dsp_change_request(request, cases[i].uam_name,
+                                              account->pw_name) - cases[i].cut;
+        session.options.passwdbits = cases[i].passwdbits;
+        afp_switch = preauth_switch;
+
+        if (afp_changepw(&session, (char *)request, len, rbuf, &rbuflen)
+                != cases[i].want || rbuflen != 0
+                || geteuid() != own || signal(SIGCHLD, SIG_IGN) != SIG_IGN
+                || (afp_switch == postauth_switch)
+                != (cases[i].want == AFP_OK)) {
+            ret = i + 1;
+        }
+    }
+
+    afp_switch = commands;
+    signal(SIGCHLD, reaping);
+    uam_unregister(UAM_SERVER_CHANGEPW, uam);
+    return seteuid(getuid()) == 0 ? ret : 1;
 }
 
 /*!
@@ -6279,7 +6445,11 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_logout_logs_out(), 0,
                      "FPLogout: a session logs out of its UAM once");
     TEST_int_or_skip(utest_login_expired(), 0,
-                     "FPLogin: an expired password's session is limited");
+                     "FPLogin: an expired password's session is limited to its "
+                     "change");
+    TEST_int_or_skip(utest_changepw_cases(), 0,
+                     "FPChangePassword: a session changes its own account's "
+                     "password alone");
     TEST_int_or_skip(utest_dsi_close_keeps_session_euid(vol), 0,
                      "DSI: a session closes its volumes with its own euid");
     TEST_int_or_skip(utest_dsi_close_switches_back(), 0,

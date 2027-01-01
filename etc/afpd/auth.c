@@ -540,14 +540,32 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
 }
 
 /*!
+ * @brief Give SIGCHLD its default action for a call to the UAM
+ *
+ * A PAM module that waits for a helper needs the exit status, which the
+ * session's SIGCHLD action has the kernel discard.
+ *
+ * @returns the session's action
+ */
+static struct sigaction sigchld_default(void)
+{
+    struct sigaction dfl;
+    struct sigaction reaping;
+    memset(&dfl, 0, sizeof(dfl));
+    dfl.sa_handler = SIG_DFL;
+    sigemptyset(&dfl.sa_mask);
+    sigaction(SIGCHLD, &dfl, &reaping);
+    return reaping;
+}
+
+/*!
  * @brief Run the UAM's logout with root's euid and the real gid, as its login
  * ran, and with SIGCHLD's default action
  *
  * A PAM module's close can need the rights its open had: FreeBSD's pam_xdg
  * removes its session file only as root. The supplementary groups stay the
- * session's. A module that waits for a helper needs the exit status, which
- * the session's SIGCHLD action has the kernel discard. A server that does
- * not run as root has one set of ids and switches none.
+ * session's. A server that does not run as root has one set of ids and
+ * switches none.
  *
  * @param[in] obj  session object with a logout hook
  */
@@ -556,8 +574,6 @@ void auth_logout(const AFPObj *obj)
     const uid_t euid = geteuid();
     const gid_t egid = getegid();
     const bool root = getuid() == 0;
-    struct sigaction dfl;
-    struct sigaction reaping;
 
     if (root && (seteuid(0) < 0 || setegid(getgid()) < 0)) {
         LOG(log_error, logtype_afpd,
@@ -566,15 +582,9 @@ void auth_logout(const AFPObj *obj)
             (unsigned int)getgid(), strerror(errno));
     }
 
-    memset(&dfl, 0, sizeof(dfl));
-    dfl.sa_handler = SIG_DFL;
-    sigemptyset(&dfl.sa_mask);
-    const bool reset = sigaction(SIGCHLD, &dfl, &reaping) == 0;
+    const struct sigaction reaping = sigchld_default();
     (*obj->logout)();
-
-    if (reset) {
-        sigaction(SIGCHLD, &reaping, NULL);
-    }
+    sigaction(SIGCHLD, &reaping, NULL);
 
     if (root) {
         /* the egid while the euid is root's, then the euid even where that
@@ -1465,13 +1475,14 @@ int afp_logout(AFPObj *obj, char *ibuf _U_, size_t ibuflen  _U_,
 
 
 /*!
- * @brief FPChangePassword: pass a password change to the UAM that the request
- * names
+ * @brief FPChangePassword: have the UAM that the request names change the
+ * password of the session's account, as root
  *
  * The set password option must be on. Before AFP 3.0 the request carries the
  * user name. Later versions send an empty name, and the call uses the login
- * name. A successful change installs the full command table, which ends the
- * expired-password mode.
+ * name. The egid stays the session's: on macOS a setegid() ends the lookup of
+ * a user's groups past the sixteenth. A successful change installs the full
+ * command table, which ends the expired-password mode.
  *
  * @param[in]  obj      session object
  * @param[in]  ibuf     request block
@@ -1479,7 +1490,7 @@ int afp_logout(AFPObj *obj, char *ibuf _U_, size_t ibuflen  _U_,
  * @param[out] rbuf     reply block
  * @param[out] rbuflen  reply length on return
  * @returns the UAM result, AFPERR_NOOP when the option is off, AFPERR_BADUAM,
- *          or AFPERR_PARAM
+ *          AFPERR_PARAM, or AFPERR_ACCESS for another account
  */
 int afp_changepw(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
                  size_t *rbuflen)
@@ -1544,14 +1555,24 @@ int afp_changepw(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf,
         return AFPERR_PARAM;
     }
 
-    /* send it off to the uam. we really don't use ibuflen right now. */
+    if (pwd->pw_uid != obj->uid) {
+        LOG(log_error, logtype_afpd,
+            "password change refused: this session logged in as %s",
+            obj->username);
+        return AFPERR_ACCESS;
+    }
+
     if (ibuflen < (size_t)(ibuf - start)) {
         return AFPERR_PARAM;
     }
 
     ibuflen -= (ibuf - start);
+    const struct sigaction reaping = sigchld_default();
+    become_root();
     ret = uam->u.uam_changepw(obj, username, pwd, ibuf, ibuflen,
                               rbuf, rbuflen);
+    unbecome_root();
+    sigaction(SIGCHLD, &reaping, NULL);
     LOG(log_info, logtype_afpd, "password change %s.",
         (ret == AFPERR_AUTHCONT) ? "continued" :
         (ret ? "failed" : "succeeded"));

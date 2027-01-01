@@ -27,10 +27,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <atalk/afp.h>
-#include <atalk/constant_time.h>
 #include <atalk/uam.h>
 #include <atalk/util.h>
 #include <atalk/logger.h>
@@ -333,32 +331,29 @@ static void pam_logout(void)
  * @brief Change a cleartext password with PAM
  *
  * The request holds the old and the new password, 8 bytes each, and the call
- * clears them from the request at once. Equal passwords fail with
- * AFPERR_PWDSAME. PAM authenticates the old password and runs acct_mgmt and
- * chauthtok, as root when seteuid allows it. Without root, the first echo-off
- * prompt of chauthtok gets the old password.
+ * clears them from the request at once.
  *
- * @param[in]     obj       session object, unused
+ * @param[in]     obj       session object
  * @param[in]     username  user name
  * @param[in]     pwd       user entry, unused
  * @param[in,out] ibuf      UAM data of the request, cleared on return
- * @param[in]     ibuflen   length of ibuf, unused
+ * @param[in]     ibuflen   length of ibuf, at least 16
  * @param[out]    rbuf      reply block, unused
  * @param[out]    rbuflen   unused
- * @returns AFP_OK, AFPERR_PWDSAME, AFPERR_NOTAUTH, AFPERR_ACCESS when chauthtok
- *          fails, or AFPERR_PARAM
+ * @returns AFPERR_PARAM, or the result of uams_pam_change()
  */
-static int pam_changepw(void *obj _U_, char *username,
-                        struct passwd *pwd _U_, char *ibuf, size_t ibuflen _U_,
+static int pam_changepw(void *obj, char *username,
+                        struct passwd *pwd _U_, char *ibuf, size_t ibuflen,
                         char *rbuf _U_, size_t *rbuflen _U_)
 {
     char oldpw[PASSWDLEN + 1];
     char newpw[PASSWDLEN + 1];
-    pam_handle_t *lpamh;
-    uid_t uid;
-    int PAM_error;
     int ret;
-    int is_root;
+
+    if (ibuflen < 2 * PASSWDLEN) {
+        return AFPERR_PARAM;
+    }
+
     /* Copy both passwords into stack buffers upfront */
     memcpy(oldpw, ibuf, PASSWDLEN);
     oldpw[PASSWDLEN] = '\0';
@@ -366,90 +361,7 @@ static int pam_changepw(void *obj _U_, char *username,
     newpw[PASSWDLEN] = '\0';
     /* Clear passwords from the network buffer immediately */
     explicit_bzero(ibuf, PASSWDLEN * 2);
-
-    /* Quick check for the same password */
-    if (atalk_ct_memcmp(oldpw, newpw, PASSWDLEN) == 0) {
-        explicit_bzero(oldpw, PASSWDLEN);
-        explicit_bzero(newpw, PASSWDLEN);
-        return AFPERR_PWDSAME;
-    }
-
-    answers.user = username;
-    answers.password = oldpw;
-    answers.oldpw = oldpw;
-    PAM_error = pam_start("netatalk", username, &PAM_conversation,
-                          &lpamh);
-
-    if (PAM_error != PAM_SUCCESS) {
-        uams_pam_log(log_error, "ClearTxt", NULL, username, "pam_start",
-                     PAM_error);
-        ret = AFPERR_PARAM;
-        goto changepw_done;
-    }
-
-    pam_set_item(lpamh, PAM_TTY, "afpd");
-    pam_set_item(lpamh, PAM_RHOST, hostname);
-    /* We might need to do this as root */
-    uid = geteuid();
-    is_root = (seteuid(0) == 0);
-
-    if (!is_root) {
-        LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", 0);
-    }
-
-    struct sigaction sa_dfl2 = {0}, sa_old2;
-    int sigchld_saved2;
-    sa_dfl2.sa_handler = SIG_DFL;
-    sigemptyset(&sa_dfl2.sa_mask);
-    sigchld_saved2 = (sigaction(SIGCHLD, &sa_dfl2, &sa_old2) == 0);
-    PAM_error = pam_authenticate(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        uams_pam_log(log_info, "ClearTxt", lpamh, username, "pam_authenticate",
-                     PAM_error);
-
-        if (sigchld_saved2) {
-            sigaction(SIGCHLD, &sa_old2, NULL);
-        }
-
-        ret = AFPERR_NOTAUTH;
-        goto changepw_restore_uid;
-    }
-
-    PAM_error = pam_acct_mgmt(lpamh, 0);
-
-    if (sigchld_saved2) {
-        sigaction(SIGCHLD, &sa_old2, NULL);
-    }
-
-    if (PAM_error != PAM_SUCCESS) {
-        uams_pam_log(log_info, "ClearTxt", lpamh, username, "pam_acct_mgmt",
-                     PAM_error);
-        ret = AFPERR_NOTAUTH;
-        goto changepw_restore_uid;
-    }
-
-    answers.password = newpw;
-    PAM_error = pam_chauthtok(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        uams_pam_log(log_info, "ClearTxt", lpamh, username, "pam_chauthtok",
-                     PAM_error);
-        ret = AFPERR_ACCESS;
-        goto changepw_restore_uid;
-    }
-
-    ret = AFP_OK;
-changepw_restore_uid:
-
-    if (is_root && seteuid(uid) < 0) {
-        LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
-    }
-
-    pam_end(lpamh, PAM_error);
-changepw_done:
-    answers.password = NULL;
-    answers.oldpw = NULL;
+    ret = uams_pam_change(obj, username, oldpw, newpw);
     explicit_bzero(oldpw, PASSWDLEN);
     explicit_bzero(newpw, PASSWDLEN);
     return ret;

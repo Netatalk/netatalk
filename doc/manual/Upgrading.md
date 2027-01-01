@@ -72,6 +72,8 @@ A session has the rights of the user who logged in, as in a shell:
   them, belong to root. Its members may lose access to them.
 - **force xattr with sticky bit**: on Linux, only the owner of a folder with
   the sticky bit can change its label, comment, or icon.
+- **set password**: a client on Mac OS 9 or earlier can no longer change the
+  password of another account.
 - **force user** and **force group**: logins that failed because of these
   options now succeed. Where **force user** named root, give users the access
   they need. Files and folders made under **force user** belong to the account
