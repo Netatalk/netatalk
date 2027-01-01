@@ -822,6 +822,7 @@ jobs:
           - logreopen_test
           - private_vols_test
           - singleuser_test
+          - xapian_storage_test
     steps:
       - name: Run ${{ matrix.script }}
         run: |

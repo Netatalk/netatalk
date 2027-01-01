@@ -995,6 +995,129 @@ test_exit:
     exit_test("FPSpotlightRPC:test634: reject empty CNID array");
 }
 
+STATIC void test638()
+{
+    const char *testname = "test638";
+    uint16_t vol = VolID;
+    int dir_id;
+    unsigned int ret;
+    int got;
+    ENTER_TEST
+
+    if (Conn->afp_version < 32) {
+        test_skipped(T_AFP32);
+        goto test_exit;
+    }
+
+    if (!pag_spotlight_open(vol, testname)) {
+        goto test_exit;
+    }
+
+    delete_directory_tree(Conn, vol, DIRDID_ROOT, "sl638_inc_dir");
+    dir_id = pag_create_dir_get_did(vol, DIRDID_ROOT, "sl638_inc_dir");
+
+    if (dir_id == 0) {
+        pag_log_create_dir_failure(testname, "sl638_inc_dir");
+        test_nottested();
+        goto cleanup;
+    }
+
+    ret = FPCreateFile(Conn, vol, 0, dir_id, "sl638-before.txt");
+
+    if (ret != AFP_OK) {
+        pag_log_create_file_failure(testname, "sl638-before.txt", ret);
+        test_nottested();
+        goto cleanup;
+    }
+
+    if (!phrase_query_count(testname, vol,
+                            "kMDItemFSName==\"sl638-before*\"cd",
+                            NULL, 0x1250, &got)) {
+        goto cleanup;
+    }
+
+    if (got != 1) {
+        if (!Quiet) {
+            fprintf(stdout,
+                    "\tFAILED: test638 create expected 1, got %d\n", got);
+        }
+
+        test_failed();
+        goto cleanup;
+    }
+
+    ret = FPRename(Conn, vol, dir_id, "sl638-before.txt", "sl638-after.txt");
+
+    if (ret != AFP_OK) {
+        pag_log_ret(testname, "FPRename", ret);
+        test_failed();
+        goto cleanup;
+    }
+
+    if (!phrase_query_count(testname, vol,
+                            "kMDItemFSName==\"sl638-before*\"cd",
+                            NULL, 0x1251, &got)) {
+        goto cleanup;
+    }
+
+    if (got != 0) {
+        if (!Quiet) {
+            fprintf(stdout,
+                    "\tFAILED: test638 old name after rename expected 0, "
+                    "got %d\n", got);
+        }
+
+        test_failed();
+        goto cleanup;
+    }
+
+    if (!phrase_query_count(testname, vol,
+                            "kMDItemFSName==\"sl638-after*\"cd",
+                            NULL, 0x1252, &got)) {
+        goto cleanup;
+    }
+
+    if (got != 1) {
+        if (!Quiet) {
+            fprintf(stdout,
+                    "\tFAILED: test638 new name after rename expected 1, "
+                    "got %d\n", got);
+        }
+
+        test_failed();
+        goto cleanup;
+    }
+
+    ret = FPDelete(Conn, vol, dir_id, "sl638-after.txt");
+
+    if (ret != AFP_OK) {
+        pag_log_ret(testname, "FPDelete", ret);
+        test_failed();
+        goto cleanup;
+    }
+
+    if (!phrase_query_count(testname, vol,
+                            "kMDItemFSName==\"sl638-after*\"cd",
+                            NULL, 0x1253, &got)) {
+        goto cleanup;
+    }
+
+    if (got != 0) {
+        if (!Quiet) {
+            fprintf(stdout,
+                    "\tFAILED: test638 after delete expected 0, got %d\n",
+                    got);
+        }
+
+        test_failed();
+    }
+
+cleanup:
+    delete_directory_tree(Conn, vol, DIRDID_ROOT, "sl638_inc_dir");
+test_exit:
+    exit_test("FPSpotlightRPC:test638: incremental create, rename, and delete");
+}
+
 void FPSpotlightRPC_test()
 {
     ENTER_TESTSET
@@ -1008,4 +1131,5 @@ void FPSpotlightRPC_test()
     test632();
     test633();
     test634();
+    test638();
 }

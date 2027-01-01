@@ -809,19 +809,36 @@ searchable. A list limits searches to the attributes it names. Example:
 spotlight backend = *backend* (default: *cnid*) **(G)**/**(V)**
 
 > Search backend for the Spotlight (Finder search) feature. A **private**
-volume uses *cnid*, see **private**.
+volume uses *cnid*, see **private**. Setting `spotlight backend = xapian`
+explicitly in a private volume's own section is a configuration error and
+skips that volume; a global setting falls back to *cnid* on private volumes
+and **[Homes]**.
 >
 > Depending on your Netatalk configuration, the available backends may
 include *cnid*, *localsearch*, and *xapian*. *cnid* matches file names
 from the CNID database.
 >
 > If the build includes *localsearch*, that backend adds full text search
-and file metadata search.
+and file metadata search via GNOME LocalSearch/Tracker.
+>
+> If the build includes *xapian*, Netatalk maintains a root-only per-volume
+Xapian index for filename, MIME/type, and plain-text content search,
+coordinated across concurrent sessions with an interprocess lock and durable
+recovery queue. Results are filtered under each session's effective
+credentials (including ACLs) before applying **spotlight results limit**.
+Body text is extracted only from world-readable regular files without extended
+ACLs whose ancestor directories up to the volume root are world-searchable
+and without extended ACLs. Admin-group sessions (`euid == 0`) do not write
+to or extract into the index and search existing baselines as `euid == 0`.
+On **multi protocol** volumes, changes made outside AFP are picked up by
+periodic reconciliation (default 300 seconds, checked when a query opens); idle
+volumes are not refreshed automatically. Switching a volume off *xapian*
+removes its root-owned stale index contents on the next open once no active
+*xapian* session holds the maintenance lock (legacy non-root-owned indexes from
+earlier releases must be removed manually when switching directly away from
+*xapian*).
 >
 > Run **netatalk -v** to list the backends in your installation.
->
-> ***NOTE:*** The *xapian* backend is *EXPERIMENTAL*. Avoid it in
-production.
 
 spotlight expr = *BOOLEAN* (default: *yes*) **(G)**
 

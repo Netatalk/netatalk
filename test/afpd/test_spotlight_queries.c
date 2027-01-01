@@ -221,6 +221,37 @@ static void test_idle_cleanup(void)
     slq_destroy(retained);
 }
 
+static void test_close_for_vol(void)
+{
+    static const struct vol other_vol = {.v_sl_backend = &backend};
+    slq_t *sync_q = new_query(50, SLQ_STATE_FULL);
+    slq_t *async_q = new_query(51, SLQ_STATE_RUNNING);
+    slq_t *other_q = new_query(52, SLQ_STATE_FULL);
+    int closed = close_calls;
+    int freed = freed_queries;
+    other_q->slq_vol = &other_vol;
+    slq_add(sync_q);
+    slq_add(async_q);
+    slq_add(other_q);
+    /* Closing vol destroys its sync query, cancels its async query and clears
+     * slq_vol so deferred cleanup never dereferences a freed volume. */
+    slq_close_for_vol(&vol);
+    assert(slq_for_ctx(50, 42) == NULL);
+    assert(slq_for_ctx(51, 42) == NULL);
+    assert(slq_for_ctx(52, 42) == other_q);
+    assert(close_calls == closed + 1 && freed_queries == freed + 1);
+    assert(async_q->slq_state == SLQ_STATE_CANCEL_PENDING);
+    assert(async_q->slq_vol == NULL);
+    assert(async_q->slq_backend == &backend);
+    /* Deferred completion still closes via cached slq_backend without slq_vol. */
+    async_q->slq_state = SLQ_STATE_CANCELLED;
+    slq_cancelled_cleanup();
+    assert(close_calls == closed + 2 && freed_queries == freed + 2);
+    slq_close_for_vol(&other_vol);
+    assert(slq_for_ctx(52, 42) == NULL);
+    assert(close_calls == closed + 3 && freed_queries == freed + 3);
+}
+
 int main(void)
 {
     slq_idle_cleanup();
@@ -230,9 +261,10 @@ int main(void)
     test_deferred_cancellation();
     test_close();
     test_idle_cleanup();
+    test_close_for_vol();
     slq_idle_cleanup();
     slq_cancelled_cleanup();
-    assert(close_calls == 24 && freed_queries == 24);
+    assert(close_calls == 27 && freed_queries == 27);
     puts("Spotlight query lifecycle tests passed");
     return 0;
 }

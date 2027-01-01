@@ -57,7 +57,7 @@ if have_spotlight
         afpd_common_external_deps += [glib, sparql]
     endif
     if use_spotlight_xapian
-        afpd_common_external_deps += [xapian, libmagic]
+        afpd_common_external_deps += [xapian, libmagic, xapian_extra_deps]
     endif
 endif
 

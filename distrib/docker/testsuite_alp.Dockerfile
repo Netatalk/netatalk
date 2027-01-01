@@ -11,6 +11,7 @@ ARG RUN_DEPS="\
     libedit \
     libevent \
     libgcrypt \
+    libmagic \
     libunwind \
     linux-pam \
     localsearch \
@@ -23,6 +24,7 @@ ARG RUN_DEPS="\
     tinysparql \
     tzdata \
     util-linux-misc \
+    xapian-core \
     "
 ARG BUILD_DEPS="\
     acl-dev \
@@ -32,6 +34,7 @@ ARG BUILD_DEPS="\
     cups-dev \
     dbus-dev \
     build-base \
+    file-dev \
     flex \
     gcc \
     gnupg \
@@ -50,6 +53,7 @@ ARG BUILD_DEPS="\
     sqlite-dev \
     talloc-dev \
     tinysparql-dev \
+    xapian-core-dev \
     xz \
     "
 

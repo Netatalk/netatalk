@@ -106,6 +106,8 @@ struct sl_rslts {
     sl_array_t *fm_array;
 };
 
+struct sl_backend_ops;
+
 /*! Internal query data structure */
 typedef struct _slq_t {
     struct _slq_t    *slq_next;         /*!< Links owned by the query manager */
@@ -114,6 +116,7 @@ typedef struct _slq_t {
     slq_state_t       slq_state;        /*!< State                           */
     AFPObj           *slq_obj;          /*!< global AFPObj handle            */
     const struct vol *slq_vol;          /*!< volume handle                   */
+    const struct sl_backend_ops *slq_backend; /*!< backend ops (survives vol close) */
     char             *slq_scope;        /*!< search scope                    */
     time_t            slq_time;         /*!< last client activity timestamp  */
     uint64_t          slq_ctx1;         /*!< client context 1                */

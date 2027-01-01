@@ -48,6 +48,7 @@
 #include <atalk/logger.h>
 #include <atalk/sl_names.h>
 #include <atalk/spotlight.h>
+#include <atalk/unix.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
@@ -457,7 +458,7 @@ static int sl_cnid_fill_results(slq_t *slq)
             continue;
         }
 
-        if (access(path, R_OK) != 0) {
+        if (!unix_path_readable(path, &sb)) {
             LOG(log_debug, logtype_sl,
                 "cnid backend: access denied, skipping: %s", path);
             continue;

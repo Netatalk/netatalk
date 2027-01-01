@@ -17,6 +17,7 @@ extern slq_t *slq_for_ctx(uint64_t ctx1, uint64_t ctx2);
 extern void slq_destroy(slq_t *slq);
 extern void slq_cancel(slq_t *slq);
 extern int slq_close(slq_t *slq);
+extern void slq_close_for_vol(const struct vol *vol);
 extern void slq_cancelled_cleanup(void);
 extern void slq_idle_cleanup(void);
 extern void slq_dump(void);

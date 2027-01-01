@@ -1282,6 +1282,14 @@ if enable_spotlight
         if enable_spotlight_xapian
             xapian = dependency('xapian-core', required: false)
             libmagic = dependency('libmagic', required: false)
+            xapian_extra_deps = []
+
+            if host_os.contains('sunos')
+                xapian_sec = cc.find_library('sec', required: false)
+                if xapian_sec.found()
+                    xapian_extra_deps += xapian_sec
+                endif
+            endif
 
             if not libmagic.found()
                 magic_lib = cc.find_library('magic', required: false)
