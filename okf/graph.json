@@ -1,5 +1,5 @@
 {
-"commit": "71bde5b9b4519d77e68da678277ed995ccb24162",
+"commit": "7907c3b1a022f3dc17b26f15eb50ed23040d5f62",
 "edges": [
 {
 "from": "bin/aecho/aecho.c",
@@ -52881,7 +52881,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_add",
 "kind": "function",
-"line": 2174,
+"line": 2176,
 "static": false
 },
 {
@@ -52889,7 +52889,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_check_schema",
 "kind": "function",
-"line": 1178,
+"line": 1180,
 "static": true
 },
 {
@@ -52897,7 +52897,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_close",
 "kind": "function",
-"line": 1751,
+"line": 1753,
 "static": false
 },
 {
@@ -52905,7 +52905,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_delete",
 "kind": "function",
-"line": 1368,
+"line": 1370,
 "static": false
 },
 {
@@ -52913,7 +52913,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_delete_row",
 "kind": "function",
-"line": 1401,
+"line": 1403,
 "static": true
 },
 {
@@ -52921,7 +52921,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_dirlist",
 "kind": "function",
-"line": 3248,
+"line": 3250,
 "static": true
 },
 {
@@ -52937,7 +52937,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_drop_stmts",
 "kind": "function",
-"line": 1522,
+"line": 1524,
 "static": true
 },
 {
@@ -52953,7 +52953,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_escape",
 "kind": "function",
-"line": 1335,
+"line": 1337,
 "static": true
 },
 {
@@ -52961,7 +52961,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_execute",
 "kind": "function",
-"line": 1314,
+"line": 1316,
 "static": true
 },
 {
@@ -52969,7 +52969,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_find",
 "kind": "function",
-"line": 2977,
+"line": 2979,
 "static": false
 },
 {
@@ -52977,7 +52977,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_find_bind",
 "kind": "function",
-"line": 2735,
+"line": 2737,
 "static": true
 },
 {
@@ -52985,7 +52985,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_find_cond",
 "kind": "function",
-"line": 2656,
+"line": 2658,
 "static": true
 },
 {
@@ -52993,7 +52993,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_find_narrows",
 "kind": "function",
-"line": 2636,
+"line": 2638,
 "static": true
 },
 {
@@ -53001,7 +53001,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_find_prepare",
 "kind": "function",
-"line": 2692,
+"line": 2694,
 "static": true
 },
 {
@@ -53025,7 +53025,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_folders",
 "kind": "function",
-"line": 2793,
+"line": 2795,
 "static": true
 },
 {
@@ -53033,7 +53033,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_get",
 "kind": "function",
-"line": 2378,
+"line": 2380,
 "static": false
 },
 {
@@ -53041,7 +53041,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_getstamp",
 "kind": "function",
-"line": 2540,
+"line": 2542,
 "static": false
 },
 {
@@ -53057,7 +53057,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_hold",
 "kind": "function",
-"line": 1443,
+"line": 1445,
 "static": true
 },
 {
@@ -53065,7 +53065,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_id_order",
 "kind": "function",
-"line": 2774,
+"line": 2776,
 "static": true
 },
 {
@@ -53073,7 +53073,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_kept_names",
 "kind": "function",
-"line": 2895,
+"line": 2897,
 "static": true
 },
 {
@@ -53089,7 +53089,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_like",
 "kind": "function",
-"line": 2622,
+"line": 2624,
 "static": true
 },
 {
@@ -53097,7 +53097,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_lookup",
 "kind": "function",
-"line": 1928,
+"line": 1930,
 "static": false
 },
 {
@@ -53113,7 +53113,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_new",
 "kind": "function",
-"line": 3287,
+"line": 3289,
 "static": true
 },
 {
@@ -53121,7 +53121,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_open",
 "kind": "function",
-"line": 3327,
+"line": 3329,
 "static": false
 },
 {
@@ -53137,7 +53137,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_release",
 "kind": "function",
-"line": 1488,
+"line": 1490,
 "static": true
 },
 {
@@ -53145,7 +53145,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_resolve",
 "kind": "function",
-"line": 2462,
+"line": 2464,
 "static": false
 },
 {
@@ -53169,7 +53169,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_set_isdir",
 "kind": "function",
-"line": 1888,
+"line": 1890,
 "static": true
 },
 {
@@ -53185,7 +53185,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_stmt_execute",
 "kind": "function",
-"line": 1250,
+"line": 1252,
 "static": true
 },
 {
@@ -53193,7 +53193,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_update",
 "kind": "function",
-"line": 1795,
+"line": 1797,
 "static": false
 },
 {
@@ -53201,7 +53201,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_update_row",
 "kind": "function",
-"line": 1630,
+"line": 1632,
 "static": true
 },
 {
@@ -53209,7 +53209,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_update_row_end",
 "kind": "function",
-"line": 1534,
+"line": 1536,
 "static": true
 },
 {
@@ -53217,7 +53217,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_update_row_failed",
 "kind": "function",
-"line": 1547,
+"line": 1549,
 "static": true
 },
 {
@@ -53225,7 +53225,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_update_row_lost",
 "kind": "function",
-"line": 1567,
+"line": 1569,
 "static": true
 },
 {
@@ -53233,7 +53233,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_update_row_params",
 "kind": "function",
-"line": 1590,
+"line": 1592,
 "static": true
 },
 {
@@ -53241,7 +53241,7 @@
 "file": "libatalk/cnid/cnid_mysql.c",
 "id": "libatalk/cnid/cnid_mysql.c#cnid_mysql_wipe",
 "kind": "function",
-"line": 3171,
+"line": 3173,
 "static": false
 },
 {

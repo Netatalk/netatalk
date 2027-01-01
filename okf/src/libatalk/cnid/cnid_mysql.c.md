@@ -5,7 +5,7 @@ description: "MySQL CNID backend."
 resource: "https://github.com/Netatalk/netatalk/blob/main/libatalk/cnid/cnid_mysql.c"
 tags: ["libatalk/cnid"]
 status: stable
-generated: { by: process:okf-from-doxygen/1, at: 2026-12-07T03:00:10+11:00 }
+generated: { by: process:okf-from-doxygen/1, at: 2027-01-01T18:23:58+01:00 }
 ---
 
 Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorded in [build](../../../build.md).
@@ -28,7 +28,7 @@ Part of the [libatalk/cnid](../cnid.md) subsystem. Built from the commit recorde
 
 ### cnid_mysql_module
 
-Initialized at line 3673 as `struct _cnid_module`. Assigns:
+Initialized at line 3675 as `struct _cnid_module`. Assigns:
 
 * `cnid_open`: [cnid_mysql_open](cnid_mysql.c.md#cnid_mysql_open)
 
@@ -538,7 +538,7 @@ Called by: [cnid_mysql_open](cnid_mysql.c.md#cnid_mysql_open), [cnid_mysql_wipe]
 static int cnid_mysql_schema_lines(const CNID_mysql_private *db, bool keys, const char *suffix, char **lines)
 ```
 
-Defined at lines 1108 to 1167.
+Defined at lines 1108 to 1169.
 
 Describe a table's columns or its keys in the server's words.
 
@@ -560,7 +560,7 @@ Called by: [cnid_mysql_check_schema](cnid_mysql.c.md#cnid_mysql_check_schema)
 static void cnid_mysql_check_schema(const CNID_mysql_private *db)
 ```
 
-Defined at lines 1178 to 1238.
+Defined at lines 1180 to 1240.
 
 Check the volume's table against the table this netatalk creates, and log the command that rebuilds it where they differ.
 
@@ -579,7 +579,7 @@ Called by: [cnid_mysql_open](cnid_mysql.c.md#cnid_mysql_open)
 static int cnid_mysql_stmt_execute(CNID_mysql_private *db, MYSQL_STMT **stmtp)
 ```
 
-Defined at lines 1250 to 1302.
+Defined at lines 1252 to 1304.
 
 Execute a prepared statement and reprepare after a lost session.
 
@@ -603,7 +603,7 @@ Mentioned in the documentation of: [init_prepared_stmt](cnid_mysql.c.md#init_pre
 static int cnid_mysql_execute(MYSQL *con, const char *sql)
 ```
 
-Defined at lines 1314 to 1326.
+Defined at lines 1316 to 1328.
 
 Run an SQL statement or batch on a connection.
 
@@ -625,7 +625,7 @@ Called by: [cnid_mysql_check_schema](cnid_mysql.c.md#cnid_mysql_check_schema), [
 static char * cnid_mysql_escape(MYSQL *con, const char *s)
 ```
 
-Defined at lines 1335 to 1359.
+Defined at lines 1337 to 1361.
 
 Escape a string for a quoted literal of SQL text.
 
@@ -643,7 +643,7 @@ Called by: [cnid_mysql_open](cnid_mysql.c.md#cnid_mysql_open)
 int cnid_mysql_delete(struct _cnid_db *cdb, const cnid_t id)
 ```
 
-Defined at lines 1368 to 1386.
+Defined at lines 1370 to 1388.
 
 Remove a CNID from the MySQL table.
 
@@ -665,7 +665,7 @@ Uses file-scope variables: `stmt_param_id`
 static int cnid_mysql_delete_row(struct _cnid_db *cdb, const cnid_t id, const cnid_t did, const char *name, size_t len, uint64_t dev, uint64_t ino)
 ```
 
-Defined at lines 1401 to 1431.
+Defined at lines 1403 to 1433.
 
 Remove a CNID's row while it records a parent, name, device and inode.
 
@@ -692,7 +692,7 @@ Uses file-scope variables: `stmt_param_dev`, `stmt_param_did`, `stmt_param_id`, 
 static int cnid_mysql_hold(CNID_mysql_private *db)
 ```
 
-Defined at lines 1443 to 1477.
+Defined at lines 1445 to 1479.
 
 Hold a CNID table's rows for a conditional update.
 
@@ -715,7 +715,7 @@ Mentioned in the documentation of: [cnid_mysql_release](cnid_mysql.c.md#cnid_mys
 static int cnid_mysql_release(const CNID_mysql_private *db, bool keep)
 ```
 
-Defined at lines 1488 to 1509.
+Defined at lines 1490 to 1511.
 
 End a hold of [cnid_mysql_hold()](cnid_mysql.c.md#cnid_mysql_hold).
 
@@ -737,7 +737,7 @@ Called by: [cnid_mysql_update_row](cnid_mysql.c.md#cnid_mysql_update_row), [cnid
 static void cnid_mysql_drop_stmts(CNID_mysql_private *db)
 ```
 
-Defined at lines 1522 to 1527.
+Defined at lines 1524 to 1529.
 
 Drop the prepared statements after a failed conditional update.
 
@@ -756,7 +756,7 @@ Called by: [cnid_mysql_update_row](cnid_mysql.c.md#cnid_mysql_update_row), [cnid
 static void cnid_mysql_update_row_end(CNID_mysql_private *db)
 ```
 
-Defined at lines 1534 to 1538.
+Defined at lines 1536 to 1540.
 
 End a failed conditional update's hold, and drop the statements.
 
@@ -773,7 +773,7 @@ Called by: [cnid_mysql_update_row](cnid_mysql.c.md#cnid_mysql_update_row), [cnid
 static int cnid_mysql_update_row_failed(CNID_mysql_private *db, MYSQL_STMT *stmt)
 ```
 
-Defined at lines 1547 to 1559.
+Defined at lines 1549 to 1561.
 
 Report a failed statement and end the hold, rolling back on InnoDB.
 
@@ -793,7 +793,7 @@ Called by: [cnid_mysql_update_row](cnid_mysql.c.md#cnid_mysql_update_row)
 static int cnid_mysql_update_row_lost(CNID_mysql_private *db)
 ```
 
-Defined at lines 1567 to 1574.
+Defined at lines 1569 to 1576.
 
 End a conditional update that lost its hold to a reconnect.
 
@@ -812,7 +812,7 @@ Called by: [cnid_mysql_update_row](cnid_mysql.c.md#cnid_mysql_update_row)
 static void cnid_mysql_update_row_params(const struct _cnid_db *cdb, cnid_t id, cnid_t did, const char *name, size_t len, uint64_t dev, uint64_t ino, const struct stat *st)
 ```
 
-Defined at lines 1590 to 1604.
+Defined at lines 1592 to 1606.
 
 Set the parameters of a conditional update's statements.
 
@@ -840,7 +840,7 @@ Uses file-scope variables: `stmt_param_dev`, `stmt_param_did`, `stmt_param_id`, 
 static int cnid_mysql_update_row(struct _cnid_db *cdb, const cnid_t id, const cnid_t did, const char *name, size_t len, uint64_t dev, uint64_t ino, const struct stat *st, cnid_replace_fn replace, void *arg)
 ```
 
-Defined at lines 1630 to 1744.
+Defined at lines 1632 to 1746.
 
 Give a CNID's row a stat's device and inode while it still matches.
 
@@ -870,7 +870,7 @@ Called by: [cnid_mysql_new](cnid_mysql.c.md#cnid_mysql_new)
 void cnid_mysql_close(struct _cnid_db *cdb)
 ```
 
-Defined at lines 1751 to 1776.
+Defined at lines 1753 to 1778.
 
 Close the MySQL connection of a CNID database and free the database.
 
@@ -887,7 +887,7 @@ Called by: [cnid_mysql_new](cnid_mysql.c.md#cnid_mysql_new), [cnid_mysql_open](c
 int cnid_mysql_update(struct _cnid_db *cdb, cnid_t id, const struct stat *st, cnid_t did, const char *name, size_t len)
 ```
 
-Defined at lines 1795 to 1876.
+Defined at lines 1797 to 1878.
 
 Rewrite the entry of a CNID with a new name, parent, and stat.
 
@@ -915,7 +915,7 @@ Uses file-scope variables: `stmt_param_dev`, `stmt_param_did`, `stmt_param_id`, 
 static int cnid_mysql_set_isdir(const CNID_mysql_private *db, cnid_t id, uint64_t dev, uint64_t ino, bool isdir)
 ```
 
-Defined at lines 1888 to 1905.
+Defined at lines 1890 to 1907.
 
 Set the folder flag of a row that still holds the object.
 
@@ -938,7 +938,7 @@ Called by: [cnid_mysql_lookup](cnid_mysql.c.md#cnid_mysql_lookup)
 cnid_t cnid_mysql_lookup(struct _cnid_db *cdb, const struct stat *st, cnid_t did, const char *name, size_t len)
 ```
 
-Defined at lines 1928 to 2152.
+Defined at lines 1930 to 2154.
 
 Find the CNID of an object by name and parent or by device and inode.
 
@@ -967,7 +967,7 @@ Uses file-scope variables: `lookup_result`, `lookup_result_dev`, `lookup_result_
 cnid_t cnid_mysql_add(struct _cnid_db *cdb, const struct stat *st, cnid_t did, const char *name, size_t len, cnid_t hint)
 ```
 
-Defined at lines 2174 to 2363.
+Defined at lines 2176 to 2365.
 
 Find the CNID of an object or add a new entry for it.
 
@@ -997,7 +997,7 @@ Uses file-scope variables: `stmt_param_dev`, `stmt_param_did`, `stmt_param_id`, 
 cnid_t cnid_mysql_get(struct _cnid_db *cdb, cnid_t did, const char *name, size_t len)
 ```
 
-Defined at lines 2378 to 2445.
+Defined at lines 2380 to 2447.
 
 Look up the CNID that a directory holds under a name.
 
@@ -1023,7 +1023,7 @@ Uses file-scope variables: `get_result`, `get_result_id`, `stmt_param_did`, `stm
 char * cnid_mysql_resolve(struct _cnid_db *cdb, cnid_t *id, void *buffer, size_t len, uint64_t *dev, uint64_t *ino)
 ```
 
-Defined at lines 2462 to 2528.
+Defined at lines 2464 to 2530.
 
 Resolve a CNID to its parent, name, device and inode.
 
@@ -1051,7 +1051,7 @@ Uses file-scope variables: `resolve_result`, `resolve_result_dev`, `resolve_resu
 int cnid_mysql_getstamp(struct _cnid_db *cdb, void *buffer, const size_t len)
 ```
 
-Defined at lines 2540 to 2603.
+Defined at lines 2542 to 2605.
 
 Read the stamp of a volume from the volumes table.
 
@@ -1074,7 +1074,7 @@ Called by: [cnid_mysql_new](cnid_mysql.c.md#cnid_mysql_new)
 static const char * cnid_mysql_like(const struct sl_name_pattern *seed, bool folded)
 ```
 
-Defined at lines 2622 to 2627.
+Defined at lines 2624 to 2629.
 
 The LIKE pattern a name search sends the server for a seed.
 
@@ -1096,7 +1096,7 @@ Called by: [cnid_mysql_find](cnid_mysql.c.md#cnid_mysql_find), [cnid_mysql_find_
 static bool cnid_mysql_find_narrows(struct _cnid_db *cdb, const struct sl_name_pattern *seed)
 ```
 
-Defined at lines 2636 to 2642.
+Defined at lines 2638 to 2644.
 
 Tell whether a seed's LIKE pattern narrows a name search.
 
@@ -1116,7 +1116,7 @@ Called by: [cnid_mysql_new](cnid_mysql.c.md#cnid_mysql_new)
 static bool cnid_mysql_find_cond(bool folded, int npat, char *cond, size_t size)
 ```
 
-Defined at lines 2656 to 2679.
+Defined at lines 2658 to 2681.
 
 Write the WHERE condition of a name search over its LIKE patterns.
 
@@ -1138,7 +1138,7 @@ Called by: [cnid_mysql_find_prepare](cnid_mysql.c.md#cnid_mysql_find_prepare)
 static int cnid_mysql_find_prepare(const CNID_mysql_private *db, MYSQL_STMT *stmt, int npat, bool folded, bool names)
 ```
 
-Defined at lines 2692 to 2720.
+Defined at lines 2694 to 2722.
 
 Prepare a name search's batch: the rows of an Id range whose names a LIKE pattern keeps, in Id order, with their folders.
 
@@ -1161,7 +1161,7 @@ Called by: [cnid_mysql_find](cnid_mysql.c.md#cnid_mysql_find)
 static int cnid_mysql_find_bind(MYSQL_STMT *stmt, bool binary, const char *const *likes, unsigned long *lens, int npat, unsigned long long *bounds, MYSQL_BIND *result)
 ```
 
-Defined at lines 2735 to 2765.
+Defined at lines 2737 to 2767.
 
 Bind a name search's parameters and its result columns.
 
@@ -1184,7 +1184,7 @@ Called by: [cnid_mysql_find](cnid_mysql.c.md#cnid_mysql_find)
 static int cnid_mysql_id_order(const void *a, const void *b)
 ```
 
-Defined at lines 2774 to 2779.
+Defined at lines 2776 to 2781.
 
 Order two host-order Ids.
 
@@ -1202,7 +1202,7 @@ Called by: [cnid_mysql_find](cnid_mysql.c.md#cnid_mysql_find), [cnid_mysql_folde
 static int cnid_mysql_folders(const CNID_mysql_private *db, uint32_t scope, uint32_t **dirs, size_t *ndirs)
 ```
 
-Defined at lines 2793 to 2878.
+Defined at lines 2795 to 2880.
 
 List a folder search's folder and the folders under it.
 
@@ -1228,7 +1228,7 @@ Mentioned in the documentation of: [cnid_mysql_find](cnid_mysql.c.md#cnid_mysql_
 static int cnid_mysql_kept_names(const CNID_mysql_private *db, const struct sl_name_query *query, const uint32_t *kept, size_t nkept, cnid_t *cnids, int *count, int max)
 ```
 
-Defined at lines 2895 to 2955.
+Defined at lines 2897 to 2957.
 
 Read the names of a folder search batch's kept candidates and keep the matches.
 
@@ -1255,7 +1255,7 @@ Called by: [cnid_mysql_find](cnid_mysql.c.md#cnid_mysql_find)
 int cnid_mysql_find(struct _cnid_db *cdb, const struct sl_name_query *query, const struct sl_name_pattern *const *seeds, int nseeds, cnid_t scope_did, struct cnid_find_cursor *cursor, void *buffer, size_t buflen, bool *more_available)
 ```
 
-Defined at lines 2977 to 3160.
+Defined at lines 2979 to 3162.
 
 Find the CNIDs whose names match a query, for cnid_find.
 
@@ -1284,7 +1284,7 @@ Called by: [cnid_mysql_new](cnid_mysql.c.md#cnid_mysql_new)
 int cnid_mysql_wipe(struct _cnid_db *cdb)
 ```
 
-Defined at lines 3171 to 3233.
+Defined at lines 3173 to 3235.
 
 Recreate the MySQL table of a volume and restart its CNIDs at 17.
 
@@ -1305,7 +1305,7 @@ Called by: [cnid_mysql_new](cnid_mysql.c.md#cnid_mysql_new)
 static int cnid_mysql_dirlist(struct _cnid_db *cdb, cnid_t did, size_t max, cnid_dirlist_fn fn, void *ctx)
 ```
 
-Defined at lines 3248 to 3279.
+Defined at lines 3250 to 3281.
 
 Hand at most max rows of one folder to fn.
 
@@ -1332,7 +1332,7 @@ Uses file-scope variables: `dirlist_param_max`, `dirlist_result`, `dirlist_resul
 static struct _cnid_db * cnid_mysql_new(struct vol *vol)
 ```
 
-Defined at lines 3287 to 3312.
+Defined at lines 3289 to 3314.
 
 Allocate a CNID database object with the MySQL function table.
 
@@ -1351,7 +1351,7 @@ Called by: [cnid_mysql_open](cnid_mysql.c.md#cnid_mysql_open)
 struct _cnid_db * cnid_mysql_open(struct cnid_open_args *args)
 ```
 
-Defined at lines 3327 to 3671.
+Defined at lines 3329 to 3673.
 
 Open the MySQL CNID backend for a volume.
 
