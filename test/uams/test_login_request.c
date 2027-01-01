@@ -91,6 +91,7 @@ const char *login_request_pam_strerror(pam_handle_t *handle, int error);
 #define pam_setcred login_request_pam_setcred
 #define pam_start login_request_pam_start
 #define pam_strerror login_request_pam_strerror
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_pam.c"
 #undef pam_acct_mgmt
 #undef pam_authenticate
@@ -114,6 +115,7 @@ gcry_mpi_t login_request_gcry_mpi_new(unsigned int nbits);
 #define FPLOGIN passwd_login
 #define DHX_KEY
 #elif defined(TEST_LOGIN_DHX_PAM)
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_dhx_pam.c"
 #define FPLOGIN pam_login
 #define DHX_KEY
@@ -122,6 +124,7 @@ gcry_mpi_t login_request_gcry_mpi_new(unsigned int nbits);
 #include "../../etc/uams/uams_dhx2_passwd.c"
 #define FPLOGIN passwd_login
 #elif defined(TEST_LOGIN_DHX2_PAM)
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_dhx2_pam.c"
 #define FPLOGIN pam_login
 #else
@@ -352,7 +355,7 @@ int login_request_pam_acct_mgmt(pam_handle_t *handle, int flags)
 {
     (void)handle;
     (void)flags;
-    return PAM_username[0] == 'e' ? PAM_NEW_AUTHTOK_REQD : PAM_SUCCESS;
+    return answers.user[0] == 'e' ? PAM_NEW_AUTHTOK_REQD : PAM_SUCCESS;
 }
 
 /* The other PAM steps of a login succeed */
@@ -494,8 +497,8 @@ static int check_login(const char *what, int result, int want,
 #endif
 #ifdef TEST_LOGIN_PAM
 
-    if (PAM_password != NULL) {
-        fprintf(stderr, "%s: PAM_password still names the copy\n", what);
+    if (answers.password != NULL) {
+        fprintf(stderr, "%s: answers.password still names the copy\n", what);
         failures++;
     }
 

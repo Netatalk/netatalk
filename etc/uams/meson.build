@@ -26,7 +26,11 @@ if have_passwd_auth
 endif
 
 if have_pam
-    uams += {'uams_dhx2_pam': [iniparser, pam, libgcrypt]}
+    pam_common = declare_dependency(
+        sources: files('pam_common.c'),
+        dependencies: pam,
+    )
+    uams += {'uams_dhx2_pam': [iniparser, pam_common, libgcrypt]}
 endif
 
 if enable_insecure_uams
@@ -45,8 +49,8 @@ if enable_insecure_uams
 
     if have_pam
         uams += {
-            'uams_pam': [bstring, pam],
-            'uams_dhx_pam': [pam, libgcrypt],
+            'uams_pam': [bstring, pam_common],
+            'uams_dhx_pam': [pam_common, libgcrypt],
         }
     endif
 endif

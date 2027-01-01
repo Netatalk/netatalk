@@ -29,20 +29,14 @@
 #include <string.h>
 #include <unistd.h>
 
-#ifdef HAVE_PAM_PAM_APPL_H
-#include <pam/pam_appl.h>
-#endif
-
-#ifdef HAVE_SECURITY_PAM_APPL_H
-#include <security/pam_appl.h>
-#endif
-
 #include <gcrypt.h>
 
 #include <atalk/afp.h>
 #include <atalk/compat.h>
 #include <atalk/logger.h>
 #include <atalk/uam.h>
+
+#include "pam_common.h"
 
 #define KEYSIZE 16
 #define PASSWDLEN 64
@@ -80,140 +74,9 @@ static const unsigned char p_binary[] = {0xBA, 0x28, 0x73, 0xDF, 0xB0, 0x60, 0x5
 static const unsigned char g_binary[] = {0x07};
 
 
-/* Static variables used to communicate between the conversation function
- * and the server_login function
- */
 static pam_handle_t *pamh = NULL;
-static unsigned char *PAM_username;
-static unsigned char *PAM_password;
-
-/*!
- * @brief Answer PAM prompts with the user name and the password of the login
- *
- * An echo-on prompt gets PAM_username and an echo-off prompt PAM_password.
- * Info and binary prompts get no answer, and an error message or an unknown
- * style fails the conversation.
- *
- * @param[in]  num_msg      number of messages
- * @param[in]  msg          PAM messages
- * @param[out] resp         receives the responses
- * @param[in]  appdata_ptr  unused
- * @returns PAM_SUCCESS, or PAM_CONV_ERR
- */
-static int PAM_conv(int num_msg,
-#ifdef HAVE_PAM_CONV_CONST_PAM_MESSAGE
-                    const struct pam_message **msg,
-#else
-                    struct pam_message **msg,
-#endif
-                    struct pam_response **resp,
-                    void *appdata_ptr _U_)
-{
-    int count = 0;
-    struct pam_response *reply;
-#define COPY_STRING(s) (s) ? strdup(s) : NULL
-    errno = 0;
-
-    if (num_msg < 1) {
-        /* Log Entry */
-        LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM DHX Conversation Err -- %s",
-            strerror(errno));
-        /* Log Entry */
-        return PAM_CONV_ERR;
-    }
-
-    reply = (struct pam_response *)
-            calloc(num_msg, sizeof(struct pam_response));
-
-    if (!reply) {
-        /* Log Entry */
-        LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM DHX Conversation Err -- %s",
-            strerror(errno));
-        /* Log Entry */
-        return PAM_CONV_ERR;
-    }
-
-    for (count = 0; count < num_msg; count++) {
-        char *string = NULL;
-
-        switch (msg[count]->msg_style) {
-        case PAM_PROMPT_ECHO_ON:
-            if (!(string = COPY_STRING((const char *)PAM_username))) {
-                /* Log Entry */
-                LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM: username failure -- %s",
-                    strerror(errno));
-                /* Log Entry */
-                goto pam_fail_conv;
-            }
-
-            break;
-
-        case PAM_PROMPT_ECHO_OFF:
-            if (!(string = COPY_STRING((const char *)PAM_password))) {
-                /* Log Entry */
-                LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM: passwd failure: --: %s",
-                    strerror(errno));
-                /* Log Entry */
-                goto pam_fail_conv;
-            }
-
-            break;
-
-        case PAM_TEXT_INFO:
-#ifdef PAM_BINARY_PROMPT
-        case PAM_BINARY_PROMPT:
-#endif /* PAM_BINARY_PROMPT */
-            /* ignore it... */
-            break;
-
-        case PAM_ERROR_MSG:
-        default:
-            /* Log Entry */
-            LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM: Binary_Prompt -- %s",
-                strerror(errno));
-            /* Log Entry */
-            goto pam_fail_conv;
-        }
-
-        if (string) {
-            reply[count].resp_retcode = 0;
-            reply[count].resp = string;
-            string = NULL;
-        }
-    }
-
-    *resp = reply;
-    /* Log Entry */
-    LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM: PAM Success");
-    /* Log Entry */
-    return PAM_SUCCESS;
-pam_fail_conv:
-
-    for (count = 0; count < num_msg; count++) {
-        if (!reply[count].resp) {
-            continue;
-        }
-
-        switch (msg[count]->msg_style) {
-        case PAM_PROMPT_ECHO_OFF:
-        case PAM_PROMPT_ECHO_ON:
-            free(reply[count].resp);
-            break;
-        }
-    }
-
-    free(reply);
-    /* Log Entry */
-    LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM DHX Conversation Err -- %s",
-        strerror(errno));
-    /* Log Entry */
-    return PAM_CONV_ERR;
-}
-
-static struct pam_conv PAM_conversation = {
-    &PAM_conv,
-    NULL
-};
+static struct uams_pam_answers answers;
+static struct pam_conv PAM_conversation = { uams_pam_conv, &answers };
 
 
 /*!
@@ -410,7 +273,7 @@ static int login(void *obj, unsigned char *username, int ulen,
         return AFPERR_NOTAUTH;
     }
 
-    PAM_username = username;
+    answers.user = (const char *)username;
     LOG(log_info, logtype_uams, "dhx login: %s", username);
     return dhx_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
 }
@@ -529,24 +392,6 @@ static int pam_login_ext(void *obj, char *uname, struct passwd **uam_pwd,
     memcpy(username, uname + 2, len);
     username[len] = '\0';
     return login(obj, username, ulen, uam_pwd, ibuf, ibuflen, rbuf, rbuflen);
-}
-
-/*!
- * @brief Log a failed PAM step through uam_log_pam_failure()
- *
- * errno is read before pam_strerror(), whose message lookup can change it.
- *
- * @param[in] ph       PAM handle, NULL when pam_start() failed
- * @param[in] user     user being authenticated
- * @param[in] step     PAM function that failed
- * @param[in] pam_err  its return code
- */
-static void dhx_log_pam_error(pam_handle_t *ph, const char *user,
-                              const char *step, int pam_err)
-{
-    int saved_errno = errno;
-    uam_log_pam_failure(log_info, "DHCAST128", user, step,
-                        pam_strerror(ph, pam_err), pam_err, saved_errno);
 }
 
 /*!
@@ -689,15 +534,13 @@ static int pam_logincont(void *obj, struct passwd **uam_pwd,
     memcpy(password, rbuf + KEYSIZE, PASSWDLEN);
     password[PASSWDLEN] = '\0';
     explicit_bzero(rbuf, CRYPT2BUFLEN);
-    /* Set these things up for the conv function */
-    PAM_password = password;
+    answers.password = (const char *)password;
     err = AFPERR_NOTAUTH;
-    PAM_error = pam_start("netatalk", (const char *)PAM_username,
-                          &PAM_conversation, &pamh);
+    PAM_error = pam_start("netatalk", answers.user, &PAM_conversation, &pamh);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(NULL, (const char *)PAM_username, "pam_start",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", NULL, answers.user, "pam_start",
+                     PAM_error);
         /* a failed pam_start() leaves the handle undefined */
         pamh = NULL;
         goto logincont_err;
@@ -727,8 +570,8 @@ static int pam_logincont(void *obj, struct passwd **uam_pwd,
             err = AFPERR_PWDEXPR;
         }
 
-        dhx_log_pam_error(pamh, (const char *)PAM_username, "pam_authenticate",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", pamh, answers.user,
+                     "pam_authenticate", PAM_error);
         goto logincont_err;
     }
 
@@ -739,8 +582,8 @@ static int pam_logincont(void *obj, struct passwd **uam_pwd,
     }
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(pamh, (const char *)PAM_username, "pam_acct_mgmt",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", pamh, answers.user,
+                     "pam_acct_mgmt", PAM_error);
 
         if (PAM_error == PAM_NEW_AUTHTOK_REQD) {
             /* password expired */
@@ -764,21 +607,21 @@ static int pam_logincont(void *obj, struct passwd **uam_pwd,
     PAM_error = pam_setcred(pamh, PAM_CRED_ESTABLISH);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(pamh, (const char *)PAM_username, "pam_setcred",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", pamh, answers.user, "pam_setcred",
+                     PAM_error);
         goto logincont_err;
     }
 
     PAM_error = pam_open_session(pamh, 0);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(pamh, (const char *)PAM_username, "pam_open_session",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", pamh, answers.user,
+                     "pam_open_session", PAM_error);
         goto logincont_err;
     }
 
     explicit_bzero(password, sizeof(password));
-    PAM_password = NULL;
+    answers.password = NULL;
     *uam_pwd = dhxpwd;
     /* Log Entry */
     LOG(log_info, logtype_uams, "uams_dhx_pam.c :PAM: PAM Auth OK!");
@@ -797,7 +640,7 @@ logincont_err:
     }
 
     explicit_bzero(password, sizeof(password));
-    PAM_password = NULL;
+    answers.password = NULL;
     return err;
 }
 
@@ -857,7 +700,6 @@ static int pam_changepw(void *obj, unsigned char *username,
     ibuf += sizeof(sessid);
 
     if (!sessid) {  /* no sessid -> initialization phase */
-        PAM_username = username;
         ibuflen -= sizeof(sessid);
         return dhx_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
     }
@@ -959,8 +801,6 @@ static int pam_changepw(void *obj, unsigned char *username,
     }
 
     gcry_mpi_release(bn3);
-    /* Set these things up for the conv function. the old password
-     * is at the end. */
     ibuf += KEYSIZE;
 
     if (ibuflen <= PASSWDLEN + PASSWDLEN) {
@@ -968,12 +808,14 @@ static int pam_changepw(void *obj, unsigned char *username,
     }
 
     ibuf[PASSWDLEN + PASSWDLEN] = '\0';
-    PAM_password = ibuf + PASSWDLEN;
+    answers.user = (const char *)username;
+    answers.password = (const char *)ibuf + PASSWDLEN;
     PAM_error = pam_start("netatalk", (char *)username, &PAM_conversation,
                           &lpamh);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(NULL, (const char *)username, "pam_start", PAM_error);
+        uams_pam_log(log_info, "DHCAST128", NULL, answers.user, "pam_start",
+                     PAM_error);
         return AFPERR_PARAM;
     }
 
@@ -989,8 +831,8 @@ static int pam_changepw(void *obj, unsigned char *username,
     PAM_error = pam_authenticate(lpamh, 0);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(lpamh, (const char *)username, "pam_authenticate",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", lpamh, answers.user,
+                     "pam_authenticate", PAM_error);
 
         if (seteuid(uid) < 0) {
             LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
@@ -1003,8 +845,8 @@ static int pam_changepw(void *obj, unsigned char *username,
     PAM_error = pam_acct_mgmt(lpamh, 0);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(lpamh, (const char *)username, "pam_acct_mgmt",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", lpamh, answers.user,
+                     "pam_acct_mgmt", PAM_error);
 
         if (seteuid(uid) < 0) {
             LOG(log_error, logtype_uams, "pam_changepw: could not seteuid(%i)", uid);
@@ -1017,7 +859,7 @@ static int pam_changepw(void *obj, unsigned char *username,
     /* clear out old passwd */
     explicit_bzero(ibuf + PASSWDLEN, PASSWDLEN);
     /* new password */
-    PAM_password = ibuf;
+    answers.password = (const char *)ibuf;
 
     if (ibuflen <= PASSWDLEN) {
         return AFPERR_PARAM;
@@ -1034,8 +876,8 @@ static int pam_changepw(void *obj, unsigned char *username,
     explicit_bzero(ibuf, PASSWDLEN);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx_log_pam_error(lpamh, (const char *)username, "pam_chauthtok",
-                          PAM_error);
+        uams_pam_log(log_info, "DHCAST128", lpamh, answers.user,
+                     "pam_chauthtok", PAM_error);
         pam_end(lpamh, PAM_error);
         return AFPERR_ACCESS;
     }
