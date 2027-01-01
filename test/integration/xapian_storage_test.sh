@@ -234,8 +234,10 @@ spotlight backend = cnid
 EOF
 restart
 expect_results 1 "$NAME_QUERY"
-[ ! -e "$INDEX_DIR/$ID" ] \
-    || fail "stale Xapian index $INDEX_DIR/$ID was not removed after switching to cnid"
+[ ! -e "$INDEX_DIR/$ID/db" ] \
+    && [ ! -e "$INDEX_DIR/$ID/pending" ] \
+    && [ ! -e "$INDEX_DIR/$ID/claimed" ] \
+    || fail "stale Xapian index contents under $INDEX_DIR/$ID were not removed after switching to cnid"
 pass "switching a volume off xapian removes its stale index"
 
 echo "xapian storage: all tests passed"

@@ -67,6 +67,7 @@ typedef struct sl_xapian_fault_hooks {
     const char *walk_fail_suffix;
     int walk_fail_errno;
     int publish_fail_errno;
+    int fsync_fail_errno;
 } sl_xapian_fault_hooks_t;
 
 typedef struct sl_xapian_writer sl_xapian_writer_t;

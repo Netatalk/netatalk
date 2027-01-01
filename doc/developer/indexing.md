@@ -269,10 +269,11 @@ moves and directory moves).
 - **Partial coverage and scheduling**: Unreadable subtrees or `EIO` during
   reconciliation preserve existing indexed documents under the affected path,
   commit a `partial` baseline, keep recovery pending, and record a retry
-  backoff timestamp in `maint.state` (default 60 seconds). Volume open and
-  query open check pending work, retry deadlines, and (for `multi protocol`
-  volumes) a periodic reconciliation age (default 300 seconds); idle volumes
-  are not refreshed automatically.
+  backoff timestamp in `maint.state` (default 60 seconds). Query open checks
+  pending work, retry deadlines, and (for `multi protocol` volumes) a periodic
+  reconciliation age (default 300 seconds); volume open never runs
+  reconciliation synchronously so mounts stay nonblocking, and idle volumes are
+  not refreshed automatically.
 - **Query concurrency and lifecycle**: `sl_xapian_query()` pages matches in
   bounded batches (never requesting `db.get_doccount()` in one shot for
   unlimited queries), filters candidates as the session user before applying
@@ -287,8 +288,8 @@ The Xapian index is shared per volume, not per AFP user.
 - **Per-result filtering**: All Spotlight backends verify candidate
   readability using `unix_path_readable()` (opening the file or directory
   under the session's effective credentials, enforcing effective UID/GID,
-  supplementary groups, and POSIX/NFSv4 ACLs) before counting results toward
-  `spotlight results limit`.
+  supplementary groups, and POSIX/NFSv4 ACLs). The Xapian backend applies this
+  check before counting results toward `spotlight results limit`.
 - **Body text gating**: Body text is indexed only for regular files that are
   world-readable (`S_IROTH`), plain-text-like, below the 16 MiB limit, free of
   extended ACLs, and whose every ancestor directory up to and including the
@@ -303,10 +304,13 @@ The Xapian index is shared per volume, not per AFP user.
 - **Private volumes and stale indexes**: Setting `spotlight backend = xapian`
   in a private volume's own section is a configuration error that skips the
   volume; a global setting falls back to `cnid` on private volumes and Homes.
-  Opening a volume that no longer uses Xapian removes its stale Xapian index
-  directory after verifying volume identity. Nested volume paths are rejected
-  using `realpath()`-normalized paths; bind mounts of private trees inside a
-  shared volume are not detected.
+  Opening a volume that no longer uses Xapian clears its root-owned stale
+  Xapian index data (`db/`, recovery queue, and `maint.state`) under a
+  nonblocking `maint.lock` after verifying volume path, UUID, and root
+  `st_dev`/`st_ino`, leaving `maint.lock` intact for pre-reload session
+  coordination and leaving legacy non-root-owned indexes untouched. Nested
+  volume paths are rejected using `realpath()`-normalized paths; bind mounts of
+  private trees inside a shared volume are not detected.
 
 ## Supported metadata attributes
 

@@ -960,6 +960,7 @@ sl_xapian_status_t sl_xapian_engine_event(const char *vol_state_dir,
 
     if (sl_xapian_ensure_db_subdir(vol_state_dir, db_path, sizeof(db_path),
                                    errbuf, errlen) != 0) {
+        (void)sl_xapian_queue_publish(vol_state_dir, pub_err, sizeof(pub_err));
         return SL_XAPIAN_ERROR;
     }
 
@@ -973,6 +974,12 @@ sl_xapian_status_t sl_xapian_engine_event(const char *vol_state_dir,
             LOG(log_warning, logtype_sl,
                 "xapian backend: failed to publish recovery request for %s: %s",
                 volume_path, pub_err);
+
+            if (errbuf != NULL && errlen > 0) {
+                snprintf(errbuf, errlen, "%s", pub_err);
+            }
+
+            return SL_XAPIAN_ERROR;
         }
 
         return SL_XAPIAN_OK;
@@ -1005,10 +1012,23 @@ sl_xapian_status_t sl_xapian_engine_event(const char *vol_state_dir,
         return status;
     }
 
-    if (status != SL_XAPIAN_OK || !info.has_baseline) {
+    if (status == SL_XAPIAN_NOT_READY
+            || (status == SL_XAPIAN_OK && !info.has_baseline)) {
         /* No baseline yet: the initial query will build the full index. */
         sl_xapian_lock_release(&lock);
         return SL_XAPIAN_OK;
+    }
+
+    if (status != SL_XAPIAN_OK) {
+        if (sl_xapian_queue_publish(vol_state_dir, pub_err,
+                                    sizeof(pub_err)) != 0) {
+            LOG(log_error, logtype_sl,
+                "xapian backend: failed to publish recovery request after "
+                "inspection error for %s: %s", volume_path, pub_err);
+        }
+
+        sl_xapian_lock_release(&lock);
+        return status;
     }
 
     /* 2. Open the writer (no DB_RETRY_LOCK). */
@@ -1028,6 +1048,12 @@ sl_xapian_status_t sl_xapian_engine_event(const char *vol_state_dir,
                 LOG(log_error, logtype_sl,
                     "xapian backend: failed to publish recovery request for "
                     "%s: %s", volume_path, pub_err);
+
+                if (errbuf != NULL && errlen > 0) {
+                    snprintf(errbuf, errlen, "%s", pub_err);
+                }
+
+                status = SL_XAPIAN_ERROR;
             }
         }
 
@@ -1178,12 +1204,16 @@ static bool sl_xapian_filter_candidate(const char *path, void *ctx)
 }
 
 /*!
- * @brief Recursively remove every entry inside an open directory descriptor
+ * @brief Recursively remove every entry inside an open directory descriptor,
+ *        optionally keeping one top-level entry (e.g. maint.lock)
  *
- * @param[in] dirfd  open descriptor of the directory to empty
+ * @param[in]  dirfd          open descriptor of the directory to empty
+ * @param[in]  preserve_name  optional filename to keep at this level, or NULL
+ * @param[out] removed_out    optional counter incremented for each removed entry
  * @returns 0 on success, or -1 on error
  */
-static int sl_xapian_empty_dir_fd(int dirfd)
+static int sl_xapian_empty_dir_fd(int dirfd, const char *preserve_name,
+                                  size_t *removed_out)
 {
     int dup_fd = dup(dirfd);
     DIR *dir;
@@ -1210,6 +1240,10 @@ static int sl_xapian_empty_dir_fd(int dirfd)
             continue;
         }
 
+        if (preserve_name != NULL && strcmp(de->d_name, preserve_name) == 0) {
+            continue;
+        }
+
         if (fstatat(dirfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
             if (errno != ENOENT) {
                 ret = -1;
@@ -1223,7 +1257,7 @@ static int sl_xapian_empty_dir_fd(int dirfd)
                                 O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 
             if (sub_fd >= 0) {
-                if (sl_xapian_empty_dir_fd(sub_fd) != 0) {
+                if (sl_xapian_empty_dir_fd(sub_fd, NULL, removed_out) != 0) {
                     ret = -1;
                 }
 
@@ -1232,11 +1266,18 @@ static int sl_xapian_empty_dir_fd(int dirfd)
                 ret = -1;
             }
 
-            if (unlinkat(dirfd, de->d_name, AT_REMOVEDIR) != 0
-                    && errno != ENOENT) {
+            if (unlinkat(dirfd, de->d_name, AT_REMOVEDIR) == 0) {
+                if (removed_out != NULL) {
+                    (*removed_out)++;
+                }
+            } else if (errno != ENOENT) {
                 ret = -1;
             }
-        } else if (unlinkat(dirfd, de->d_name, 0) != 0 && errno != ENOENT) {
+        } else if (unlinkat(dirfd, de->d_name, 0) == 0) {
+            if (removed_out != NULL) {
+                (*removed_out)++;
+            }
+        } else if (errno != ENOENT) {
             ret = -1;
         }
     }
@@ -1246,18 +1287,21 @@ static int sl_xapian_empty_dir_fd(int dirfd)
 }
 
 /*!
- * @brief Delete a volume's stale Xapian index directory when it belongs to that
- *        volume
+ * @brief Delete a volume's stale Xapian index contents when it belongs to that
+ *        volume and no Xapian session holds the maintenance lock
  *
- * Checks both the current "<db_id>/db" layout and the legacy "<db_id>" layout
- * before removing the directory so a colliding volume's database is never
- * deleted.
+ * Acquires maint.lock without blocking and checks both the current "<db_id>/db"
+ * layout and the legacy "<db_id>" layout (including recorded volume root
+ * dev/ino) before clearing the database and recovery queue. Keeps maint.lock in
+ * place so any pre-reload session still referencing the lock file shares the
+ * same lock inode.
  *
  * @param[in] index_root   parent directory holding per-volume Xapian indexes
  * @param[in] db_id        per-volume state directory name
  * @param[in] volume_path  volume path
  * @param[in] volume_uuid  volume UUID or fallback name
- * @returns 0 if cleaned or absent, 1 if left untouched due to mismatch, -1 on error
+ * @returns 0 if cleaned or absent, 1 if left untouched due to mismatch or
+ *          active lock, -1 on error
  */
 int sl_xapian_cleanup_stale_index_at(const char *index_root,
                                      const char *db_id,
@@ -1270,6 +1314,11 @@ int sl_xapian_cleanup_stale_index_at(const char *index_root,
     struct stat dir_st;
     char state_path[PATH_MAX];
     char db_subpath[PATH_MAX];
+    char lock_err[256] = {0};
+    sl_xapian_lock_t lock = SL_XAPIAN_LOCK_INIT;
+    sl_xapian_status_t lock_st;
+    bool locked = false;
+    size_t removed = 0;
     int len;
     int belongs_sub;
     int belongs_root;
@@ -1314,10 +1363,27 @@ int sl_xapian_cleanup_stale_index_at(const char *index_root,
         goto cleanup;
     }
 
-    if (fstat(dir_fd, &dir_st) != 0 || dir_st.st_uid != owner) {
+    if (fstat(dir_fd, &dir_st) != 0
+            || dir_st.st_uid != owner
+            || (dir_st.st_mode & (S_IRWXG | S_IRWXO)) != 0) {
         goto cleanup;
     }
 
+    lock_st = sl_xapian_lock_try(state_path, &lock, lock_err, sizeof(lock_err));
+
+    if (lock_st == SL_XAPIAN_BUSY) {
+        LOG(log_debug, logtype_sl,
+            "xapian backend: deferring stale index cleanup for %s while "
+            "maintenance lock is held", state_path);
+        ret = 1;
+        goto cleanup;
+    }
+
+    if (lock_st != SL_XAPIAN_OK) {
+        goto cleanup;
+    }
+
+    locked = true;
     belongs_sub = sl_xapian_index_belongs_to(db_subpath, volume_path,
                                              volume_uuid);
     belongs_root = sl_xapian_index_belongs_to(state_path, volume_path,
@@ -1335,22 +1401,22 @@ int sl_xapian_cleanup_stale_index_at(const char *index_root,
         goto cleanup;
     }
 
-    if (sl_xapian_empty_dir_fd(dir_fd) != 0) {
+    if (sl_xapian_empty_dir_fd(dir_fd, "maint.lock", &removed) != 0) {
         goto cleanup;
     }
 
-    close(dir_fd);
-    dir_fd = -1;
-
-    if (unlinkat(root_fd, db_id, AT_REMOVEDIR) != 0 && errno != ENOENT) {
-        goto cleanup;
+    if (removed > 0) {
+        LOG(log_info, logtype_sl,
+            "xapian backend: removed stale index %s for volume %s",
+            state_path, volume_path);
     }
 
-    LOG(log_info, logtype_sl,
-        "xapian backend: removed stale index %s for volume %s",
-        state_path, volume_path);
     ret = 0;
 cleanup:
+
+    if (locked) {
+        sl_xapian_lock_release(&lock);
+    }
 
     if (dir_fd >= 0) {
         close(dir_fd);
@@ -1390,61 +1456,6 @@ void sl_xapian_cleanup_stale_index(const struct vol *vol)
         (void)sl_xapian_cleanup_stale_index_at(SL_XAPIAN_INDEX_DIR, db_id,
                                                vol->v_path,
                                                sl_xapian_volume_uuid(vol));
-    }
-
-    talloc_free(tmp);
-}
-
-/*!
- * @brief Check shared scan age and pending recovery work when a Xapian volume
- *        is opened
- *
- * Nonblocking and best-effort: only refreshes an existing baseline if a scan
- * is due and the lock is free. Never blocks or fails volume mount.
- *
- * @param[in] vol  volume opened with the Xapian backend
- */
-void sl_xapian_on_volume_open(const struct vol *vol)
-{
-    TALLOC_CTX *tmp;
-    const char *db_id;
-    const char *state_dir;
-    char db_path[PATH_MAX];
-    char errbuf[512] = {0};
-    sl_xapian_index_info_t info;
-
-    if (vol == NULL || vol->v_path == NULL || geteuid() == 0) {
-        return;
-    }
-
-    tmp = talloc_new(NULL);
-
-    if (tmp == NULL) {
-        return;
-    }
-
-    db_id = sl_xapian_db_id(tmp, vol);
-    state_dir = sl_xapian_vol_state_dir(tmp, db_id);
-
-    if (state_dir == NULL
-            || sl_xapian_prepare_storage(db_id, errbuf, sizeof(errbuf)) != 0
-            || sl_xapian_ensure_db_subdir(state_dir, db_path, sizeof(db_path),
-                                          errbuf, sizeof(errbuf)) != 0) {
-        talloc_free(tmp);
-        return;
-    }
-
-    /* Only refresh an existing baseline on mount; initial build runs on first
-     * query so mounting a large volume stays fast. */
-    if (sl_xapian_inspect_index(db_path, vol->v_path,
-                                sl_xapian_volume_uuid(vol),
-                                &info, errbuf, sizeof(errbuf)) == SL_XAPIAN_OK
-            && info.has_baseline) {
-        bool multi_proto = (vol->v_flags & AFPVOL_MULTIPROTO) != 0;
-        (void)sl_xapian_engine_ensure_ready(
-            state_dir, vol->v_path, sl_xapian_volume_uuid(vol),
-            multi_proto, SL_XAPIAN_DEFAULT_MULTIPROTO_AGE_SEC,
-            SL_XAPIAN_DEFAULT_RETRY_SEC, 0, errbuf, sizeof(errbuf));
     }
 
     talloc_free(tmp);
@@ -1763,8 +1774,7 @@ static int sl_xapian_index_event(const AFPObj *obj _U_,
 
     if (st != SL_XAPIAN_OK) {
         LOG(log_warning, logtype_sl,
-            "xapian backend: incremental index update failed for %s "
-            "(queued recovery): %s",
+            "xapian backend: incremental index update failed for %s: %s",
             path ? path : "(null)", errbuf);
         talloc_free(tmp);
         return -1;

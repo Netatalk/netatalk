@@ -65,10 +65,11 @@ The **xapian** backend stores a shared per-volume index coordinated across
 concurrent AFP sessions through a per-volume interprocess lock and a durable
 recovery request queue (`pending/` and `claimed/`). If an AFP write arrives
 while another session is reconciling the index, the AFP operation succeeds
-immediately and records a persistent recovery request so a later query or
-volume open reconciles the change. Queries answer from any existing baseline
-even while maintenance runs, and concurrent first queries coordinate so one
-session builds the index rather than failing with lock errors.
+immediately and records a persistent recovery request so a later query
+reconciles the change. Queries answer from any existing baseline even while
+maintenance runs, and concurrent first queries coordinate so one session builds
+the index while competing queries wait up to five seconds (returning a query
+error if the initial build is still running).
 
 To protect private file contents in a shared index:
 
@@ -79,28 +80,34 @@ To protect private file contents in a shared index:
   plain-text-like, below the backend's 16 MiB text size limit, free of
   extended ACLs, and whose every ancestor directory up to the volume root is
   world-searchable and free of extended ACLs. Files readable to a specific AFP
-  user but not publicly readable still match filename and type queries for
-  authorized users, but not `kMDItemTextContent`.
+  user but not publicly readable still match filename queries for authorized
+  users, while MIME/type matching depends on whether the indexing session could
+  open the file; `kMDItemTextContent` is not indexed for them.
 - Admin-group sessions (`euid == 0`) do not extract or write to the Xapian
   index; their queries search existing baselines with `euid == 0`, matching
   AFP filesystem access.
 - Setting `spotlight backend = xapian` explicitly on a **private** volume is a
   configuration error and skips that volume (a global setting falls back to
   **cnid** on private volumes and Homes). Switching a volume off **xapian**
-  removes its stale Xapian index directory when the volume is next opened.
-  Note that bind-mounting a private directory tree inside a shared volume is
-  not detected by the nested-volume check.
+  removes its root-owned stale Xapian index contents on the next open once no
+  active Xapian session holds the maintenance lock; legacy non-root-owned
+  indexes from earlier releases are left untouched and must be removed manually
+  when switching directly to another backend. Note that bind-mounting a private
+  directory tree inside a shared volume is not detected by the nested-volume
+  check.
 - Changes made outside AFP (for example via Samba, NFS, or a local shell)
   reach the index through periodic reconciliation on **multi protocol**
-  volumes (default age 5 minutes, checked on volume open and query open); idle
-  volumes are not refreshed automatically.
+  volumes (default age 5 minutes, checked when a query opens); idle volumes are
+  not refreshed automatically.
 
 The indexes and coordination state are kept in *spotlight/xapian* under the
 state directory, which only root can enter, so local accounts can neither read
 nor modify them. Earlier releases kept them world-writable. On first use, such
 an index is moved aside as `<volume uuid>~untrusted-<time>-<pid>` and rebuilt,
 and the server logs a warning naming it. Remove the old copy once you no
-longer need it.
+longer need it. If you later downgrade to an earlier Netatalk release, remove
+the new root-only *spotlight/xapian* directory first so the older release can
+rebuild its legacy layout.
 
 ### The cnid backend
 

@@ -13,6 +13,7 @@ libspotlight_xapian = static_library(
         libmagic,
         talloc,
         xapian,
+        xapian_extra_deps,
     ],
     include_directories: root_includes,
     c_args: [

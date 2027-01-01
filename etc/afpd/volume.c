@@ -1224,8 +1224,6 @@ int afp_openvol(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
     if (!(volume->v_flags & AFPVOL_SPOTLIGHT)
             || volume->v_sl_backend != &sl_xapian_ops) {
         sl_xapian_cleanup_stale_index(volume);
-    } else {
-        sl_xapian_on_volume_open(volume);
     }
 
 #endif

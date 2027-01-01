@@ -10,13 +10,15 @@ Changes in 4.7.0
   crash-safe recovery requests, writer-scoped single-transaction updates,
   `DatabaseModifiedError` reopen retries, and volume-close query teardown.
   All Spotlight backends now filter results under effective credentials
-  (enforcing UID/GID and ACLs) before applying `spotlight results limit`, body
-  text extraction requires world-searchable ancestors and no extended ACLs,
-  walks operate relative to open directory descriptors, admin sessions skip
-  index extraction, explicit `spotlight backend = xapian` on private volumes
-  is rejected, and stale Xapian indexes are removed when a volume switches
-  away from xapian. World-writable indexes from earlier releases are moved
-  aside as `<volume uuid>~untrusted-<time>-<pid>` and rebuilt, GitHub #3263
+  (enforcing UID/GID and ACLs), with Xapian applying this filter before
+  `spotlight results limit`; body text extraction requires world-searchable
+  ancestors and no extended ACLs, walks operate relative to open directory
+  descriptors, admin sessions skip index extraction, explicit
+  `spotlight backend = xapian` on private volumes is rejected, and root-owned
+  stale Xapian index data is removed when a volume switches away from xapian
+  once no active Xapian session holds the maintenance lock. World-writable
+  indexes from earlier releases are moved aside as
+  `<volume uuid>~untrusted-<time>-<pid>` and rebuilt, GitHub #3263
 * UPD: Spotlight: name searches of the cnid backend follow Apple's query
   syntax, and new sqlite CNID databases index the names (SQLite 3.34 or
   later with FTS5), GitHub #3476

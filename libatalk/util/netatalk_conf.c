@@ -2273,7 +2273,7 @@ static struct vol *creatvol(AFPObj *obj,
             LOG(log_error, logtype_afpd,
                 "creatvol: volume \"%s\": 'spotlight backend = xapian' is not "
                 "supported on a private volume, skipping", name);
-            EC_EXIT_STATUS(0);
+            EC_FAIL;
         }
 
         private_option_warning(obj, section, name, "spotlight backend", "cnid");

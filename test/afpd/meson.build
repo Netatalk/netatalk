@@ -50,6 +50,7 @@ if build_tests
                 libmagic,
                 talloc,
                 xapian,
+                xapian_extra_deps,
             ],
             link_with: [
                 libspotlight_xapian,

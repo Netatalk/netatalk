@@ -831,9 +831,12 @@ ACLs whose ancestor directories up to the volume root are world-searchable
 and without extended ACLs. Admin-group sessions (`euid == 0`) do not write
 to or extract into the index and search existing baselines as `euid == 0`.
 On **multi protocol** volumes, changes made outside AFP are picked up by
-periodic reconciliation (default 300 seconds, checked on volume open and query
-open); idle volumes are not refreshed automatically. Switching a volume off
-*xapian* removes its stale index on the next open.
+periodic reconciliation (default 300 seconds, checked when a query opens); idle
+volumes are not refreshed automatically. Switching a volume off *xapian*
+removes its root-owned stale index contents on the next open once no active
+*xapian* session holds the maintenance lock (legacy non-root-owned indexes from
+earlier releases must be removed manually when switching directly away from
+*xapian*).
 >
 > Run **netatalk -v** to list the backends in your installation.
 

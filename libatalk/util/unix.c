@@ -414,6 +414,7 @@ bool unix_path_readable(const char *path, const struct stat *sb)
         }
 
         if (errno != ELOOP
+                && errno != ENOTDIR
 #ifdef EMLINK
                 && errno != EMLINK
 #endif

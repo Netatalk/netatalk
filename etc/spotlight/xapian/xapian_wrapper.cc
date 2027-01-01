@@ -72,8 +72,65 @@ const Xapian::valueno VALUE_GENERATION = 5;
 const size_t TEXT_MAX_BYTES = 16 * 1024 * 1024;
 const size_t TEXT_SAMPLE_BYTES = 4096;
 const Xapian::doccount QUERY_PAGE_SIZE = 256;
-const size_t QUERY_MAX_CANDIDATES = 100000;
 const unsigned int QUERY_MAX_REOPEN_RETRIES = 5;
+
+class ScopedFd
+{
+public:
+    explicit ScopedFd(int fd = -1) noexcept : fd_(fd) {}
+    ~ScopedFd()
+    {
+        reset();
+    }
+    ScopedFd(const ScopedFd &) = delete;
+    ScopedFd &operator=(const ScopedFd &) = delete;
+
+    int get() const noexcept
+    {
+        return fd_;
+    }
+
+    int release() noexcept
+    {
+        int out = fd_;
+        fd_ = -1;
+        return out;
+    }
+
+    void reset(int fd = -1) noexcept
+    {
+        if (fd_ >= 0) {
+            close(fd_);
+        }
+
+        fd_ = fd;
+    }
+
+private:
+    int fd_;
+};
+
+class ScopedDir
+{
+public:
+    explicit ScopedDir(DIR *dir = nullptr) noexcept : dir_(dir) {}
+    ~ScopedDir()
+    {
+        if (dir_ != nullptr) {
+            closedir(dir_);
+        }
+    }
+    ScopedDir(const ScopedDir &) = delete;
+    ScopedDir &operator=(const ScopedDir &) = delete;
+
+    DIR *get() const noexcept
+    {
+        return dir_;
+    }
+
+private:
+    DIR *dir_;
+};
 const char METADATA_SCHEMA_VERSION[] = "netatalk.schema_version";
 const char METADATA_VOLUME_UUID[] = "netatalk.volume_uuid";
 const char METADATA_VOLUME_PATH[] = "netatalk.volume_path";
@@ -1245,35 +1302,36 @@ bool walk_volume_dir(IndexWriter &db,
                      bool &partial,
                      std::string &errmsg)
 {
+    ScopedFd owned_fd(dir_fd);
+
     if (dir_st.st_dev != volume_dev) {
-        close(dir_fd);
         return true;
     }
 
     if (int injected = fault_walk_errno_for_path(path); injected != 0) {
-        close(dir_fd);
         preserve_existing_documents(db, path, generation);
         partial = true;
         return true;
     }
 
     upsert_document(db, path, dir_st, -1, ancestors_public, magic, &generation);
-    bool this_public = ancestors_public && dir_fd_is_public(dir_fd, dir_st);
-    DIR *dir = fdopendir(dir_fd);
+    bool this_public = ancestors_public && dir_fd_is_public(owned_fd.get(), dir_st);
+    DIR *raw_dir = fdopendir(owned_fd.get());
 
-    if (dir == nullptr) {
-        close(dir_fd);
+    if (raw_dir == nullptr) {
         preserve_existing_documents(db, path, generation);
         partial = true;
         return true;
     }
 
-    int dfd = dirfd(dir);
+    (void)owned_fd.release();
+    ScopedDir dir(raw_dir);
+    int dfd = dirfd(dir.get());
     const struct dirent *de;
 
     for (;;) {
         errno = 0;
-        de = readdir(dir);
+        de = readdir(dir.get());
 
         if (de == nullptr) {
             break;
@@ -1316,26 +1374,21 @@ bool walk_volume_dir(IndexWriter &db,
             if (!walk_volume_subdir(db, dfd, de->d_name, child, st, volume_dev,
                                     this_public, magic, generation, partial,
                                     errmsg)) {
-                closedir(dir);
                 return false;
             }
         } else if (S_ISREG(st.st_mode)) {
             struct stat fst;
-            int file_fd = open_reg_nofollow(dfd, de->d_name, st, fst);
+            ScopedFd file_fd(open_reg_nofollow(dfd, de->d_name, st, fst));
 
-            if (file_fd < 0 && (errno == EIO)) {
+            if (file_fd.get() < 0 && (errno == EIO)) {
                 preserve_existing_documents(db, child, generation);
                 partial = true;
                 continue;
             }
 
-            const struct stat &use_st = file_fd >= 0 ? fst : st;
-            upsert_document(db, child, use_st, file_fd, this_public, magic,
+            const struct stat &use_st = file_fd.get() >= 0 ? fst : st;
+            upsert_document(db, child, use_st, file_fd.get(), this_public, magic,
                             &generation);
-
-            if (file_fd >= 0) {
-                close(file_fd);
-            }
         } else {
             /* Symlinks and special files are not indexed */
             upsert_document(db, child, st, -1, false, magic, &generation);
@@ -1347,7 +1400,6 @@ bool walk_volume_dir(IndexWriter &db,
         partial = true;
     }
 
-    closedir(dir);
     return true;
 }
 
@@ -1361,34 +1413,34 @@ bool walk_subtree_dir(IndexWriter &db,
                       const std::string *generation,
                       std::string &errmsg)
 {
+    ScopedFd owned_fd(dir_fd);
+
     if (dir_st.st_dev != volume_dev) {
-        close(dir_fd);
         return true;
     }
 
     if (int injected = fault_walk_errno_for_path(path); injected != 0) {
-        close(dir_fd);
         errmsg = path + ": " + strerror(injected);
         return false;
     }
 
     upsert_document(db, path, dir_st, -1, ancestors_public, magic, generation);
-    bool this_public = ancestors_public && dir_fd_is_public(dir_fd, dir_st);
-    DIR *dir = fdopendir(dir_fd);
+    bool this_public = ancestors_public && dir_fd_is_public(owned_fd.get(), dir_st);
+    DIR *raw_dir = fdopendir(owned_fd.get());
 
-    if (dir == nullptr) {
-        int saved_errno = errno;
-        close(dir_fd);
-        errmsg = path + ": " + strerror(saved_errno);
+    if (raw_dir == nullptr) {
+        errmsg = path + ": " + strerror(errno);
         return false;
     }
 
-    int dfd = dirfd(dir);
+    (void)owned_fd.release();
+    ScopedDir dir(raw_dir);
+    int dfd = dirfd(dir.get());
     const struct dirent *de;
 
     for (;;) {
         errno = 0;
-        de = readdir(dir);
+        de = readdir(dir.get());
 
         if (de == nullptr) {
             break;
@@ -1408,7 +1460,6 @@ bool walk_subtree_dir(IndexWriter &db,
 
         if (int injected = fault_walk_errno_for_path(child); injected != 0) {
             errmsg = child + ": " + strerror(injected);
-            closedir(dir);
             return false;
         }
 
@@ -1416,7 +1467,6 @@ bool walk_subtree_dir(IndexWriter &db,
 
         if (fstatat(dfd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
             errmsg = child + ": " + strerror(errno);
-            closedir(dir);
             return false;
         }
 
@@ -1426,36 +1476,29 @@ bool walk_subtree_dir(IndexWriter &db,
 
         if (S_ISDIR(st.st_mode)) {
             struct stat child_st;
-            int child_fd = open_dir_nofollow(dfd, de->d_name, child_st);
+            ScopedFd child_fd(open_dir_nofollow(dfd, de->d_name, child_st));
 
-            if (child_fd < 0) {
+            if (child_fd.get() < 0) {
                 errmsg = child + ": " + strerror(errno);
-                closedir(dir);
                 return false;
             }
 
             if (child_st.st_dev != st.st_dev || child_st.st_ino != st.st_ino) {
-                close(child_fd);
                 errmsg = child + ": directory changed during walk";
-                closedir(dir);
                 return false;
             }
 
-            if (!walk_subtree_dir(db, child_fd, child, child_st, volume_dev,
-                                  this_public, magic, generation, errmsg)) {
-                closedir(dir);
+            if (!walk_subtree_dir(db, child_fd.release(), child, child_st,
+                                  volume_dev, this_public, magic, generation,
+                                  errmsg)) {
                 return false;
             }
         } else if (S_ISREG(st.st_mode)) {
             struct stat fst;
-            int file_fd = open_reg_nofollow(dfd, de->d_name, st, fst);
-            const struct stat &use_st = file_fd >= 0 ? fst : st;
-            upsert_document(db, child, use_st, file_fd, this_public, magic,
+            ScopedFd file_fd(open_reg_nofollow(dfd, de->d_name, st, fst));
+            const struct stat &use_st = file_fd.get() >= 0 ? fst : st;
+            upsert_document(db, child, use_st, file_fd.get(), this_public, magic,
                             generation);
-
-            if (file_fd >= 0) {
-                close(file_fd);
-            }
         } else {
             upsert_document(db, child, st, -1, false, magic, generation);
         }
@@ -1463,11 +1506,9 @@ bool walk_subtree_dir(IndexWriter &db,
 
     if (errno != 0) {
         errmsg = path + ": " + strerror(errno);
-        closedir(dir);
         return false;
     }
 
-    closedir(dir);
     return true;
 }
 
@@ -1813,7 +1854,6 @@ QueryAttemptResult run_query_attempt(const char *db_path,
 {
     try {
         Xapian::doccount cur_offset = static_cast<Xapian::doccount>(offset);
-        size_t examined = 0;
         bool xapian_has_more = true;
         std::optional<Xapian::Database> db;
         {
@@ -1825,36 +1865,27 @@ QueryAttemptResult run_query_attempt(const char *db_path,
          * Page through Xapian matches in bounded batches so unlimited
          * queries never request db.get_doccount() in one shot, and
          * filter candidates as the session user BEFORE applying the
-         * result limit so unreadable files cannot starve visible ones.
+         * result limit so unreadable or out-of-scope files cannot starve
+         * visible ones.
          */
         while (xapian_has_more) {
-            if (examined >= QUERY_MAX_CANDIDATES) {
-                local_more = 1;
-                break;
-            }
-
-            Xapian::doccount remaining_cap = static_cast<Xapian::doccount>(
-                                                 QUERY_MAX_CANDIDATES - examined);
-            Xapian::doccount batch_size = std::min(QUERY_PAGE_SIZE,
-                                                   remaining_cap);
             std::vector<std::string> batch;
-            batch.reserve(batch_size);
+            batch.reserve(QUERY_PAGE_SIZE);
             {
                 IndexOwnerScope owner;
                 Xapian::Enquire enquire(*db);
                 enquire.set_query(build_query(*db, terms));
                 Xapian::MSet matches = enquire.get_mset(cur_offset,
-                                                        batch_size);
+                                                        QUERY_PAGE_SIZE);
 
                 for (auto it = matches.begin(); it != matches.end(); ++it) {
                     std::string path = it.get_document().get_value(VALUE_PATH);
                     batch.push_back(path_in_scope(path, scope) ? path : "");
                 }
 
-                xapian_has_more = (matches.size() == batch_size);
+                xapian_has_more = (matches.size() == QUERY_PAGE_SIZE);
             }
             cur_offset += static_cast<Xapian::doccount>(batch.size());
-            examined += batch.size();
 
             if (batch.empty()
                     || append_visible_query_matches(batch, is_visible, limit,
@@ -2060,7 +2091,26 @@ extern "C" int sl_xapian_index_belongs_to(const char *db_path,
         Xapian::Database db(db_path);
         const char *uuid = volume_uuid ? volume_uuid : "";
         std::string errmsg;
-        return verify_write_identity(db, volume_path, uuid, errmsg) ? 1 : 0;
+
+        if (!verify_write_identity(db, volume_path, uuid, errmsg)) {
+            return 0;
+        }
+
+        if (!db.get_metadata(METADATA_VOLUME_ROOT_DEV).empty()
+                && !db.get_metadata(METADATA_VOLUME_ROOT_INO).empty()) {
+            struct stat root_st;
+
+            if (lstat(volume_path, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) {
+                return -1;
+            }
+
+            if (!verify_volume_root_unchanged(db, volume_path, root_st,
+                                              errmsg)) {
+                return 0;
+            }
+        }
+
+        return 1;
     } catch (const Xapian::DatabaseOpeningError &) {
         IndexOwnerScope owner;
         return (db_path != nullptr && classify_unopened_db_dir(db_path) == 1)
@@ -2105,8 +2155,7 @@ extern "C" sl_xapian_status_t sl_xapian_query(const char *db_path,
         }
 
         auto is_visible = [filter_cb, filter_ctx](const char *path) {
-            if (filter_cb != nullptr)
-            {
+            if (filter_cb != nullptr) {
                 return filter_cb(path, filter_ctx);
             }
 

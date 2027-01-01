@@ -387,6 +387,7 @@ static void test_ancestor_dir_mode_gates_body_text(void)
     assert(mkdir(state_dir, 0700) == 0);
     assert(mkdir(priv_dir, 0700) == 0);
     assert(mkdir(pub_dir, 0711) == 0);
+    assert(chmod(pub_dir, 0711) == 0);
     snprintf(f_in_priv, sizeof(f_in_priv), "%s/inside_priv.txt", priv_dir);
     snprintf(f_in_pub, sizeof(f_in_pub), "%s/inside_pub.txt", pub_dir);
     write_file_mode(f_in_priv, "hiddenbyancestortoken", 0644);
@@ -543,17 +544,24 @@ static void test_identity_collision_and_stale_cleanup(void)
 {
     char *root = make_test_root();
     char vol_a[PATH_MAX];
+    char vol_a_swap[PATH_MAX];
     char vol_b[PATH_MAX];
     char idx_root[PATH_MAX];
     char state_dir[PATH_MAX];
+    char db_dir[PATH_MAX];
+    char lock_file[PATH_MAX];
     char f_a[PATH_MAX];
     char f_b[PATH_MAX];
     char errbuf[512] = {0};
+    struct xapian_peer peer = { .pid = -1 };
     struct stat st;
     snprintf(vol_a, sizeof(vol_a), "%s/vol_a", root);
+    snprintf(vol_a_swap, sizeof(vol_a_swap), "%s/vol_a_orig", root);
     snprintf(vol_b, sizeof(vol_b), "%s/vol_b", root);
     snprintf(idx_root, sizeof(idx_root), "%s/idx", root);
     snprintf(state_dir, sizeof(state_dir), "%s/shared-id", idx_root);
+    snprintf(db_dir, sizeof(db_dir), "%s/db", state_dir);
+    snprintf(lock_file, sizeof(lock_file), "%s/maint.lock", state_dir);
     assert(mkdir(vol_a, 0755) == 0);
     assert(mkdir(vol_b, 0755) == 0);
     assert(mkdir(idx_root, 0700) == 0);
@@ -576,11 +584,27 @@ static void test_identity_collision_and_stale_cleanup(void)
     /* Stale cleanup for volume B must NOT delete volume A's state */
     assert(sl_xapian_cleanup_stale_index_at(idx_root, "shared-id",
                                             vol_b, "uuid-b") == 1);
-    assert(stat(state_dir, &st) == 0);
-    /* Stale cleanup for volume A removes it cleanly */
+    assert(stat(db_dir, &st) == 0);
+    /* Stale cleanup defers while another session holds maint.lock */
+    assert(xapian_peer_hold_maint_lock(&peer, state_dir) == 0);
+    assert(sl_xapian_cleanup_stale_index_at(idx_root, "shared-id",
+                                            vol_a, "uuid-a") == 1);
+    assert(stat(db_dir, &st) == 0);
+    xapian_peer_release(&peer);
+    /* Stale cleanup refuses when a replacement root (different dev/ino) is
+     * mounted at the same path with the same UUID */
+    assert(rename(vol_a, vol_a_swap) == 0);
+    assert(mkdir(vol_a, 0755) == 0);
+    assert(sl_xapian_cleanup_stale_index_at(idx_root, "shared-id",
+                                            vol_a, "uuid-a") == 1);
+    assert(stat(db_dir, &st) == 0);
+    assert(rmdir(vol_a) == 0);
+    assert(rename(vol_a_swap, vol_a) == 0);
+    /* Stale cleanup for original volume A removes db/ and preserves maint.lock */
     assert(sl_xapian_cleanup_stale_index_at(idx_root, "shared-id",
                                             vol_a, "uuid-a") == 0);
-    assert(stat(state_dir, &st) != 0 && errno == ENOENT);
+    assert(stat(db_dir, &st) != 0 && errno == ENOENT);
+    assert(stat(lock_file, &st) == 0);
     assert(remove_tree(root) == 0);
     free(root);
     printf("ok - identity collisions refused and stale index cleanup verified\n");
@@ -593,15 +617,23 @@ static void test_unix_path_readable(void)
     char unreadable_file[PATH_MAX];
     char readable_dir[PATH_MAX];
     char unreadable_dir[PATH_MAX];
+    char readable_dir_link[PATH_MAX];
+    char unreadable_dir_link[PATH_MAX];
     struct stat sb;
     snprintf(readable_file, sizeof(readable_file), "%s/r.txt", root);
     snprintf(unreadable_file, sizeof(unreadable_file), "%s/no.txt", root);
     snprintf(readable_dir, sizeof(readable_dir), "%s/rdir", root);
     snprintf(unreadable_dir, sizeof(unreadable_dir), "%s/nodir", root);
+    snprintf(readable_dir_link, sizeof(readable_dir_link), "%s/rdir_link",
+             root);
+    snprintf(unreadable_dir_link, sizeof(unreadable_dir_link), "%s/nodir_link",
+             root);
     write_file_mode(readable_file, "ok", 0644);
     write_file_mode(unreadable_file, "no", 0000);
     assert(mkdir(readable_dir, 0755) == 0);
     assert(mkdir(unreadable_dir, 0000) == 0);
+    assert(symlink(readable_dir, readable_dir_link) == 0);
+    assert(symlink(unreadable_dir, unreadable_dir_link) == 0);
     assert(stat(readable_file, &sb) == 0);
     assert(unix_path_readable(readable_file, &sb));
     assert(stat(unreadable_file, &sb) == 0);
@@ -612,10 +644,14 @@ static void test_unix_path_readable(void)
 
     assert(stat(readable_dir, &sb) == 0);
     assert(unix_path_readable(readable_dir, &sb));
+    assert(stat(readable_dir_link, &sb) == 0);
+    assert(unix_path_readable(readable_dir_link, &sb));
     assert(stat(unreadable_dir, &sb) == 0);
 
     if (geteuid() != 0) {
         assert(!unix_path_readable(unreadable_dir, &sb));
+        assert(stat(unreadable_dir_link, &sb) == 0);
+        assert(!unix_path_readable(unreadable_dir_link, &sb));
     }
 
     assert(remove_tree(root) == 0);
@@ -931,10 +967,18 @@ static void test_recovery_queue_busy_producer_exit_and_scan_survival(void)
                                          sizeof(errbuf)) == SL_XAPIAN_OK);
     assert(!sl_xapian_queue_has_work(state_dir));
     /* 3. External Xapian lock (peer holds WritableDatabase without maint.lock)
-     * returns BUSY, publishes recovery request, never deletes flintlock */
+     * returns BUSY and publishes recovery request; if publication fails it
+     * returns ERROR rather than pretending recovery was queued */
     assert(xapian_peer_hold_writer(&peer, db_dir) == 0);
     snprintf(f_ext, sizeof(f_ext), "%s/ext_lock_file.txt", vol_dir);
     write_file_mode(f_ext, "externaltooltoken", 0644);
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.publish_fail_errno = ENOSPC;
+    sl_xapian_set_fault_hooks(&hooks);
+    assert(sl_xapian_engine_event(state_dir, vol_dir, "uuid-q",
+                                  SL_INDEX_FILE_CREATE, f_ext, NULL,
+                                  errbuf, sizeof(errbuf)) == SL_XAPIAN_ERROR);
+    sl_xapian_set_fault_hooks(NULL);
     assert(sl_xapian_engine_event(state_dir, vol_dir, "uuid-q",
                                   SL_INDEX_FILE_CREATE, f_ext, NULL,
                                   errbuf, sizeof(errbuf)) == SL_XAPIAN_BUSY);
@@ -950,16 +994,65 @@ static void test_recovery_queue_busy_producer_exit_and_scan_survival(void)
     assert(count == 1);
     sl_xapian_free_paths(paths, count);
     assert(!sl_xapian_queue_has_work(state_dir));
-    /* 4. ENOSPC while publishing recovery request reports error & leaves no tmp */
+    /* 4. ENOSPC after temp-file write in atomic_write_file reports error and
+     * removes the temporary file */
     memset(&hooks, 0, sizeof(hooks));
     hooks.publish_fail_errno = ENOSPC;
     sl_xapian_set_fault_hooks(&hooks);
     assert(sl_xapian_queue_publish(state_dir, errbuf, sizeof(errbuf)) != 0);
     sl_xapian_set_fault_hooks(NULL);
     assert(count_dir_entries_with_prefix(pending_dir, ".tmp-") == 0);
+    assert(count_dir_entries_with_prefix(pending_dir, "req-") == 0);
+    /* 5. Claim propagates directory fsync EIO instead of succeeding silently */
+    assert(sl_xapian_queue_publish(state_dir, errbuf, sizeof(errbuf)) == 0);
+    sl_xapian_claim_t failed_claim;
+    memset(&hooks, 0, sizeof(hooks));
+    hooks.fsync_fail_errno = EIO;
+    sl_xapian_set_fault_hooks(&hooks);
+    assert(sl_xapian_queue_claim(state_dir, &failed_claim, errbuf,
+                                 sizeof(errbuf)) != 0);
+    sl_xapian_set_fault_hooks(NULL);
+    sl_xapian_claim_free(&failed_claim);
+    assert(sl_xapian_queue_has_work(state_dir));
+    assert(sl_xapian_engine_ensure_ready(state_dir, vol_dir, "uuid-q", false,
+                                         0, 60, 1000, errbuf,
+                                         sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(!sl_xapian_queue_has_work(state_dir));
+
+    /* 6. Transient inspection error during event preserves recovery work and
+     * returns SL_XAPIAN_ERROR instead of treating it as a missing baseline */
+    if (geteuid() != 0) {
+        char iam_path[PATH_MAX] = {0};
+        DIR *db_d = opendir(db_dir);
+        assert(db_d != NULL);
+        const struct dirent *de;
+
+        while ((de = readdir(db_d)) != NULL) {
+            if (strncmp(de->d_name, "iam", 3) == 0) {
+                snprintf(iam_path, sizeof(iam_path), "%s/%s", db_dir,
+                         de->d_name);
+                break;
+            }
+        }
+
+        closedir(db_d);
+        assert(iam_path[0] != '\0');
+        assert(chmod(iam_path, 0000) == 0);
+        assert(sl_xapian_engine_event(state_dir, vol_dir, "uuid-q",
+                                      SL_INDEX_FILE_MODIFY, f_ext, NULL,
+                                      errbuf, sizeof(errbuf))
+               == SL_XAPIAN_ERROR);
+        assert(chmod(iam_path, 0600) == 0);
+        assert(sl_xapian_queue_has_work(state_dir));
+        assert(sl_xapian_engine_ensure_ready(state_dir, vol_dir, "uuid-q",
+                                             false, 0, 60, 1000, errbuf,
+                                             sizeof(errbuf)) == SL_XAPIAN_OK);
+        assert(!sl_xapian_queue_has_work(state_dir));
+    }
+
     assert(remove_tree(root) == 0);
     free(root);
-    printf("ok - recovery queue: busy/exit, scan survival, external lock, ENOSPC\n");
+    printf("ok - recovery queue: busy/exit, scan survival, external lock, ENOSPC, fsync, inspect error\n");
 }
 
 /* =========================================================================
@@ -1015,8 +1108,10 @@ static void test_readiness_partial_coverage_root_change_and_multiprotocol(void)
                                    errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
     assert(info.has_baseline && info.coverage == SL_XAPIAN_COVERAGE_PARTIAL);
     assert(sl_xapian_queue_has_work(state_dir));
-    assert(sl_xapian_state_last_failure(state_dir) > 0);
-    /* Preserved document is still queryable during retry backoff */
+    time_t fail_ts = sl_xapian_state_last_failure(state_dir);
+    assert(fail_ts > 0);
+    /* Preserved document is still queryable during retry backoff without
+     * prematurely retrying the scan */
     assert(sl_xapian_engine_query(state_dir, vol_dir, "uuid-p4", false,
                                   vol_dir,
                                   "kMDItemTextContent==\"preservedtoken\"cd",
@@ -1024,6 +1119,11 @@ static void test_readiness_partial_coverage_root_change_and_multiprotocol(void)
                                   errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
     assert(count == 1);
     sl_xapian_free_paths(paths, count);
+    assert(sl_xapian_inspect_index(db_dir, vol_dir, "uuid-p4", &info,
+                                   errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+    assert(info.coverage == SL_XAPIAN_COVERAGE_PARTIAL);
+    assert(sl_xapian_queue_has_work(state_dir));
+    assert(sl_xapian_state_last_failure(state_dir) == fail_ts);
     /* After retry backoff elapses (retry_interval_sec = 0), scan upgrades to
      * complete coverage and clears failure + pending work */
     assert(sl_xapian_engine_ensure_ready(state_dir, vol_dir, "uuid-p4", false,
@@ -1315,28 +1415,58 @@ static void test_reader_during_repeated_commits(void)
     assert(sl_xapian_engine_ensure_ready(state_dir, vol_dir, "uuid-mod", false,
                                          0, 60, 1000, errbuf,
                                          sizeof(errbuf)) == SL_XAPIAN_OK);
+    int c2p[2];
+    int p2c[2];
+    assert(pipe(c2p) == 0);
+    assert(pipe(p2c) == 0);
     writer_pid = fork();
     assert(writer_pid >= 0);
 
     if (writer_pid == 0) {
         char werr[256] = {0};
+        close(c2p[0]);
+        close(p2c[1]);
 
         for (int i = 0; i < 30; i++) {
             char fpath[PATH_MAX];
             snprintf(fpath, sizeof(fpath), "%s/churn-%02d.txt", vol_dir, i);
             write_file_mode(fpath, "concurrentreadtoken", 0644);
-            (void)sl_xapian_engine_event(state_dir, vol_dir, "uuid-mod",
+            sl_xapian_status_t wst = sl_xapian_engine_event(
+                                         state_dir, vol_dir, "uuid-mod",
                                          SL_INDEX_FILE_CREATE, fpath, NULL,
                                          werr, sizeof(werr));
+
+            if (wst != SL_XAPIAN_OK) {
+                close(c2p[1]);
+                close(p2c[0]);
+                _exit(1);
+            }
+
+            if (i < 20) {
+                char tok = 'c';
+
+                if (write(c2p[1], &tok, 1) != 1 || read(p2c[0], &tok, 1) != 1) {
+                    close(c2p[1]);
+                    close(p2c[0]);
+                    _exit(2);
+                }
+            }
         }
 
+        close(c2p[1]);
+        close(p2c[0]);
         _exit(0);
     }
 
+    close(c2p[1]);
+    close(p2c[0]);
+
     for (int q = 0; q < 20; q++) {
+        char tok = 0;
         char **paths = NULL;
         size_t count = 0;
         int more = 0;
+        assert(read(c2p[0], &tok, 1) == 1);
         sl_xapian_status_t st = sl_xapian_engine_query(
                                     state_dir, vol_dir, "uuid-mod", false,
                                     vol_dir,
@@ -1344,12 +1474,29 @@ static void test_reader_during_repeated_commits(void)
                                     0, 0, NULL, NULL, &paths, &count, &more,
                                     errbuf, sizeof(errbuf));
         assert(st == SL_XAPIAN_OK);
-        assert(count >= 280);
+        assert(count >= 280 + (size_t)q + 1);
         sl_xapian_free_paths(paths, count);
+        tok = 'r';
+        assert(write(p2c[1], &tok, 1) == 1);
     }
 
+    close(c2p[0]);
+    close(p2c[1]);
     assert(waitpid(writer_pid, &status, 0) == writer_pid);
     assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    {
+        char **final_paths = NULL;
+        size_t final_count = 0;
+        int final_more = 0;
+        assert(sl_xapian_engine_query(
+                   state_dir, vol_dir, "uuid-mod", false, vol_dir,
+                   "kMDItemTextContent==\"concurrentreadtoken\"cd",
+                   0, 0, NULL, NULL, &final_paths, &final_count, &final_more,
+                   errbuf, sizeof(errbuf)) == SL_XAPIAN_OK);
+        assert(final_count == 310);
+        assert(final_more == 0);
+        sl_xapian_free_paths(final_paths, final_count);
+    }
     assert(remove_tree(root) == 0);
     free(root);
     printf("ok - reader survives repeated concurrent commits (DatabaseModifiedError retry)\n");
@@ -1442,6 +1589,8 @@ static void test_multiprocess_soak_convergence(void)
 
         if (w < 3) {
             assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        } else {
+            assert(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
         }
     }
 
@@ -1600,6 +1749,7 @@ int main(void)
         return status;
     }
 
+    umask(0022);
     test_baseline_reconcile_and_query();
     test_unreadable_matches_do_not_consume_limit();
     test_paged_unlimited_query();

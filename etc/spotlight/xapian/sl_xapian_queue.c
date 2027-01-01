@@ -150,8 +150,39 @@ void sl_xapian_get_producer_id(char out[SL_XAPIAN_PRODUCER_ID_LEN])
 }
 
 /*!
+ * @brief Best-effort fsync on a directory descriptor
+ *
+ * Some virtual filesystems return EINVAL/EROFS on directory fsync; treat real
+ * I/O and space errors (EIO, ENOSPC, EDQUOT) as fatal.
+ *
+ * @param[in] dirfd  directory descriptor
+ * @returns 0 on success or unsupported fsync, -1 on I/O or space error
+ */
+static int fsync_dir_strict(int dirfd)
+{
+    const sl_xapian_fault_hooks_t *hooks = sl_xapian_get_fault_hooks();
+
+    if (hooks != NULL && hooks->fsync_fail_errno != 0) {
+        errno = hooks->fsync_fail_errno;
+        return -1;
+    }
+
+    if (fsync(dirfd) == 0) {
+        return 0;
+    }
+
+    if (errno == EINVAL || errno == EBADF || errno == ENOTSUP) {
+        return 0;
+    }
+
+    return -1;
+}
+
+/*!
  * @brief Open and validate an owner-only subdirectory under parent_fd,
  *        creating it with mode 0700 when create is true
+ *
+ * Persists the newly created directory entry in parent_fd before returning.
  *
  * @param[in] parent_fd  parent directory descriptor (or AT_FDCWD)
  * @param[in] name       directory name
@@ -164,8 +195,18 @@ static int open_owner_dir(int parent_fd, const char *name, uid_t owner,
 {
     struct stat st;
     int fd;
+    bool created = false;
 
-    if (create && mkdirat(parent_fd, name, 0700) != 0 && errno != EEXIST) {
+    if (create) {
+        if (mkdirat(parent_fd, name, 0700) == 0) {
+            created = true;
+        } else if (errno != EEXIST) {
+            return -1;
+        }
+    }
+
+    if (created && parent_fd != AT_FDCWD
+            && fsync_dir_strict(parent_fd) != 0) {
         return -1;
     }
 
@@ -189,42 +230,23 @@ static int open_owner_dir(int parent_fd, const char *name, uid_t owner,
 }
 
 /*!
- * @brief Best-effort fsync on a directory descriptor
- *
- * Some virtual filesystems return EINVAL/EROFS on directory fsync; treat real
- * I/O and space errors (EIO, ENOSPC, EDQUOT) as fatal.
- *
- * @param[in] dirfd  directory descriptor
- * @returns 0 on success or unsupported fsync, -1 on I/O or space error
- */
-static int fsync_dir_strict(int dirfd)
-{
-    if (fsync(dirfd) == 0) {
-        return 0;
-    }
-
-    if (errno == EINVAL || errno == EBADF || errno == ENOTSUP) {
-        return 0;
-    }
-
-    return -1;
-}
-
-/*!
  * @brief Write a file atomically inside dirfd (temp -> fsync -> rename -> fsync)
  *
- * @param[in] dirfd     destination directory descriptor
- * @param[in] tmp_name  temp filename inside dirfd
- * @param[in] dst_name  final filename inside dirfd
- * @param[in] data      payload bytes
- * @param[in] len       payload byte length
+ * @param[in] dirfd               destination directory descriptor
+ * @param[in] tmp_name            temp filename inside dirfd
+ * @param[in] dst_name            final filename inside dirfd
+ * @param[in] data                payload bytes
+ * @param[in] len                 payload byte length
+ * @param[in] inject_write_errno  optional test fault errno injected after
+ *                                opening/writing the temp file (0 in production)
  * @returns 0 on success, or -1 with errno set
  */
 static int atomic_write_file(int dirfd,
                              const char *tmp_name,
                              const char *dst_name,
                              const char *data,
-                             size_t len)
+                             size_t len,
+                             int inject_write_errno)
 {
     int fd = openat(dirfd, tmp_name,
                     O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC,
@@ -240,6 +262,13 @@ static int atomic_write_file(int dirfd,
         close(fd);
         (void)unlinkat(dirfd, tmp_name, 0);
         errno = saved_errno;
+        return -1;
+    }
+
+    if (inject_write_errno != 0) {
+        close(fd);
+        (void)unlinkat(dirfd, tmp_name, 0);
+        errno = inject_write_errno;
         return -1;
     }
 
@@ -303,17 +332,7 @@ int sl_xapian_queue_publish(const char *vol_state_dir,
         return -1;
     }
 
-    if (hooks != NULL && hooks->publish_fail_errno != 0) {
-        errno = hooks->publish_fail_errno;
-
-        if (errbuf != NULL && errlen > 0) {
-            snprintf(errbuf, errlen, "%s/%s: %s", vol_state_dir,
-                     SL_XAPIAN_PENDING_DIR, strerror(errno));
-        }
-
-        return -1;
-    }
-
+    const int inject_errno = hooks != NULL ? hooks->publish_fail_errno : 0;
     sl_xapian_get_producer_id(producer_id);
     snprintf(tmp_name, sizeof(tmp_name), "%s%s",
              SL_XAPIAN_TMP_PREFIX, producer_id);
@@ -344,7 +363,8 @@ int sl_xapian_queue_publish(const char *vol_state_dir,
 
     if (atomic_write_file(pending_fd, tmp_name, req_name,
                           SL_XAPIAN_REQ_PAYLOAD,
-                          sizeof(SL_XAPIAN_REQ_PAYLOAD) - 1) != 0) {
+                          sizeof(SL_XAPIAN_REQ_PAYLOAD) - 1,
+                          inject_errno) != 0) {
         if (errbuf != NULL && errlen > 0) {
             snprintf(errbuf, errlen, "%s/%s/%s: %s", vol_state_dir,
                      SL_XAPIAN_PENDING_DIR, req_name, strerror(errno));
@@ -635,18 +655,47 @@ int sl_xapian_queue_claim(const char *vol_state_dir,
 
         closedir(pdir);
         pdir = NULL;
-        (void)fsync_dir_strict(batch_fd);
-        close(batch_fd);
-        batch_fd = -1;
 
         if (moved > 0) {
-            (void)fsync_dir_strict(claimed_fd);
-            (void)fsync_dir_strict(pending_fd);
+            if (fsync_dir_strict(batch_fd) != 0) {
+                if (errbuf != NULL && errlen > 0) {
+                    snprintf(errbuf, errlen,
+                             "failed to sync claimed batch %s: %s",
+                             batch_name, strerror(errno));
+                }
+
+                goto cleanup;
+            }
+
+            close(batch_fd);
+            batch_fd = -1;
+
+            if (fsync_dir_strict(claimed_fd) != 0) {
+                if (errbuf != NULL && errlen > 0) {
+                    snprintf(errbuf, errlen,
+                             "failed to sync %s: %s",
+                             SL_XAPIAN_CLAIMED_DIR, strerror(errno));
+                }
+
+                goto cleanup;
+            }
+
+            if (fsync_dir_strict(pending_fd) != 0) {
+                if (errbuf != NULL && errlen > 0) {
+                    snprintf(errbuf, errlen,
+                             "failed to sync %s: %s",
+                             SL_XAPIAN_PENDING_DIR, strerror(errno));
+                }
+
+                goto cleanup;
+            }
 
             if (claim_append_batch(claim, batch_name) != 0) {
                 goto cleanup;
             }
         } else {
+            close(batch_fd);
+            batch_fd = -1;
             (void)unlinkat(claimed_fd, batch_name, AT_REMOVEDIR);
         }
     }
@@ -863,7 +912,7 @@ int sl_xapian_state_record_failure(const char *vol_state_dir, time_t when)
 
     if (state_fd >= 0) {
         ret = atomic_write_file(state_fd, tmp_name, SL_XAPIAN_STATE_FILE,
-                                payload, (size_t)len);
+                                payload, (size_t)len, 0);
         close(state_fd);
     }
 
