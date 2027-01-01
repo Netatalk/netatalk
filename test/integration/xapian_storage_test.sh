@@ -33,6 +33,7 @@ INDEX_DIR=$STATE_DIR/xapian
 NAME_QUERY='kMDItemFSName=="xneedle*"cd'
 TEXT_QUERY='kMDItemTextContent=="haystack"cd'
 EVENT_QUERY='kMDItemFSName=="xevent*"cd'
+ROOT_700='root 700'
 
 case "$(afpd_buildinfo 'Spotlight search backends')" in
     *xapian*) ;;
@@ -112,11 +113,11 @@ restart
 expect_results 1 "$NAME_QUERY"
 expect_results 1 "$TEXT_QUERY"
 owned "$STATE_DIR" "root 755" || fail "$STATE_DIR is not root's with mode 755"
-owned "$INDEX_DIR" "root 700" || fail "$INDEX_DIR is not root's with mode 700"
+owned "$INDEX_DIR" "$ROOT_700" || fail "$INDEX_DIR is not root's with mode 700"
 [ "$(ls -A "$INDEX_DIR" | wc -l | tr -d " ")" = 1 ] \
     || fail "$INDEX_DIR does not hold exactly one index"
 ID=$(ls -A "$INDEX_DIR")
-owned "$INDEX_DIR/$ID" "root 700" \
+owned "$INDEX_DIR/$ID" "$ROOT_700" \
     || fail "the index directory $ID is not root's with mode 700"
 [ -z "$(find "$INDEX_DIR" ! -user root)" ] \
     || fail "an index file does not belong to root"
@@ -152,8 +153,8 @@ chmod -R a+rwX "$INDEX_DIR/$ID"
 restart
 expect_results 1 "$NAME_QUERY"
 expect_results 1 "$EVENT_QUERY"
-owned "$INDEX_DIR" "root 700" || fail "$INDEX_DIR was not made root-only again"
-owned "$INDEX_DIR/$ID" "root 700" || fail "the index $ID was not rebuilt as root's"
+owned "$INDEX_DIR" "$ROOT_700" || fail "$INDEX_DIR was not made root-only again"
+owned "$INDEX_DIR/$ID" "$ROOT_700" || fail "the index $ID was not rebuilt as root's"
 ls -d "$INDEX_DIR/$ID"~untrusted-* > /dev/null 2>&1 \
     || fail "the world-writable index was not moved aside"
 grep -q "made $INDEX_DIR owner-only, mode 0700" $LOG \
@@ -172,7 +173,7 @@ restart
 expect_results 1 "$NAME_QUERY"
 [ -d "$INDEX_DIR/$ID" ] && [ ! -L "$INDEX_DIR/$ID" ] \
     || fail "the link in place of the index was not replaced by a directory"
-owned "$INDEX_DIR/$ID" "root 700" || fail "the index $ID is not root's after a link"
+owned "$INDEX_DIR/$ID" "$ROOT_700" || fail "the index $ID is not root's after a link"
 [ -z "$(ls -A /srv/elsewhere)" ] || fail "the index was written through the link"
 no_backend_errors
 pass "a link in place of the index is moved aside, not followed"

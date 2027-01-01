@@ -886,11 +886,6 @@ sl_xapian_status_t sl_xapian_engine_ensure_ready(const char *vol_state_dir,
                                              volume_path, volume_uuid,
                                              errbuf, errlen);
             sl_xapian_lock_release(&lock);
-
-            if (scan_st == SL_XAPIAN_OK || scan_st == SL_XAPIAN_PARTIAL) {
-                return scan_st;
-            }
-
             return scan_st;
         }
 

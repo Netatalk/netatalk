@@ -47,9 +47,11 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -85,22 +87,27 @@ const char COVERAGE_COMPLETE[] = "complete";
 const char COVERAGE_PARTIAL[] = "partial";
 const char INDEX_SCHEMA_VERSION[] = "2";
 
-const sl_xapian_fault_hooks_t *g_fault_hooks = nullptr;
+const sl_xapian_fault_hooks_t *&fault_hooks_slot()
+{
+    static const sl_xapian_fault_hooks_t *hooks = nullptr;
+    return hooks;
+}
 
 int fault_walk_errno_for_path(const std::string &path)
 {
-    if (g_fault_hooks == nullptr
-            || g_fault_hooks->walk_fail_suffix == nullptr
-            || g_fault_hooks->walk_fail_errno == 0) {
+    const sl_xapian_fault_hooks_t *hooks = fault_hooks_slot();
+
+    if (hooks == nullptr
+            || hooks->walk_fail_suffix == nullptr
+            || hooks->walk_fail_errno == 0) {
         return 0;
     }
 
-    size_t slen = strlen(g_fault_hooks->walk_fail_suffix);
-
-    if (slen > 0 && path.size() >= slen
-            && path.compare(path.size() - slen, slen,
-                            g_fault_hooks->walk_fail_suffix) == 0) {
-        return g_fault_hooks->walk_fail_errno;
+    if (std::string_view suffix(hooks->walk_fail_suffix);
+            !suffix.empty() && path.size() >= suffix.size()
+            && path.compare(path.size() - suffix.size(), suffix.size(),
+                            suffix) == 0) {
+        return hooks->walk_fail_errno;
     }
 
     return 0;
@@ -195,14 +202,6 @@ public:
     {
         db.with([](Xapian::WritableDatabase & w) {
             w.commit_transaction();
-        });
-        active = false;
-    }
-
-    void cancel()
-    {
-        db.with([](Xapian::WritableDatabase & w) {
-            w.cancel_transaction();
         });
         active = false;
     }
@@ -377,6 +376,12 @@ int classify_unopened_db_dir(const char *db_path)
     }
 
     int dfd = dirfd(dir);
+
+    if (dfd < 0) {
+        closedir(dir);
+        return -1;
+    }
+
     bool has_iam = false;
     bool unreadable_iam = false;
     const struct dirent *de;
@@ -393,9 +398,7 @@ int classify_unopened_db_dir(const char *db_path)
                 unreadable_iam = true;
             }
         } else {
-            struct stat fst;
-
-            if (fstat(fd, &fst) == 0 && fst.st_size > 0) {
+            if (struct stat fst; fstat(fd, &fst) == 0 && fst.st_size > 0) {
                 has_iam = true;
             }
 
@@ -655,9 +658,8 @@ bool fd_has_extended_acl(int fd)
 
 #endif
     errno = 0;
-    ssize_t nsz = fgetxattr(fd, "system.nfs4_acl", nullptr, 0);
 
-    if (nsz >= 0) {
+    if (ssize_t nsz = fgetxattr(fd, "system.nfs4_acl", nullptr, 0); nsz >= 0) {
         return true;
     }
 
@@ -769,9 +771,7 @@ bool verify_write_identity(const Xapian::Database &db,
                            const std::string &volume_uuid,
                            std::string &errmsg)
 {
-    std::string stored_schema = db.get_metadata(METADATA_SCHEMA_VERSION);
-
-    if (stored_schema.empty()) {
+    if (db.get_metadata(METADATA_SCHEMA_VERSION).empty()) {
         return true;
     }
 
@@ -788,6 +788,35 @@ bool verify_write_identity(const Xapian::Database &db,
             && stored_uuid != volume_uuid) {
         errmsg = "Xapian index identity mismatch: database UUID '"
                  + stored_uuid + "' does not match '" + volume_uuid + "'";
+        return false;
+    }
+
+    return true;
+}
+
+bool verify_volume_root_unchanged(const Xapian::Database &db,
+                                  const std::string &volume_path,
+                                  const struct stat &root_st,
+                                  std::string &errmsg)
+{
+    uint64_t prev_dev = 0;
+
+    if (!parse_uint64_value(db.get_metadata(METADATA_VOLUME_ROOT_DEV),
+                            prev_dev)) {
+        return true;
+    }
+
+    uint64_t prev_ino = 0;
+
+    if (!parse_uint64_value(db.get_metadata(METADATA_VOLUME_ROOT_INO),
+                            prev_ino)) {
+        return true;
+    }
+
+    if (prev_dev != static_cast<uint64_t>(root_st.st_dev)
+            || prev_ino != static_cast<uint64_t>(root_st.st_ino)) {
+        errmsg = volume_path + ": volume root dev/ino changed; "
+                               "refusing to overwrite index";
         return false;
     }
 
@@ -1168,6 +1197,52 @@ bool walk_volume_dir(IndexWriter &db,
                      magic_t magic,
                      const std::string &generation,
                      bool &partial,
+                     std::string &errmsg);
+
+bool walk_volume_subdir(IndexWriter &db,
+                        int parent_dfd,
+                        const char *name,
+                        const std::string &child,
+                        const struct stat &st,
+                        dev_t volume_dev,
+                        bool this_public,
+                        magic_t magic,
+                        const std::string &generation,
+                        bool &partial,
+                        std::string &errmsg)
+{
+    struct stat child_st;
+    int child_fd = open_dir_nofollow(parent_dfd, name, child_st);
+
+    if (child_fd < 0) {
+        if (errno != ENOENT) {
+            preserve_existing_documents(db, child, generation);
+            partial = true;
+        }
+
+        return true;
+    }
+
+    if (child_st.st_dev != st.st_dev || child_st.st_ino != st.st_ino) {
+        close(child_fd);
+        preserve_existing_documents(db, child, generation);
+        partial = true;
+        return true;
+    }
+
+    return walk_volume_dir(db, child_fd, child, child_st, volume_dev,
+                           this_public, magic, generation, partial, errmsg);
+}
+
+bool walk_volume_dir(IndexWriter &db,
+                     int dir_fd,
+                     const std::string &path,
+                     const struct stat &dir_st,
+                     dev_t volume_dev,
+                     bool ancestors_public,
+                     magic_t magic,
+                     const std::string &generation,
+                     bool &partial,
                      std::string &errmsg)
 {
     if (dir_st.st_dev != volume_dev) {
@@ -1238,28 +1313,9 @@ bool walk_volume_dir(IndexWriter &db,
         }
 
         if (S_ISDIR(st.st_mode)) {
-            struct stat child_st;
-            int child_fd = open_dir_nofollow(dfd, de->d_name, child_st);
-
-            if (child_fd < 0) {
-                if (errno != ENOENT) {
-                    preserve_existing_documents(db, child, generation);
-                    partial = true;
-                }
-
-                continue;
-            }
-
-            if (child_st.st_dev != st.st_dev || child_st.st_ino != st.st_ino) {
-                close(child_fd);
-                preserve_existing_documents(db, child, generation);
-                partial = true;
-                continue;
-            }
-
-            if (!walk_volume_dir(db, child_fd, child, child_st, volume_dev,
-                                 this_public, magic, generation, partial,
-                                 errmsg)) {
+            if (!walk_volume_subdir(db, dfd, de->d_name, child, st, volume_dev,
+                                    this_public, magic, generation, partial,
+                                    errmsg)) {
                 closedir(dir);
                 return false;
             }
@@ -1716,6 +1772,109 @@ Xapian::Query build_query(const Xapian::Database &db, const QueryTerms &terms)
     return Xapian::Query(Xapian::Query::OP_AND, clauses.begin(), clauses.end());
 }
 
+enum class QueryAttemptResult {
+    Done,
+    ModifiedRetry
+};
+
+template <typename FilterFn>
+bool append_visible_query_matches(const std::vector<std::string> &batch,
+                                  FilterFn &&is_visible,
+                                  size_t limit,
+                                  std::vector<std::string> &out,
+                                  int &local_more)
+{
+    for (const auto &path : batch) {
+        if (path.empty() || !is_visible(path.c_str())) {
+            continue;
+        }
+
+        if (limit > 0 && out.size() >= limit) {
+            local_more = 1;
+            return true;
+        }
+
+        out.push_back(path);
+    }
+
+    return false;
+}
+
+template <typename FilterFn>
+QueryAttemptResult run_query_attempt(const char *db_path,
+                                     const char *scope,
+                                     const QueryTerms &terms,
+                                     size_t offset,
+                                     size_t limit,
+                                     FilterFn &&is_visible,
+                                     std::vector<std::string> &out,
+                                     int &local_more,
+                                     std::string &modified_err)
+{
+    try {
+        Xapian::doccount cur_offset = static_cast<Xapian::doccount>(offset);
+        size_t examined = 0;
+        bool xapian_has_more = true;
+        std::optional<Xapian::Database> db;
+        {
+            IndexOwnerScope owner;
+            db.emplace(db_path);
+        }
+
+        /*
+         * Page through Xapian matches in bounded batches so unlimited
+         * queries never request db.get_doccount() in one shot, and
+         * filter candidates as the session user BEFORE applying the
+         * result limit so unreadable files cannot starve visible ones.
+         */
+        while (xapian_has_more) {
+            if (examined >= QUERY_MAX_CANDIDATES) {
+                local_more = 1;
+                break;
+            }
+
+            Xapian::doccount remaining_cap = static_cast<Xapian::doccount>(
+                                                 QUERY_MAX_CANDIDATES - examined);
+            Xapian::doccount batch_size = std::min(QUERY_PAGE_SIZE,
+                                                   remaining_cap);
+            std::vector<std::string> batch;
+            batch.reserve(batch_size);
+            {
+                IndexOwnerScope owner;
+                Xapian::Enquire enquire(*db);
+                enquire.set_query(build_query(*db, terms));
+                Xapian::MSet matches = enquire.get_mset(cur_offset,
+                                                        batch_size);
+
+                for (auto it = matches.begin(); it != matches.end(); ++it) {
+                    std::string path = it.get_document().get_value(VALUE_PATH);
+                    batch.push_back(path_in_scope(path, scope) ? path : "");
+                }
+
+                xapian_has_more = (matches.size() == batch_size);
+            }
+            cur_offset += static_cast<Xapian::doccount>(batch.size());
+            examined += batch.size();
+
+            if (batch.empty()
+                    || append_visible_query_matches(batch, is_visible, limit,
+                                                    out, local_more)) {
+                break;
+            }
+        }
+
+        {
+            IndexOwnerScope owner;
+            db.reset();
+        }
+
+        return QueryAttemptResult::Done;
+    } catch (const Xapian::DatabaseModifiedError &e) {
+        modified_err = e.get_description();
+        return QueryAttemptResult::ModifiedRetry;
+    }
+}
+
 } // namespace
 
 struct sl_xapian_writer {
@@ -1756,12 +1915,12 @@ struct sl_xapian_writer {
 
 extern "C" void sl_xapian_set_fault_hooks(const sl_xapian_fault_hooks_t *hooks)
 {
-    g_fault_hooks = hooks;
+    fault_hooks_slot() = hooks;
 }
 
 extern "C" const sl_xapian_fault_hooks_t *sl_xapian_get_fault_hooks(void)
 {
-    return g_fault_hooks;
+    return fault_hooks_slot();
 }
 
 extern "C" sl_xapian_status_t sl_xapian_inspect_index(const char *db_path,
@@ -1802,9 +1961,8 @@ extern "C" sl_xapian_status_t sl_xapian_inspect_index(const char *db_path,
             return SL_XAPIAN_NOT_READY;
         }
 
-        std::string id_error;
-
-        if (!verify_write_identity(db, volume_path, uuid, id_error)) {
+        if (std::string id_error;
+                !verify_write_identity(db, volume_path, uuid, id_error)) {
             if (info != nullptr) {
                 info->identity_mismatch = true;
             }
@@ -1917,7 +2075,7 @@ extern "C" sl_xapian_status_t sl_xapian_query(const char *db_path,
                                               const char *qstring,
                                               size_t offset,
                                               size_t limit,
-                                              sl_xapian_path_filter_fn filter_cb,
+                                              sl_xapian_path_filter_fn filter_cb, //NOSONAR cpp:S5205: extern "C" ABI requires a C function pointer
                                               void *filter_ctx,
                                               char ***paths,
                                               size_t *count,
@@ -1946,113 +2104,33 @@ extern "C" sl_xapian_status_t sl_xapian_query(const char *db_path,
             return SL_XAPIAN_OK;
         }
 
+        auto is_visible = [filter_cb, filter_ctx](const char *path) -> bool {
+            if (filter_cb != nullptr)
+            {
+                return filter_cb(path, filter_ctx);
+            }
+
+            struct stat sb;
+
+            return stat(path, &sb) == 0 && unix_path_readable(path, &sb);
+        };
+
         for (unsigned int attempt = 0; attempt <= QUERY_MAX_REOPEN_RETRIES;
                 attempt++) {
             std::vector<std::string> out;
             int local_more = 0;
-            bool modified_retry = false;
 
-            try {
-                Xapian::doccount cur_offset = static_cast<Xapian::doccount>(offset);
-                size_t examined = 0;
-                bool xapian_has_more = true;
-                std::optional<Xapian::Database> db;
-                {
-                    IndexOwnerScope owner;
-                    db.emplace(db_path);
-                }
-
-                /*
-                 * Page through Xapian matches in bounded batches so unlimited
-                 * queries never request db.get_doccount() in one shot, and
-                 * filter candidates as the session user BEFORE applying the
-                 * result limit so unreadable files cannot starve visible ones.
-                 */
-                while (xapian_has_more) {
-                    if (examined >= QUERY_MAX_CANDIDATES) {
-                        local_more = 1;
-                        break;
-                    }
-
-                    Xapian::doccount remaining_cap = static_cast<Xapian::doccount>(
-                                                         QUERY_MAX_CANDIDATES - examined);
-                    Xapian::doccount batch_size = std::min(QUERY_PAGE_SIZE,
-                                                           remaining_cap);
-                    std::vector<std::string> batch;
-                    batch.reserve(batch_size);
-                    {
-                        IndexOwnerScope owner;
-                        Xapian::Enquire enquire(*db);
-                        enquire.set_query(build_query(*db, terms));
-                        Xapian::MSet matches = enquire.get_mset(cur_offset,
-                                                                batch_size);
-
-                        for (auto it = matches.begin(); it != matches.end();
-                                ++it) {
-                            std::string path = it.get_document().get_value(VALUE_PATH);
-                            batch.push_back(path_in_scope(path, scope)
-                                            ? path : "");
-                        }
-
-                        xapian_has_more = (matches.size() == batch_size);
-                    }
-                    cur_offset += static_cast<Xapian::doccount>(batch.size());
-                    examined += batch.size();
-
-                    if (batch.empty()) {
-                        break;
-                    }
-
-                    bool hit_limit = false;
-
-                    for (const auto &path : batch) {
-                        if (path.empty()) {
-                            continue;
-                        }
-
-                        bool visible = false;
-
-                        if (filter_cb != nullptr) {
-                            visible = filter_cb(path.c_str(), filter_ctx);
-                        } else {
-                            struct stat sb;
-                            visible = (stat(path.c_str(), &sb) == 0
-                                       && unix_path_readable(path.c_str(), &sb));
-                        }
-
-                        if (!visible) {
-                            continue;
-                        }
-
-                        if (limit > 0 && out.size() >= limit) {
-                            local_more = 1;
-                            hit_limit = true;
-                            break;
-                        }
-
-                        out.push_back(path);
-                    }
-
-                    if (hit_limit) {
-                        break;
-                    }
-                }
-
-                {
-                    IndexOwnerScope owner;
-                    db.reset();
-                }
-            } catch (const Xapian::DatabaseModifiedError &e) {
+            if (std::string modified_err;
+                    run_query_attempt(db_path, scope, terms, offset, limit,
+                                      is_visible, out, local_more,
+                                      modified_err)
+                    == QueryAttemptResult::ModifiedRetry) {
                 if (attempt < QUERY_MAX_REOPEN_RETRIES) {
-                    modified_retry = true;
-                } else {
-                    set_error(errbuf, errlen, e.get_description());
-                    return SL_XAPIAN_ERROR;
+                    continue;
                 }
-            }
 
-            if (modified_retry) {
-                continue;
+                set_error(errbuf, errlen, modified_err);
+                return SL_XAPIAN_ERROR;
             }
 
             *more = local_more;
@@ -2122,42 +2200,34 @@ extern "C" sl_xapian_status_t sl_xapian_writer_open(const char *db_path,
     /* Never pass DB_RETRY_LOCK: no unbounded waits on AFP request paths. */
     int open_flags = create_if_missing ? Xapian::DB_CREATE_OR_OPEN
                      : Xapian::DB_OPEN;
-    sl_xapian_writer *w = nullptr;
 
     try {
-        w = new sl_xapian_writer(db_path, volume_path, uuid, open_flags);
-        std::string id_error;
-        bool id_ok = w->db.with([&w, &id_error](const Xapian::WritableDatabase & db) {
-            return verify_write_identity(db, w->volume_path, w->volume_uuid,
-                                         id_error);
-        });
+        auto w = std::make_unique<sl_xapian_writer>(db_path, volume_path, uuid,
+                                                    open_flags);
 
-        if (!id_ok) {
-            delete w;
+        if (std::string id_error; !w->db.with(
+        [&w, &id_error](const Xapian::WritableDatabase & db) {
+        return verify_write_identity(db, w->volume_path, w->volume_uuid,
+                                     id_error);
+        })) {
             set_error(errbuf, errlen, id_error);
             return SL_XAPIAN_IDENTITY_MISMATCH;
         }
-
-        *writer_out = w;
+        *writer_out = w.release();
         return SL_XAPIAN_OK;
     } catch (const Xapian::DatabaseLockError &e) {
-        delete w;
         set_error(errbuf, errlen, e.get_description());
         return SL_XAPIAN_BUSY;
     } catch (const Xapian::DatabaseOpeningError &e) {
-        delete w;
         set_error(errbuf, errlen, e.get_description());
         return create_if_missing ? SL_XAPIAN_ERROR : SL_XAPIAN_NOT_READY;
     } catch (const Xapian::Error &e) {
-        delete w;
         set_error(errbuf, errlen, e.get_description());
         return SL_XAPIAN_ERROR;
     } catch (const std::exception &e) {
-        delete w;
         set_error(errbuf, errlen, e.what());
         return SL_XAPIAN_ERROR;
     } catch (...) {
-        delete w;
         set_error(errbuf, errlen, "unknown Xapian exception");
         return SL_XAPIAN_ERROR;
     }
@@ -2187,15 +2257,11 @@ extern "C" sl_xapian_status_t sl_xapian_writer_upsert_path(
         bool ancestors_public = false;
         bool is_root = false;
         dev_t vol_dev = 0;
-        std::string nav_err;
 
-        if (!open_parent_relative_to_volume(writer->volume_path, path,
-                                            parent_fd, base_name,
-                                            ancestors_public, is_root, vol_dev,
-                                            nav_err)) {
-            int saved_errno = errno;
-
-            if (saved_errno == ENOENT || saved_errno == ENOTDIR) {
+        if (std::string nav_err; !open_parent_relative_to_volume(
+                    writer->volume_path, path, parent_fd, base_name,
+                    ancestors_public, is_root, vol_dev, nav_err)) {
+            if (errno == ENOENT || errno == ENOTDIR) {
                 std::string unique = unique_term_for_path(path);
                 writer->db.with([&unique](Xapian::WritableDatabase & db) {
                     db.delete_document(unique);
@@ -2213,11 +2279,11 @@ extern "C" sl_xapian_status_t sl_xapian_writer_upsert_path(
 
         struct stat st;
 
-        int stat_rc = is_root ? lstat(writer->volume_path.c_str(), &st)
-                      : fstatat(parent_fd, base_name.c_str(), &st,
-                                AT_SYMLINK_NOFOLLOW);
-
-        if (stat_rc != 0) {
+        if (int stat_rc = is_root
+                          ? lstat(writer->volume_path.c_str(), &st)
+                          : fstatat(parent_fd, base_name.c_str(), &st,
+                                    AT_SYMLINK_NOFOLLOW);
+                stat_rc != 0) {
             int saved_errno = errno;
 
             if (parent_fd >= 0) {
@@ -2247,9 +2313,7 @@ extern "C" sl_xapian_status_t sl_xapian_writer_upsert_path(
             return SL_XAPIAN_OK;
         }
 
-        std::string magic_error;
-
-        if (!writer->ensure_magic(magic_error)) {
+        if (std::string magic_error; !writer->ensure_magic(magic_error)) {
             if (parent_fd >= 0) {
                 close(parent_fd);
                 parent_fd = -1;
@@ -2402,10 +2466,9 @@ extern "C" sl_xapian_status_t sl_xapian_writer_move_file(
         return SL_XAPIAN_ERROR;
     }
 
-    sl_xapian_status_t st = sl_xapian_writer_delete_path(writer, oldpath,
-                                                         errbuf, errlen);
-
-    if (st != SL_XAPIAN_OK) {
+    if (sl_xapian_status_t st = sl_xapian_writer_delete_path(writer, oldpath,
+                                                             errbuf, errlen);
+            st != SL_XAPIAN_OK) {
         return st;
     }
 
@@ -2429,9 +2492,7 @@ extern "C" sl_xapian_status_t sl_xapian_writer_move_dir(
             return SL_XAPIAN_ERROR;
         }
 
-        std::string magic_error;
-
-        if (!writer->ensure_magic(magic_error)) {
+        if (std::string magic_error; !writer->ensure_magic(magic_error)) {
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ")
                       + magic_error);
@@ -2442,12 +2503,10 @@ extern "C" sl_xapian_status_t sl_xapian_writer_move_dir(
         bool ancestors_public = false;
         bool is_root = false;
         dev_t vol_dev = 0;
-        std::string nav_err;
 
-        if (!open_parent_relative_to_volume(writer->volume_path, newpath,
-                                            parent_fd, base_name,
-                                            ancestors_public, is_root, vol_dev,
-                                            nav_err)) {
+        if (std::string nav_err; !open_parent_relative_to_volume(
+                    writer->volume_path, newpath, parent_fd, base_name,
+                    ancestors_public, is_root, vol_dev, nav_err)) {
             set_error(errbuf, errlen, nav_err);
             return SL_XAPIAN_ERROR;
         }
@@ -2480,11 +2539,11 @@ extern "C" sl_xapian_status_t sl_xapian_writer_move_dir(
         });
         int walk_fd = sub_fd;
         sub_fd = -1;
-        std::string walk_error;
 
-        if (!walk_subtree_dir(writer->db, walk_fd, newpath, sub_st, vol_dev,
-                              ancestors_public, writer->magic.get(), gen_ptr,
-                              walk_error)) {
+        if (std::string walk_error; !walk_subtree_dir(
+                    writer->db, walk_fd, newpath, sub_st, vol_dev,
+                    ancestors_public, writer->magic.get(), gen_ptr,
+                    walk_error)) {
             set_error(errbuf, errlen,
                       std::string("could not reindex moved subtree: ")
                       + walk_error);
@@ -2546,9 +2605,7 @@ extern "C" sl_xapian_status_t sl_xapian_writer_reconcile(
             return SL_XAPIAN_ERROR;
         }
 
-        std::string magic_error;
-
-        if (!writer->ensure_magic(magic_error)) {
+        if (std::string magic_error; !writer->ensure_magic(magic_error)) {
             set_error(errbuf, errlen,
                       std::string("could not initialize libmagic: ")
                       + magic_error);
@@ -2571,36 +2628,16 @@ extern "C" sl_xapian_status_t sl_xapian_writer_reconcile(
          * scan recorded st_dev/st_ino and they no longer match, fail rather
          * than replacing the index with an empty or unrelated tree.
          */
-        std::string root_mismatch_err;
-        bool root_ok = writer->db.with([&root_st, &writer,
-        &root_mismatch_err](const Xapian::WritableDatabase & db) {
-            uint64_t prev_dev = 0;
-            uint64_t prev_ino = 0;
-
-            if (parse_uint64_value(db.get_metadata(METADATA_VOLUME_ROOT_DEV),
-                                   prev_dev)
-                    && parse_uint64_value(
-                        db.get_metadata(METADATA_VOLUME_ROOT_INO),
-                        prev_ino)) {
-                if (prev_dev != static_cast<uint64_t>(root_st.st_dev)
-                        || prev_ino != static_cast<uint64_t>(root_st.st_ino)) {
-                    root_mismatch_err = writer->volume_path
-                                        + ": volume root dev/ino changed; "
-                      "refusing to overwrite index";
-                    return false;
-                }
-            }
-
-            return true;
-        });
-
-        if (!root_ok) {
+        if (std::string root_mismatch_err; !writer->db.with(
+        [&root_st, &writer, &root_mismatch_err](const Xapian::WritableDatabase & db) {
+        return verify_volume_root_unchanged(db, writer->volume_path,
+                                            root_st, root_mismatch_err);
+        })) {
             close(root_fd);
             root_fd = -1;
             set_error(errbuf, errlen, root_mismatch_err);
             return SL_XAPIAN_ERROR;
         }
-
         std::string generation = writer->db.with(
         [](const Xapian::WritableDatabase & db) {
             return next_generation_id(db);
@@ -2667,9 +2704,9 @@ extern "C" sl_xapian_status_t sl_xapian_writer_commit(
             return SL_XAPIAN_ERROR;
         }
 
-        if (g_fault_hooks != nullptr
-                && g_fault_hooks->before_commit != nullptr) {
-            g_fault_hooks->before_commit(g_fault_hooks->hook_ctx);
+        if (const sl_xapian_fault_hooks_t *hooks = fault_hooks_slot();
+                hooks != nullptr && hooks->before_commit != nullptr) {
+            hooks->before_commit(hooks->hook_ctx);
         }
 
         writer->tx.commit();
@@ -2688,7 +2725,7 @@ extern "C" sl_xapian_status_t sl_xapian_writer_commit(
 
 extern "C" void sl_xapian_writer_close(sl_xapian_writer_t *writer)
 {
-    delete writer;
+    std::unique_ptr<sl_xapian_writer> {writer}.reset();
 }
 
 extern "C" void sl_xapian_free_paths(char **paths, size_t count)

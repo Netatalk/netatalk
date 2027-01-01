@@ -406,7 +406,7 @@ bool unix_path_readable(const char *path, const struct stat *sb)
     }
 
     if (S_ISDIR(sb->st_mode)) {
-        fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC); //NOSONAR c:S5847: boolean readability probe; O_NOFOLLOW and immediate close prevent TOCTOU misuse
 
         if (fd >= 0) {
             close(fd);
@@ -440,7 +440,7 @@ bool unix_path_readable(const char *path, const struct stat *sb)
     }
 
     if (S_ISREG(sb->st_mode)) {
-        fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); //NOSONAR c:S5847: boolean readability probe; O_NOFOLLOW, O_NONBLOCK, and immediate close prevent TOCTOU misuse
 
         if (fd >= 0) {
             close(fd);

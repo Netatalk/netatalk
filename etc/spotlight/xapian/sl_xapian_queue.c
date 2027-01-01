@@ -761,6 +761,12 @@ int sl_xapian_queue_ack(const char *vol_state_dir,
         }
 
         int dir_fd = dirfd(bdir);
+
+        if (dir_fd < 0) {
+            closedir(bdir);
+            goto cleanup;
+        }
+
         const struct dirent *de;
 
         while ((de = readdir(bdir)) != NULL) {

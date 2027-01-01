@@ -152,9 +152,8 @@ static void write_file_mode(const char *path, const char *content, mode_t mode)
 static char *make_test_root(void)
 {
     char tmpl[PATH_MAX];
-    char *dir;
     snprintf(tmpl, sizeof(tmpl), "%s/netatalk-xapian-test-XXXXXX", tmpdir());
-    dir = mkdtemp(tmpl);
+    const char *dir = mkdtemp(tmpl);
     assert(dir != NULL);
     return strdup(dir);
 }
@@ -1388,28 +1387,30 @@ static void test_multiprocess_soak_convergence(void)
             unsigned int seed = (unsigned int)(getpid() ^ (w * 7919));
 
             for (int iter = 0; iter < 20; iter++) {
-                int slot = (int)(rand_r(&seed) % 8);
-                int action = (int)(rand_r(&seed) % 4);
+                seed = seed * 1103515245U + 12345U;
+                unsigned int slot = (seed >> 16) % 8U;
+                seed = seed * 1103515245U + 12345U;
+                unsigned int action = (seed >> 16) % 4U;
                 char p1[PATH_MAX];
                 char p2[PATH_MAX];
-                snprintf(p1, sizeof(p1), "%s/soak-w%d-s%d.txt", vol_dir, w,
+                snprintf(p1, sizeof(p1), "%s/soak-w%d-s%u.txt", vol_dir, w,
                          slot);
-                snprintf(p2, sizeof(p2), "%s/soak-w%d-m%d.txt", vol_dir, w,
+                snprintf(p2, sizeof(p2), "%s/soak-w%d-m%u.txt", vol_dir, w,
                          slot);
 
-                if (action == 0) {
+                if (action == 0U) {
                     write_file_mode(p1, "soakneedle", 0644);
                     (void)sl_xapian_engine_event(state_dir, vol_dir,
                                                  "uuid-soak",
                                                  SL_INDEX_FILE_CREATE, p1, NULL,
                                                  werr, sizeof(werr));
-                } else if (action == 1) {
+                } else if (action == 1U) {
                     write_file_mode(p1, "soakneedle updated", 0644);
                     (void)sl_xapian_engine_event(state_dir, vol_dir,
                                                  "uuid-soak",
                                                  SL_INDEX_FILE_MODIFY, p1, NULL,
                                                  werr, sizeof(werr));
-                } else if (action == 2) {
+                } else if (action == 2U) {
                     if (rename(p1, p2) == 0) {
                         (void)sl_xapian_engine_event(state_dir, vol_dir,
                                                      "uuid-soak",
@@ -1580,7 +1581,7 @@ static int prepare_test_user(void)
     }
 
     /* Let tmpdir() use the system default if TMPDIR was private to root. */
-    const char *temp_dir = getenv("TMPDIR");
+    const char *temp_dir = getenv("TMPDIR"); //NOSONAR c:S5443: only checks accessibility to unset private root TMPDIR before mkdtemp()
 
     if (temp_dir != NULL && access(temp_dir, R_OK | W_OK | X_OK) != 0
             && unsetenv("TMPDIR") != 0) {
