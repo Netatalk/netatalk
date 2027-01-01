@@ -249,6 +249,11 @@ Notably, the PAM-based UAMs support this feature, while those based on classic U
 The legacy Randnum UAM supports password changes, but the SRP UAM does not.
 
 - Users cannot change the password of another account.
+- With a PAM-based UAM, users can log in with an expired password to change it.
+  For Debian's **pam_krb5**, replace the *auth include* line in */etc/pam.d/netatalk*
+  with the *auth* lines of */etc/pam.d/common-auth*.
+  Then add *defer_pwchange* and *no_ccache* to the **pam_krb5.so** line in */etc/pam.d/netatalk*.
+- Use only ASCII characters in a new password, because clients encode other characters differently.
 - On macOS and OpenBSD, the PAM-based UAMs store no new password, even if the client reports success.
 - With SSSD, users can change only an expired password.
   To let them change a valid one, add *allow_chauthtok_by_root* (SSSD 2.11 or later)

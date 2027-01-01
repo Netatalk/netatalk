@@ -143,9 +143,11 @@ Changes in 4.7.0
   that connects, GitHub #3581
 * UPD: afpd: users cannot change the password of another account, GitHub #3585
 * FIX: uams: with PAM and 'set password', users can change an expired password
-  after a ClearTxt or DHX login, GitHub #3585
+  after a ClearTxt, DHX, or DHX2 login, GitHub #3585
 * FIX: uams: password changes work with winbind, and with SSSD for expired
   passwords, GitHub #3585
+* FIX: uams: a non-ASCII password that a user sets over DHX2 works at the next
+  DHX2 login, GitHub #3585
 * DEPRECATED: afpd: the `password` volume option is deprecated and logs a
   warning for each volume that sets it. The volume password crosses the
   network in clear text, holds at most 8 characters, and modern AFP clients

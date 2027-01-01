@@ -17,8 +17,8 @@
 
 /*!
  * @file
- * @brief Tests of the UAMs' password changes, the test playing the client and
- *        PAM
+ * @brief Tests of the UAMs' password changes and of DHX2's login with an expired
+ *        password, the test playing the client and PAM
  */
 
 #ifdef HAVE_CONFIG_H
@@ -52,9 +52,15 @@
 #define CHECKED "start afpd client auth:old acct "
 #define CHANGED CHECKED "chauthtok:old,old,old,new,new,new, end "
 #define CHECKED_NEW "start afpd client auth:new "
+#define LOGGED_IN CHECKED "cred open close end "
 #endif
 
-/*! A change, the UAM's answer, and PAM's part in it */
+/* 64 times the e with an acute accent, 2 bytes each in UTF-8 */
+#define E_ACUTE_8 "\216\216\216\216\216\216\216\216"
+#define E_ACUTE_64 E_ACUTE_8 E_ACUTE_8 E_ACUTE_8 E_ACUTE_8 \
+                   E_ACUTE_8 E_ACUTE_8 E_ACUTE_8 E_ACUTE_8
+
+/*! A change or a login, the UAM's answer, and PAM's part in it */
 static const struct change_case {
     const char *what;
     int want;
@@ -66,7 +72,10 @@ static const struct change_case {
     int authenticate[2];  /*!< for the right password, old and new */
     int acct_mgmt[2];     /*!< with the old and the new password */
     int chauthtok;
-    bool login;           /*!< a printer login with oldpw, not a change */
+    const char *pam[2];   /*!< both as PAM has them, if not as the client */
+    bool login;           /*!< a login with oldpw and a logout, not a change */
+    bool unchangeable;    /*!< 'set password' is off */
+    int open_session;
 } cases[] = {
     { "a change", AFP_OK, CHANGED },
     { "a wrong old password", AFPERR_NOTAUTH, REFUSED, .oldpw = "oldpass2" },
@@ -115,6 +124,42 @@ static const struct change_case {
         "start papd client auth:old acct open close end ", .login = true
     },
 #endif
+#ifdef TEST_CHANGEPW_DHX2
+    {
+        "characters outside ASCII", AFP_OK, CHANGED, .oldpw = "p\212ss",
+        .newpw = "n\216w", .pam = { "p\303\244ss", "n\303\251w" }
+    },
+    /* Mac Greek has no character for 0xff */
+    { "an old one that does not convert", AFPERR_NOTAUTH, "", .oldpw = "o\377" },
+    { "a new one that does not convert", AFPERR_PWDPOLCY, "", .newpw = "n\377" },
+    {
+        "a new one of 256 bytes in UTF-8", AFPERR_PWDPOLCY, "",
+        .newpw = E_ACUTE_64 E_ACUTE_64
+    },
+    { "a login", AFP_OK, LOGGED_IN, .login = true },
+    {
+        "an expired login", AFPERR_PWDEXPR, LOGGED_IN, .login = true,
+        .acct_mgmt = { PAM_NEW_AUTHTOK_REQD }
+    },
+    {
+        "an expired login without 'set password'", AFPERR_PWDEXPR,
+        CHECKED "end ", .login = true, .unchangeable = true,
+        .acct_mgmt = { PAM_NEW_AUTHTOK_REQD }
+    },
+    {
+        "a login with a wrong password", AFPERR_NOTAUTH, REFUSED,
+        .login = true, .oldpw = "oldpass2"
+    },
+    {
+        "an expired login without a PAM session", AFPERR_PWDEXPR,
+        CHECKED "cred open end ", .login = true,
+        .acct_mgmt = { PAM_NEW_AUTHTOK_REQD }, .open_session = PAM_SESSION_ERR
+    },
+    {
+        "a login to an account that may not log in", AFPERR_NOTAUTH,
+        CHECKED "end ", .login = true, .acct_mgmt = { PAM_ACCT_EXPIRED }
+    },
+#endif
 };
 
 static const struct change_case *now;
@@ -148,8 +193,8 @@ static const char *ask(char *prompt)
     if (conversation->conv(3, ptrs, &reply, conversation->appdata_ptr)
             == PAM_SUCCESS) {
         which = reply[0].resp != NULL || strcmp(reply[1].resp, username) != 0
-                ? "other" : strcmp(reply[2].resp, OLDPW) == 0 ? "old"
-                : strcmp(reply[2].resp, now->newpw) == 0 ? "new" : "other";
+                ? "other" : strcmp(reply[2].resp, now->pam[0]) == 0 ? "old"
+                : strcmp(reply[2].resp, now->pam[1]) == 0 ? "new" : "other";
         free(reply[1].resp);
         free(reply[2].resp);
         free(reply);
@@ -224,10 +269,16 @@ static int fake_pam_chauthtok(pam_handle_t *handle _U_, int flags _U_)
     return now->chauthtok;
 }
 
+static int fake_pam_setcred(pam_handle_t *handle _U_, int flags _U_)
+{
+    NOTE("cred ");
+    return PAM_SUCCESS;
+}
+
 static int fake_pam_open_session(pam_handle_t *handle _U_, int flags _U_)
 {
     NOTE("open ");
-    return PAM_SUCCESS;
+    return now->open_session;
 }
 
 static int fake_pam_close_session(pam_handle_t *handle _U_, int flags _U_)
@@ -253,6 +304,7 @@ static const char *fake_pam_strerror(const pam_handle_t *handle _U_,
 #define pam_authenticate fake_pam_authenticate
 #define pam_acct_mgmt fake_pam_acct_mgmt
 #define pam_chauthtok fake_pam_chauthtok
+#define pam_setcred fake_pam_setcred
 #define pam_open_session fake_pam_open_session
 #define pam_close_session fake_pam_close_session
 #define pam_end fake_pam_end
@@ -304,7 +356,14 @@ int uam_checkuser(void *private _U_, const struct passwd *pwd _U_)
 int uam_afpserver_option(void *private _U_, const int what, void *option,
                          size_t *len)
 {
+    static char name[8];
+
     switch (what) {
+    case UAM_OPTION_USERNAME:
+        *(char **)option = name;
+        *len = sizeof(name) - 1;
+        return 0;
+
     case UAM_OPTION_CLIENTNAME:
         *(const char **)option = "client";
         return 0;
@@ -516,7 +575,37 @@ static int change(const struct change_case *c)
 
 #ifdef TEST_CHANGEPW_DHX2
 /*!
- * @brief Take DHX2 through a password change
+ * @brief Send DHX2 the next request of a change or a login, and log out once a
+ *        login has its user
+ *
+ * @returns the UAM's answer
+ */
+static int ask_dhx2(const struct change_case *c, char *ibuf, size_t ibuflen,
+                    char *rbuf, size_t *rbuflen)
+{
+    static AFPObj obj;
+    struct passwd *pwd = NULL;
+    int result;
+    obj.options.passwdbits = c->unchangeable ? PASSWD_NOSAVE : PASSWD_SET;
+
+    if (!c->login) {
+        result = dhx2_changepw(&obj, username, NULL, ibuf, ibuflen, rbuf,
+                               rbuflen);
+    } else if (dhx2_state == DHX2_STATE_IDLE) {
+        result = pam_login(&obj, &pwd, ibuf, ibuflen, rbuf, rbuflen);
+    } else {
+        result = pam_logincont(&obj, &pwd, ibuf, ibuflen, rbuf, rbuflen);
+    }
+
+    if (pwd != NULL) {
+        pam_logout();
+    }
+
+    return result;
+}
+
+/*!
+ * @brief Take DHX2 through a password change or a login
  *
  * With 1 as the client's private number, its public one is the generator 5 and
  * the session key the MD5 hash of the server's public number.
@@ -525,14 +614,16 @@ static int change(const struct change_case *c)
  */
 static int change(const struct change_case *c)
 {
-    static char obj;
-    char ibuf[2 + 16 + 2 * PASSWDBUFLEN] = { 0 };
+    /* a login starts with the name */
+    char ibuf[2 + 16 + 2 * PASSWDBUFLEN] = "\001u";
     char rbuf[2 + 4 + 2 + 2 * (PRIMEBITS / 8)];
+    const char *const first = c->login ? c->oldpw : c->newpw;
+    const size_t len = 2 + 16 + (c->login ? 1 : 2) * PASSWDBUFLEN - c->cut;
     unsigned char key[16];
     size_t rbuflen = 0;
 
-    if (dhx2_changepw(&obj, username, NULL, ibuf, 0, rbuf, &rbuflen)
-            != AFPERR_AUTHCONT || rbuflen != sizeof(rbuf)) {
+    if (ask_dhx2(c, ibuf, 2, rbuf, &rbuflen) != AFPERR_AUTHCONT
+            || rbuflen != sizeof(rbuf)) {
         return 1;
     }
 
@@ -543,8 +634,7 @@ static int change(const struct change_case *c)
     ibuf[2 + PRIMEBITS / 8 - 1] = 5;
 
     if (cast5(true, key, "LWallace", ibuf + 2 + PRIMEBITS / 8, 16) != 0
-            || dhx2_changepw(&obj, username, NULL, ibuf,
-                             2 + PRIMEBITS / 8 + 16, rbuf, &rbuflen)
+            || ask_dhx2(c, ibuf, 2 + PRIMEBITS / 8 + 16, rbuf, &rbuflen)
             != AFPERR_AUTHCONT || rbuflen != 2 + 32
             || cast5(false, key, "CJalbert", rbuf + 2, 32) != 0) {
         return 1;
@@ -554,15 +644,14 @@ static int change(const struct change_case *c)
     memcpy(ibuf, rbuf, 2);
     memcpy(ibuf + 2, rbuf + 2 + 16, 16);
     add_one((unsigned char *)ibuf + 2);
-    memcpy(ibuf + 2 + 16, c->newpw, strlen(c->newpw));
+    memcpy(ibuf + 2 + 16, first, strlen(first));
     memcpy(ibuf + 2 + 16 + PASSWDBUFLEN, c->oldpw, strlen(c->oldpw));
 
     if (cast5(true, key, "LWallace", ibuf + 2, sizeof(ibuf) - 2) != 0) {
         return 1;
     }
 
-    return dhx2_changepw(&obj, username, NULL, ibuf, sizeof(ibuf) - c->cut,
-                         rbuf, &rbuflen);
+    return ask_dhx2(c, ibuf, len, rbuf, &rbuflen);
 }
 #endif
 
@@ -593,6 +682,8 @@ int main(void)
 #ifdef TEST_CHANGEPW_DHX2
     p = gcry_mpi_set_ui(NULL, 23);
     g = gcry_mpi_set_ui(NULL, 5);
+    set_charset_name(CH_UNIX, "UTF8");
+    set_charset_name(CH_MAC, "MAC_GREEK");
 #endif
     char *const language = strdup(setlocale(LC_MESSAGES, NULL));
 
@@ -600,6 +691,8 @@ int main(void)
         struct change_case c = cases[i];
         c.oldpw = c.oldpw != NULL ? c.oldpw : OLDPW;
         c.newpw = c.newpw != NULL ? c.newpw : NEWPW;
+        c.pam[0] = c.pam[0] != NULL ? c.pam[0] : OLDPW;
+        c.pam[1] = c.pam[1] != NULL ? c.pam[1] : c.newpw;
         now = &c;
         starts = 0;
         steps[0] = '\0';
