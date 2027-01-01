@@ -1779,7 +1779,7 @@ enum class QueryAttemptResult {
 
 template <typename FilterFn>
 bool append_visible_query_matches(const std::vector<std::string> &batch,
-                                  FilterFn &&is_visible,
+                                  const FilterFn &is_visible,
                                   size_t limit,
                                   std::vector<std::string> &out,
                                   int &local_more)
@@ -1806,7 +1806,7 @@ QueryAttemptResult run_query_attempt(const char *db_path,
                                      const QueryTerms &terms,
                                      size_t offset,
                                      size_t limit,
-                                     FilterFn &&is_visible,
+                                     const FilterFn &is_visible,
                                      std::vector<std::string> &out,
                                      int &local_more,
                                      std::string &modified_err)
@@ -2104,7 +2104,7 @@ extern "C" sl_xapian_status_t sl_xapian_query(const char *db_path,
             return SL_XAPIAN_OK;
         }
 
-        auto is_visible = [filter_cb, filter_ctx](const char *path) -> bool {
+        auto is_visible = [filter_cb, filter_ctx](const char *path) {
             if (filter_cb != nullptr)
             {
                 return filter_cb(path, filter_ctx);
