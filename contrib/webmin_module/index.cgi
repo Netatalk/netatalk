@@ -33,16 +33,14 @@ my @tabs = (
             ['ddp',        $text{'index_tab_ddp'}]
 );
 
-my $defaulttab = 'fileserver';
-if (defined($in{'tab'})) {
-    $defaulttab = $in{'tab'};
-}
+my $defaulttab = sanitize_tab($in{'tab'}, 'fileserver');
 
-ui_print_header(&text('index_version', version()), $text{'index_title'}, "", "configs", 1, 1);
+ui_print_header(&text('index_version', html_escape(version() // '')), $text{'index_title'}, "", "configs", 1, 1);
 
 # check if netatalk daemon's path is configured correctly, if not: print error then exit
 if (!-x $config{'netatalk_d'}) {
-    print &text('index_ever', "<tt>$config{'netatalk_d'}</tt>", "/config.cgi?$module_name");
+    print &text('index_ever', "<tt>" . html_escape($config{'netatalk_d'}) . "</tt>",
+                "/config.cgi?" . html_escape($module_name));
     exit;
 }
 
@@ -50,7 +48,7 @@ if (!-x $config{'netatalk_d'}) {
 my $afpconf;
 eval { $afpconf = &read_afpconf(); };
 if ($@) {
-    print $@;
+    print "<p>" . html_escape($@) . "</p>\n";
     exit;
 }
 
@@ -89,14 +87,16 @@ if (@{$$afpconf{volumeSections}}) {
           ? $$volumeSection{parameters}{'volume name'}{value}
           : $$volumeSection{name};
         print &ui_checked_columns_row(
-            [
-"<a href=\"edit_vol_section.cgi?action=edit_volume&tab=fileserver&index=$$volumeSection{'index'}\"><b>$volumeName</b></a>",
-                $$volumeSection{parameters}{'path'}{value},
-                $$volumeSection{parameters}{'vol preset'}{value}
-            ],
-            ["width='20'"],
-            'section_index',
-            $$volumeSection{'index'}
+              [
+                 "<a href=\"edit_vol_section.cgi?action=edit_volume&tab=fileserver&index=$$volumeSection{'index'}\"><b>"
+               . html_escape($volumeName)
+               . "</b></a>",
+               html_escape($$volumeSection{parameters}{'path'}{value}),
+               html_escape($$volumeSection{parameters}{'vol preset'}{value} // '')
+              ],
+              ["width='20'"],
+              'section_index',
+              $$volumeSection{'index'}
         );
     }
     print &ui_columns_end();
@@ -186,9 +186,11 @@ if (@{$$afpconf{volumePresetSections}}) {
     foreach my $volumeSection (sort { lc($a->{name}) cmp lc($b->{name}) } @{$$afpconf{volumePresetSections}}) {
         print &ui_checked_columns_row(
             [
-"<a href=\"edit_vol_section.cgi?action=edit_volume_preset&tab=general&index=$$volumeSection{'index'}\"><b>$$volumeSection{name}</b></a>",
+"<a href=\"edit_vol_section.cgi?action=edit_volume_preset&tab=general&index=$$volumeSection{'index'}\"><b>"
+                  . html_escape($$volumeSection{name})
+                  . "</b></a>",
                 defined $$volumeSection{presetUsedBySectionNames}
-                ? join("<br>", @{$$volumeSection{presetUsedBySectionNames}})
+                ? join("<br>", map { html_escape($_) } @{$$volumeSection{presetUsedBySectionNames}})
                 : ""
             ],
             ["width='20'"],
@@ -294,12 +296,18 @@ if (@atalk_ifs) {
                                       [
                                          "<a href=\"edit_atalk.cgi?action=edit&index="
                                        . $index . "\">"
-                                       . $if->{atalk_iface} . "</a>",
-                                       $if->{atalk_routing} ? $if->{atalk_routing} : $text{'index_value_not_set'},
-                                       $if->{atalk_phase}   ? $if->{atalk_phase}   : $text{'index_value_not_set'},
-                                       $if->{atalk_net}     ? $if->{atalk_net}     : $text{'index_value_not_set'},
-                                       $if->{atalk_addr}    ? $if->{atalk_addr}    : $text{'index_value_not_set'},
-                                       $if->{atalk_zone}    ? $if->{atalk_zone}    : $text{'index_value_not_set'}
+                                       . html_escape($if->{atalk_iface}) . "</a>",
+                                       $if->{atalk_routing}
+                                       ? html_escape($if->{atalk_routing})
+                                       : $text{'index_value_not_set'},
+                                       $if->{atalk_phase}
+                                       ? html_escape($if->{atalk_phase})
+                                       : $text{'index_value_not_set'},
+                                       $if->{atalk_net} ? html_escape($if->{atalk_net}) : $text{'index_value_not_set'},
+                                       $if->{atalk_addr}
+                                       ? html_escape($if->{atalk_addr})
+                                       : $text{'index_value_not_set'},
+                                       $if->{atalk_zone} ? html_escape($if->{atalk_zone}) : $text{'index_value_not_set'}
                                       ],
                                       ["width='20'"],
                                       'section_index',
@@ -357,7 +365,7 @@ if (!$config{hide_service_controls}) {
                     $current_formindex += 1;
                 }
             } else {
-                print "<p>" . &text('index_daemon_not_found', $d) . "</p>";
+                print "<p>" . &text('index_daemon_not_found', html_escape($d)) . "</p>";
             }
         }
     }

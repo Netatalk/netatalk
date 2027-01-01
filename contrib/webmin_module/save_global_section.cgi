@@ -23,6 +23,8 @@ use warnings;
 require 'netatalk-lib.pl';
 our (%in, %text, %netatalkDeprecatedAliases);
 
+require_post('index.cgi?tab=fileserver');
+
 eval {
     &ReadParse();
 
@@ -65,7 +67,7 @@ if ($@) {
 
     ui_print_header(undef, $text{'errmsg_title'}, "", "configs", 1, 1);
 
-    print "<p>$msg<p>";
+    print "<p>" . html_escape($msg) . "</p>\n";
 
     ui_print_footer("index.cgi?tab=fileserver", $text{'edit_return'});
     exit;

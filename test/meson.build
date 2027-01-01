@@ -11,6 +11,7 @@ if build_tests
     subdir('netatalk')
     subdir('netatalk-diag')
     subdir('uams')
+    subdir('webmin_module')
 
     if have_iconv
         subdir('netacnv')

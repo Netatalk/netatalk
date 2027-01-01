@@ -24,6 +24,7 @@
 BEGIN { push(@INC, ".."); }
 use strict;
 use warnings;
+use POSIX ();
 use WebminCore;
 use File::Copy;
 
@@ -311,9 +312,25 @@ sub parse_afpconf {
 
 sub trim {
     return undef unless (defined $_[0]);
-    $_[0] =~ /^\s*(.*?)\s*$/;
+    return $_[0] =~ /\A\s*(.*?)\s*\z/s ? $1 : $_[0];
+}
 
-    return $1;
+sub sanitize_tab {
+    my ($tab, $default) = @_;
+    $default //= 'fileserver';
+    return (defined $tab && $tab =~ /\A(?:fileserver|general|ddp)\z/) ? $tab : $default;
+}
+
+sub require_post {
+    my ($return_url) = @_;
+    $return_url //= 'index.cgi';
+    if (($ENV{'REQUEST_METHOD'} // '') ne 'POST') {
+        ui_print_header(undef, $text{'errmsg_title'}, "", "configs", 1, 1);
+        print "<p>" . html_escape($text{'errmsg_post_required'}) . "</p>\n";
+        ui_print_footer($return_url, $text{'edit_return'});
+        exit;
+    }
+    return;
 }
 
 sub get_parameter_of_section {
@@ -439,13 +456,15 @@ sub modify_afpconf_ref_and_write {
     } else {
         die "Volume/Volume preset name must not be empty.\n" unless ($name);
     }
+    die "Section name must not contain line breaks or brackets.\n"
+      if ($name =~ /[\r\n\]]/);
 
     my $parametersOfSectionRef = {};
     # default to appending at end
     my $insertWhere   = scalar(@{$$afpconfRef{lines}});
     my @insertedLines = ();
 
-    if ($index =~ /\d+/) {
+    if (defined $index && $index =~ /\A\d+\z/) {
         # the index is numerical - we're about to MODIFY a section
         my $sectionToModifyRef;
         if ($sectionToModifyRef = ${$$afpconfRef{sectionsByIndex}}[$index]) {
@@ -476,6 +495,10 @@ sub modify_afpconf_ref_and_write {
         if ($key =~ /^p_(.*)/) {
             my $param_name = $1;
             my $value      = trim($$paramRef{$key});
+            die "Parameter name must not contain line breaks.\n"
+              if ($param_name =~ /[\r\n=]/);
+            die "Parameter value must not contain line breaks.\n"
+              if (defined $value && $value =~ /[\r\n]/);
             if ($$parametersOfSectionRef{$param_name}) {
                 # replace or delete parameter
                 if ($value) {
@@ -635,9 +658,11 @@ sub build_select {
         my $value            = shift;
         my $userVisibleValue = shift;
         $select .=
-            "<option value='$value' "
-          . (lc($values[0]) eq lc($value) ? "selected" : "")
-          . ">$userVisibleValue</option>\n";
+            "<option value='"
+          . html_escape($value) . "' "
+          . (lc($values[0]) eq lc($value) ? "selected" : "") . ">"
+          . html_escape($userVisibleValue)
+          . "</option>\n";
     }
 
     return $select . "</select>\n";
@@ -694,7 +719,19 @@ sub build_user_group_selection {
 }
 
 sub version {
-    my $version = `$config{'netatalk_d'} -v 0>&1`;
+    my $bin = $config{'netatalk_d'};
+    return undef unless (defined $bin && -x $bin);
+
+    select((select(STDOUT), $| = 1)[0]);
+    my $pid = open(my $fh, '-|');
+    return undef unless defined $pid;
+    if ($pid == 0) {
+        open(STDERR, '>&', \*STDOUT);
+        exec {$bin} ($bin, '-v') or POSIX::_exit(127);
+    }
+    local $/;
+    my $version = <$fh> // '';
+    close($fh);
     $version =~ m/netatalk (\S+) /;
 
     return $1;
@@ -713,11 +750,11 @@ sub getLinesSpezFile {
     my ($var1) = @_;
     my $counting = 1;
     # Test whether the variable has been passed
-    open(FileHandle, "<$var1") || die return 0;
-    while (<FileHandle>) {
+    open(my $fh, '<', $var1) || return 0;
+    while (<$fh>) {
         $counting++;
     }
-    close(FileHandle);
+    close($fh);
     return $counting;
 }
 
@@ -733,8 +770,8 @@ sub getSpezLine {
     my $outputli = 0;
     # Escape special chars such as the dollar sign
     my $escaped_name = quotemeta($var2);
-    open(OLD, "<$var1") || die "$var1 $text{not_readable}";
-    while (<OLD>) {
+    open(my $old, '<', $var1) || die "$var1 $text{not_readable}";
+    while (<$old>) {
         $counter++;
         # Handle both quoted and naked strings
         if ($_ =~ /^\"?$escaped_name/) {
@@ -742,7 +779,7 @@ sub getSpezLine {
             last;
         }
     }
-    close(OLD);
+    close($old);
     return $outputli;
 }
 
@@ -756,30 +793,29 @@ sub getSpezLine {
 #------------------------------------------------------------------------------
 sub addLineToFile {
     my ($var1, $var2, $var3, $var4) = @_;
-    my ($temporary, $lin);
-    $temporary = "$var1.temp";
+    my $temporary = "$var1.temp";
 
     copy($var1, $temporary) or die "$text{copy_failed}: $!";
 
     lock_file("$temporary");
-    open(OLD, "<$var1")      || die "$var1 $text{not_readable}";
-    open(NEW, ">$temporary") || die "$temporary $text{not_readable}";
+    open(my $old, '<', $var1)      || die "$var1 $text{not_readable}";
+    open(my $new, '>', $temporary) || die "$temporary $text{not_readable}";
 
     if ($var4 < 2) {
-        print NEW "$var2\n";
+        print {$new} "$var2\n";
     } else {
-        while (my $line = <OLD>) {
+        while (my $line = <$old>) {
             if ($var3 eq 1 && $. eq 1) {
-                print NEW "$var2\n";
+                print {$new} "$var2\n";
             }
-            print NEW $line;
+            print {$new} $line;
             if ($. eq ($var3 - 1)) {
-                print NEW "$var2\n";
+                print {$new} "$var2\n";
             }
         }
     }
-    close(OLD);
-    close(NEW);
+    close($old);
+    close($new);
     unlock_file("$temporary");
     rename($var1,      "$var1.orig");
     rename($temporary, $var1);
@@ -805,15 +841,15 @@ sub deleteSpezLine {
       or die "$text{copy_failed}: $!";
 
     lock_file("$temporary");
-    open(OLD, "<$var1")      || die "$var1 $text{not_readable}";
-    open(NEW, ">$temporary") || die "$temporary $text{not_readable}";
-    while (<OLD>) {
+    open(my $old, '<', $var1)      || die "$var1 $text{not_readable}";
+    open(my $new, '>', $temporary) || die "$temporary $text{not_readable}";
+    while (<$old>) {
         if ($. != $var2) {
-            print NEW $_;
+            print {$new} $_;
         }
     }
-    close(OLD);
-    close(NEW);
+    close($old);
+    close($new);
     unlock_file("$temporary");
     rename($var1,      "$var1.orig");
     rename($temporary, $var1);
@@ -826,15 +862,23 @@ sub deleteSpezLine {
 # in atalkd.conf
 #-----------------------------------------------------------------------------
 sub createNewAtalkLine {
+    my %params    = @_;
     my $newString = "";
-    my $in        = @_;
 
-    $newString .= $in{atalk_iface} . " "               if $in{atalk_iface};
-    $newString .= $in{atalk_routing} . " "             if $in{atalk_routing};
-    $newString .= "-phase " . $in{atalk_phase} . " "   if $in{atalk_phase};
-    $newString .= "-net " . $in{atalk_net} . " "       if $in{atalk_net};
-    $newString .= "-addr " . $in{atalk_addr} . " "     if $in{atalk_addr};
-    $newString .= "-zone \"" . $in{atalk_zone} . "\" " if $in{atalk_zone};
+    for my $k (qw(atalk_iface atalk_routing atalk_phase atalk_net atalk_addr atalk_zone)) {
+        next unless defined $params{$k};
+        $params{$k} =~ s/[\r\n]+//g;
+    }
+
+    $newString .= $params{atalk_iface} . " "             if $params{atalk_iface};
+    $newString .= $params{atalk_routing} . " "           if $params{atalk_routing};
+    $newString .= "-phase " . $params{atalk_phase} . " " if $params{atalk_phase};
+    $newString .= "-net " . $params{atalk_net} . " "     if $params{atalk_net};
+    $newString .= "-addr " . $params{atalk_addr} . " "   if $params{atalk_addr};
+    if ($params{atalk_zone}) {
+        (my $zone = $params{atalk_zone}) =~ s/"//g;
+        $newString .= "-zone \"" . $zone . "\" ";
+    }
 
     return $newString;
 }
@@ -846,8 +890,8 @@ sub getAtalkIfs {
     my @atalk_all;
     my $fileToRead = $config{'atalk_c'};
 
-    open(FH, "<$fileToRead") || die "$fileToRead $text{not_readable}";
-    while (<FH>) {
+    open(my $fh, '<', $fileToRead) || die "$fileToRead $text{not_readable}";
+    while (<$fh>) {
         my %atalk;
         if ($_ =~ /(^[\w\d].*)/) {
             if ($_ =~ /^([\w\d]+)\s/) {
@@ -875,7 +919,7 @@ sub getAtalkIfs {
             push @atalk_all, \%atalk;
         }
     }
-    close(FH);
+    close($fh);
     return @atalk_all;
 }
 
@@ -887,6 +931,6 @@ sub getAtalkIfs {
 sub showMessage {
     my ($var1) = @_;
     &ui_print_header(undef, $text{'error_title'}, "", "configs", 1);
-    print "<p>$var1</p>\n";
+    print "<p>" . html_escape($var1) . "</p>\n";
     &ui_print_footer("index.cgi", $text{'index_module'});
 }

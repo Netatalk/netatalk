@@ -26,22 +26,25 @@ our (%in, %text);
 # process deletion request silently and redirect back to the index page
 # only in case of error an error message is printed
 
+require_post();
+
 eval {
     my $afpconfRef = &read_afpconf();
 
     &ReadParse();
 
-    my @indices = split(/\0/, $in{'section_index'});
+    my $tab     = sanitize_tab($in{'tab'}, 'fileserver');
+    my @indices = split(/\0/, $in{'section_index'} // '');
     delete_sections_in_afpconf_ref_and_write($afpconfRef, @indices);
 
-    redirect("index.cgi?tab=" . $in{'tab'});
+    redirect("index.cgi?tab=" . $tab);
 };
 if ($@) {
     # in case the block above has been exited through "die": output error message
     my $msg = $@;
 
     ui_print_header(undef, $text{'errmsg_title'}, "", "configs", 1, 1);
-    print $msg;
+    print "<p>" . html_escape($msg) . "</p>\n";
     ui_print_footer("index.cgi", $text{'edit_return'});
 
     exit;

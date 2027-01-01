@@ -333,3 +333,5 @@ rebuild_db_command_help=Rebuild the CNID database for the specified volume. This
 rebuild_db_command_rebuild_success=CNID database was rebuilt
 rebuild_db_command_scan_success=No issues found in CNID database
 rebuild_db_command_failed=Command failed with: $1
+errmsg_post_required=This action must be submitted via POST.
+control_invalid_params=Invalid service control action or daemon.

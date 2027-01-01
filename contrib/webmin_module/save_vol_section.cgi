@@ -22,17 +22,22 @@ use strict;
 use warnings;
 require 'netatalk-lib.pl';
 our (%in, %text);
-my $tab;
+require_post();
+
+my $tab = 'fileserver';
 
 eval {
     &ReadParse();
 
     if (exists $in{'tab'}) {
-        $tab = $in{'tab'};
-    } elsif (   $in{'action'} eq "new_volume_preset"
-             || $in{'action'} eq "edit_volume_preset"
-             || $in{'action'} eq "new_homes"
-             || $in{'action'} eq "edit_homes") {
+        $tab = sanitize_tab($in{'tab'}, 'fileserver');
+    } elsif (
+             defined $in{'action'}
+             && (   $in{'action'} eq "new_volume_preset"
+                 || $in{'action'} eq "edit_volume_preset"
+                 || $in{'action'} eq "new_homes"
+                 || $in{'action'} eq "edit_homes")
+    ) {
         $tab = "general";
     } else {
         $tab = "fileserver";
@@ -58,7 +63,7 @@ if ($@) {
 
     ui_print_header(undef, $text{'errmsg_title'}, "", "configs", 1, 1);
 
-    print "<p>$msg<p>";
+    print "<p>" . html_escape($msg) . "</p>\n";
 
     ui_print_footer("index.cgi?tab=" . $tab, $text{'edit_return'});
     exit;

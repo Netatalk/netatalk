@@ -77,6 +77,7 @@ COPY contrib/bin_utils/ ./contrib/bin_utils/
 COPY contrib/macipgw/ ./contrib/macipgw/
 COPY contrib/scripts/ ./contrib/scripts/
 COPY contrib/timelord/ ./contrib/timelord/
+COPY contrib/webmin_module/ ./contrib/webmin_module/
 COPY distrib/docker/ ./distrib/docker/
 COPY etc/ ./etc/
 COPY include/ ./include/
@@ -107,6 +108,7 @@ RUN meson setup build \
     -Dwith-tcp-wrappers=false \
     -Dwith-tests=true \
     -Dwith-testsuite=true \
+    -Dwith-webmin=false \
     $EXTRA_MESON_ARGS \
 &&  meson compile -C build
 

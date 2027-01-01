@@ -45,7 +45,7 @@ if ($@) {
 
     ui_print_header(undef, $text{'errmsg_title'}, "", "configs", 1, 1);
 
-    print "<p>$msg<p>";
+    print "<p>" . html_escape($msg) . "</p>\n";
 
     ui_print_footer("index.cgi", $text{'edit_return'});
 
@@ -371,7 +371,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_passwd_minlen'},
                     "<input name='p_passwd minlen' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . $text{'edit_global_section_passwd_minlen_help'}
 );
 
@@ -430,7 +430,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_disconnect_time'},
                     "<input name='p_disconnect time' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -438,7 +438,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_dsireadbuf'},
                     "<input name='p_dsireadbuf' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -452,7 +452,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_max_connections'},
                     "<input name='p_max connections' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -466,7 +466,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_server_quantum'},
                     "<input name='p_server quantum' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -474,20 +474,20 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_sleep_time'},
                     "<input name='p_sleep time' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'tcprcvbuf', \%in);
 print &ui_table_row(
                     $text{'edit_global_section_tcprcvbuf'},
-                    "<input name='p_tcprcvbuf' type='number' value='" . $values[0] . "'>"
+                    "<input name='p_tcprcvbuf' type='number' value='" . html_escape($values[0]) . "'>"
 );
 
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'tcpsndbuf', \%in);
 print &ui_table_row(
                     $text{'edit_global_section_tcpsndbuf'},
-                    "<input name='p_tcpsndbuf' type='number' value='" . $values[0] . "'>"
+                    "<input name='p_tcpsndbuf' type='number' value='" . html_escape($values[0]) . "'>"
 );
 
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'recvfile', \%in);
@@ -500,7 +500,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_splice_size'},
                     "<input name='p_splice size' type='number' min='4096' max='8388608' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -544,7 +544,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_dircachesize'},
                     "<input name='p_dircache size' type='number' min='0' max='1048576' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -558,7 +558,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_dircache_validation_freq'},
                     "<input name='p_dircache validation freq' type='number' min='1' max='100' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -566,7 +566,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_dircache_rfork_budget'},
                     "<input name='p_dircache rfork budget' type='number' min='0' max='10485760' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -574,7 +574,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_dircache_rfork_maxsize'},
                     "<input name='p_dircache rfork maxsize' type='number' min='0' max='10240' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -626,7 +626,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_spotlight_results_limit'},
                     "<input name='p_spotlight results limit' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . $text{'edit_global_section_spotlight_results_limit_default'}
 );
 
@@ -653,7 +653,7 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_volnamelen'},
                     "<input name='p_volnamelen' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
@@ -843,14 +843,15 @@ print &ui_table_row(
 print &ui_table_row(
                     $text{'edit_global_section_fce_holdfmod'},
                     "<input name='p_fce holdfmod' type='number' value='"
-                    . $values[0] . "'>" . " "
+                    . html_escape($values[0]) . "'>" . " "
                     . ($values[2] ? html_escape($values[2]) . ": " . html_escape($values[1]) : '') . "\n"
 );
 
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'fce sendwait', \%in);
 print &ui_table_row(
                     $text{'edit_global_section_fce_sendwait'},
-                    "<input name='p_fce sendwait' type='number' min='0' max='999' value='" . $values[0] . "'>"
+                    "<input name='p_fce sendwait' type='number' min='0' max='999' value='"
+                    . html_escape($values[0]) . "'>"
 );
 
 @values = get_parameter_of_section($afpconfRef, $sectionRef, 'fce ignore names', \%in);

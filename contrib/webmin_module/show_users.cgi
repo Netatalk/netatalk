@@ -28,23 +28,44 @@ ui_print_header(undef, $text{users_title}, "", "configs", 1, 1);
 
 &ReadParse();
 
-if ($in{kill}) {
-    if (kill('TERM', $in{kill})) {
-        print "<h4>$text{'users_disconnect_success'}</h4>\n";
-    } else {
-        print "<h4>$text{'users_disconnect_fail'}</h4>\n";
+sub get_connected_users {
+    my @found;
+    if (open(my $fh, '-|', 'ps', 'aux')) {
+        while (my $line = <$fh>) {
+            chomp $line;
+            my @columns = split /\s+/, $line;
+
+            # Pick only lines that are afpd processes not owned by root
+            if (    defined $columns[10]
+                 && $columns[10] =~ m/afpd/
+                 && defined $columns[0]
+                 && $columns[0] ne "root"
+                 && defined $columns[1]
+                 && $columns[1] =~ /\A\d+\z/) {
+                # Columns with index: 0=username, 1=PID, 8=date
+                push @found, [$columns[0], $columns[1], $columns[8] // ''];
+            }
+        }
+        close($fh);
     }
+    return @found;
 }
 
-my @users;
-for (qx(ps aux)) {
-    chomp;
-    my @columns = split /\s+/;
+my @users = get_connected_users();
 
-    # Pick only lines that are afpd processes not owned by root
-    if ($columns[10] =~ m/afpd/ && $columns[0] ne "root") {
-        # Columns with index: 0=username, 1=PID, 8=date
-        push @users, join(":::", $columns[0], $columns[1], $columns[8]);
+if (defined $in{kill} && $in{kill} ne '') {
+    if (($ENV{'REQUEST_METHOD'} // '') ne 'POST') {
+        print "<h4>" . html_escape($text{'errmsg_post_required'}) . "</h4>\n";
+    } elsif ($in{kill} =~ /\A(\d+)\z/ && grep { $_->[1] eq $1 } @users) {
+        my $pid = $1;
+        if (kill('TERM', $pid)) {
+            print "<h4>$text{'users_disconnect_success'}</h4>\n";
+            @users = get_connected_users();
+        } else {
+            print "<h4>$text{'users_disconnect_fail'}</h4>\n";
+        }
+    } else {
+        print "<h4>$text{'users_disconnect_fail'}</h4>\n";
     }
 }
 
@@ -61,15 +82,14 @@ print &ui_columns_start(
                         undef,
                         undef
 );
-foreach my $user (sort @users) {
-    my @line = split(":::", $user);
+foreach my $user (sort { $a->[0] cmp $b->[0] || $a->[1] <=> $b->[1] } @users) {
     print &ui_columns_row(
                           [
-                           $line[0],
-                           $line[2],
-                           $line[1],
+                           html_escape($user->[0]),
+                           html_escape($user->[2]),
+                           html_escape($user->[1]),
                            &ui_form_start('show_users.cgi', 'POST')
-                           . &ui_hidden('kill', $line[1])
+                           . &ui_hidden('kill', $user->[1])
                            . &ui_form_end([[undef, $text{'users_button_disconnect'}]])
                           ]
     );

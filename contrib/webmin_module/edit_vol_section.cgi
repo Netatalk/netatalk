@@ -39,35 +39,40 @@ my $pageTitle = $text{'errmsg_title'};
 my $afpconfRef;
 my $sectionRef;
 
-my $tab;
+my $tab = 'fileserver';
 
 eval {
     &ReadParse();
 
-    if (exists $in{'tab'}) {
-        $tab = $in{'tab'};
-    } else {
-        $tab = "fileserver";
-    }
+    $tab = sanitize_tab($in{'tab'}, 'fileserver');
 
     # read afp.conf and check parameters
     $afpconfRef = &read_afpconf();
 
-    unless ($in{'action'} =~ /^(new|edit)_(volume|volume_preset|homes)$/) {
+    unless (defined $in{'action'} && $in{'action'} =~ /^(new|edit)_(volume|volume_preset|homes)$/) {
         die &text('errmsg_parameter_error', 'action') . "\n";
     }
     $subject   = $2;
     $pageTitle = $text{"edit_vol_section_title_$in{'action'}"};
 
-    unless (   ($in{'action'} =~ /^edit/ && $in{'index'} =~ /\d+/ && $$afpconfRef{sectionsByIndex}[$in{'index'}])
-            || ($in{'action'} =~ /^new/ && !$in{'index'})) {
+    unless (
+            (
+                $in{'action'} =~ /^edit/
+             && defined $in{'index'}
+             && $in{'index'} =~ /\A\d+\z/
+             && $$afpconfRef{sectionsByIndex}[$in{'index'}]
+            )
+            || ($in{'action'} =~ /^new/ && !$in{'index'})
+    ) {
         die &text('errmsg_parameter_error', 'index') . "\n";
     }
 
     if (
          $in{'baseOnIndex'}
          && !(
-             $in{'action'} =~ /^new/ && $in{'baseOnIndex'} =~ /\d+/ && $$afpconfRef{sectionsByIndex}[$in{'baseOnIndex'}]
+                 $in{'action'} =~ /^new/
+              && $in{'baseOnIndex'} =~ /\A\d+\z/
+              && $$afpconfRef{sectionsByIndex}[$in{'baseOnIndex'}]
          )
     ) {
         die &text('errmsg_parameter_error', 'baseOnIndex') . "\n";
@@ -104,7 +109,7 @@ if ($@) {
 
     ui_print_header(undef, $pageTitle, "", "configs", 1, 1);
 
-    print "<p>$msg<p>";
+    print "<p>" . html_escape($msg) . "</p>\n";
 
     ui_print_footer("index.cgi?tab=" . $tab, $text{'edit_return'});
 
@@ -229,7 +234,7 @@ if ($subject ne 'homes') {
     print &ui_table_row(
                         $text{'edit_vol_section_vol_size_limit'},
                         "<input name='p_vol size limit' type='number' value='"
-                        . $values[0] . "'>" . " "
+                        . html_escape($values[0]) . "'>" . " "
                         . $text{edit_vol_section_vol_size_limit_help}
     );
 
