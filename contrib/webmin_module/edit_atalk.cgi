@@ -24,13 +24,18 @@ our (%in, %text);
 my $page_title;
 my @atalk;
 
-if ($in{action} =~ /create/) {
+if (defined $in{action} && $in{action} =~ /create/) {
     $page_title = $text{'edit_atalk_new_title'};
-} elsif ($in{action} =~ /edit/) {
-    @atalk      = getAtalkIfs();
+} elsif (defined $in{action} && $in{action} =~ /edit/) {
+    @atalk = getAtalkIfs();
+    if (!defined $in{index} || $in{index} !~ /\A\d+\z/ || $in{index} >= scalar(@atalk)) {
+        showMessage(&text('errmsg_parameter_error', 'index'));
+        exit;
+    }
     $page_title = $text{'edit_atalk_title'};
 } else {
-    die("Unknown action type. Are you trying something naughty?");
+    showMessage(&text('errmsg_parameter_error', 'action'));
+    exit;
 }
 
 &ui_print_header(undef, $page_title, "", "atalk", 1);

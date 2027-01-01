@@ -20,15 +20,32 @@
 use strict;
 use warnings;
 require 'netatalk-lib.pl';
-our (%config, %in);
+our (%config, %in, %text);
 
 &ReadParse();
 
-my $daemon  = $in{'daemon'};
-my $action  = $in{'action'};
+my $daemon = $in{'daemon'};
+my $action = $in{'action'};
+
+if (    !defined $action
+     || $action !~ /\A(?:start|stop|restart)\z/
+     || !defined $daemon
+     || $daemon !~ /\A(?:netatalk|atalkd|papd|timelord|a2boot)\z/) {
+    showMessage($text{'control_invalid_params'});
+    exit;
+}
+
 my $command = $config{$action . '_' . $daemon};
-my $rv      = system($command. ' </dev/null');
-if ($rv) { die &text('init_failed', $command); }
+if (!defined $command || $command eq '') {
+    showMessage($text{'control_invalid_params'});
+    exit;
+}
+
+my $rv = system($command . ' </dev/null');
+if ($rv) {
+    showMessage(&text('init_failed', $command));
+    exit;
+}
 
 if ($daemon ne 'netatalk') {
     redirect("index.cgi?tab=ddp");

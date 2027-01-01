@@ -82,6 +82,7 @@ RUN meson setup build \
     -Dwith-tcp-wrappers=false \
     -Dwith-tests=false \
     -Dwith-testsuite=false \
+    -Dwith-webmin=false \
 &&  meson compile -C build
 
 RUN meson install --destdir=/staging/ -C build

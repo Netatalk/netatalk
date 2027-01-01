@@ -25,11 +25,18 @@ our %text;
 
 ui_print_header(undef, $text{server_status_title}, "", "configs", 1, 1);
 
-my $server_status = `asip-status localhost` || $text{'server_status_error'};
+my $server_status = '';
+my $asip_status   = has_command('asip-status');
+if ($asip_status && open(my $fh, '-|', $asip_status, 'localhost')) {
+    local $/;
+    $server_status = <$fh> // '';
+    close($fh);
+}
+$server_status ||= $text{'server_status_error'};
 
 print "<p>" . $text{server_status_message} . "</p>";
 print "<textarea name=\"status\" rows=\"26\" style=\"width: 75%; font-family: monospace; resize: none;\" readonly>";
-print $server_status;
+print html_escape($server_status);
 print "</textarea>";
 
 ui_print_footer("index.cgi", $text{'edit_return'});

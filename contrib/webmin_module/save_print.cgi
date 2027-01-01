@@ -19,6 +19,7 @@ use warnings;
 require 'netatalk-lib.pl';
 our (%config, %in);
 
+require_post('index.cgi?tab=ddp');
 &ReadParse();
 
 my @printers = split(/\r?\n/, $in{'papd'});

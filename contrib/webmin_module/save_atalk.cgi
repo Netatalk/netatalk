@@ -21,6 +21,7 @@ use warnings;
 require 'netatalk-lib.pl';
 our (%config, %in, %text);
 
+require_post('index.cgi?tab=ddp');
 &ReadParse();
 
 my $filetoedit = $config{'atalk_c'};

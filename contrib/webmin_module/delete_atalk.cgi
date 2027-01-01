@@ -21,6 +21,8 @@ use warnings;
 require 'netatalk-lib.pl';
 our (%config, %in, %text);
 
+require_post('index.cgi?tab=ddp');
+
 eval {
     &ReadParse();
 
@@ -53,7 +55,7 @@ if ($@) {
     my $msg = $@;
 
     ui_print_header(undef, $text{'error_title'}, "", "configs", 1, 1);
-    print $msg;
+    print "<p>" . html_escape($msg) . "</p>\n";
     ui_print_footer("index.cgi?tab=ddp", $text{'index_module'});
 
     exit;
