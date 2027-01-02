@@ -78,14 +78,10 @@ Resource-fork admission remains volume-dependent. See
 
 Reload signaling and process actions are described in
 [Netatalk Controller Daemon](netatalk.md) and [AFP Daemon](afpd.md).
-The loader's treatment of existing volume objects limits what those
-actions can change.
 
-creatvol() retains an existing matching volume's options. Removed volumes
-are handled according to their open/deleted state.
-Reloading therefore does not guarantee that changed access, storage, or
-other volume settings take effect in an already-loaded session. A fresh
-session or restart can be necessary to construct fresh volume state.
+A session builds its volumes once, from the parse it inherits at the fork, and
+never reads afp.conf. A reload applies to the sessions forked after it. In the
+controller, creatvol() retains the options of a matching loaded volume.
 
 ## Adding or changing an option
 

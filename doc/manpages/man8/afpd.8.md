@@ -72,13 +72,16 @@ restart without downtime.
 
 SIGHUP
 
-> The parent reparses configuration and forwards SIGHUP to workers. Workers
-reload volume definitions, but existing matching volumes retain their loaded
-options. A fresh connection or service restart can be necessary for changed
-settings. The **netatalk**(8) controller daemon reloads volume definitions
-and Zeroconf advertisements, then forwards SIGHUP to the AFP parent.
-Configuration reloads are disabled in single-user mode; restart **netatalk**
-after changing *afp.conf*.
+> **afpd** reads *afp.conf* again and applies it to new logins. A connected
+client keeps its settings and its list of volumes until it connects again.
+>
+> To apply a change at once, restart the server. This disconnects all clients,
+and the users have to connect again. To disconnect a single client, send
+SIGTERM to its **afpd** process.
+>
+> The **netatalk**(8) controller reloads its volumes and Zeroconf
+advertisements, then forwards SIGHUP to **afpd**. In single-user mode the
+controller ignores SIGHUP, so restart **netatalk** after changing *afp.conf*.
 
 SIGINT
 

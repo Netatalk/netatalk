@@ -85,10 +85,9 @@ precedence. Details belong in [Indexed Spotlight Search](indexing.md) and
 
 ## Reload and close
 
-On reload, matching loaded volumes retain their options. Removed volumes
-are marked or removed according to open state. A
-reloaded dictionary does not imply that an existing session uses new volume
-settings; fresh construction can require reconnect or restart.
+A session builds its volumes once, and a reload changes none of them. In the
+controller, a reload retains the options of matching loaded volumes and drops
+removed ones, see [Configuration Internals](configuration.md).
 
 Close releases runtime handles and cache state, including deferred cleanup
 and parent-directory descriptors. Review open forks, query ownership,

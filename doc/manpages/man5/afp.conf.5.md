@@ -6,7 +6,8 @@ afp.conf - Netatalk configuration file
 
 The **afp.conf** file is the configuration file for the **Netatalk** AFP
 file server. It holds all AFP-specific configuration and all AFP volume
-definitions.
+definitions. A change applies to clients that log in after a reload or a
+restart, see **afpd**(8).
 
 # File Format
 
@@ -1317,8 +1318,7 @@ multi protocol volume uses a different ea format.
 settings, so one multi protocol volume applies them to every volume. A
 volume that sets **multi protocol = no** still gets them. Only the
 exclusions from the resource fork and extended attribute caches are
-per-volume. Volumes load with the configuration present at startup, so a
-change to this option takes effect for sessions that connect afterwards.
+per-volume.
 >
 > With *no* (the default), the server assumes it is the only process
 writing its volumes and serves them from its caches for maximum

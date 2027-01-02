@@ -48,6 +48,8 @@ Buffered hints set the poll timeout to the time left until the oldest has
 waited `HINT_FLUSH_INTERVAL_MS` (50 ms); otherwise poll blocks indefinitely.
 Signals in the loop's set are unblocked immediately before poll and blocked
 immediately afterward. The set includes SIGALRM, SIGHUP, SIGUSR1, and SIGCHLD.
+The loop selects the timeout after the unblock. It is 0 while a reload or an
+exited child is due.
 
 The processing order preserves child-table and descriptor validity:
 
@@ -55,8 +57,8 @@ The processing order preserves child-table and descriptor validity:
    child_handler() removes their table entries and poll descriptors.
 2. Handle poll errors using the saved value; reaping can overwrite `errno`.
    EINTR restarts the loop.
-3. If `reloadconfig` is set, reset listeners, reparse configuration,
-   initialize listeners, and signal workers with SIGHUP.
+3. If `reloadconfig` is set, reset listeners, reparse configuration, and
+   initialize listeners.
 4. Dispatch ready descriptors: `LISTEN_FD` starts sessions, `IPC_FD` calls
    ipc_server_read(), and `STATS_FD` serves afpstats requests.
 5. Flush the buffered hints once the oldest has waited 50 ms or the buffer
@@ -65,14 +67,14 @@ The processing order preserves child-table and descriptor validity:
 
 ```mermaid
 flowchart TD
-    Timeout[Select timeout: until the oldest buffered hint is 50 ms old, otherwise indefinite]
-    Timeout --> Poll[Unblock signals, poll, then block signals]
+    Timeout[Unblock signals and select timeout: 0 for a due reload or exited child, until the oldest buffered hint is 50 ms old, otherwise indefinite]
+    Timeout --> Poll[Poll, then block signals]
     Poll --> Reap[Save errno and reap children if signaled]
     Reap --> Result{Poll result?}
     Result -->|EINTR| Timeout
     Result -->|Other error| Exit[Leave event loop]
     Result -->|Success or timeout| Reload{Reload requested?}
-    Reload -->|Yes| Config[Rebuild listeners and signal workers with SIGHUP]
+    Reload -->|Yes| Config[Reparse configuration and rebuild listeners]
     Config --> Timeout
     Reload -->|No| Events[Dispatch ready listener, IPC, and stats descriptors]
     Events --> Pending{Hints pending?}
@@ -247,8 +249,8 @@ Metadata persistence, storage descriptors, and locks are discussed in
 ## Signals and session timers
 
 The parent's afp_goaway() handles shutdown, login shutdown, reload, and
-child-reaping flags. SIGPIPE and SIGXFSZ are ignored. The parent ignores
-SIGHUP in single-user mode.
+child-reaping flags. SIGPIPE and SIGXFSZ are ignored. In single-user mode the
+netatalk controller ignores SIGHUP.
 
 DSI workers install request-recording handlers through
 afp_over_dsi_sighandlers(). The shared `atalk_sigpipe_*` API wakes the loop;
@@ -257,7 +259,7 @@ reclaiming cache ownership.
 
 | Signal | Installed handler | Deferred action |
 | --- | --- | --- |
-| SIGHUP | afp_dsi_reload() | Reload volume configuration in normal mode |
+| SIGHUP | afp_dsi_reload() | None, a worker keeps the configuration it was forked with |
 | SIGURG | afp_dsi_transfer_handler() | Receive a transferred socket and resume the session |
 | SIGTERM / SIGQUIT | afp_dsi_die_handler() | Close/exit with the recorded cause |
 | SIGUSR1 | afp_dsi_timedown_handler() | Begin the five-minute shutdown path |

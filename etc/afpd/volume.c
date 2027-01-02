@@ -787,7 +787,7 @@ static int stat_vol(const AFPObj *obj, uint16_t bitmap, struct vol *vol,
  * @brief FPGetSrvrParms: list the volumes that the user may see, with the
  * server time
  *
- * The call reloads the volume configuration first. A volume appears when its
+ * The call loads the session's volumes first. A volume appears when its
  * root is a directory that the user may read and search, unless the volume
  * skips that test with AFPVOL_NOSTAT. Each entry carries the password and
  * Apple II flags and the name. The list stops at 255 volumes or 4600 bytes,

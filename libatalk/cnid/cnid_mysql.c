@@ -3526,12 +3526,8 @@ struct _cnid_db *cnid_mysql_open(struct cnid_open_args *args)
                                                        vol->v_path));
     free(sql);
     sql = NULL;
-    /*
-     * Clean up stale volume entries for the same path but with a different UUID.
-     * This can happen when the UUID config file is rewritten without the entry
-     * for this volume (e.g. [Homes] volumes not loaded during load_afp_conf_vols),
-     * causing a new UUID to be generated on the next open.
-     */
+    /* a volume renamed in afp.conf, or without its line in afp_voluuid.conf,
+     * gets a new UUID and leaves the old one's table behind */
     EC_NEG1(asprintf(&sql,
                      "SELECT VolUUID FROM volumes WHERE VolPath='%s' AND VolUUID != '%s'",
                      db->cnid_mysql_volpath, db->cnid_mysql_voluuid_str));
