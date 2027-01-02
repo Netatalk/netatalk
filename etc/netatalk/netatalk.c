@@ -331,10 +331,9 @@ static bool srp_verifier_store_is_private(const char *path)
  * @brief Refuse a single-user configuration that the mode cannot serve
  *
  * The call runs after the volumes load and before daemonize, so every message
- * reaches the terminal of the operator. It refuses AppleTalk, afpstats,
- * forced identities, an admin group, and a uam list other than uams_srp.so. The
- * config file and the SRP verifier store must be private to the user, and
- * [Homes] is out.
+ * reaches the terminal of the operator. It refuses AppleTalk, afpstats, and a
+ * uam list other than uams_srp.so. The config file and the SRP verifier store
+ * must be private to the user, and [Homes] is out.
  *
  * Every configured volume must load, which a volume does only when it is
  * private to the user. The user must reach each volume, and its CNID
@@ -354,13 +353,6 @@ static int validate_singleuser_config(bool volumes_loaded)
 
     if (obj.options.flags & OPTION_AFPSTATS) {
         fprintf(stderr, "netatalk: --single-user does not support afpstats.\n");
-        return -1;
-    }
-
-    if (obj.options.force_user || obj.options.force_group
-            || obj.options.admingid != 0) {
-        fprintf(stderr,
-                "netatalk: --single-user does not support admin or forced identities.\n");
         return -1;
     }
 

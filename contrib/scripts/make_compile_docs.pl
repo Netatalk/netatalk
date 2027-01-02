@@ -54,6 +54,7 @@ sub format_shell_command {
     $shell =~ s/\\\n\s+//g;
     $shell =~ s/-Dbuildtype=debugoptimized/-Dbuildtype=release/g;
     $shell =~ s/-Dwith-init-hooks=false/-Dwith-init-hooks=true/g;
+    $shell =~ s/-Dwith-insecure-uams=true ?//g;
     $shell =~ s/^\s*set\b[^\n]*(?:\n|$)//gm;
     $shell =~ s/^\s*.*-V\s*(?:\n|$)//gm;
     $shell =~ s/\n+$//;

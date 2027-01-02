@@ -153,8 +153,7 @@ struct _cnid_db *cnid_open(struct vol *vol, char *type, int flags)
         .cnid_args_vol   = vol
     };
 
-    /* private state is its owner's: euid 0, an admin session or root's
-     * tool, becomes the owner for the open */
+    /* root's dbd or nad opens private state as its owner */
     const bool as_owner = (vol->v_flags & AFPVOL_PRIVATE) && geteuid() == 0;
 
     gid_t egid = 0;

@@ -1796,7 +1796,7 @@ static int check_acl_access(const AFPObj *obj,
             EC_ZERO_LOG(acl_rights_of(obj, ".", &parent_st, &parent_rights));
 
             if (parent_rights & (DARWIN_ACE_WRITE_DATA | DARWIN_ACE_DELETE_CHILD)) {
-                /* unlink()'s sticky rule, judged for the server's euid; NFSv4
+                /* unlink()'s sticky rule, judged for the session's euid; NFSv4
                  * (Solaris, FreeBSD) also lets a file's writer through */
 #ifdef HAVE_NFSV4_ACLS
                 const int writer = S_ISREG(st.st_mode) &&
@@ -1806,7 +1806,7 @@ static int check_acl_access(const AFPObj *obj,
 #endif
 
                 if (!(parent_st.st_mode & S_ISVTX) || writer ||
-                        obj->euid == 0 || obj->euid == st.st_uid ||
+                        obj->euid == st.st_uid ||
                         obj->euid == parent_st.st_uid) {
                     allowed_rights |= DARWIN_ACE_DELETE;
                 }

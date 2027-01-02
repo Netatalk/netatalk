@@ -86,6 +86,8 @@ also lists the available UAM selectors.
 
 In order to test Guest and Clear Text authentication, netatalk must be configured to use
 the *uams_guest* and *uams_clrtxt.so* UAMs, respectively.
+ClearTxt, Randnum, and DHX need a netatalk built with the option
+**with-insecure-uams**.
 Configure the UAMs in netatalk's afp.conf:
 
     [Global]

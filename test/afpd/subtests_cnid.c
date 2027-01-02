@@ -6247,9 +6247,9 @@ static bool desktop_scratch_owned(const char *root, uid_t uid, gid_t gid)
  * @brief FPOpenDT on a private volume creates the desktop folder as the
  *        owner and hands root's ids back
  *
- * The test runs as root, as an admin-group session does. For the call, the
- * harness's volume is private to nobody, with its root and CNID directory in
- * a directory nobody owns beside the harness's CNID directory.
+ * The test runs as root. For the call, the harness's volume is private to
+ * nobody, with its root and CNID directory in a directory nobody owns beside
+ * the harness's CNID directory.
  *
  * @param[in] obj  the harness's session
  * @param[in] vol  the harness's open volume

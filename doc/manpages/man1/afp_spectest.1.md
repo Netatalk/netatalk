@@ -217,7 +217,8 @@ against a native AppleShare AFP server or Netatalk.
 
 Below is a sample configuration for running the AFP spec tests.
 Note that this enables insecure ClearTxt, Guest, and DHCAST128 (DHX) authentication,
-which is not recommended for production use.
+which is not recommended for production use. ClearTxt and DHX need a netatalk
+built with the option **with-insecure-uams**.
 
 - 2 users: user1, user2 with the same password
 - 1 group: afpusers

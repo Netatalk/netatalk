@@ -90,6 +90,7 @@ jobs:
               -Dwith-appletalk=true \
               -Dwith-docs= \
               -Dwith-init-style=none \
+              -Dwith-insecure-uams=true \
               -Dwith-tests=true \
               -Dwith-testsuite=true
           build-wrapper-linux-x86-64 --out-dir ${{ env.BUILD_WRAPPER_OUT_DIR }} meson compile -C build
@@ -172,6 +173,7 @@ jobs:
             -Dwith-docs= \
             -Dwith-dtrace=false \
             -Dwith-init-style=none \
+            -Dwith-insecure-uams=true \
             -Dwith-tests=true \
             -Dwith-testsuite=true
       - name: Build

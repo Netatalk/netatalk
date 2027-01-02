@@ -21,6 +21,7 @@
 #include <atalk/afp.h>
 #include <atalk/compat.h>
 #include <atalk/util.h>
+#include <errno.h>
 #include <limits.h>
 #include <string.h>
 #include <ctype.h>
@@ -122,10 +123,7 @@ int auth_register(const int type, struct uam_obj *uam)
 /*!
  * @brief Load the UAM modules that the am option of papd.conf names
  *
- * Each name in list, separated by commas, loads from the UAM directory. The
- * call skips a missing module without a log line. A module that fails to
- * open, is no server module, or fails its setup gets a log line from
- * uam_load.
+ * A module without its UAM symbol is skipped without a log line.
  *
  * @param[in] path  UAM directory
  * @param[in] list  comma-separated module names, or NULL when no printer sets
@@ -160,7 +158,10 @@ int auth_load(const char *path, const char *list)
     while (p) {
         strlcpy(name + len, p, sizeof(name) - len);
 
-        if ((stat(name, &st) == 0) && (mod = uam_load(name, p))) {
+        if (stat(name, &st) != 0) {
+            LOG(log_warning, logtype_papd, "uam: can't load %s: %s", name,
+                strerror(errno));
+        } else if ((mod = uam_load(name, p))) {
             uam_attach(&uam_modules, mod);
             LOG(log_info, logtype_papd, "uam: %s loaded", p);
         }

@@ -37,6 +37,9 @@ repository](https://github.com/Netatalk/netatalk).
 See the [Installation Quick Start](https://netatalk.io/install) guide
 for instructions on how to build Netatalk from source.
 
+Password logins from Classic Mac OS, Mac OS X before 10.2, and Apple II clients
+need **-Dwith-insecure-uams=true**, see [Authentication](Authentication.html).
+
 ## Prerequisites
 
 Netatalk depends on a number of third-party libraries and utilities.
@@ -117,9 +120,8 @@ functionality.
 
 - CrackLib
 
-    When using the Random Number UAMs and netatalk's own **afppasswd**
-    password manager, CrackLib can help protect against setting weak
-    passwords for authentication with netatalk.
+    With CrackLib, **afppasswd** rejects weak passwords for the SRP and
+    Random Number UAMs.
 
     The CrackLib dictionary, which is sometimes distributed separately in
     a runtime package, is also a requirement both at compile and run time.

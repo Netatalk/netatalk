@@ -80,7 +80,7 @@ below explains the **(G)** and **(V)** markers.
 The [Homes] section shares the home directories of the server's UNIX
 users. Its one mandatory option is **basedir regex**. Set it to a path
 that matches the parent directory of the user homes. Each home volume is
-private to its owner by default, see **private**.
+private to its owner, see **private**.
 
 The optional **path** parameter shares only the named subdirectory of
 each home directory instead of the entire home directory. With all user
@@ -188,23 +188,6 @@ ad domain = *domain* **(G)**
 Directory environments that otherwise would require the user to enter
 the full user@domain string.
 
-admin group = *group* **(G)**
-
-> The server treats members of *group* as the superuser when they log in.
-Unset by default.
-
-force user = *user* **(G)**
-
-> Makes every connecting user act as this UNIX user on the server. Use it
-with care: an incorrect setting can cause security problems. A server with
-this option skips every volume section that sets **private**, and shares
-the **[Homes]** volumes.
-
-force group = *group* **(G)**
-
-> Assigns this UNIX group as the default primary group for every user
-connecting to the server.
-
 guest account = *name* (default: *nobody*) **(G)**
 
 > The UNIX account guests should use. It must exist on the host system.
@@ -230,6 +213,8 @@ authentication, for example.
 uam list = *uam list* (default: *uams_dhx2.so*) **(G)**
 
 > Space or comma separated list of User Authentication Methods.
+uams_clrtxt.so, uams_randnum.so, and uams_dhx.so need a Netatalk built with the
+option **with-insecure-uams**.
 >
 > Available UAMs are:
 >
@@ -653,11 +638,6 @@ socket with mode 0660, so only root and members of this group can access
 the runtime statistics. If unset, the socket keeps the group the
 operating system assigns when **afpd** creates it.
 
-close vol = *BOOLEAN* (default: *no*) **(G)**
-
-> Whether a configuration reload closes a volume it removes, even when
-clients may have it open.
-
 disconnect time = *number* (default: *24*) **(G)**
 
 > Keeps a disconnected AFP session for *number* hours before dropping it.
@@ -672,12 +652,6 @@ extmap file = *path* **(G)**
 
 > Sets the path to the file that defines file extension type/creator
 mappings.
-
-force xattr with sticky bit = *BOOLEAN* (default: *no*) **(G)**/**(V)**
-
-> With *yes*, **afpd** writes a directory's metadata xattr as root. On a
-directory with the sticky bit set, only the owner may write xattrs, so
-the write otherwise may fail even with write access.
 
 ignored attributes = *all* | *nowrite* | *nodelete* | *norename* **(G)**/**(V)**
 
@@ -1257,12 +1231,11 @@ process opens the volume. Finder search uses the *cnid*
 **spotlight backend** when your build has it.
 >
 > The account cannot be root, and a volume section takes an account name,
-never *$u*. An empty value leaves the volume shared. A server with
-**force user** skips the volume.
+never *$u*. An empty value leaves the volume shared.
 >
-> Every **[Homes]** volume is private to its owner, unless **[Homes]** sets
-**private =** with no value or the server sets **force user**. For private
-homes, a **vol dbpath** in **[Homes]** applies only when it contains *$u*.
+> Every **[Homes]** volume is private to its owner: this option has no effect
+in **[Homes]**. A **vol dbpath** in **[Homes]** applies only when it contains
+*$u*.
 >
 > The Configuration chapter of the manual has more on private volumes.
 
@@ -1604,9 +1577,9 @@ Each user's home volume path is */home/$u/afp-data*.
 ## Example: Classic Mac clients
 
 This example enables AppleTalk in a Netatalk build with AppleTalk
-support. The Random Number and Cleartext authentication modules support
-older Mac clients. The **legacy icon** option gives the volume a custom
-icon when mounted on Classic Mac OS clients.
+support and insecure UAMs. The DHX, Random Number, and Cleartext
+authentication modules support older Mac clients. The **legacy icon** option
+gives the volume a custom icon when mounted on Classic Mac OS clients.
 
 **legacy volume size** is for Macs running System 7.1 or earlier, and
 **prodos** for volumes an Apple II netboots from. Their entries under

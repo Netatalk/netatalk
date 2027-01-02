@@ -98,6 +98,7 @@ RUN meson setup build \
     -Dwith-docs= \
     -Dwith-dtrace=false \
     -Dwith-init-style=none \
+    -Dwith-insecure-uams=true \
     -Dwith-krbV-uam=true \
     -Dwith-pam-config-path=/etc/pam.d \
     -Dwith-pkgconfdir-path=/etc/netatalk \

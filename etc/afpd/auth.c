@@ -458,9 +458,7 @@ bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
  * The call records the UAM's logout first, so a session it refuses still logs
  * out at its end. It refuses root, a user that a single-user server may not
  * serve, and a login past the connection limit. It sets the groups and
- * switches the euid and egid to the user. A member of the admin group keeps
- * the root euid instead. The force user and force group options then override
- * the switch.
+ * switches the euid and egid to the user.
  *
  * Next the call installs the command table and reports the login with the
  * client address to the master afpd. It resets the umask, because PAM may
@@ -475,8 +473,6 @@ bool singleuser_admits_uid(const AFPObj *obj, uid_t uid)
 static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
                  int expired)
 {
-    bool admin = false;
-    int i;
     obj->logout = logout;
 
     /* don't allow root login */
@@ -506,45 +502,9 @@ static int login(AFPObj *obj, struct passwd *pwd, void (*logout)(void),
         return AFPERR_BADUAM;
     }
 
-    LOG(log_debug, logtype_afpd, "obj->options.admingid == %d",
-        obj->options.admingid);
-
-    if (obj->options.admingid != 0) {
-        for (i = 0; i < obj->ngroups; i++) {
-            if (obj->groups[i] == obj->options.admingid) {
-                admin = true;
-            }
-        }
-    }
-
-    if (admin) {
-        ad_setfuid(0);
-        LOG(log_info, logtype_afpd, "admin login -- %s", pwd->pw_name);
-    } else {
-        if (setegid(pwd->pw_gid) < 0 || seteuid(pwd->pw_uid) < 0) {
-            LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
-            return AFPERR_BADUAM;
-        }
-    }
-
-    if (obj->options.force_user) {
-        if (seteuid(obj->options.force_uid) < 0) {
-            LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
-            return AFPERR_BADUAM;
-        }
-
-        LOG(log_info, logtype_afpd, "login: force uid: %ju",
-            (uintmax_t)obj->options.force_uid);
-    }
-
-    if (obj->options.force_group) {
-        if (setegid(obj->options.force_gid) < 0) {
-            LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
-            return AFPERR_BADUAM;
-        }
-
-        LOG(log_info, logtype_afpd, "login: force gid: %ju",
-            (uintmax_t)obj->options.force_gid);
+    if (setegid(pwd->pw_gid) < 0 || seteuid(pwd->pw_uid) < 0) {
+        LOG(log_error, logtype_afpd, "login: %s %s", pwd->pw_name, strerror(errno));
+        return AFPERR_BADUAM;
     }
 
     LOG(log_debug, logtype_afpd, "login: supplementary groups: %s",
@@ -632,10 +592,8 @@ void auth_logout(const AFPObj *obj)
 /*!
  * @brief Switch back to the euid login() gave a session, for its close
  *
- * That euid is the forced user's under force user, root's for a member of
- * the admin group, else the login user's. The switch is a guard: a close
- * reached between become_root() and unbecome_root() would find the euid at
- * 0.
+ * The switch is a guard: a close reached between become_root() and
+ * unbecome_root() would find the euid at 0.
  *
  * @param[in] obj  session object
  */
@@ -1824,7 +1782,8 @@ int auth_load(AFPObj *obj, const char *path, const char *list)
                 LOG(log_error, logtype_afpd, "uam: %s load failure", p);
             }
         } else {
-            LOG(log_info, logtype_afpd, "uam: uam not found (%s)", strerror(errno));
+            LOG(log_warning, logtype_afpd, "uam: can't load %s: %s", name,
+                strerror(errno));
         }
 
         p = strtok_r(NULL, ", ", &last);

@@ -375,12 +375,6 @@ if ($subject ne 'homes') {
                         &build_parameter_select($afpconfRef, $sectionRef, \%in, 'spotlight backend')
     );
 
-    @values = get_parameter_of_section($afpconfRef, $sectionRef, 'force xattr with sticky bit', \%in);
-    print &ui_table_row(
-                        $text{'edit_global_section_force_xattr_with_sticky_bit'},
-                        &build_parameter_select($afpconfRef, $sectionRef, \%in, 'force xattr with sticky bit')
-    );
-
     @values = get_parameter_of_section($afpconfRef, $sectionRef, 'ignored attributes', \%in);
     print &ui_table_row(
                         $text{'edit_global_section_ignored_attributes'},

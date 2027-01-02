@@ -59,7 +59,6 @@
 #include <atalk/ea.h>
 #include <atalk/errchk.h>
 #include <atalk/logger.h>
-#include <atalk/unix.h>
 #include <atalk/util.h>
 
 static const uint32_t set_eid[] = {
@@ -363,8 +362,7 @@ int ad_copy_header(struct adouble *add, struct adouble *ads)
  * temporary chdir. On macOS it also writes the native FinderInfo EA, except
  * for a header just made whose FinderInfo the EA holds already, or that holds
  * none on a file without the EA, as every metadata open reads that EA over
- * the entry. A sticky directory that refuses the EA with EPERM is an error
- * unless the volume sets ADVOL_FORCE_STICKY_XATTR.
+ * the entry.
  *
  * @param[in,out] ad  AppleDouble whose header entries are current
  * @returns 0, or -1 with errno set
@@ -453,35 +451,7 @@ static int ad_flush_hf(struct adouble *ad)
 #endif
 
                     if (ret != 0) {
-                        if (errno != EPERM) {
-                            EC_FAIL;
-                        }
-
-                        if (!(ad->ad_options & ADVOL_FORCE_STICKY_XATTR)) {
-                            EC_FAIL;
-                        }
-
-                        /*
-                         * This may be a directory with a sticky bit
-                         * set, which means even though we may have
-                         * write access to the directory, only the
-                         * owner is allowed to write xattrs
-                         */
-                        become_root();
-                        ret = sys_fsetxattr(dirfd, AD_EA_META, ad->ad_data, AD_DATASZ_EA, 0);
-#ifdef __APPLE__
-
-                        if (native) {
-                            sys_fsetxattr(dirfd, EA_FINFO, NativeFinderInfo, ADEDLEN_FINDERI, 0);
-                        }
-
-#endif
-                        unbecome_root();
-
-                        if (ret != 0) {
-                            LOG(log_error, logtype_ad, "ad_flush_hf: %s", strerror(errno));
-                            EC_FAIL;
-                        }
+                        EC_FAIL;
                     }
 
                     close(dirfd);

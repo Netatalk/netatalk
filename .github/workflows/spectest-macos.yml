@@ -69,6 +69,7 @@ jobs:
           meson setup build \
             -Dbuildtype=debugoptimized \
             -Dwith-homebrew=true \
+            -Dwith-insecure-uams=true \
             -Dwith-stuffit=true \
             -Dwith-tests=true \
             -Dwith-testsuite=true
@@ -315,6 +316,7 @@ jobs:
           meson setup build \
             --prefix=/opt/local \
             -Dbuildtype=debugoptimized \
+            -Dwith-insecure-uams=true \
             -Dwith-ldap-path=/opt/local \
             -Dwith-libiconv-path=/opt/local \
             -Dwith-tests=true \

@@ -23,6 +23,7 @@ extern int utest_conf_permission_options_require_unix_priv(void);
 extern int utest_conf_ea_fallback(void);
 extern int utest_conf_cnid_server_listen_ignored(void);
 extern int utest_conf_vol_dbnest_ignored(void);
+extern int utest_conf_removed_options_ignored(void);
 extern int utest_conf_removed_options_appletalk_parse(void);
 extern int utest_conf_singleuser_dbpath_volume_root(void);
 extern int utest_conf_strict_locking_keys(void);

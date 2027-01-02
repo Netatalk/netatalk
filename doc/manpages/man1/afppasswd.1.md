@@ -98,6 +98,7 @@ selects another user's credential store simply receives an access error.
 > ***NOTE:*** The legacy Randnum and 2-Way Randnum UAMs only provide
 weak password protection and are discouraged. They should only be enabled
 to support very old AFP clients that cannot use SRP, DHX, or DHX2.
+They need a Netatalk built with the option **with-insecure-uams**.
 Randnum requires a file named *afppasswd.key* at the same path as the
 *afppasswd* file. The key file contains a hex-encoded 8-byte DES key that
 Randnum uses to encrypt the stored password. **afppasswd -r -c** creates

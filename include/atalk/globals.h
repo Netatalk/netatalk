@@ -68,7 +68,6 @@
 #define SPLICE_SIZE_MAX     (8 * 1024 * 1024)
 
 #define OPTION_DEBUG         (1 << 0)
-#define OPTION_CLOSEVOL      (1 << 1)
 #define OPTION_SERVERNOTIF   (1 << 2)
 #define OPTION_NOSENDFILE    (1 << 3)
 #define OPTION_VETOMSG       (1 << 4) /*!< whether to send an AFP message for veto file access */
@@ -167,13 +166,8 @@ struct afp_options {
     charset_t maccharset, unixcharset;
     mode_t umask;
     mode_t save_mask;
-    gid_t admingid;
     bool afpstats_group;
     gid_t afpstats_gid;
-    bool force_user;
-    uid_t force_uid;
-    bool force_group;
-    gid_t force_gid;
     int    volnamelen;
     /* default value for winbind authentication */
     char *ntdomain, *ntseparator, *addomain;
