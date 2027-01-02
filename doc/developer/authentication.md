@@ -40,6 +40,12 @@ closes forks and volumes, runs the UAM's logout, and leaves only the
 login commands and FPLogout in the command table. A session's second login
 request gets `kFPMiscErr` and ends the session, also after a logout.
 
+afp_changepw() runs a UAM's password-change callback as root, with SIGCHLD's
+default action, and only for the session's account. The PAM UAMs give both
+passwords to uams_pam_change() in `etc/uams/pam_common.c`. After a user
+changes an expired password, PAM must accept the new one before the session
+can use every command.
+
 ## Credential backends
 
 | UAM family | Verification and implementation boundary |

@@ -47,6 +47,7 @@
 #define PRINTER_LOGIN passwd_printer
 #define LOGIN_LINE "(u) (p)"
 #elif defined(TEST_PRINTER_PAM)
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_pam.c"
 #define PRINTER_LOGIN pam_printer
 #define LOGIN_LINE "(u) (p)"

@@ -47,22 +47,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-
-#ifdef HAVE_SECURITY_PAM_APPL_H
-#include <security/pam_appl.h>
-#endif
-
-#ifdef HAVE_PAM_PAM_APPL_H
-#include <pam/pam_appl.h>
-#endif
 
 #include <atalk/afp.h>
 #include <atalk/compat.h>
-#include <atalk/constant_time.h>
 #include <atalk/globals.h>
 #include <atalk/logger.h>
 #include <atalk/uam.h>
+
+#include "pam_common.h"
 
 #define PASSWDBUFLEN 256
 
@@ -123,11 +115,9 @@ static void dhx2_clear_session(void)
 static unsigned char dhx_c2siv[] = { 'L', 'W', 'a', 'l', 'l', 'a', 'c', 'e' };
 static unsigned char dhx_s2civ[] = { 'C', 'J', 'a', 'l', 'b', 'e', 'r', 't' };
 
-/* Static variables used to communicate between the conversation function
- * and the server_login function */
 static pam_handle_t *pamh = NULL;
-static char *PAM_username;
-static char *PAM_password;
+static struct uams_pam_answers answers;
+static struct pam_conv PAM_conversation = { uams_pam_conv, &answers };
 static struct passwd *dhxpwd;
 
 /*********************************************************
@@ -215,130 +205,6 @@ error:
 
 
 /*!
- * @brief Answer PAM prompts with the user name and the password of the login
- *
- * An echo-on prompt gets PAM_username and an echo-off prompt PAM_password.
- * Info and binary prompts get no answer, and an error message or an unknown
- * style fails the conversation.
- *
- * @param[in]  num_msg      number of messages
- * @param[in]  msg          PAM messages
- * @param[out] resp         receives the responses
- * @param[in]  appdata_ptr  unused
- * @returns PAM_SUCCESS, or PAM_CONV_ERR
- */
-static int PAM_conv(int num_msg,
-#ifdef HAVE_PAM_CONV_CONST_PAM_MESSAGE
-                    const struct pam_message **msg,
-#else
-                    struct pam_message **msg,
-#endif
-                    struct pam_response **resp,
-                    void *appdata_ptr _U_)
-{
-    int count = 0;
-    struct pam_response *reply;
-#define COPY_STRING(s) (s) ? strdup(s) : NULL
-    errno = 0;
-
-    if (num_msg < 1) {
-        /* Log Entry */
-        LOG(log_info, logtype_uams, "PAM DHX2 Conversation Err -- %s",
-            strerror(errno));
-        /* Log Entry */
-        return PAM_CONV_ERR;
-    }
-
-    reply = (struct pam_response *)
-            calloc(num_msg, sizeof(struct pam_response));
-
-    if (!reply) {
-        /* Log Entry */
-        LOG(log_info, logtype_uams, "PAM DHX2: Conversation Err -- %s",
-            strerror(errno));
-        /* Log Entry */
-        return PAM_CONV_ERR;
-    }
-
-    for (count = 0; count < num_msg; count++) {
-        char *string = NULL;
-
-        switch (msg[count]->msg_style) {
-        case PAM_PROMPT_ECHO_ON:
-            if (!(string = COPY_STRING(PAM_username))) {
-                /* Log Entry */
-                LOG(log_info, logtype_uams, "PAM DHX2: username failure -- %s",
-                    strerror(errno));
-                /* Log Entry */
-                goto pam_fail_conv;
-            }
-
-            break;
-
-        case PAM_PROMPT_ECHO_OFF:
-            if (!(string = COPY_STRING(PAM_password))) {
-                /* Log Entry */
-                LOG(log_info, logtype_uams, "PAM DHX2: passwd failure: --: %s",
-                    strerror(errno));
-                /* Log Entry */
-                goto pam_fail_conv;
-            }
-
-            break;
-
-        case PAM_TEXT_INFO:
-#ifdef PAM_BINARY_PROMPT
-        case PAM_BINARY_PROMPT:
-#endif /* PAM_BINARY_PROMPT */
-            /* ignore it... */
-            break;
-
-        case PAM_ERROR_MSG:
-        default:
-            LOG(log_info, logtype_uams, "PAM DHX2: Binary_Prompt -- %s", strerror(errno));
-            goto pam_fail_conv;
-        }
-
-        if (string) {
-            reply[count].resp_retcode = 0;
-            reply[count].resp = string;
-            string = NULL;
-        }
-    }
-
-    *resp = reply;
-    LOG(log_info, logtype_uams, "PAM DHX2: password passed to PAM");
-    return PAM_SUCCESS;
-pam_fail_conv:
-
-    for (count = 0; count < num_msg; count++) {
-        if (!reply[count].resp) {
-            continue;
-        }
-
-        switch (msg[count]->msg_style) {
-        case PAM_PROMPT_ECHO_OFF:
-        case PAM_PROMPT_ECHO_ON:
-            free(reply[count].resp);
-            break;
-        }
-    }
-
-    free(reply);
-    /* Log Entry */
-    LOG(log_info, logtype_uams, "PAM DHX2: Conversation Err -- %s",
-        strerror(errno));
-    /* Log Entry */
-    return PAM_CONV_ERR;
-}
-
-static struct pam_conv PAM_conversation = {
-    &PAM_conv,
-    NULL
-};
-
-
-/*!
  * @brief Start a DHX2 exchange with the public key of the server
  *
  * The call picks a random Ra of PRIMEBITS bits and computes Ma = g^Ra mod p.
@@ -363,7 +229,6 @@ static int dhx2_setup(void *obj, char *ibuf _U_, size_t ibuflen _U_,
     uint16_t uint16;
     *rbuflen = 0;
     dhx2_clear_session();
-    Ra = gcry_mpi_new(0);
     Ma = gcry_mpi_new(0);
     /* Generate our random number Ra. */
     Ra_binary = calloc(1, PRIMEBITS / 8);
@@ -475,7 +340,7 @@ static int login(void *obj, char *username, int ulen,
         return AFPERR_NOTAUTH;
     }
 
-    PAM_username = dhxpwd->pw_name;
+    answers.user = dhxpwd->pw_name;
     LOG(log_info, logtype_uams, "DHX2 login: %s", username);
     return dhx2_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
 }
@@ -613,7 +478,9 @@ static int logincont1(void *obj _U_, char *ibuf, size_t ibuflen, char *rbuf,
 {
     int ret;
     size_t nwritten;
-    gcry_mpi_t Mb, K, clientNonce;
+    gcry_mpi_t Mb = NULL;
+    gcry_mpi_t K;
+    gcry_mpi_t clientNonce = NULL;
     unsigned char *K_bin = NULL;
     char serverNonce_bin[16];
     gcry_cipher_hd_t ctx;
@@ -627,10 +494,7 @@ static int logincont1(void *obj _U_, char *ibuf, size_t ibuflen, char *rbuf,
         return AFPERR_PARAM;
     }
 
-    Mb = gcry_mpi_new(0);
     K = gcry_mpi_new(0);
-    clientNonce = gcry_mpi_new(0);
-    serverNonce = gcry_mpi_new(0);
 
     /* Packet size should be: Session ID + Ma + Encrypted client nonce */
     if (ibuflen != 2 + PRIMEBITS / 8 + 16) {
@@ -751,11 +615,9 @@ static int logincont1(void *obj _U_, char *ibuf, size_t ibuflen, char *rbuf,
     rbuf += 32;
     *rbuflen += 32;
     ret = AFPERR_AUTHCONT;
-    goto exit;
 error_ctx:
     gcry_cipher_close(ctx);
 error_noctx:
-exit:
 
     if (ret == AFPERR_AUTHCONT) {
         dhx2_release_mpi(&Ra);
@@ -772,33 +634,19 @@ exit:
 
 
 /*!
- * @brief Log a failed PAM step through uam_log_pam_failure()
- *
- * errno is read before pam_strerror(), whose message lookup can change it.
- *
- * @param[in] ph       PAM handle, NULL when pam_start() failed
- * @param[in] step     PAM function that failed
- * @param[in] pam_err  its return code
- */
-static void dhx2_log_pam_error(pam_handle_t *ph, const char *step, int pam_err)
-{
-    int saved_errno = errno;
-    uam_log_pam_failure(log_info, "DHX2", PAM_username, step,
-                        pam_strerror(ph, pam_err), pam_err, saved_errno);
-}
-
-/*!
  * @brief Check the server nonce and the password of a DHX2 login with PAM
  *
  * The request holds the session ID and, under CAST5-CBC, the server nonce
  * plus 1 and a 256-byte password buffer. Some clients add 10 more bytes. The
  * password goes from the Mac charset to the Unix charset. PAM then runs
  * authenticate, acct_mgmt, setcred, and open_session, with SIGCHLD at its
- * default action during the checks. The call wipes the password, and a
- * refused login calls pam_end.
+ * default action during the checks. With the set password option on, a
+ * password that acct_mgmt reports as expired opens the session too, and
+ * answers AFPERR_PWDEXPR. The call wipes the password, and a refused login
+ * calls pam_end.
  *
  * @param[in]     obj_in   session object
- * @param[out]    uam_pwd  receives the user entry after a successful login
+ * @param[out]    uam_pwd  receives the user entry of a login with a session
  * @param[in,out] ibuf     UAM data of the request, decrypted in place
  * @param[in]     ibuflen  length of ibuf, which must be 274 or 284
  * @param[out]    rbuf     reply block, unused
@@ -915,12 +763,12 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
         goto error_ctx;
     }
 
-    PAM_password = utfpass;
-    /* Set these things up for the conv function */
-    PAM_error = pam_start("netatalk", PAM_username, &PAM_conversation, &pamh);
+    answers.password = utfpass;
+    PAM_error = pam_start("netatalk", answers.user, &PAM_conversation, &pamh);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(NULL, "pam_start", PAM_error);
+        uams_pam_log(log_info, "DHX2", NULL, answers.user, "pam_start",
+                     PAM_error);
         /* a failed pam_start() leaves the handle undefined */
         pamh = NULL;
         goto error_ctx;
@@ -930,7 +778,7 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
     /* solaris craps out if PAM_TTY and PAM_RHOST aren't set. */
     pam_set_item(pamh, PAM_TTY, "afpd");
     pam_set_item(pamh, PAM_RHOST, hostname);
-    pam_set_item(pamh, PAM_RUSER, PAM_username);
+    pam_set_item(pamh, PAM_RUSER, answers.user);
     /* Reset SIGCHLD to default during PAM auth: PAM modules like
      * pam_bsdauth fork helper processes and waitpid for them.
      * afpd sets SA_NOCLDWAIT which causes the kernel to auto-reap
@@ -944,7 +792,8 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
     PAM_error = pam_authenticate(pamh, 0);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(pamh, "pam_authenticate", PAM_error);
+        uams_pam_log(log_info, "DHX2", pamh, answers.user, "pam_authenticate",
+                     PAM_error);
 
         if (sigchld_saved) {
             sigaction(SIGCHLD, &sa_old, NULL);
@@ -964,7 +813,8 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
     }
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(pamh, "pam_acct_mgmt", PAM_error);
+        uams_pam_log(log_info, "DHX2", pamh, answers.user, "pam_acct_mgmt",
+                     PAM_error);
 
         if (PAM_error == PAM_NEW_AUTHTOK_REQD) {
             /* password expired */
@@ -977,7 +827,10 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
         }
 
 #endif
-        goto error_ctx;
+
+        if (ret != AFPERR_PWDEXPR || !(obj->options.passwdbits & PASSWD_SET)) {
+            goto error_ctx;
+        }
     }
 
 #ifndef PAM_CRED_ESTABLISH
@@ -986,20 +839,26 @@ static int logincont2(void *obj_in, struct passwd **uam_pwd,
     PAM_error = pam_setcred(pamh, PAM_CRED_ESTABLISH);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(pamh, "pam_setcred", PAM_error);
+        uams_pam_log(log_info, "DHX2", pamh, answers.user, "pam_setcred",
+                     PAM_error);
         goto error_ctx;
     }
 
     PAM_error = pam_open_session(pamh, 0);
 
     if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(pamh, "pam_open_session", PAM_error);
+        uams_pam_log(log_info, "DHX2", pamh, answers.user, "pam_open_session",
+                     PAM_error);
         goto error_ctx;
     }
 
     *uam_pwd = dhxpwd;
     LOG(log_info, logtype_uams, "DHX2: PAM Auth OK!");
-    ret = AFP_OK;
+
+    if (ret != AFPERR_PWDEXPR) {
+        ret = AFP_OK;
+    }
+
 error_ctx:
 
     if (password != NULL) {
@@ -1009,7 +868,7 @@ error_ctx:
     gcry_cipher_close(ctx);
 
     /* a refused login leaves no handle behind; pam_logout() ends a kept one */
-    if (pam_started && ret != AFP_OK) {
+    if (pam_started && *uam_pwd == NULL) {
         pam_end(pamh, PAM_error);
         pamh = NULL;
     }
@@ -1021,7 +880,7 @@ error_noctx:
         free(utfpass);
     }
 
-    PAM_password = NULL;
+    answers.password = NULL;
     dhx2_clear_session();
     gcry_mpi_release(retServerNonce);
     return ret;
@@ -1082,75 +941,32 @@ static void pam_logout(void)
  * --- Change pwd stuff --- */
 
 /*!
- * @brief Start the Diffie-Hellman exchange of a DHX2 password change and
- * remember the user
- *
- * @param[in]  obj      session object
- * @param[in]  uname    user name, kept for changepw_3
- * @param[in]  ibuf     UAM data of the request
- * @param[in]  ibuflen  length of ibuf
- * @param[out] rbuf     reply block
- * @param[out] rbuflen  reply length on return
- * @returns the result of dhx2_setup
- */
-static int changepw_1(void *obj, char *uname,
-                      char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
-{
-    *rbuflen = 0;
-    /* Remember it now, use it in changepw_3 */
-    PAM_username = uname;
-    return dhx2_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
-}
-
-/*!
- * @brief Derive the session key of a DHX2 password change, as logincont1 does
- * for a login
- *
- * @param[in]     obj      session object
- * @param[in,out] ibuf     UAM data of the request
- * @param[in]     ibuflen  length of ibuf
- * @param[out]    rbuf     reply block
- * @param[out]    rbuflen  reply length on return
- * @returns the result of logincont1
- */
-static int changepw_2(void *obj,
-                      char *ibuf, size_t ibuflen, char *rbuf, size_t *rbuflen)
-{
-    return logincont1(obj, ibuf, ibuflen, rbuf, rbuflen);
-}
-
-/*!
- * @brief Check the server nonce and the old password, then set the new password
- * with PAM
+ * @brief Check the server nonce and change the password with PAM
  *
  * The request holds the session ID and, under CAST5-CBC, the server nonce
- * plus 1, the new password, and the old password, 256 bytes each. Equal
- * passwords fail with AFPERR_PWDSAME. As root PAM authenticates the old
- * password and runs acct_mgmt and chauthtok with the new one. The call wipes
- * both passwords after chauthtok.
+ * plus 1, the new password, and the old password, 256 bytes each.
  *
- * @param[in]     obj      session object, for the client host name
+ * @param[in]     obj      session object
+ * @param[in]     uname    user name
  * @param[in,out] ibuf     UAM data of the request, decrypted in place
  * @param[in]     ibuflen  length of ibuf, which must be 2 + 16 + 2 * 256
  * @param[out]    rbuf     reply block, unused
  * @param[out]    rbuflen  0 on return
- * @returns AFP_OK, AFPERR_PWDSAME, AFPERR_NOTAUTH, AFPERR_ACCESS when chauthtok
- *          fails, AFPERR_PARAM, or AFPERR_MISC
+ * @returns AFPERR_NOTAUTH, AFPERR_PWDPOLCY for a new password that does not
+ *          convert to the Unix charset or needs more than 255 bytes there,
+ *          AFPERR_PARAM, AFPERR_MISC, or the result of uams_pam_change()
  */
-static int changepw_3(void *obj _U_,
+static int changepw_3(void *obj, const char *uname,
                       char *ibuf, size_t ibuflen _U_,
                       char *rbuf _U_, size_t *rbuflen _U_)
 {
     int ret;
-    int PAM_error;
-    uid_t uid;
-    pam_handle_t *lpamh;
-    const char *hostname = NULL;
     gcry_mpi_t retServerNonce = NULL;
     gcry_cipher_hd_t ctx;
     gcry_error_t ctxerror;
+    char oldpw[PASSWDBUFLEN];
+    char newpw[PASSWDBUFLEN];
     *rbuflen = 0;
-    LOG(log_error, logtype_uams, "DHX2 ChangePW: packet 3 processing");
 
     if (dhx2_state != DHX2_STATE_EXPECT_CONT2 ||
             K_MD5hash == NULL || serverNonce == NULL) {
@@ -1167,8 +983,6 @@ static int changepw_3(void *obj _U_,
         goto error_noctx;
     }
 
-    /* For PAM */
-    uam_afpserver_option(obj, UAM_OPTION_CLIENTNAME, (void *) &hostname, NULL);
     /* Set up our encryption context. */
     ctxerror = gcry_cipher_open(&ctx, GCRY_CIPHER_CAST5, GCRY_CIPHER_MODE_CBC, 0);
 
@@ -1216,99 +1030,27 @@ static int changepw_3(void *obj _U_,
     if (gcry_mpi_cmp(serverNonce, retServerNonce) != 0) {
         /* We're hacked!  */
         ret = AFPERR_NOTAUTH;
+        explicit_bzero(ibuf, 16 + 512);
         goto error_ctx;
     }
 
     ibuf += 16;
-    /* ---- Start pwd changing with PAM --- */
     ibuf[255] = '\0';       /* For safety */
     ibuf[511] = '\0';
 
-    /* check if new and old password are equal */
-    if (atalk_ct_memcmp(ibuf, ibuf + 256, 255) == 0) {
-        LOG(log_info, logtype_uams, "DHX2 Chgpwd: new and old password are equal");
-        ret = AFPERR_PWDSAME;
-        goto error_ctx;
-    }
-
-    /* Set these things up for the conv function. PAM_username was set in changepw_1 */
-    PAM_password = ibuf + 256;
-    PAM_error = pam_start("netatalk", PAM_username, &PAM_conversation, &lpamh);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(NULL, "pam_start", PAM_error);
-        ret = AFPERR_PARAM;
-        goto error_ctx;
-    }
-
-    pam_set_item(lpamh, PAM_TTY, "afpd");
-    uam_afpserver_option(obj, UAM_OPTION_CLIENTNAME, (void *) &hostname, NULL);
-    pam_set_item(lpamh, PAM_RHOST, hostname);
-    uid = geteuid();
-
-    if (seteuid(0) < 0) {
-        LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", 0);
-        pam_end(lpamh, PAM_SUCCESS);
-        ret = AFPERR_MISC;
-        goto error_ctx;
-    }
-
-    PAM_error = pam_authenticate(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(lpamh, "pam_authenticate", PAM_error);
-
-        if (seteuid(uid) < 0) {
-            LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", uid);
-            pam_end(lpamh, PAM_error);
-            ret = AFPERR_MISC;
-            goto error_ctx;
-        }
-
-        pam_end(lpamh, PAM_error);
+    if (convert_string(CH_MAC, CH_UNIX, ibuf + 256, (size_t) -1, oldpw,
+                       sizeof(oldpw)) == (size_t) -1) {
         ret = AFPERR_NOTAUTH;
-        goto error_ctx;
-    }
-
-    PAM_error = pam_acct_mgmt(lpamh, 0);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(lpamh, "pam_acct_mgmt", PAM_error);
-
-        if (seteuid(uid) < 0) {
-            LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", uid);
-            pam_end(lpamh, PAM_error);
-            ret = AFPERR_MISC;
-            goto error_ctx;
-        }
-
-        pam_end(lpamh, PAM_error);
-        ret = AFPERR_NOTAUTH;
-        goto error_ctx;
-    }
-
-    PAM_password = ibuf;
-    PAM_error = pam_chauthtok(lpamh, 0);
-
-    if (seteuid(uid) < 0) {
-        LOG(log_error, logtype_uams, "DHX2 Chgpwd: could not seteuid(%i)", uid);
-        explicit_bzero(ibuf, 512);
-        pam_end(lpamh, PAM_SUCCESS);
-        ret = AFPERR_MISC;
-        goto error_ctx;
+    } else if (convert_string(CH_MAC, CH_UNIX, ibuf, (size_t) -1, newpw,
+                              sizeof(newpw)) == (size_t) -1) {
+        ret = AFPERR_PWDPOLCY;
+    } else {
+        ret = uams_pam_change(obj, uname, oldpw, newpw);
     }
 
     explicit_bzero(ibuf, 512);
-
-    if (PAM_error != PAM_SUCCESS) {
-        dhx2_log_pam_error(lpamh, "pam_chauthtok", PAM_error);
-        pam_end(lpamh, PAM_error);
-        ret = AFPERR_ACCESS;
-        goto error_ctx;
-    }
-
-    pam_end(lpamh, 0);
-    ret = AFP_OK;
+    explicit_bzero(oldpw, sizeof(oldpw));
+    explicit_bzero(newpw, sizeof(newpw));
 error_ctx:
     gcry_cipher_close(ctx);
 error_noctx:
@@ -1321,7 +1063,7 @@ error_noctx:
  * @brief Run the three FPChangePassword requests of a DHX2 password change in
  * order
  *
- * A static step counter picks changepw_1, changepw_2, or changepw_3. A
+ * A static step counter runs dhx2_setup, logincont1, then changepw_3. A
  * failed second step and every third step restart the sequence.
  *
  * @param[in]     obj      session object
@@ -1343,7 +1085,7 @@ static int dhx2_changepw(void *obj _U_, char *uname,
 
     switch (dhx2_changepw_status) {
     case 1:
-        ret = changepw_1(obj, uname, ibuf, ibuflen, rbuf, rbuflen);
+        ret = dhx2_setup(obj, ibuf, ibuflen, rbuf, rbuflen);
 
         if (ret == AFPERR_AUTHCONT) {
             dhx2_changepw_status = 2;
@@ -1352,7 +1094,7 @@ static int dhx2_changepw(void *obj _U_, char *uname,
         break;
 
     case 2:
-        ret = changepw_2(obj, ibuf, ibuflen, rbuf, rbuflen);
+        ret = logincont1(obj, ibuf, ibuflen, rbuf, rbuflen);
 
         if (ret == AFPERR_AUTHCONT) {
             dhx2_changepw_status = 3;
@@ -1363,7 +1105,7 @@ static int dhx2_changepw(void *obj _U_, char *uname,
         break;
 
     case 3:
-        ret = changepw_3(obj, ibuf, ibuflen, rbuf, rbuflen);
+        ret = changepw_3(obj, uname, ibuf, ibuflen, rbuf, rbuflen);
         dhx2_changepw_status = 1; /* Whether is was succesfull or not: we
                                      restart anyway !*/
         break;

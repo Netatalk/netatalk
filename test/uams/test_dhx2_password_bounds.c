@@ -64,6 +64,7 @@ static char *test_crypt(const char *key, const char *setting);
 static size_t test_convert_string_allocate(charset_t from, charset_t to,
                                            const void *src, size_t srclen, char **dest);
 #define convert_string_allocate test_convert_string_allocate
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_dhx2_pam.c"
 #undef convert_string_allocate
 #else
@@ -281,13 +282,13 @@ int main(void)
     password_entry.pw_passwd = test_password_hash;
     dhxpwd = &password_entry;
 #ifdef TEST_DHX2_PAM
-    PAM_username = password_entry.pw_name;
+    answers.user = password_entry.pw_name;
 #endif
     result = logincont2(NULL, &authenticated_user, packet, DHX2_PACKET_LEN,
                         reply, &reply_len);
     dhxpwd = NULL;
 #ifdef TEST_DHX2_PAM
-    PAM_username = NULL;
+    answers.user = NULL;
 #endif
     munmap(mapping, (size_t)page_size * 2);
 

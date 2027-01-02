@@ -53,6 +53,7 @@ static struct spwd *test_getspnam(const char *name);
 #undef getspnam
 #endif
 #elif defined(TEST_DHX_PAM)
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_dhx_pam.c"
 #define CALL_KEY_EXCHANGE(obj, pwd, ibuf, ibuflen, rbuf, rbuflen) \
     login((obj), (unsigned char *)test_username, sizeof(test_username) - 1, \
@@ -256,7 +257,7 @@ int main(void)
     explicit_bzero(randbuf, sizeof(randbuf));
     dhxpwd = NULL;
 #ifdef TEST_DHX_PAM
-    PAM_username = NULL;
+    answers.user = NULL;
 #endif
     return result == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

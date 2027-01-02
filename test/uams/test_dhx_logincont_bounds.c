@@ -81,6 +81,7 @@ static const char *test_pam_strerror(const pam_handle_t *handle, int status);
 #define pam_start test_pam_start
 #define pam_end test_pam_end
 #define pam_strerror test_pam_strerror
+#include "../../etc/uams/pam_common.c"
 #include "../../etc/uams/uams_dhx_pam.c"
 #undef pam_start
 #undef pam_end
@@ -334,7 +335,7 @@ static int exercise_password(size_t password_length)
     password_entry.pw_passwd = hash;
     dhxpwd = &password_entry;
 #ifdef TEST_DHX_PAM
-    PAM_username = (unsigned char *)username;
+    answers.user = username;
 #endif
     decrypt_calls = password_checks = password_mismatch = 0;
     result = CALL_LOGINCONT(&object, &authenticated_user, packet,
@@ -358,7 +359,7 @@ static int exercise_password(size_t password_length)
 
 #ifdef TEST_DHX_PAM
 
-    if (PAM_password != NULL) {
+    if (answers.password != NULL) {
         fprintf(stderr, "PAM password pointer was not cleared\n");
         goto fail;
     }
