@@ -143,6 +143,8 @@ jobs:
       - name: Mount as a second user and as the first again
         timeout-minutes: 2
         run: |
+          echo private > "$AFP_MOUNT/private.txt"
+          sudo chmod 0600 /private/tmp/afp-native-share/private.txt
           for user in "$AFP_USER2" "$AFP_USER"; do
             /sbin/umount "$AFP_MOUNT"
             /sbin/mount_afp -s -o nobrowse \
@@ -150,8 +152,17 @@ jobs:
             /sbin/mount | grep -F " on $AFP_MOUNT (afpfs,"
             echo "$user" > "$AFP_MOUNT/user.txt"
             test "$(cat "$AFP_MOUNT/user.txt")" = "$user"
+            if [ "$user" = "$AFP_USER2" ]; then
+              # opened first, as the client may answer from a listing
+              cat "$AFP_MOUNT/private.txt" 2>&1 | tee /dev/stderr | grep -qF 'Permission denied'
+              test "$(cd "$AFP_MOUNT" && echo ./*.txt)" = ./user.txt
+            else
+              test "$(cat "$AFP_MOUNT/private.txt")" = private
+              test "$(cd "$AFP_MOUNT" && echo ./*.txt)" = './private.txt ./user.txt'
+            fi
             rm "$AFP_MOUNT/user.txt"
           done
+          rm "$AFP_MOUNT/private.txt"
           sudo grep -F "Login by $AFP_USER2" /private/tmp/afp-native.log
           # a session serves one login
           ! sudo grep -F 'login refused' /private/tmp/afp-native.log

@@ -31,6 +31,7 @@
 #include "desktop.h"
 #include "directory.h"
 #include "file.h"
+#include "unix.h"
 #include "volume.h"
 
 static struct savedt	sa = { { 0, 0, 0, 0 }, -1, 0, 0};
@@ -269,8 +270,9 @@ makemacpath(const struct vol *vol, char *mpath, int mpathlen, struct dir *dir,
  * @param[in]  ibuflen  request block length, unused
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
- * @returns AFP_OK, AFPERR_BADTYPE for a directory, AFPERR_PARAM, or the error
- *          of the directory or path lookup
+ * @returns AFP_OK, AFPERR_BADTYPE for a directory, AFPERR_ACCESS for a file
+ *          the user cannot read, AFPERR_PARAM, or the error of the directory or
+ *          path lookup
  */
 int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
                 size_t *rbuflen)
@@ -320,6 +322,11 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 
     if (path_isadir(path)) {
         return AFPERR_BADTYPE;
+    }
+
+    if (path->st_errno == 0
+            && !file_readable(obj, path->u_name, &path->st)) {
+        return AFPERR_ACCESS;
     }
 
     if (applopen(vol, creator, O_RDWR | O_CREAT, 0666) != AFP_OK) {
@@ -426,8 +433,8 @@ int afp_addappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
  * @param[out] rbuf     reply block, unused
  * @param[out] rbuflen  0 on return
  * @returns AFP_OK, AFPERR_NOOBJ without an APPL file, AFPERR_BADTYPE for a
- *          directory, AFPERR_PARAM, or the error of the directory or path
- *          lookup
+ *          directory, AFPERR_ACCESS for a file the user cannot read,
+ *          AFPERR_PARAM, or the error of the directory or path lookup
  */
 int afp_rmvappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
                 size_t *rbuflen)
@@ -470,6 +477,11 @@ int afp_rmvappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
 
     if (path_isadir(path)) {
         return AFPERR_BADTYPE;
+    }
+
+    if (path->st_errno == 0
+            && !file_readable(obj, path->u_name, &path->st)) {
+        return AFPERR_ACCESS;
     }
 
     if (applopen(vol, creator, O_RDWR, 0666) != AFP_OK) {
@@ -696,7 +708,8 @@ int afp_getappl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf,
         return AFPERR_NOITEM;
     }
 
-    if (path_isadir(path) || path->st_errno) {
+    if (path_isadir(path) || path->st_errno
+            || !file_readable(obj, path->u_name, &path->st)) {
         *rbuflen = 0;
         return AFPERR_NOITEM;
     }

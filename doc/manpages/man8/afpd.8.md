@@ -119,7 +119,9 @@ printed by **afpd -V**) for a message file in the following order:
 > 2. *message* — a fallback used when no PID-specific file is found
 >
 > The contents of the file are read and forwarded to the connected AFP
-client as a server message.  The file is deleted after it is read.
+client as a server message.  Delete the file once the client shows the
+message.  While the file exists, every *SIGUSR2* sends it again, and with
+**veto message** it replaces the notice of each vetoed name.
 This signal must only be sent to a **child** afpd process.  The parent
 afpd does not install a SIGUSR2 handler, so sending it there will
 terminate the parent process and prevent new connections.
@@ -130,6 +132,8 @@ terminate the parent process and prevent new connections.
 >     echo "Scheduled maintenance tonight at 22:00" \
 >         > LOCALSTATEDIR/netatalk/msg/message.PID
 >     kill -USR2 PID
+>     # Once the client shows the message:
+>     rm LOCALSTATEDIR/netatalk/msg/message.PID
 
 # Files
 
@@ -153,9 +157,8 @@ terminate the parent process and prevent new connections.
 
 > Server message files read on SIGUSR2.  The PID-specific form
 (*message.PID*) targets a single connected client; the plain *message*
-form is a fallback when no PID-specific file exists.  Both are deleted
-after being read.  The compiled-in directory path is printed by
-**afpd -V**.
+form is a fallback when no PID-specific file exists.  The compiled-in
+directory path is printed by **afpd -V**.
 
 # See Also
 

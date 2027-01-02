@@ -37,20 +37,31 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef SPOTLIGHT_BACKEND_CNID
+#include <talloc.h>
+#endif /* SPOTLIGHT_BACKEND_CNID */
+
 #include <atalk/adouble.h>
 #include <atalk/afp.h>
 #include <atalk/cnid.h>
 #include <atalk/compat.h>
 #include <atalk/directory.h>
+#include <atalk/ea.h>
 #include <atalk/globals.h>
 #include <atalk/util.h>
 #include <atalk/volume.h>
 
+#include "acls.h"
 #include "afpfunc_helpers.h"
+#include "desktop.h"
 #include "dircache.h"
 #include "directory.h"
+#ifdef SPOTLIGHT_BACKEND_CNID
+#include "etc/spotlight/sl_backends.h"
+#endif /* SPOTLIGHT_BACKEND_CNID */
 #include "faultinject.h"
 #include "file.h"
+#include "fork.h"
 #include "subtests_enumerate.h"
 #include "test.h"
 #include "test_capabilities.h"
@@ -1742,6 +1753,604 @@ out:
     }
 
     remove_dir(obj, vid, dir_names[0], 0, did);
+    return ret;
+}
+
+/*!
+ * @brief Report an answer other than the wanted one
+ *
+ * @returns 0, or 1 for another answer
+ */
+static int expect(const char *what, int got, int want)
+{
+    if (got == want) {
+        return 0;
+    }
+
+    fprintf(stderr, "%s: %d, not %d\n", what, got, want);
+    return 1;
+}
+
+/*!
+ * @brief Create an empty file of a mode behind the server's back
+ *
+ * @returns 0, or -1 when the file exists or cannot be made
+ */
+static int disk_file(const char *path, mode_t mode)
+{
+    return create_disk_file(path) == 0 ? chmod(path, mode) : -1;
+}
+
+/*! A folder at the volume root that uid 1 reaches, and the root's own mode */
+struct user_folder {
+    const char *name;
+    cnid_t did;
+    mode_t root_mode;
+};
+
+/*!
+ * @brief Make a user_folder of a mode and change into it
+ *
+ * @returns 0, or -1 when the setup failed
+ */
+static int user_folder(AFPObj *obj, const struct vol *vol, const char *name,
+                       mode_t mode, struct user_folder *folder)
+{
+    struct stat root;
+    memset(folder, 0, sizeof(*folder));
+
+    if (stat(vol->v_path, &root) != 0
+            || createdir(obj, vol->v_vid, DIRDID_ROOT, name) != AFP_OK) {
+        return -1;
+    }
+
+    folder->name = name;
+    folder->did = curdir->d_did;
+    folder->root_mode = root.st_mode & 07777;
+    return chmod(vol->v_path, 0755) == 0 ? chmod(".", mode) : -1; //NOSONAR c:S2612: uid 1 passes the root
+}
+
+/*!
+ * @brief Act as root again, delete a user_folder and the files in it, and give
+ *        the volume root its mode back
+ *
+ * The names in files end with a NULL, and some may be missing.
+ */
+static void user_folder_end(AFPObj *obj, const struct vol *vol,
+                            const struct user_folder *folder,
+                            const char *const *files)
+{
+    if (folder->did == 0) {
+        return;
+    }
+
+    act_as(obj, 0);
+    chmod(vol->v_path, folder->root_mode);
+
+    for (; *files != NULL; files++) {
+        delete (obj, vol->v_vid, folder->did, *files);
+    }
+
+    delete (obj, vol->v_vid, DIRDID_ROOT, folder->name);
+}
+
+/*!
+ * @brief The files a catalog search by long name finds
+ *
+ * @returns the count, or -1 when the search failed
+ */
+static int search_name(AFPObj *obj, uint16_t vid, const char *name)
+{
+    /* the name's offset past the fixed part, its length and its bytes */
+    unsigned char spec[3 + MACFILELEN] = { 0, 2, (unsigned char)strlen(name) };
+    char lname[MACFILELEN + 1];
+    uint32_t nrecs;
+    int rc;
+    memcpy(spec + 3, name, spec[2]);
+    rc = catsearch_ext(obj, vid, 0, 1U << FILPBIT_LNAME, spec, spec,
+                       (uint16_t)(3 + spec[2]), &nrecs, lname);
+    return rc == AFPERR_EOF ? (int)nrecs : -1;
+}
+
+#ifdef SPOTLIGHT_BACKEND_CNID
+/*!
+ * @brief The files a Spotlight query of the CNID database finds by name
+ *
+ * @returns the count, or -1 when the query failed
+ */
+static int spotlight_name(AFPObj *obj, const struct vol *vol, const char *name)
+{
+    slq_t *slq = talloc_zero(NULL, slq_t);
+    struct sl_rslts *results = talloc_zero(slq, struct sl_rslts);
+    int found = -1;
+    slq->slq_obj = obj;
+    slq->slq_vol = vol;
+    slq->slq_scope = vol->v_path;
+    slq->slq_qstring = talloc_asprintf(slq, "kMDItemFSName==\"%s\"c", name);
+    slq->slq_reqinfo = talloc_zero(slq, sl_array_t);
+    slq->query_results = results;
+    results->fm_array = talloc_zero(results, sl_array_t);
+    results->cnids = talloc_zero(results, sl_cnids_t);
+    results->cnids->ca_cnids = talloc_zero(results, DALLOC_CTX);
+
+    if (sl_cnid_ops.sbo_open_query(slq) == 0) {
+        found = results->num_results;
+    }
+
+    sl_cnid_ops.sbo_close_query(slq);
+    talloc_free(slq);
+    return found;
+}
+#endif /* SPOTLIGHT_BACKEND_CNID */
+
+/*!
+ * @brief A file its user may write and not read is neither listed nor found,
+ *        and each call on it is refused
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_hides_unreadable(AFPObj *obj, struct vol *vol)
+{
+    static const char *const files[] = {
+        "hidden", "shown", "moved", "copy", NULL
+    };
+    const int no = AFPERR_ACCESS;
+    struct user_folder folder;
+    char lnames[3][MACFILELEN + 1];
+    char eas[256];
+    size_t ealen = 0;
+    uint16_t refnum = 0;
+    cnid_t id = 0;
+    cnid_t other;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (user_folder(obj, vol, "unreadable", 0777, &folder) != 0
+            || disk_file("hidden", 0622) != 0
+            || disk_file("shown", 0644) != 0) {
+        goto out;
+    }
+
+    const uint16_t vid = vol->v_vid;
+    const cnid_t did = folder.did;
+    createid(obj, vid, did, "hidden", &id);
+
+    if (id == 0 || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    /* the listing gives the readable file the ID that the searches find */
+    ret = expect("names listed", enumerate_lnames(obj, vid, did, lnames, 3), 1)
+          || expect(lnames[0], strcmp(lnames[0], "shown"), 0);
+    ret |= expect("FPCatSearch, hidden", search_name(obj, vid, "hidden"), 0);
+    ret |= expect("FPCatSearch, shown", search_name(obj, vid, "shown"), 1);
+#ifdef SPOTLIGHT_BACKEND_CNID
+    ret |= expect("Spotlight, hidden", spotlight_name(obj, vol, "hidden"), 0);
+    ret |= expect("Spotlight, shown", spotlight_name(obj, vol, "shown"), 1);
+#endif /* SPOTLIGHT_BACKEND_CNID */
+    ret |= expect("FPGetFileDirParms",
+                  getfiledirparms_bitmap(obj, vid, did, "hidden",
+                                         1 << FILPBIT_DFLEN, 0), no);
+    ret |= expect("FPOpenFork", openfork(obj, vid, did, "hidden", OPENFORK_DATA,
+                                         OPENACC_WR, &refnum), no);
+    closefork(obj, refnum);
+    ret |= expect("FPCreateID", createid(obj, vid, did, "hidden", &other), no);
+    ret |= expect("FPResolveID", resolveid(obj, vid, id), no);
+    ret |= expect("FPDeleteID", deleteid(obj, vid, id), no);
+    ret |= expect("FPListExtAttrs", listextattr(obj, vid, did, "hidden",
+                                                sizeof(eas), eas, &ealen), no);
+    ret |= expect("FPGetExtAttr", getextattr(obj, vid, did, "hidden", "rq_ea",
+                                             sizeof(eas), eas, &ealen), no);
+    ret |= expect("FPSetExtAttr", setextattr(obj, vid, did, "hidden", "rq_ea",
+                                             "x", 1), no);
+    ret |= expect("FPRemoveExtAttr", remextattr(obj, vid, did, "hidden",
+                                                "rq_ea"), no);
+#ifdef HAVE_ACLS
+    /* the folder's mode lets the user delete the file */
+    ret |= expect("FPAccess", checkaccess(obj, vid, did, "hidden",
+                                          DARWIN_ACE_DELETE), no);
+    ret |= expect("FPGetACL", getacl(obj, vid, did, "hidden", kFileSec_ACL),
+                  no);
+    ret |= expect("FPSetACL", setacl(obj, vid, did, "hidden", 0, NULL, 0), no);
+#endif /* HAVE_ACLS */
+    ret |= expect("FPAddAPPL", applcall(obj, vid, did, "hidden", false), no);
+    ret |= expect("FPRemoveAPPL", applcall(obj, vid, did, "hidden", true), no);
+    ret |= expect("FPCopyFile", copyfileobj(obj, vid, did, "hidden", did,
+                                            "copy"), no);
+    ret |= expect("FPRename", renameobj(obj, vid, did, "hidden", "moved"), no);
+    ret |= expect("FPDelete", delete (obj, vid, did, "hidden"), no);
+out:
+    user_folder_end(obj, vol, &folder, files);
+    return ret;
+}
+
+/*!
+ * @brief On version 2 an unreadable file is neither given nor shown a comment,
+ *        unreadable metadata, which may hold the inhibit, refuses a rename,
+ *        and a FIFO in its place does not stop a listing
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_v2_metadata(AFPObj *obj, struct vol *vol)
+{
+    static char seen[] = "seen";
+    static const char *const files[] = {
+        "dark", seen, "seen2", "lit", "lit2", "link", "link2", "piped", NULL
+    };
+    const int no = AFPERR_ACCESS;
+    const uint16_t vid = vol->v_vid;
+    const uint32_t ignattr = vol->v_ignattr;
+    const int adouble = vol->v_adouble;
+    struct user_folder folder;
+    int ret = -1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+
+    /* of the metadata files uid 1 reads that of "seen" alone */
+    if (user_folder(obj, vol, "v2metadata", 0777, &folder) != 0
+            || createfile(obj, vid, folder.did, seen) != AFP_OK
+            || chmod(".AppleDouble", 0777) != 0 //NOSONAR c:S2612: the test needs this mode
+            || chmod(".AppleDouble/seen", 0644) != 0 //NOSONAR c:S2612: the test needs this mode
+            || disk_file("dark", 0622) != 0 || disk_file("lit", 0644) != 0
+            || disk_file(".AppleDouble/lit", 0600) != 0
+            || symlink("lit", "link") != 0
+            || disk_file(".AppleDouble/link", 0600) != 0
+            || disk_file("piped", 0644) != 0
+            || mkfifo(".AppleDouble/piped", 0444) != 0 //NOSONAR c:S2612: the test needs this mode
+            || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    const cnid_t did = folder.did;
+    /* the rename reads the disk, not what root's create cached */
+    drop_entry(vol, did, seen);
+    ret = expect("FPAddComment",
+                 commentcall(obj, vid, did, "dark", afp_addcomment), no);
+    ret |= expect("FPGetComment",
+                  commentcall(obj, vid, did, "dark", afp_getcomment), no);
+    ret |= expect("FPRemoveComment",
+                  commentcall(obj, vid, did, "dark", afp_rmvcomment), no);
+    ret |= expect("FPRename, readable metadata",
+                  renameobj(obj, vid, did, seen, "seen2"), AFP_OK);
+    ret |= expect("FPRename, unreadable metadata",
+                  renameobj(obj, vid, did, "lit", "lit2"), no);
+    ret |= expect("FPRename, a link's unreadable metadata",
+                  renameobj(obj, vid, did, "link", "link2"), no);
+    vol->v_ignattr |= ATTRBIT_NORENAME;
+    ret |= expect("FPRename, inhibit ignored",
+                  renameobj(obj, vid, did, "lit", "lit2"), AFP_OK);
+    vol->v_ignattr = ignattr;
+    ret |= expect("FPEnumerate", enumerate(obj, vid, did), AFP_OK);
+    unlink(".AppleDouble/piped");
+out:
+    user_folder_end(obj, vol, &folder, files);
+    vol->v_adouble = adouble;
+    initvol_vfs(vol);
+    return ret;
+}
+
+/*!
+ * @brief In a sticky folder an owner deletes a file beside another user's
+ *        entry at its ._ name, and not beside a ._ file of the owner's own
+ *        that only root can read
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_sticky_fork_deletes(AFPObj *obj, struct vol *vol)
+{
+    static const char *const files[] = { "plan.txt", NULL };
+    static const char side[] = "._plan.txt";
+    static const struct {
+        const char *what;
+        const char *target;
+        uid_t owner;
+        int want;
+    } entries[] = {
+        { "FPDelete, another user's file", NULL, 2, AFP_OK },
+        { "FPDelete, another user's link", "missing", 2, AFP_OK },
+#ifndef HAVE_EAFD
+        /* no call reads a ._ file on a system with resource forks */
+        { "FPDelete, own unreadable fork", NULL, 1, AFPERR_ACCESS },
+#endif /* HAVE_EAFD */
+    };
+    struct user_folder folder;
+    int ret = -1;
+
+    if (geteuid() != 0 || vol->v_adouble != AD_VERSION_EA) {
+        return TEST_SKIP;
+    }
+
+    if (user_folder(obj, vol, "seededfork", 01777, &folder) != 0) {
+        goto out;
+    }
+
+    ret = 0;
+
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
+        const char *target = entries[i].target;
+        const uid_t owner = entries[i].owner;
+        const int want = entries[i].want;
+
+        if (disk_file(files[0], 0600) != 0 || chown(files[0], 1, 1) != 0
+                || (target ? symlink(target, side) : disk_file(side, 0)) != 0 //NOSONAR c:S5847: the test's own fixture
+                || lchown(side, owner, owner) != 0 || act_as(obj, 1) != 0) {
+            ret = -1;
+            goto out;
+        }
+
+        ret |= expect(entries[i].what,
+                      delete (obj, vol->v_vid, folder.did, files[0]), want);
+        act_as(obj, 0);
+        /* a refused delete leaves the file */
+        ret |= expect("unlink", unlink(files[0]), want == AFP_OK ? -1 : 0);
+        unlink(side);
+    }
+
+out:
+    user_folder_end(obj, vol, &folder, files);
+    return ret;
+}
+
+/*!
+ * @brief A symbolic link to a file its user cannot read is renamed and lists
+ *        its own EAs
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_link_to_unreadable_moves(AFPObj *obj, struct vol *vol)
+{
+    static const char *const files[] = {
+        "tight", "moved", "loose", "target", NULL
+    };
+    struct user_folder folder;
+    char eas[256];
+    size_t ealen = 0;
+    mode_t mask;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0 || (vol->v_flags & AFPVOL_FOLLOWSYM)) {
+        return TEST_SKIP;
+    }
+
+    if (user_folder(obj, vol, "linked", 0777, &folder) != 0
+            || disk_file("target", 0600) != 0) {
+        goto out;
+    }
+
+    /* on the BSDs and macOS a link has a mode of its own, from the umask */
+    mask = umask(077); //NOSONAR c:S5849: the test sets a link's mode, then restores the mask
+    ret = symlink("target", "tight");
+    umask(022); //NOSONAR c:S2612 c:S5849: the test sets a link's mode, then restores the mask
+    ret |= symlink("target", "loose");
+    umask(mask);
+
+    if (ret != 0 || act_as(obj, 1) != 0) {
+        ret = -1;
+        goto out;
+    }
+
+    ret = expect("FPRename", renameobj(obj, vol->v_vid, folder.did, "tight",
+                                       "moved"), AFP_OK);
+    ret |= expect("FPListExtAttrs",
+                  listextattr_bitmap(obj, vol->v_vid, folder.did, "loose",
+                                     kXAttrNoFollow, sizeof(eas), eas, &ealen),
+                  AFP_OK);
+out:
+    user_folder_end(obj, vol, &folder, files);
+    return ret;
+}
+
+/*!
+ * @brief A user neither renames nor deletes an empty drop folder, whose
+ *        metadata holds a delete inhibit that the user cannot read, but adds,
+ *        opens and extends a file, and the folder answers
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_drop_folder(AFPObj *obj, struct vol *vol)
+{
+    static char name[] = "dropbox";
+    static const char gift[] = "dropbox/gift";
+    static const char *const files[] = { gift, name, "moved", NULL };
+    const uint16_t inhibit = htons(ATTRBIT_SETCLR | ATTRBIT_NODELETE);
+    struct user_folder folder;
+    uint16_t refnum = 0;
+    int ret = -1;
+
+    if (vol == NULL || geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    const uint16_t vid = vol->v_vid;
+    const uint32_t ignattr = vol->v_ignattr;
+
+    if (user_folder(obj, vol, "locker", 0777, &folder) != 0
+            || createdir(obj, vid, folder.did, name) != AFP_OK
+            || chmod(".", 0733) != 0 //NOSONAR c:S2612: the test needs this mode
+            || setdirparms(obj, vid, folder.did, name, 1 << DIRPBIT_ATTR,
+                           &inhibit, sizeof(inhibit)) != AFP_OK
+            || movecwd(vol, vol->v_root) != 0) {
+        goto out;
+    }
+
+    const cnid_t did = folder.did;
+    /* the calls read the disk, not the inhibit the entry holds */
+    drop_entry(vol, did, name);
+
+    if (act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    ret = expect("FPRename", renameobj(obj, vid, did, name, "moved"),
+                 AFPERR_ACCESS);
+    ret |= expect("FPDelete", delete (obj, vid, did, name), AFPERR_ACCESS);
+    ret |= expect("FPCreateFile", createfile(obj, vid, did, gift), AFP_OK);
+    ret |= expect("FPOpenFork",
+                  openfork(obj, vid, did, gift, OPENFORK_DATA,
+                           OPENACC_RD | OPENACC_WR, &refnum), AFP_OK);
+    ret |= expect("FPSetForkParms", setforkparams(obj, refnum, 4), AFP_OK);
+    closefork(obj, refnum);
+    ret |= expect("FPGetFileDirParms",
+                  getfiledirparms_bitmap(obj, vid, did, name, 0,
+                                         1 << DIRPBIT_FINFO), AFP_OK);
+#ifdef __linux__
+    /* other kernels ask for read access to list a folder's EAs */
+    char eas[256];
+    size_t ealen = 0;
+    ret |= expect("FPListExtAttrs",
+                  listextattr(obj, vid, did, name, sizeof(eas), eas, &ealen),
+                  AFP_OK);
+#endif /* __linux__ */
+out:
+    /* the inhibit would refuse root too */
+    vol->v_ignattr |= ATTRBIT_NODELETE;
+    user_folder_end(obj, vol, &folder, files);
+    vol->v_ignattr = ignattr;
+    return ret;
+}
+
+/*!
+ * @brief Batches of one give the names of a whole listing of the volume root,
+ *        which leaves out the files its user cannot read
+ *
+ * The root's listing is not saved: each batch counts to its index in a read of
+ * its own.
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_root_batches_skip_unreadable(AFPObj *obj,
+                                                 struct vol *vol)
+{
+    static const char *const files[] = {
+        "batch-hidden1", "batch-shown1", "batch-shown2", "batch-hidden2"
+    };
+    const int nfiles = (int)(sizeof(files) / sizeof(files[0]));
+    const uint16_t vid = vol->v_vid;
+    char lnames[512][MACFILELEN + 1];
+    char lname[1][MACFILELEN + 1];
+    char uname[1][UTF8FILELEN_EARLY + 1];
+    struct stat root;
+    int listed;
+    int ours = 0;
+    int ret = -1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (movecwd(vol, vol->v_root) != 0 || stat(".", &root) != 0) {
+        return -1;
+    }
+
+    for (int i = 0; i < nfiles; i++) {
+        const mode_t mode = strstr(files[i], "hidden") ? 0600 : 0644;
+
+        if (disk_file(files[i], mode) != 0) {
+            goto out;
+        }
+    }
+
+    if (chmod(".", 0755) != 0 || act_as(obj, 1) != 0) { //NOSONAR c:S2612: uid 1 lists the root
+        goto out;
+    }
+
+    listed = enumerate_lnames(obj, vid, DIRDID_ROOT, lnames, 512);
+    ret = 0;
+
+    for (int i = 0; ret == 0 && i < listed; i++) {
+        ours += strncmp(lnames[i], "batch-", 6) == 0;
+        ret = expect("names in a batch",
+                     enumerate_names_from(obj, vid, DIRDID_ROOT, i + 1, lname,
+                                          uname, 1), 1)
+              || expect(lnames[i], strcmp(lname[0], lnames[i]), 0);
+    }
+
+    ret |= expect("names past the last",
+                  enumerate_names_from(obj, vid, DIRDID_ROOT, listed + 1, lname,
+                                       uname, 1), -1);
+    ret |= expect("files listed", ours, 2);
+out:
+    act_as(obj, 0);
+    chmod(vol->v_path, root.st_mode & 07777);
+
+    for (int i = 0; i < nfiles; i++) {
+        delete (obj, vid, DIRDID_ROOT, files[i]);
+    }
+
+    return ret;
+}
+
+/*!
+ * @brief A mode change hides or shows a file in the next pass of a saved
+ *        listing, and until then the other names keep their index
+ *
+ * @returns 0, 1 for a wrong answer, -1 when the setup failed, or TEST_SKIP
+ */
+int utest_enumerate_readable_file_shows(AFPObj *obj, struct vol *vol)
+{
+    static const char *const files[] = { "one", "two", "three", NULL };
+    static const struct {
+        int hidden; /* how many of the first pass's names uid 1 may not read */
+        int second; /* the name of that pass that index 2 then gives, or 0 */
+        int listed; /* names in the next pass */
+    } steps[] = { { 1, 1, 2 }, { 0, 2, 3 }, { 3, 0, -1 }, { 0, 0, 3 } };
+    const uint16_t vid = vol->v_vid;
+    char lnames[4][MACFILELEN + 1];
+    char again[4][MACFILELEN + 1];
+    char unames[1][UTF8FILELEN_EARLY + 1];
+    struct enumerate_stats before;
+    struct enumerate_stats after;
+    struct user_folder folder;
+    int ret = -1;
+
+    if (geteuid() != 0) {
+        return TEST_SKIP;
+    }
+
+    if (user_folder(obj, vol, "readable", 0777, &folder) != 0
+            || disk_file(files[0], 0644) != 0 || disk_file(files[1], 0644) != 0
+            || disk_file(files[2], 0644) != 0 || settle(".") != 0
+            || act_as(obj, 1) != 0) {
+        goto out;
+    }
+
+    const cnid_t did = folder.did;
+    ret = expect("first pass", enumerate_lnames(obj, vid, did, lnames, 4), 3);
+    enumerate_stats_get(&before);
+
+    for (size_t i = 0; ret == 0 && i < sizeof(steps) / sizeof(steps[0]); i++) {
+        const int second = steps[i].second;
+        act_as(obj, 0);
+
+        for (int k = 0; k < 3; k++) {
+            chmod(lnames[k], k < steps[i].hidden ? 0600 : 0644);
+            /* the listing cached the file with the mode it had */
+            drop_entry(vol, did, lnames[k]);
+        }
+
+        act_as(obj, 1);
+        ret = expect("names at index 2",
+                     enumerate_names_from(obj, vid, did, 2, again, unames, 1),
+                     second > 0 ? 1 : -1)
+              || (second > 0
+                  && expect(again[0], strcmp(again[0], lnames[second]), 0))
+              || expect("next pass", enumerate_lnames(obj, vid, did, again, 4),
+                        steps[i].listed);
+    }
+
+    enumerate_stats_get(&after);
+    /* a mode change leaves the folder's stamp */
+    ret |= expect("folder reads", (int)(after.reads - before.reads), 0);
+out:
+    user_folder_end(obj, vol, &folder, files);
     return ret;
 }
 

@@ -1918,6 +1918,10 @@ int afp_access(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
         return AFPERR_NOOBJ;
     }
 
+    if (!file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
+    }
+
     ret = check_acl_access(obj, vol, dir, s_path->u_name, uuid, darwin_ace_rights);
     return ret;
 }
@@ -1936,7 +1940,8 @@ int afp_access(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
  * @param[out]    rbuf     reply block
  * @param[in,out] rbuflen  reply buffer capacity on entry, reply length on
  *                         return
- * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_PARAM, or AFPERR_MISC
+ * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_ACCESS for a file the user cannot
+ *          read, AFPERR_PARAM, or AFPERR_MISC
  */
 int afp_getacl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
                size_t *rbuflen)
@@ -1989,6 +1994,10 @@ int afp_getacl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
     if (s_path->st_errno != 0) {
         LOG(log_error, logtype_afpd, "afp_getacl: can't stat");
         return AFPERR_NOOBJ;
+    }
+
+    if (!file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
     }
 
     /* Shall we return owner UUID ? */
@@ -2070,8 +2079,9 @@ int afp_getacl(AFPObj *obj, char *ibuf, size_t ibuflen _U_, char *rbuf _U_,
  * @param[in]     ibuflen  request block length
  * @param[out]    rbuf     reply block, unused
  * @param[in,out] rbuflen  reply buffer capacity on entry, 0 on return
- * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_PARAM, AFPERR_MISC, AFPERR_VLOCK on a
- *          read-only volume, or the error of remove_acl
+ * @returns AFP_OK, AFPERR_NOOBJ, AFPERR_ACCESS for a file the user cannot
+ *          read, AFPERR_PARAM, AFPERR_MISC, AFPERR_VLOCK on a read-only volume,
+ *          or the error of remove_acl
  */
 int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
                size_t *rbuflen)
@@ -2124,6 +2134,10 @@ int afp_setacl(AFPObj *obj, char *ibuf, size_t ibuflen, char *rbuf _U_,
     if (s_path->st_errno != 0) {
         LOG(log_error, logtype_afpd, "afp_setacl: can't stat");
         return AFPERR_NOOBJ;
+    }
+
+    if (!file_readable(obj, s_path->u_name, &s_path->st)) {
+        return AFPERR_ACCESS;
     }
 
     LOG(log_debug, logtype_afpd, "afp_setacl: unixname: %s", s_path->u_name);

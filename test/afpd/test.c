@@ -5756,6 +5756,8 @@ int main(int argc, char *argv[])
              "parse afp.conf into AFPObj config");
     TEST_int(configinit(&obj, &aspobj), 0,
              "initialize server config state");
+    /* the tests act as a session of the user who runs them */
+    obj.euid = geteuid();
     TEST(cnid_init(), "initialize CNID subsystem");
     TEST_int_or_skip(utest_cnid_sqlite_symlinks_rejected(), 0,
                      "sqlite CNID rejects main, WAL, and SHM symlink attacks");
@@ -6107,6 +6109,28 @@ int main(int argc, char *argv[])
      * NULL and the test skips, like any other unmet capability). */
     TEST_int_or_skip(volsys ? utest_deletefile_nodelete(volsys) : TEST_SKIP, 0,
                      "deletefile honours NODELETE (ea=sys backend)");
+    TEST_int_or_skip(utest_enumerate_hides_unreadable(&obj, vol), 0,
+                     "an unreadable file is neither listed nor found, and each "
+                     "call on it is refused (ea=none volume)");
+    TEST_int_or_skip(utest_enumerate_hides_unreadable(&obj, volsys), 0,
+                     "an unreadable file is neither listed nor found, and each "
+                     "call on it is refused (ea=sys backend)");
+    TEST_int_or_skip(utest_enumerate_v2_metadata(&obj, vol), 0,
+                     "version 2: an unreadable file's comment and a rename "
+                     "beside unreadable metadata are refused, and a FIFO for "
+                     "metadata does not stop a listing");
+    TEST_int_or_skip(utest_enumerate_root_batches_skip_unreadable(&obj, vol), 0,
+                     "the volume root in batches of one gives a whole "
+                     "listing's names beside unreadable files");
+    TEST_int_or_skip(utest_enumerate_readable_file_shows(&obj, vol), 0,
+                     "a mode change hides or shows a file in a listing's next "
+                     "pass, and until then the other names keep their index");
+    TEST_int_or_skip(utest_enumerate_link_to_unreadable_moves(&obj, volsys), 0,
+                     "a symbolic link to an unreadable file is renamed and "
+                     "lists its own EAs");
+    TEST_int_or_skip(utest_enumerate_drop_folder(&obj, volsys), 0,
+                     "a folder the user cannot read keeps its name and stays, "
+                     "and takes a file that the user opens and extends");
     /* release path: per-fork unlock, overlap release, failed-unlock log */
     TEST_int_or_skip(utest_shared_rlock(vol), 0,
                      "shared read lock: kernel lock survives first release, drops on last");
@@ -6934,6 +6958,9 @@ int main(int argc, char *argv[])
     TEST_int_or_skip(utest_exchange_keeps_posix_acls(&obj, vol), 0,
                      "FPExchangeFiles: each name keeps its native POSIX ACL "
                      "and restrictive mask");
+    TEST_int_or_skip(utest_sidecar_links_kept(&obj, vol), 0,
+                     "FPSetFileParms: a file linked at a ._ name gains no "
+                     "right, and a hard link loses what the mode takes away");
     TEST_int(utest_exchange_bare_held_destination(&obj, vol), 0,
              "FPExchangeFiles: a held destination without metadata gets a "
              "header and keeps its locks");
@@ -7131,6 +7158,9 @@ int main(int argc, char *argv[])
              "enumerate: listing reads and continuation rereads are counted");
     TEST_int_or_skip(utest_enumerate_conversion_attempts(&obj, vol), 0,
                      "enumerate: conversion is attempted only where needed");
+    TEST_int_or_skip(utest_enumerate_sticky_fork_deletes(&obj, vol), 0,
+                     "FPDelete: another user's entry at a file's ._ name does "
+                     "not keep the file, the owner's own unreadable fork does");
     TEST_int_or_skip(utest_enumerate_dehex_keeps_cnid(&obj, vol), 0,
                      "enumerate: a dehexed name keeps its CNID");
     TEST_int_or_skip(utest_enumerate_folder_rename_retried(&obj, vol), 0,
