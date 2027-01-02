@@ -16,7 +16,7 @@ test(
 
 dhx_passwd_key_exchange_test = executable(
     'dhx_passwd_key_exchange_test',
-    'test_dhx_key_exchange.c',
+    ['test_dhx_key_exchange.c', 'crypt_standin.c'],
     include_directories: root_includes,
     dependencies: [passwd_deps, libgcrypt],
     link_with: libatalk,
@@ -48,7 +48,7 @@ test(
 
 printer_login_passwd_test = executable(
     'printer_login_passwd_test',
-    'test_printer_login.c',
+    ['test_printer_login.c', 'crypt_standin.c'],
     include_directories: root_includes,
     dependencies: passwd_deps,
     link_with: libatalk,
@@ -96,7 +96,7 @@ test(
 
 login_request_dhx_passwd_test = executable(
     'login_request_dhx_passwd_test',
-    'test_login_request.c',
+    ['test_login_request.c', 'crypt_standin.c'],
     include_directories: root_includes,
     dependencies: [passwd_deps, libgcrypt],
     link_with: libatalk,
@@ -112,7 +112,7 @@ test(
 
 login_request_dhx2_passwd_test = executable(
     'login_request_dhx2_passwd_test',
-    'test_login_request.c',
+    ['test_login_request.c', 'crypt_standin.c'],
     include_directories: root_includes,
     dependencies: [passwd_deps, libgcrypt],
     link_with: libatalk,

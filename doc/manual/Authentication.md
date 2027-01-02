@@ -139,6 +139,7 @@ Some UAMs support different authentication backends,
 namely **uams_clrtxt.so**, **uams_dhx.so**, and **uams_dhx2.so**.
 They can use either classic UNIX passwords from */etc/passwd* (*/etc/shadow*)
 or PAM if the system supports it.
+The modules for UNIX passwords are built only where the system has **crypt()**, and never on macOS.
 **uams_clrtxt.so** can be symlinked to either **uams_passwd.so** or **uams_pam.so**,
 **uams_dhx.so** to **uams_dhx_passwd.so** or **uams_dhx_pam.so**,
 and **uams_dhx2.so** to **uams_dhx2_passwd.so** or **uams_dhx2_pam.so**.

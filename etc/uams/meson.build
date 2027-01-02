@@ -18,26 +18,30 @@ endif
 uams = {
     'uams_guest': [bstring],
     'uams_srp': [libgcrypt],
-    'uams_dhx2_passwd': [passwd_deps, libgcrypt],
 }
-uam_links = {
-    'uams_dhx2.so': have_pam ? 'uams_dhx2_pam.so' : 'uams_dhx2_passwd.so',
-}
+uam_links = {'uams_dhx2': have_pam ? 'uams_dhx2_pam' : 'uams_dhx2_passwd'}
+
+if have_passwd_auth
+    uams += {'uams_dhx2_passwd': [passwd_deps, libgcrypt]}
+endif
 
 if have_pam
     uams += {'uams_dhx2_pam': [iniparser, pam, libgcrypt]}
 endif
 
 if enable_insecure_uams
-    uams += {
-        'uams_passwd': passwd_deps,
-        'uams_randnum': [crack, libgcrypt],
-        'uams_dhx_passwd': [passwd_deps, libgcrypt],
-    }
+    uams += {'uams_randnum': [crack, libgcrypt]}
     uam_links += {
-        'uams_clrtxt.so': have_pam ? 'uams_pam.so' : 'uams_passwd.so',
-        'uams_dhx.so': have_pam ? 'uams_dhx_pam.so' : 'uams_dhx_passwd.so',
+        'uams_clrtxt': have_pam ? 'uams_pam' : 'uams_passwd',
+        'uams_dhx': have_pam ? 'uams_dhx_pam' : 'uams_dhx_passwd',
     }
+
+    if have_passwd_auth
+        uams += {
+            'uams_passwd': passwd_deps,
+            'uams_dhx_passwd': [passwd_deps, libgcrypt],
+        }
+    endif
 
     if have_pam
         uams += {
@@ -63,11 +67,13 @@ endforeach
 
 if build_shared_lib
     foreach link, module : uam_links
-        install_symlink(
-            link,
-            install_dir: libdir / 'netatalk',
-            pointing_to: module,
-        )
+        if module in uams
+            install_symlink(
+                link + '.so',
+                install_dir: libdir / 'netatalk',
+                pointing_to: module + '.so',
+            )
+        endif
     endforeach
 endif
 

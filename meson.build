@@ -1940,22 +1940,25 @@ if have_crypt_checkpass
     cdata.set('HAVE_CRYPT_CHECKPASS', 1)
 endif
 
-if host_os == 'darwin'
-    warning('non-PAM authentication currently not supported on macOS')
-elif cc.has_header('shadow.h')
+if cc.has_header('shadow.h')
     cdata.set('SHADOWPW', 1)
-    if uams_options != ''
-        uams_options += ' | '
-    endif
-    uams_options += 'shadow'
-elif have_crypt or have_crypt_checkpass
-    if uams_options != ''
-        uams_options += ' | '
-    endif
-    uams_options += 'passwd'
 endif
 
-if not have_crypt and not have_crypt_checkpass
+# macOS has crypt(), but no password hash to check with it
+have_passwd_auth = host_os != 'darwin' and (have_crypt or have_crypt_checkpass)
+
+if have_passwd_auth
+    if uams_options != ''
+        uams_options += ' | '
+    endif
+    uams_options += cdata.has('SHADOWPW') ? 'shadow' : 'passwd'
+elif not have_pam
+    warning(
+        'neither PAM nor crypt functions available; the ClearTxt, DHX and DHX2 UAMs will not be built',
+    )
+elif host_os == 'darwin'
+    warning('non-PAM authentication currently not supported on macOS')
+else
     warning('crypt functions not found; only PAM authentication is possible')
 endif
 
@@ -2574,9 +2577,9 @@ summary_info = {
 summary(summary_info, bool_yn: true, section: '  Options:')
 
 summary_info = {
-    '  ClearTxt': enable_insecure_uams,
-    '  DHX': enable_insecure_uams,
-    '  DHX2': have_libgcrypt,
+    '  ClearTxt': enable_insecure_uams and (have_pam or have_passwd_auth),
+    '  DHX': enable_insecure_uams and (have_pam or have_passwd_auth),
+    '  DHX2': have_pam or have_passwd_auth,
     '  Guest': true,
     '  Kerberos V': have_krb5_uam,
     '  RandNum': enable_insecure_uams,
