@@ -252,6 +252,72 @@ When used together with Zeroconf,
 the backup volume will be automatically advertised via Bonjour when the server is running,
 allowing macOS clients to discover and select it as a Time Machine backup destination.
 
+Note that Netatalk will advertise the volume to Time Machine clients only if
+the volume path is static and does *not* contain for instance a `$u` variable
+that expands to the logged-in user's name.
+
+#### Sparsebundle storage and size accounting
+
+With **vol size limit** set, Netatalk estimates the used space of a Time
+Machine volume by scanning the sparsebundles in its root: the entries whose
+names end in *.sparsebundle*. Each sparsebundle contains an *Info.plist*
+with a `band-size` value and a *bands/* directory.
+For each bundle with band entries, the server multiplies the band size by one
+less than the number of entries in *bands/*; an empty *bands/* adds no usage.
+The estimate is cached for 60 seconds, with bytes appended through AFP added
+to the cached value until the next scan.
+
+Only sparsebundles contribute to this estimate. Other files on the volume
+do not count against **vol size limit**, so keep the volume dedicated to Time
+Machine backups.
+
+The afpd fork for each connected user reads each sparsebundle with that user's
+permissions. If a bundle cannot be counted, including if the connected user
+doesn't have permission to read it, Netatalk reports zero free space for the volume
+instead of guessing its usage. This applies to each user separately: a user who
+can read every bundle still sees the real free space, so only some client may show
+a full disk.
+
+On a shared backup volume, every user of the volume needs:
+
+- read and search access to each sparsebundle directory
+- read access to each *Info.plist*
+- read access to each *bands/* directory
+
+You can grant this with ACLs, or with a group that all the users belong to.
+To use a group:
+
+1. Give the volume root to the group and set its setgid bit, so that new
+   sparsebundles belong to the same group. Set the sticky bit too, so that
+   users cannot rename or replace each other's sparsebundles. The sticky bit
+   does not restrict the owner of the volume root, so make that root.
+2. Set **directory perm = 0750** for the volume. Netatalk adds these bits when
+   a Mac sets a folder's permissions, including folders in sparsebundles that
+   Time Machine creates later. Make sure **umask** does not remove them.
+   The option does not apply to files, so after a Mac's first backup, check
+   that the group can read the new *Info.plist*.
+3. Change each existing sparsebundle once, as the user who owns it.
+
+For a group named *tmusers* and a volume in */srv/tm*, run step 1 as root:
+
+    chown root:tmusers /srv/tm
+    chmod g+rwxs,+t /srv/tm
+
+Do not run step 3 as root. Root would follow a symlink that a user placed in
+the volume, and change the permissions of a file outside it. For a
+sparsebundle owned by the user *alice*, who is a member of *tmusers*:
+
+    sudo -u alice sh -c 'cd /srv/tm/alice.sparsebundle &&
+        chgrp tmusers . Info.plist bands &&
+        chmod g+rxs . &&
+        chmod g+r Info.plist bands'
+
+Read access to *bands/* is enough to count it. However,
+**directory perm = 0750** also grants search access there, which lets group
+members open the band files of other users wherever the files' own permissions
+allow. These files hold the backup data, so turn on backup encryption in Time
+Machine if users must not read each other's backups.
+
 ### Symlinks
 
 By default, symlinks are not followed on the server side but are instead passed to the client for

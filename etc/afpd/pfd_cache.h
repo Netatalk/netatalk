@@ -19,8 +19,10 @@
 /* A folder open for search: O_PATH checks no right on the folder itself,
  * O_SEARCH its search right, except on NetBSD, where it opens for reading as
  * O_RDONLY does and a folder the user may search but not read refuses the
- * open; callers then fall back to the full path. O_NOFOLLOW is in the O_PATH
- * form alone; a caller refusing a symlink adds it */
+ * open. Each caller decides what a refusal means: the pfd cache and cwd_step()
+ * fall back to the full path, the Time Machine sparsebundle count fails.
+ * O_NOFOLLOW is in the O_PATH form alone; a caller refusing a symlink adds
+ * it */
 #if defined(O_PATH)
 #define PFD_OPEN_FLAGS (O_PATH | O_DIRECTORY | O_NOFOLLOW)
 #elif defined(O_SEARCH)

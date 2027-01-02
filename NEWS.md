@@ -4,6 +4,11 @@ Netatalk Changelog
 Changes in 4.7.0
 ----------------
 
+* FIX: afpd: enforce `vol size limit` when a Time Machine sparsebundle is
+  inaccessible: report zero free space instead of leaving the bundle out of
+  the usage and overstating free space. Users sharing such a volume need read
+  access to each other's sparsebundles; see the Upgrading manual chapter,
+  SourceForge Bug #533
 * UPD: Spotlight: name searches of the cnid backend follow Apple's query
   syntax, and new sqlite CNID databases index the names (SQLite 3.34 or
   later with FTS5), GitHub #3476

@@ -52,6 +52,8 @@ extern int utest_volpoll_setacl_counts_aces(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_readonly_refused(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_openvol_failed_keeps_curdir(AFPObj *obj,
                                                      struct vol *vol);
+extern int utest_volpoll_openvol_incomplete_bundle(AFPObj *obj,
+                                                   struct vol *vol);
 extern int utest_volpoll_quota_unfetched(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_write_attention_quiet(AFPObj *obj, struct vol *vol);
 extern int utest_volpoll_setvolparms_flush_error(AFPObj *obj, struct vol *vol);

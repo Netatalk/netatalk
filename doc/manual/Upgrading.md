@@ -43,6 +43,22 @@ section of the [Configuration](Configuration.html) chapter has the
 details. If a home does not open, its log line names the command that
 fixes it.
 
+### Shared Time Machine volumes with a size limit
+
+This concerns Time Machine volumes with **vol size limit** set that several
+users back up to. Expect more backups to fail for lack of disk space on them.
+
+Earlier Netatalk versions left a sparsebundle that the connected user could
+not read out of the used space. Backups carried on, and the volume could grow
+past its **vol size limit**. Netatalk 4.7 instead reports zero free space to
+a user who cannot read every sparsebundle on the volume.
+
+To keep the backups running, give every user of the volume read access to
+every sparsebundle, as the Backup Volumes section of the
+[Configuration](Configuration.html) chapter describes. Once all bundles are
+counted, a volume that is already at or over its limit still reports no free
+space.
+
 ### Mac Roman currency and euro signs
 
 On Unicode volumes, Netatalk 4.7 decodes Mac Roman byte `0xDB` as the euro

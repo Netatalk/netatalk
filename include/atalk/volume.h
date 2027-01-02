@@ -11,6 +11,7 @@
 #ifndef ATALK_VOLUME_H
 #define ATALK_VOLUME_H 1
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <sys/types.h>
 
@@ -82,6 +83,8 @@ struct vol {
     VolSpace        v_tm_used;  /*!< used bytes on a TM volume */
     time_t          v_tm_cachetime; /*!< time at which v_tm_used
                                      * was calculated last */
+    bool            v_tm_unknown; /*!< that scan met a bundle it could not
+                                   * count, v_tm_used is older */
     VolSpace        v_appended; /*!< amount of data appended to files */
     time_t          v_root_marked; /*!< the second setvoltime() marked */
     VolSpace        v_qfree;       /*!< the user's quota, bytes free */
