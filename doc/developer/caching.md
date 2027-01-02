@@ -445,7 +445,9 @@ frequency 1.
 metadata from a valid cache entry or reads storage and populates the entry.
 Callers that pass `strict` validate before reuse. A non-strict caller
 that passes a recent stat result validates against that result. Callers
-needing writable descriptors must open them explicitly.
+needing writable descriptors must open them explicitly. A cache hit does not
+probe forks held by other processes, so its open-fork attribute bits can be
+stale until the entry is read from storage again.
 
 The resource-length field, `dcache_rlen`, encodes metadata state as well as length:
 

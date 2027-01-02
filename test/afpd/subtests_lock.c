@@ -1,5 +1,6 @@
 /*
  * Copyright (C) 2026 Andy Lemin (andylemin)
+ * Copyright (C) 2026 Daniel Markstedt <daniel@mindani.net>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,6 +45,7 @@
 #include <atalk/adouble.h>
 #include <atalk/directory.h>
 #include <atalk/logger.h>
+#include <atalk/vfs.h>
 #include <atalk/volume.h>
 
 #include "directory.h"
@@ -416,7 +418,8 @@ int utest_ro_retry_strips_destructive_flags(const struct vol *vol)
 
 /*!
  * @brief ad2openflags(): RDONLY+SETSHRMD on the data fork is promoted to O_RDWR
- *        (share-mode locks need a writable fd); plain RDONLY stays O_RDONLY.
+ *        (share-mode locks need a writable fd); CHECK_OF and plain RDONLY stay
+ *        O_RDONLY.
  *
  * Category: targeted.  This promotion is load-bearing and easy to break silently
  * (O_RDONLY is 0, so a regression only surfaces as subtle lock behaviour or
@@ -429,7 +432,12 @@ int utest_ad2openflags_accmode(const struct vol *vol)
 {
     struct adouble ad;
     char path[MAXPATHLEN + 1];
-    int ad_ret, shrmd_flags, ro_flags;
+    int ad_ret;
+    int check_calls;
+    int check_flags;
+    int check_ret;
+    int ro_flags;
+    int shrmd_flags;
     snprintf(path, sizeof(path), "%s/fi_ad2openflags", vol->v_path);
 
     if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
@@ -458,7 +466,22 @@ int utest_ad2openflags_accmode(const struct vol *vol)
         ad_close(&ad, ADFLAGS_DF);
     }
 
-    /* (2) plain RDONLY (no SETSHRMD) must stay O_RDONLY */
+    /* (2) CHECK_OF only probes locks and must use one read-only open. */
+    ad_init(&ad, vol);
+    fault_inject_reset();
+    fi.open_armed = 1;
+    fi.open_fail_after = -1;
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_RDONLY);
+    check_ret = ad_ret;
+    check_flags = fi.open_last_flags;
+    check_calls = fi.open_calls;
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_CHECK_OF);
+    }
+
+    /* (3) plain RDONLY (no SETSHRMD) must stay O_RDONLY */
     ad_init(&ad, vol);
     fault_inject_reset();
     fi.open_armed = 1;
@@ -477,8 +500,333 @@ int utest_ad2openflags_accmode(const struct vol *vol)
         return 2;                    /* SETSHRMD|RDONLY not promoted to O_RDWR */
     }
 
+    if (check_ret != 0 || check_calls != 1
+            || (check_flags & O_ACCMODE) != O_RDONLY
+            || !(check_flags & O_NONBLOCK)) {
+        return 4;                    /* CHECK_OF added an open, write access,
+                                      * or a blocking open */
+    }
+
     if ((ro_flags & O_ACCMODE) != O_RDONLY) {
         return 3;                    /* plain RDONLY wrongly opened writable */
+    }
+
+    return 0;
+}
+
+/*!
+ * @brief A check-only probe of version 2 metadata on a read-only filesystem
+ *        retries the metadata file read-only
+ *
+ * Version 2 metadata asks for O_RDWR even under ADFLAGS_RDONLY. The shim lets
+ * the data fork open and fails the next open, of the metadata file, once with
+ * EROFS; the probe must then reopen it read-only and succeed.
+ *
+ * @returns 0, TEST_SKIP without the shim, 1 when the fixture failed, 2 when
+ *          the retry did not run, 3 when it kept write access or O_TRUNC,
+ *          4 when the probe failed
+ */
+int utest_check_of_v2_meta_ro_retry(struct vol *vol)
+{
+    const int saved_adouble = vol->v_adouble;
+    struct adouble ad;
+    char path[MAXPATHLEN + 1];
+    char adpath[MAXPATHLEN + 1];
+    char adfile[MAXPATHLEN + 1];
+    int ad_ret;
+    int calls;
+    int last_flags;
+    int ret = 1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(path, sizeof(path), "%s/fi_check_of_v2", vol->v_path);
+    snprintf(adpath, sizeof(adpath), "%s/.AppleDouble", vol->v_path);
+    snprintf(adfile, sizeof(adfile), "%s/.AppleDouble/fi_check_of_v2",
+             vol->v_path);
+    fault_inject_reset();
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path, ADFLAGS_DF | ADFLAGS_HF | ADFLAGS_RDWR
+                | ADFLAGS_CREATE, 0666) != 0) {
+        goto out;
+    }
+
+    ad_close(&ad, ADFLAGS_DF | ADFLAGS_HF);
+    ad_init(&ad, vol);
+    fi.open_armed = 1;
+    fi.open_fail_after = 1;          /* data fork opens; metadata fails once */
+    fi.open_errno = EROFS;
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_HF | ADFLAGS_RDONLY);
+    calls = fi.open_calls;
+    last_flags = fi.open_last_flags;
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_HF | ADFLAGS_CHECK_OF);
+    }
+
+    if (calls != 3) {
+        fprintf(stderr, "v2 CHECK_OF metadata: %d opens, wanted 3\n", calls);
+        ret = 2;
+    } else if ((last_flags & O_ACCMODE) != O_RDONLY
+               || (last_flags & O_TRUNC)) {
+        ret = 3;
+    } else if (ad_ret != 0) {
+        ret = 4;
+    } else {
+        ret = 0;
+    }
+
+out:
+    fault_inject_reset();
+    (void)unlink(adfile);
+    (void)unlink(path);
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    (void)rmdir(adpath);
+    return ret;
+}
+
+static void fifo_alarm(int sig _U_)
+{
+    /* silence the alarm for testing */
+}
+
+/*!
+ * @brief Version 2 metadata read without a fork probe retries read-only on a
+ *        read-only filesystem, and that retry does not wait on a FIFO
+ *
+ * The shim fails the O_RDWR open of the metadata file once with EROFS. A plain
+ * ad_metadata() of a regular file, as an enumeration reads it, must reopen the
+ * metadata read-only. So must check_delete_inhibit() on a FIFO, which skips the
+ * fork probe, and find the DeleteInhibit its metadata file stores. A metadata
+ * file that is itself a FIFO must fail with EINVAL; an alarm interrupts a
+ * retry that waits for its writer.
+ *
+ * @returns 0, TEST_SKIP without the shim, 1 when the fixture failed, 2 when
+ *          the plain read did not retry read-only, 3 when it failed or missed
+ *          the attribute, 4 when check_delete_inhibit missed the attribute of
+ *          the FIFO, 5 when the retry on a FIFO blocked, 6 when it did not
+ *          fail with EINVAL
+ */
+int utest_v2_meta_ro_retry_no_probe(struct vol *vol)
+{
+    const int saved_adouble = vol->v_adouble;
+    struct sigaction sa;
+    struct sigaction old_sa;
+    struct adouble ad;
+    struct path fpath;
+    char path[MAXPATHLEN + 1];
+    char adpath[MAXPATHLEN + 1];
+    char adfile[MAXPATHLEN + 1];
+    uint16_t attr = 0;
+    int ad_ret;
+    int ad_errno;
+    int calls;
+    int last_flags;
+    int inhibit;
+    int ret = 1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(path, sizeof(path), "%s/fi_v2_no_probe", vol->v_path);
+    snprintf(adpath, sizeof(adpath), "%s/.AppleDouble", vol->v_path);
+    snprintf(adfile, sizeof(adfile), "%s/.AppleDouble/fi_v2_no_probe",
+             vol->v_path);
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = fifo_alarm;     /* no SA_RESTART: a blocked open fails */
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGALRM, &sa, &old_sa) != 0) {
+        return 1;
+    }
+
+    fault_inject_reset();
+    vol->v_adouble = AD_VERSION2;
+    initvol_vfs(vol);
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path, ADFLAGS_DF | ADFLAGS_HF | ADFLAGS_RDWR
+                | ADFLAGS_CREATE, 0666) != 0) {
+        goto out;
+    }
+
+    (void)ad_setattr(&ad, htons(ATTRBIT_NODELETE));
+    ad_ret = ad_flush(&ad);
+    ad_close(&ad, ADFLAGS_DF | ADFLAGS_HF);
+
+    if (ad_ret != 0) {
+        goto out;
+    }
+
+    /* a regular file, without the fork probe */
+    ad_init(&ad, vol);
+    fi.open_armed = 1;
+    fi.open_fail_after = 0;          /* the metadata file is the only open */
+    fi.open_errno = EROFS;
+    ad_ret = ad_metadata(path, 0, &ad);
+    calls = fi.open_calls;
+    last_flags = fi.open_last_flags;
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_getattr(&ad, &attr);
+        ad_close(&ad, ADFLAGS_HF);
+    }
+
+    if (calls != 2 || (last_flags & O_ACCMODE) != O_RDONLY
+            || (last_flags & O_TRUNC)) {
+        fprintf(stderr, "v2 metadata: %d opens, wanted 2, last flags 0x%x\n",
+                calls, (unsigned)last_flags);
+        ret = 2;
+        goto out;
+    }
+
+    if (ad_ret != 0 || !(attr & htons(ATTRBIT_NODELETE))) {
+        ret = 3;
+        goto out;
+    }
+
+    /* a FIFO in the file's place, which keeps the metadata file */
+    if (unlink(path) != 0 || mkfifo(path, 0644) != 0) {
+        goto out;
+    }
+
+    memset(&fpath, 0, sizeof(fpath));
+    fpath.u_name = path;
+
+    if (lstat(path, &fpath.st) != 0) {
+        goto out;
+    }
+
+    fpath.st_valid = 1;
+    fi.open_armed = 1;
+    fi.open_fail_after = 0;
+    fi.open_errno = EROFS;
+    alarm(5);
+    inhibit = check_delete_inhibit(vol, -1, &fpath);
+    alarm(0);
+    fault_inject_reset();
+
+    if (inhibit != AFPERR_OLOCK) {
+        fprintf(stderr, "check_delete_inhibit on a FIFO with v2 metadata: %d\n",
+                inhibit);
+        ret = 4;
+        goto out;
+    }
+
+    /* a FIFO in the metadata file's place */
+    if (unlink(adfile) != 0 || mkfifo(adfile, 0644) != 0) {
+        goto out;
+    }
+
+    ad_init(&ad, vol);
+    fi.open_armed = 1;
+    fi.open_fail_after = 0;
+    fi.open_errno = EROFS;
+    alarm(5);
+    ad_ret = ad_metadata(path, 0, &ad);
+    ad_errno = errno;
+    alarm(0);
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_HF);
+        ret = 6;
+    } else if (ad_errno == EINTR) {
+        ret = 5;
+    } else if (ad_errno != EINVAL) {
+        fprintf(stderr, "v2 metadata FIFO: %s\n", strerror(ad_errno));
+        ret = 6;
+    } else {
+        ret = 0;
+    }
+
+out:
+    alarm(0);
+    (void)sigaction(SIGALRM, &old_sa, NULL);
+    fault_inject_reset();
+    (void)unlink(adfile);
+    (void)unlink(path);
+    vol->v_adouble = saved_adouble;
+    initvol_vfs(vol);
+    (void)rmdir(adpath);
+    return ret;
+}
+
+/*!
+ * @brief A check-only probe of a FIFO without a writer neither waits nor
+ *        succeeds, and DeleteInhibit on that FIFO still allows the delete
+ *
+ * A read-only open of a FIFO without a writer blocks on Linux. An alarm
+ * interrupts such a regression, so the test fails instead of hanging.
+ *
+ * @returns 0, 1 when the fixture failed, 2 when the probe blocked, 3 when it
+ *          did not fail with EINVAL, 4 when check_delete_inhibit refused
+ */
+int utest_check_of_fifo_refused(const struct vol *vol)
+{
+    struct sigaction sa;
+    struct sigaction old_sa;
+    struct adouble ad;
+    struct path fpath;
+    char path[MAXPATHLEN + 1];
+    int ad_ret;
+    int ad_errno;
+    int inhibit;
+    snprintf(path, sizeof(path), "%s/fi_check_of_fifo", vol->v_path);
+    (void)unlink(path);
+
+    if (mkfifo(path, 0644) != 0) {
+        return 1;
+    }
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = fifo_alarm;     /* no SA_RESTART: a blocked open fails */
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGALRM, &sa, &old_sa) != 0) {
+        (void)unlink(path);
+        return 1;
+    }
+
+    alarm(5);
+    ad_init(&ad, vol);
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_RDONLY);
+    ad_errno = errno;
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_CHECK_OF);
+    }
+
+    memset(&fpath, 0, sizeof(fpath));
+    fpath.u_name = path;
+    alarm(5);                       /* each open that could block gets one */
+    inhibit = check_delete_inhibit(vol, -1, &fpath);
+    alarm(0);
+    (void)sigaction(SIGALRM, &old_sa, NULL);
+    (void)unlink(path);
+
+    if (ad_ret != 0 && ad_errno == EINTR) {
+        return 2;
+    }
+
+    if (ad_ret == 0 || ad_errno != EINVAL) {
+        fprintf(stderr, "CHECK_OF on a FIFO: %d (%s)\n", ad_ret,
+                strerror(ad_errno));
+        return 3;
+    }
+
+    if (inhibit != AFP_OK) {
+        fprintf(stderr, "check_delete_inhibit on a FIFO: %d\n", inhibit);
+        return 4;
     }
 
     return 0;
@@ -526,6 +874,320 @@ static int make_scratch(const struct vol *vol, const char *leaf,
 
     ad_close(&ad, ADFLAGS_DF);
     return 0;
+}
+
+/*!
+ * @brief A probe of a data fork under a write lease waits for the lease
+ *
+ * Linux fails an O_NONBLOCK open of a leased regular file with EWOULDBLOCK.
+ * The shim stands in for the lease; the probe must retry with O_NONBLOCK
+ * so a replacement FIFO cannot block it.
+ *
+ * @returns 0, TEST_SKIP without the shim, 1 when the fixture failed, 2 when
+ *          the retry lost O_NONBLOCK, 3 when it failed
+ */
+int utest_check_of_lease_retry(const struct vol *vol)
+{
+    struct adouble ad;
+    char path[MAXPATHLEN + 1];
+    int ad_ret;
+    int calls;
+    int last_flags;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(path, sizeof(path), "%s/fi_check_of_lease", vol->v_path);
+    fault_inject_reset();
+    ad_init(&ad, vol);
+
+    if (ad_open(&ad, path, ADFLAGS_DF | ADFLAGS_RDWR | ADFLAGS_CREATE,
+                0666) != 0) {
+        (void)unlink(path);
+        return 1;
+    }
+
+    ad_close(&ad, ADFLAGS_DF);
+    ad_init(&ad, vol);
+    fi.open_armed = 1;
+    fi.open_fail_after = 0;
+    fi.open_errno = EWOULDBLOCK;
+    ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_RDONLY);
+    calls = fi.open_calls;
+    last_flags = fi.open_last_flags;
+    fault_inject_reset();
+
+    if (ad_ret == 0) {
+        ad_close(&ad, ADFLAGS_CHECK_OF);
+    }
+
+    (void)unlink(path);
+
+    if (calls != 2 || !(last_flags & O_NONBLOCK)) {
+        fprintf(stderr, "CHECK_OF under a lease: %d opens, last flags 0x%x\n",
+                calls, (unsigned)last_flags);
+        return 2;
+    }
+
+    return ad_ret == 0 ? 0 : 3;
+}
+
+static char lease_swap_path[MAXPATHLEN + 1];
+static int lease_swap_error;
+
+static void lease_swap_to_fifo(void)
+{
+    if (unlink(lease_swap_path) != 0 || mkfifo(lease_swap_path, 0600) != 0) {
+        lease_swap_error = errno;
+    }
+}
+
+static void lease_schedule_fifo_swap(void)
+{
+    fi.open_hook = lease_swap_to_fifo;
+}
+
+/*!
+ * @brief A FIFO swapped in after a lease error never reaches a blocking open
+ *
+ * The open hook schedules a pathname swap on the second open. The first
+ * open reports EWOULDBLOCK as a leased regular file would. An alarm turns a
+ * blocking FIFO retry into a test failure instead of hanging the suite.
+ * Exercise both the CHECK_OF data fork and the ._ header probe.
+ *
+ * @returns 0, TEST_SKIP without the shim, or a nonzero failure code
+ */
+int utest_lease_retry_fifo_swap(const struct vol *vol)
+{
+    struct sigaction sa;
+    struct sigaction old_sa;
+    struct adouble ad;
+    char path[MAXPATHLEN + 1];
+    int ad_ret;
+    int ad_errno;
+    int header_ret;
+    int calls;
+    int last_flags;
+    int fd;
+    int ret = 1;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(path, sizeof(path), "%s/fi_lease_fifo_swap", vol->v_path);
+    snprintf(lease_swap_path, sizeof(lease_swap_path), "%s", path);
+    (void)unlink(path);
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = fifo_alarm;
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGALRM, &sa, &old_sa) != 0) {
+        return 1;
+    }
+
+    for (int probe = 0; probe < 2; probe++) {
+        fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+        if (fd == -1) {
+            goto out;
+        }
+
+        close(fd);
+        ad_init(&ad, vol);
+        fault_inject_reset();
+        lease_swap_error = 0;
+        fi.open_armed = 1;
+        fi.open_fail_after = 0;
+        fi.open_errno = EWOULDBLOCK;
+        fi.open_hook = lease_schedule_fifo_swap;
+        alarm(5);
+
+        if (probe == 0) {
+            ad_ret = ad_open(&ad, path, ADFLAGS_CHECK_OF | ADFLAGS_RDONLY);
+            ad_errno = errno;
+
+            if (ad_ret == 0) {
+                ad_close(&ad, ADFLAGS_CHECK_OF);
+            }
+        } else {
+            header_ret = ad_valid_header_osx(path, -1);
+        }
+
+        alarm(0);
+        calls = fi.open_calls;
+        last_flags = fi.open_last_flags;
+        fault_inject_reset();
+
+        if (lease_swap_error != 0 || calls != 2
+                || !(last_flags & O_NONBLOCK)) {
+            ret = 2;
+            goto out;
+        }
+
+        if ((probe == 0 && (ad_ret != -1 || ad_errno != EINVAL))
+                || (probe == 1 && header_ret != 1)) {
+            ret = 3;
+            goto out;
+        }
+
+        if (unlink(path) != 0) {
+            goto out;
+        }
+    }
+
+    ret = 0;
+out:
+    alarm(0);
+    fault_inject_reset();
+    (void)sigaction(SIGALRM, &old_sa, NULL);
+    (void)unlink(path);
+    return ret;
+}
+
+/*!
+ * @brief DeleteInhibit on a filesystem without EAs on special files
+ *
+ * ZFS on FreeBSD fails the EA read of a FIFO with EOPNOTSUPP. Such a FIFO
+ * holds no DeleteInhibit; a regular file with that error still fails closed.
+ *
+ * @returns 0, TEST_SKIP without the shim or off Linux, 1 when the fixture
+ *          failed, 2 when the FIFO was refused, 3 when the regular file was
+ *          not
+ */
+int utest_delete_inhibit_fifo_without_ea(const struct vol *vol)
+{
+#ifdef __linux__
+    struct path fpath;
+    char fifo[MAXPATHLEN + 1];
+    char file[MAXPATHLEN + 1];
+    int fifo_rc;
+    int file_rc;
+
+    if (vol->v_adouble != AD_VERSION_EA
+            || !test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    snprintf(fifo, sizeof(fifo), "%s/fi_inhibit_fifo", vol->v_path);
+    (void)unlink(fifo);
+
+    if (mkfifo(fifo, 0644) != 0) {
+        return 1;
+    }
+
+    if (make_scratch(vol, "fi_inhibit_file", 0, file, sizeof(file)) != 0) {
+        (void)unlink(fifo);
+        return 1;
+    }
+
+    fault_inject_reset();
+    fi.getxattr_errno = EOPNOTSUPP;
+    seed_path(&fpath, fifo);
+    fifo_rc = check_delete_inhibit(vol, -1, &fpath);
+    seed_path(&fpath, file);
+    file_rc = check_delete_inhibit(vol, -1, &fpath);
+    fault_inject_reset();
+    (void)unlink(fifo);
+    (void)unlink(file);
+
+    if (fifo_rc != AFP_OK || file_rc != AFPERR_ACCESS) {
+        fprintf(stderr, "check_delete_inhibit without EAs: FIFO %d, file %d\n",
+                fifo_rc, file_rc);
+    }
+
+    if (fifo_rc != AFP_OK) {
+        return 2;
+    }
+
+    return file_rc == AFPERR_ACCESS ? 0 : 3;
+#else
+    (void)vol;
+    return TEST_SKIP;
+#endif
+}
+
+/*!
+ * @brief A delete's lock read does not wait on a FIFO
+ *
+ * A FIFO the stat names has no locks, and its delete succeeds. One that took
+ * a regular file's place after the stat fails the lock read closed. An alarm
+ * interrupts an open that waits for a writer.
+ *
+ * @returns 0, 1 when the fixture failed, 2 when the lock read of a swapped
+ *          FIFO did not fail closed, 3 when it blocked, 4 when the delete of
+ *          a FIFO blocked or was refused, 5 when the FIFO is still there
+ */
+int utest_delete_fifo_does_not_block(const struct vol *vol)
+{
+    struct sigaction sa;
+    struct sigaction old_sa;
+    struct path fpath;
+    struct stat st;
+    char path[MAXPATHLEN + 1];
+    int df_locked;
+    int rf_locked;
+    uint16_t band_held;
+    unsigned left;
+    int rc;
+    int ret = 1;
+    snprintf(path, sizeof(path), "%s/fi_delete_fifo", vol->v_path);
+    (void)unlink(path);
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = fifo_alarm;     /* no SA_RESTART: a blocked open fails */
+    sigemptyset(&sa.sa_mask);
+
+    if (sigaction(SIGALRM, &sa, &old_sa) != 0) {
+        return 1;
+    }
+
+    if (mkfifo(path, 0644) != 0) {
+        goto out;
+    }
+
+    /* the stat of the regular file that the FIFO replaced */
+    memset(&fpath, 0, sizeof(fpath));
+    fpath.u_name = path;
+
+    if (lstat(path, &fpath.st) != 0) {
+        goto out;
+    }
+
+    fpath.st.st_mode = S_IFREG | 0644;
+    fpath.st_valid = 1;
+    alarm(5);
+    rc = of_get_locks(vol, -1, &fpath, 1, 0, 0, 0, 0, 0, ALL_BAND_BITS, 1,
+                      &df_locked, &rf_locked, &band_held);
+    left = alarm(0);
+
+    if (left == 0) {
+        ret = 3;
+        goto out;
+    }
+
+    if (rc != OF_LOCKS_ERROR) {
+        fprintf(stderr, "lock read of a swapped FIFO: %d\n", rc);
+        ret = 2;
+        goto out;
+    }
+
+    alarm(5);
+    rc = deletefile(vol, -1, path, 0, NULL);
+    left = alarm(0);
+
+    if (left == 0 || rc != AFP_OK) {
+        fprintf(stderr, "delete of a FIFO: %d, %u s left\n", rc, left);
+        ret = 4;
+        goto out;
+    }
+
+    ret = lstat(path, &st) == 0 ? 5 : 0;
+out:
+    alarm(0);
+    (void)sigaction(SIGALRM, &old_sa, NULL);
+    (void)unlink(path);
+    return ret;
 }
 
 /*!

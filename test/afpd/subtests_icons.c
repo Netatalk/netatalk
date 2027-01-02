@@ -1477,6 +1477,55 @@ out:
     return ret;
 }
 
+/*!
+ * @brief A cached attribute reply reads neither the data file nor fork bands
+ *
+ * @returns 0 when the cached reply avoids open() and F_GETLK, 1 otherwise,
+ *          -1 on setup failure, or TEST_SKIP without fault injection
+ */
+int utest_cached_attributes_avoid_fork_probe(AFPObj *obj, struct vol *vol)
+{
+    static char name[] = "icons_ocached";
+    unsigned long long hits;
+    int attr;
+    int opens;
+    int getlks;
+    int ret;
+
+    if (!test_capability(TEST_CAP_FAULT_INJECT, vol)) {
+        return TEST_SKIP;
+    }
+
+    if (icons_make_file(obj, vol, name) != 0) {
+        return -1;
+    }
+
+    if (icons_file_attr(obj, vol, name) < 0) {
+        delete (obj, vol->v_vid, DIRDID_ROOT, name);
+        return -1;
+    }
+
+    hits = ad_cache_hits;
+    fault_inject_reset();
+    fi.open_armed = 1;
+    fi.open_fail_after = -1;
+    fi.fcntl_watch = 1;
+    attr = icons_file_attr(obj, vol, name);
+    opens = fi.open_calls;
+    getlks = fi.getlk_calls;
+    fault_inject_reset();
+    hits = ad_cache_hits - hits;
+    ret = attr >= 0 && hits == 1 && opens == 0 && getlks == 0 ? 0 : 1;
+
+    if (ret != 0) {
+        fprintf(stderr, "cached attributes: %llu hits, %d opens, %d lock "
+                        "probes, attr %#x\n", hits, opens, getlks, attr);
+    }
+
+    delete (obj, vol->v_vid, DIRDID_ROOT, name);
+    return ret;
+}
+
 /* the longest resource fork the cache tests write, and the length a rewrite
  * grows a fork to */
 #define ICONS_MAXLEN 256

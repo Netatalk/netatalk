@@ -42,6 +42,8 @@ extern int utest_closed_fork_drops_its_open_bit(AFPObj *obj, struct vol *vol);
 extern int utest_open_forks_report_both(AFPObj *obj, struct vol *vol);
 extern int utest_peer_data_fork_shows_in_attributes(AFPObj *obj,
                                                     struct vol *vol);
+extern int utest_cached_attributes_avoid_fork_probe(AFPObj *obj,
+                                                    struct vol *vol);
 extern int utest_cached_rfork_open_opens_data_file_only(AFPObj *obj,
                                                         struct vol *vol);
 extern int utest_cached_rfork_read_stats_sidecar_once(AFPObj *obj,

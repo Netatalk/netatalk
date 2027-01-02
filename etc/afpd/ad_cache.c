@@ -159,7 +159,8 @@ void ad_rebuild_from_cache(struct adouble *adp, const struct dir *cached)
  * its own when the caller has none. A mismatch brings the entry to the stat
  * with dir_takes_stat() and reads from disk; an entry that does not then
  * hold the stat takes nothing from the read. A cached absence of metadata
- * answers ENOENT without a disk read.
+ * answers ENOENT without a disk read. A cache hit does not probe forks held by
+ * other processes; those open bits are updated by a later disk read.
  *
  * @param[in]     name       file or directory
  * @param[in]     flags      ADFLAGS_DIR and ADFLAGS_CHECK_OF, as for

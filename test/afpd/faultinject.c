@@ -1605,6 +1605,12 @@ ssize_t getxattr(const char *path, const char *name, void *value, size_t size)
     }
 
     xattr_watched(&fi.getxattr_calls);
+
+    if (fi.getxattr_errno) {
+        errno = fi.getxattr_errno;
+        return -1;
+    }
+
     return real_getxattr(path, name, value, size);
 }
 
@@ -1618,6 +1624,12 @@ ssize_t lgetxattr(const char *path, const char *name, void *value, size_t size)
     }
 
     xattr_watched(&fi.getxattr_calls);
+
+    if (fi.getxattr_errno) {
+        errno = fi.getxattr_errno;
+        return -1;
+    }
+
     return real_lgetxattr(path, name, value, size);
 }
 
@@ -1631,6 +1643,12 @@ ssize_t fgetxattr(int fd, const char *name, void *value, size_t size)
     }
 
     xattr_watched(&fi.getxattr_calls);
+
+    if (fi.getxattr_errno) {
+        errno = fi.getxattr_errno;
+        return -1;
+    }
+
     return real_fgetxattr(fd, name, value, size);
 }
 

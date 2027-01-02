@@ -57,13 +57,15 @@ distinguish the held object from a later path lookup.
 ### Read-only access
 
 `ADFLAGS_RDONLY` expresses read intent while allowing internal write access.
-With `ADFLAGS_SETSHRMD`, including opens that specify `ADFLAGS_CHECK_OF`,
-data and resource descriptors request `O_RDWR` to support write locks.
+With `ADFLAGS_SETSHRMD`, data and resource descriptors request `O_RDWR` to
+support write locks. `ADFLAGS_CHECK_OF` alone only reads locks, so it opens
+the data fork read-only and refuses anything but a regular file.
 Version 2 metadata also requests `O_RDWR`: its descriptor is shared with
-the resource fork, which may later be opened for writing. An existing empty
-v2 metadata file can receive a fresh header during the open, even without
-`ADFLAGS_CREATE`. Callers must not use this flag alone to promise that
-metadata will remain unchanged.
+the resource fork, which may later be opened for writing. When permissions
+or a read-only filesystem refuse that, the open retries read-only.
+An existing empty v2 metadata file can receive a fresh header during the
+open, even without `ADFLAGS_CREATE`. Callers must not use this flag alone
+to promise that metadata will remain unchanged.
 
 For isolated metadata inspection, such as `dbd -s`, use
 `ADFLAGS_HF | ADFLAGS_RDONLY_STRICT`, adding `ADFLAGS_DIR` for a directory.
