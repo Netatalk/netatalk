@@ -151,6 +151,9 @@ extern int utest_rfork_cache_stale_length_reads_fork(AFPObj *obj,
 extern int utest_rfork_cache_finds_name_on_disk(AFPObj *obj,
                                                 struct vol *vol);
 extern int utest_rfork_cache_checks_identity(AFPObj *obj, struct vol *vol);
+extern int utest_ipc_sender_from_pipe(void);
+extern int utest_ipc_channels_pass_down_only(void);
+extern int utest_ipc_handoff(void);
 extern int utest_hint_relay_drops_repeats(AFPObj *obj, struct vol *vol);
 extern int utest_fork_first_change_hints_siblings(AFPObj *obj,
                                                   struct vol *vol);

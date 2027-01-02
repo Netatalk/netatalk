@@ -687,120 +687,110 @@ bool asev_del_fd(struct asev *asev, int fd)
 #endif
 
 /*!
- * @brief Receive a descriptor on a PF_UNIX socket
+ * @brief Receive len bytes with one descriptor, within timeout seconds
  *
- * @param[in] fd           PF_UNIX socket to receive on
- * @param[in] nonblocking  0 for a blocking fd; 1 for a non-blocking one, on
- *                         which the call waits up to 2 seconds for the message
- * @returns the descriptor, or -1 on error
+ * The descriptor is close-on-exec.
+ *
+ * @param[in]  sock     PF_UNIX socket
+ * @param[out] data     receives the bytes
+ * @param[in]  len      length of the message
+ * @param[in]  timeout  most seconds to wait, 0 for no limit
+ * @returns the descriptor, or -1 with errno set, EMSGSIZE for a message that
+ *          is not len bytes with a descriptor
  */
-int recv_fd(int fd, int nonblocking)
+int recv_fd(int sock, void *data, size_t len, int timeout)
 {
-    int ret;
+    union {
+        struct cmsghdr align;
+        char buf[CMSG_SPACE(sizeof(int))];
+    } ctl;
+    struct iovec iov = { .iov_base = data, .iov_len = len };
     struct msghdr msgh;
-    struct iovec iov[1];
-    struct cmsghdr *cmsgp = NULL;
-    char buf[CMSG_SPACE(sizeof(int))];
-    char dbuf[80];
-    memset(&msgh, 0, sizeof(msgh));
-    memset(buf, 0, sizeof(buf));
-    msgh.msg_name = NULL;
-    msgh.msg_namelen = 0;
-    msgh.msg_iov = iov;
-    msgh.msg_iovlen = 1;
-    iov[0].iov_base = dbuf;
-    iov[0].iov_len = sizeof(dbuf);
-    msgh.msg_control = buf;
-    msgh.msg_controllen = sizeof(buf);
+    const struct cmsghdr *c;
+    int fd = -1;
+    ssize_t ret;
 
-    if (nonblocking) {
-        if (socket_wait(fd, POLLIN, 2, log_debug) != 1) {
-            return -1;
-        }
-
-        ret = recvmsg(fd, &msgh, 0);
-    } else {
-        do  {
-            ret = recvmsg(fd, &msgh, 0);
-        } while (ret == -1 && errno == EINTR);
-    }
-
-    if (ret == -1) {
+    if (socket_wait(sock, POLLIN, timeout, log_debug) != 1) {
         return -1;
     }
 
-    for (cmsgp = CMSG_FIRSTHDR(&msgh); cmsgp != NULL;
-            cmsgp = CMSG_NXTHDR(&msgh, cmsgp)) {
-        if (cmsgp->cmsg_level == SOL_SOCKET && cmsgp->cmsg_type == SCM_RIGHTS) {
-            return *(int *) CMSG_DATA(cmsgp);
+    memset(&msgh, 0, sizeof(msgh));
+    msgh.msg_iov = &iov;
+    msgh.msg_iovlen = 1;
+    msgh.msg_control = ctl.buf;
+    msgh.msg_controllen = sizeof(ctl.buf);
+
+    do {
+        ret = recvmsg(sock, &msgh, MSG_DONTWAIT);
+    } while (ret == -1 && errno == EINTR);
+
+    if (ret < 0) {
+        return -1;
+    }
+
+    c = CMSG_FIRSTHDR(&msgh);
+
+    if (c != NULL && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS
+            && c->cmsg_len >= CMSG_LEN(sizeof(fd))) {
+        memcpy(&fd, CMSG_DATA(c), sizeof(fd));
+    }
+
+    if (fd == -1 || ret != (ssize_t)len) {
+        if (fd != -1) {
+            close(fd);
         }
+
+        errno = EMSGSIZE;
+        return -1;
     }
 
-    if (ret == sizeof(int)) {
-        /* Rcvd errno */
-        errno = *(int *)dbuf;
-    } else {
-        /* Default errno */
-        errno = ENOENT;
-    }
-
-    return -1;
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fd;
 }
 
 /*!
- * @brief Pass a descriptor over a Unix socket with SCM_RIGHTS
+ * @brief Send len bytes with a descriptor on a PF_UNIX socket, without waiting
  *
- * The descriptor needs data to travel with, so the message carries an int of
- * 0. The call repeats sendmsg after EINTR.
- *
- * @param[in] socket  PF_UNIX socket
- * @param[in] fd      descriptor to pass
- * @returns 0, or -1 when malloc or sendmsg fails
+ * @param[in] sock  PF_UNIX socket
+ * @param[in] data  the bytes, at least one
+ * @param[in] len   their length
+ * @param[in] fd    descriptor to pass
+ * @returns 0, or -1 with errno set, EAGAIN without room for the whole message
  */
-int send_fd(int socket, int fd)
+int send_fd(int sock, const void *data, size_t len, int fd)
 {
-    int ret;
+    union {
+        struct cmsghdr align;
+        char buf[CMSG_SPACE(sizeof(int))];
+    } ctl;
+    struct iovec iov = { .iov_base = (void *)data, .iov_len = len }; //NOSONAR: iov_base has no const, and sendmsg() only reads it
     struct msghdr msgh;
-    struct iovec iov[1];
-    struct cmsghdr *cmsgp = NULL;
-    char *buf;
-    size_t size;
-    int er = 0;
-    size = CMSG_SPACE(sizeof(fd));
-    buf = malloc(size);
-
-    if (!buf) {
-        LOG(log_error, logtype_cnid, "error in sendmsg: %s", strerror(errno));
-        return -1;
-    }
-
+    struct cmsghdr *c;
+    ssize_t ret;
     memset(&msgh, 0, sizeof(msgh));
-    memset(buf, 0, size);
-    msgh.msg_name = NULL;
-    msgh.msg_namelen = 0;
-    msgh.msg_iov = iov;
+    memset(&ctl, 0, sizeof(ctl));
+    msgh.msg_iov = &iov;
     msgh.msg_iovlen = 1;
-    iov[0].iov_base = &er;
-    iov[0].iov_len = sizeof(er);
-    msgh.msg_control = buf;
-    msgh.msg_controllen = size;
-    cmsgp = CMSG_FIRSTHDR(&msgh);
-    cmsgp->cmsg_level = SOL_SOCKET;
-    cmsgp->cmsg_type = SCM_RIGHTS;
-    cmsgp->cmsg_len = CMSG_LEN(sizeof(fd));
-    *((int *)CMSG_DATA(cmsgp)) = fd;
-    msgh.msg_controllen = cmsgp->cmsg_len;
+    msgh.msg_control = ctl.buf;
+    msgh.msg_controllen = sizeof(ctl.buf);
+    c = CMSG_FIRSTHDR(&msgh);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(c), &fd, sizeof(fd));
 
-    do  {
-        ret = sendmsg(socket, &msgh, 0);
+    do {
+        ret = sendmsg(sock, &msgh, MSG_DONTWAIT);
     } while (ret == -1 && errno == EINTR);
 
-    if (ret == -1) {
-        LOG(log_error, logtype_cnid, "error in sendmsg: %s", strerror(errno));
-        free(buf);
-        return -1;
+    if (ret == (ssize_t)len) {
+        return 0;
     }
 
-    free(buf);
-    return 0;
+    if (ret >= 0) {
+        errno = EAGAIN;
+    }
+
+    LOG(log_error, logtype_cnid, "error in sendmsg: %s", strerror(errno));
+    return -1;
 }

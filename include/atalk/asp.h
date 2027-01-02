@@ -73,6 +73,7 @@ typedef struct ASP {
     size_t		cmdlen, datalen;
     off_t 		read_count, write_count;
     int         asp_ipc_fd;
+    int         asp_pass_fd;
     int         asp_hint_fd;
     int         asp_cnx_cnt;
     int         asp_cnx_max;

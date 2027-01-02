@@ -121,6 +121,7 @@ in:
     test_connection_limit
     test_guest_login
     test_cleartext_login
+    test_login_after_logout
     test_loginext_guest_direct
     test_logincont_roundtrip
     guest      No User Authent (libafpclient UAM)

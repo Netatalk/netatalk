@@ -25,7 +25,6 @@
 #include "config.h"
 #endif /* HAVE_CONFIG_H */
 
-#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -163,8 +162,8 @@ static int iw_work_pending(void)
 /*!
  * @brief Run the idle worker thread
  *
- * The thread blocks the asynchronous signals, which belong to the main
- * thread, and keeps SIGSEGV and SIGBUS deliverable for the fault handler. It
+ * The thread starts with the asynchronous signals blocked, which belong to the
+ * main thread, and SIGSEGV and SIGBUS deliverable for the fault handler. It
  * wakes every IW_WAKE_MS ms and works only inside a granted window. A grant
  * implies queued work, so the thread needs no discovery pass.
  *
@@ -183,15 +182,6 @@ static int iw_work_pending(void)
 static void *iw_main(void *arg)
 {
     (void)arg;
-    /* Block the asynchronous signals: those are the main thread's to handle.
-     * The handled fault signals stay deliverable because the kernel cannot
-     * queue one to a thread that blocks it -- it forces the default action
-     * instead, turning a reportable crash into a silent kill. */
-    sigset_t sigs;
-    sigfillset(&sigs);
-    sigdelset(&sigs, SIGSEGV);
-    sigdelset(&sigs, SIGBUS);
-    pthread_sigmask(SIG_BLOCK, &sigs, NULL);
     fault_setup_thread();
     const struct timespec sleep_ts = {
         .tv_sec = 0,
@@ -309,9 +299,20 @@ static void iw_wait_release(void)
  */
 int iw_init(void)
 {
-    if (pthread_create(&iw_tid, NULL, iw_main, NULL) != 0) {
+    sigset_t sigs;
+    sigset_t saved;
+    int err;
+    /* the thread inherits the mask: NetBSD can hand a new one a signal at once */
+    sigfillset(&sigs);
+    sigdelset(&sigs, SIGSEGV);
+    sigdelset(&sigs, SIGBUS);
+    pthread_sigmask(SIG_BLOCK, &sigs, &saved);
+    err = pthread_create(&iw_tid, NULL, iw_main, NULL);
+    pthread_sigmask(SIG_SETMASK, &saved, NULL);
+
+    if (err != 0) {
         LOG(log_error, logtype_afpd,
-            "iw_init: pthread_create failed: %s", strerror(errno));
+            "iw_init: pthread_create failed: %s", strerror(err));
         return -1;
     }
 

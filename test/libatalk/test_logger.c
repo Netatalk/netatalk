@@ -338,6 +338,77 @@ static void test_files(const char *path, const char *dsi_path)
 }
 
 /*!
+ * @brief Check that a user sets a root-only log up again after a switch to
+ *        another file, once log_hold_file() held it
+ *
+ * @returns 0, or -1 when no scratch directory can be made
+ */
+static int test_held_file(void)
+{
+    static const struct {
+        const char *level;
+        const char *name;
+        bool hold;
+    } cases[] = {
+        {
+            "default:info", "a user cannot set a root-only log up again", false
+        },
+        {
+            "default:info", "a held log takes lines again after a user's setup",
+            true
+        },
+        { "dsi:info", "the log of a single type is held too", true },
+    };
+    /* a build tree on NFS can give every user its owner's access */
+    char dir[] = "/tmp/logger_XXXXXX"; //NOSONAR: mkdtemp() makes the folder with mode 0700 and a name of its own
+    char path[64];
+    char other[64];
+
+    if (mkdtemp(dir) == NULL) {
+        return -1;
+    }
+
+    snprintf(path, sizeof(path), "%s/held.log", dir);
+    snprintf(other, sizeof(other), "%s/other.log", dir);
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        if (geteuid() != 0) {
+            tests_run++;
+            printf("ok %d - %s # SKIP needs root\n", tests_run, cases[i].name);
+            continue;
+        }
+
+        for (int type = 0; type < logtype_end_of_list_marker; type++) {
+            log_setup(NULL, log_none, type, false);
+        }
+
+        setuplog(cases[i].level, path, false);
+
+        if (cases[i].hold) {
+            log_hold_file();
+        }
+
+        setuplog("default:info", other, false);
+        (void)!seteuid(1);
+        setuplog(cases[i].level, path, false);
+        LOG(log_info, logtype_dsi, "set again");
+        (void)!seteuid(0);
+        report(file_message_count(path, "set again") == cases[i].hold,
+               cases[i].name);
+        unlink(path);
+        unlink(other);
+
+        if (log_held_fd != -1) {
+            close(log_held_fd);
+            log_held_fd = -1;
+        }
+    }
+
+    rmdir(dir);
+    return 0;
+}
+
+/*!
  * @brief Run the logger tests, clean up their resources and emit the TAP plan
  *
  * @returns 0 when every assertion passes, or 1 on failure or scratch setup error
@@ -362,6 +433,12 @@ int main(void)
     snprintf(dsi_path, sizeof(dsi_path), "%s/dsi.log", dir);
     test_syslog();
     test_files(path, dsi_path);
+
+    if (test_held_file() != 0) {
+        printf("Bail out! cannot create a scratch directory\n");
+        return 1;
+    }
+
     log_close_all();
     report(close_calls == 1 && !log_config.syslog_opened
            && type_configs[logtype_default].fd == -1

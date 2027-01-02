@@ -31,6 +31,7 @@
 #endif /* HAVE_CONFIG_H */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -43,6 +44,7 @@
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <atalk/adouble.h>
 #include <atalk/afp.h>
@@ -98,7 +100,7 @@ static void afp_exit(int ret)
  * sockets
  *
  * Each call allocates a new set that keeps the entries of the set it
- * replaces, on a reload the sessions' IPC sockets and the stats socket, with
+ * replaces, on a reload the sessions' IPC pipes and the stats socket, with
  * room for the connection limit, every DSI listener, and ASEV_THRESHHOLD more
  * descriptors.
  *
@@ -253,7 +255,7 @@ static void afp_goaway(int sig)
  * @brief Reap every exited session child of the master afpd
  *
  * The call logs the exit status or the signal of each child. It removes the
- * child from the session table and drops its IPC socket from the event set.
+ * child from the session table and drops its IPC pipe from the event set.
  */
 static void child_handler(void)
 {
@@ -764,7 +766,7 @@ int main(int ac, char **av)
                         LOG(log_debug, logtype_afpd, "main: IPC request from child[%u]",
                             child->afpch_pid);
 
-                        if (ipc_server_read(server_children, child->afpch_ipc_fd) != 0) {
+                        if (ipc_server_read(server_children, child) != 0) {
                             if (!(asev_del_fd(asev, child->afpch_ipc_fd))) {
                                 LOG(log_error, logtype_afpd,
                                     "child[%u]: no IPC fd", child->afpch_pid);
@@ -772,6 +774,7 @@ int main(int ac, char **av)
 
                             close(child->afpch_ipc_fd);
                             child->afpch_ipc_fd = -1;
+                            server_child_ended(child);
                         }
 
                         break;
@@ -842,6 +845,37 @@ static void master_out_of_fds(const server_child_t *children)
     afp_exit(EXITERR_SYS);
 }
 
+/*! @brief Detach a new session from the main process's terminal and stats socket */
+static void session_detach(void)
+{
+    (void)setsid();
+
+    for (int fd = 0; fd <= 2; fd++) {
+        /* 0 can be the log file of an afpd started with stdin closed */
+        if (!isatty(fd)) {
+            continue;
+        }
+
+        /* the log may write to a terminal on 1 or 2 */
+        const char *name = fd != 0 ? ttyname(fd) : NULL;
+        int to;
+
+        if (name == NULL || (to = open(name, O_WRONLY | O_NOCTTY)) < 0) {
+            to = open("/dev/null", O_RDWR);
+        }
+
+        if (to >= 0 && to != fd) {
+            (void)dup2(to, fd);
+            close(to);
+        }
+    }
+
+    if (afpstats_listen_fd >= 0) {
+        close(afpstats_listen_fd);
+        afpstats_listen_fd = -1;
+    }
+}
+
 /*!
  * @brief Accept a DSI connection and fork its session
  *
@@ -873,6 +907,14 @@ static afp_child_t *dsi_start(AFPObj *obj, DSI *dsi,
     /* we've forked. */
     if (child == NULL) {
         configfree(obj, dsi);
+#ifndef NO_DDP
+
+        if (asp_obj.handle) {
+            configfree(&asp_obj, NULL);
+        }
+
+#endif /* no afp/asp */
+        session_detach();
         afp_over_dsi(obj); /* start a session */
         exit(0);
     }
@@ -904,6 +946,11 @@ static afp_child_t *asp_start(AFPObj *obj, server_child_t *active_children)
     }
 
     if (asp->child) {
+        for (const DSI *p = dsi_obj.dsi; p; p = p->next) {
+            close(p->serversock);
+        }
+
+        session_detach();
         afp_over_asp(obj);
         exit(0);
     }

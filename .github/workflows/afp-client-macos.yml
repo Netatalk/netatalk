@@ -19,6 +19,7 @@ permissions:
 
 env:
   AFP_USER: atalk1
+  AFP_USER2: atalk2
   AFP_GROUP: afpusers
   PKG_CONFIG_PATH: /opt/homebrew/lib/pkgconfig
 
@@ -58,17 +59,21 @@ jobs:
           echo "::add-mask::$AFP_PASS"
           echo "AFP_PASS=$AFP_PASS" >> "$GITHUB_ENV"
 
-      - name: Configure test user and server
+      - name: Configure test users and server
         run: |
           sudo dscl . -create /Groups/"$AFP_GROUP"
           sudo dscl . -create /Groups/"$AFP_GROUP" PrimaryGroupID 599
-          sudo dscl . -create /Users/"$AFP_USER"
-          sudo dscl . -create /Users/"$AFP_USER" UserShell /usr/bin/false
-          sudo dscl . -create /Users/"$AFP_USER" UniqueID 5001
-          sudo dscl . -create /Users/"$AFP_USER" PrimaryGroupID 599
-          sudo dscl . -create /Users/"$AFP_USER" NFSHomeDirectory /var/empty
-          sudo dscl . -passwd /Users/"$AFP_USER" "$AFP_PASS"
-          sudo dscl . -append /Groups/"$AFP_GROUP" GroupMembership "$AFP_USER"
+          uid=5001
+          for user in "$AFP_USER" "$AFP_USER2"; do
+            sudo dscl . -create /Users/"$user"
+            sudo dscl . -create /Users/"$user" UserShell /usr/bin/false
+            sudo dscl . -create /Users/"$user" UniqueID "$uid"
+            sudo dscl . -create /Users/"$user" PrimaryGroupID 599
+            sudo dscl . -create /Users/"$user" NFSHomeDirectory /var/empty
+            sudo dscl . -passwd /Users/"$user" "$AFP_PASS"
+            sudo dscl . -append /Groups/"$AFP_GROUP" GroupMembership "$user"
+            uid=$((uid + 1))
+          done
 
           sudo tee /etc/pam.d/netatalk > /dev/null <<'PAMEOF'
           auth       required       pam_opendirectory.so
@@ -79,7 +84,7 @@ jobs:
 
           sudo mkdir -p /private/tmp/afp-native-share
           sudo chown "$AFP_USER:$AFP_GROUP" /private/tmp/afp-native-share
-          sudo chmod 0700 /private/tmp/afp-native-share
+          sudo chmod 0770 /private/tmp/afp-native-share
           mkdir -p "$AFP_MOUNT"
           sudo tee "$(brew --prefix)/etc/afp.conf" > /dev/null <<AFPCONF
           [Global]
@@ -92,7 +97,7 @@ jobs:
 
           [native-smoke]
           path = /private/tmp/afp-native-share
-          valid users = $AFP_USER
+          valid users = $AFP_USER $AFP_USER2
           ea = sys
           AFPCONF
 
@@ -135,6 +140,22 @@ jobs:
           test "$(xattr -p org.netatalk.smoke "$AFP_MOUNT/persistent.txt")" = 'AFP attribute'
           rm "$AFP_MOUNT/persistent.txt"
 
+      - name: Mount as a second user and as the first again
+        timeout-minutes: 2
+        run: |
+          for user in "$AFP_USER2" "$AFP_USER"; do
+            /sbin/umount "$AFP_MOUNT"
+            /sbin/mount_afp -s -o nobrowse \
+              "afp://$user:$AFP_PASS@127.0.0.1:5548/native-smoke" "$AFP_MOUNT"
+            /sbin/mount | grep -F " on $AFP_MOUNT (afpfs,"
+            echo "$user" > "$AFP_MOUNT/user.txt"
+            test "$(cat "$AFP_MOUNT/user.txt")" = "$user"
+            rm "$AFP_MOUNT/user.txt"
+          done
+          sudo grep -F "Login by $AFP_USER2" /private/tmp/afp-native.log
+          # a session serves one login
+          ! sudo grep -F 'login refused' /private/tmp/afp-native.log
+
       - name: Unmount AFP volume
         if: always()
         timeout-minutes: 1
@@ -144,10 +165,11 @@ jobs:
         if: always()
         run: sudo netatalkd stop || sudo killall netatalk afpd 2>/dev/null || true
 
-      - name: Cleanup test user and group
+      - name: Cleanup test users and group
         if: always()
         run: |
           sudo dscl . -delete /Users/"$AFP_USER" 2>/dev/null || true
+          sudo dscl . -delete /Users/"$AFP_USER2" 2>/dev/null || true
           sudo dscl . -delete /Groups/"$AFP_GROUP" 2>/dev/null || true
 
       - name: Show Netatalk log
